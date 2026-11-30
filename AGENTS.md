@@ -11,6 +11,20 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.11 — Claude on the PC can send a lead pictures and words
+
+Lord asked for the sender behind the bot to be usable from the chat with Claude,
+with the conversation carrying on. `scripts/send.mjs` (`prepare`, `show`,
+`approve`) writes a package to `sales_outbox` and knocks on
+`POST /api/sales-agent/outbox {id}`; `salesAgent/outbox.js` sends it once, only
+inside the 24h window, writes it into `turns` before sending, and closes a waiting
+sample. The route has no key on purpose: it takes only an id, the package and its
+approval live where only admin access reaches, and an approval lasts an hour.
+**Run `approve` only after Lord's yes to exactly that package.** A package that
+half left is never re-sent.
+
+---
+
 ## 30.11 — one follow-up to a quiet new lead
 
 Eight campaign leads in a day, six heard the price, none got the payment link and

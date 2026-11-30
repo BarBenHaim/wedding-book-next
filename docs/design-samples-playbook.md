@@ -28,5 +28,10 @@ When Lord writes "יש דוגמאות?" (or the scheduled task runs). Run from
    board and deletes the local photo. **Do not send anything**: Lord approves on
    `/admin/customers`. Tell him how many wait and how many hours are left.
 
+**Sending from the chat** (several designs, or words of your own): when Lord
+chooses what goes, `scripts/send.mjs prepare <last 4> --text <file> --image
+<file>::<label> ...`, show him the package, and only after his yes
+`scripts/send.mjs approve <id>`. It sends at once and the bot carries the chat on.
+
 If you stop before `ready`, delete the folder under
 `C:\Users\DELL\dev\wt-designs\` before ending.

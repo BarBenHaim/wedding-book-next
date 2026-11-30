@@ -3,7 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import { composeSign, qrIntact } from '../scripts/lib/sign-compose.mjs'
+import { composeSign, qrIntact, DEMO_LINK } from '../scripts/lib/sign-compose.mjs'
+import { DEMO } from '@/lib/salesAgent/catalog'
 
 // On Windows a cached open file cannot be deleted afterwards.
 sharp.cache(false)
@@ -23,6 +24,13 @@ async function drawing(name, { busy }) {
     await sharp({ create: { width: 800, height: 1130, channels: 3, background: paper } }).composite(layers).png().toFile(path)
     return path
 }
+
+describe('the QR on a sample', () => {
+    // 30.11.2026: it still opened a demo event that had been deleted.
+    it('opens the live demo blessing page', () => {
+        expect(DEMO_LINK).toBe(DEMO.blessingPage)
+    })
+})
 
 describe('composeSign', () => {
     it('puts a whole QR on the empty paper', async () => {

@@ -6,7 +6,8 @@
 import sharp from 'sharp'
 import QRCode from 'qrcode'
 
-export const DEMO_LINK = 'https://app.weddingtales.co.il/wedding/0oeixSvNuY9uKEmZ0GVg/photo'
+// DEMO.blessingPage in the catalog (a test holds the two together).
+export const DEMO_LINK = 'https://app.weddingtales.co.il/wedding/dT0ZBrV4doQag3eHBNPL/photo?dv=book'
 // A plain strip has little variation in brightness, and is light enough for
 // the navy words.
 const PLAIN_STDEV = 10
