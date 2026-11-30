@@ -27,6 +27,9 @@ The bot had been sending leads to a demo event that no longer exists.
   `show_workflow`; it now greets and explains before the link.
 - Asking for an example, a video or the inside adds the link in code
   (`owesDemoLink`), so it does not depend on the model.
+- Not promises of the shop, on the owner's word: silk-finish or premium paper,
+  and a designer laying out every page. They are out of the catalogue, and
+  `withoutUnbackedClaims` drops a model sentence that makes them.
 
 ## 27.11 — a new blessing page: writing straight onto the book's page
 

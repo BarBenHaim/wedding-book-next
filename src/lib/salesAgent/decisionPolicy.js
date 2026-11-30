@@ -694,6 +694,19 @@ function compactMessage(message) {
     return String(message || '').replace(/\s*\n+\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
 }
 
+// Silk-finish or thick paper, and a designer laying out the pages, are not
+// things the shop promises (removed 30.11 on the owner's word). The model said
+// them anyway and can repeat them from the chat history, so a sentence that
+// does is dropped and the plain facts of the book take its place.
+// "משי" only as a word of its own: it also sits inside "נמשיך".
+const UNBACKED_CLAIM = /גימור\s+משי|נייר[^.!?]{0,40}(?<![א-ת])משי(?![א-ת])|נייר\s+(?:פרימיום|עבה)|דפים\s+עבים|ידי\s+ה?מעצב|מעצבת?\s+(?:אצלנו|שלנו)/
+const BOOK_FACT = 'הספר בכריכה קשה, בגודל 22x22 ס״מ.'
+function withoutUnbackedClaims(message) {
+    if (!UNBACKED_CLAIM.test(message)) return message
+    const kept = message.split(/(?<=[.!?])\s+/).filter(sentence => !UNBACKED_CLAIM.test(sentence)).join(' ')
+    return kept.includes('כריכה קשה') ? kept : `${BOOK_FACT} ${kept}`.trim()
+}
+
 // Every figure the bot may state: the two packages, the add-ons, and a
 // package plus up to three of one add-on ("שני ספרים מודפסים" is 990 +
 // 290). Until 21.9 only the bare package prices passed, so a customer who
@@ -797,6 +810,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     let liftedImage = !parsed.image && inline.image ? inline.image : null
     const candidates = inline.messages
         .map(compactMessage)
+        .map(withoutUnbackedClaims)
         .filter(Boolean)
         .slice(0, Math.max(1, decision.maxMessages || 1))
 
