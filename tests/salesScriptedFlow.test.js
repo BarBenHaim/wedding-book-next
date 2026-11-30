@@ -49,7 +49,7 @@ describe('the approved conversation', () => {
         expect([price.result.image, date.result.image]).toEqual([null, null])
     })
     it('gives the price in shekels and does not ask for the event again', () => {
-        expect(price.result.messages).toEqual(['990 ₪ כולל משלוח עד הבית.\nהיום משלמים 190 ₪, ואת 800 ₪ הנוספים רק כשהספר מוכן ואישרתם אותו להדפסה.'])
+        expect(price.result.messages).toEqual(['990 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.\nהיום משלמים 190 ₪, ואת 800 ₪ הנוספים רק כשהספר מוכן ואישרתם אותו להדפסה.'])
         expect(price.result.image).toBeNull()
     })
     it('congratulates on the event and asks the date, without the demo again', () => {
@@ -81,7 +81,7 @@ describe('other first messages', () => {
     })
     it('answers a first price question with the price, the demo and the event question', () => {
         const { result } = chat().say('כמה עולה?')
-        expect(result.messages).toEqual([`היי 😊 הספר עולה 990 ₪ כולל משלוח עד הבית: 190 ₪ היום, ו-800 ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.\n${SHOW}\nלאיזה אירוע זה?`])
+        expect(result.messages).toEqual([`היי 😊 הספר עולה 990 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית: 190 ₪ היום, ו-800 ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.\n${SHOW}\nלאיזה אירוע זה?`])
         expect(result.stage).toBe('offer_sent')
     })
     it.each(['יש משלוח לאילת?', 'אני צלמת ורוצה לשתף פעולה', 'קיבלתם את התמונות ששלחתי'])('does not answer "%s" with the opening message', incomingText => {

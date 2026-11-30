@@ -511,7 +511,7 @@ const price = id => PACKAGES.find(p => p.id === id)?.price || 0
 // line plus an event line plus the close, and all of it has to fit one
 // 260-char bubble, or the close is what gets clipped.
 const DEPOSIT_TERMS = () => `${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה`
-const PRICE_LINE = () => `ספר מודפס בכריכה קשה עד הבית, ${price('printed')} ₪: ${DEPOSIT_TERMS()}.`
+const PRICE_LINE = () => `ספר מודפס בכריכה קשה ומעמדים מוכנים, עד הבית, ${price('printed')} ₪: ${DEPOSIT_TERMS()}.`
 
 // One sentence that puts the book at THEIR event. The generic line
 // ("האורחים סורקים QR...") is what the opening already said; here the
@@ -561,7 +561,7 @@ function mentionsPrice(text) {
 function firstTouchMessage({ parsed, lead, incomingText }) {
     const type = knownEvent({ parsed, lead, incomingText })
     const about = mentionsPrice(incomingText)
-        ? `הספר עולה ${price('printed')} ₪ כולל משלוח עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`
+        ? `הספר עולה ${price('printed')} ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`
         : PRODUCT
     const question = !type ? 'לאיזה אירוע זה?' : dateIsKnown({ parsed, lead, incomingText }) ? '' : 'מתי האירוע?'
     const size = /גודל|מידות/.test(normalizedText(incomingText)) ? ' הספר בגודל 22x22 ס״מ.' : ''
@@ -580,7 +580,7 @@ function quotePriceMessage({ parsed, lead, incomingText }) {
         ? 'נוכל להמשיך בזמן שמתאים לכם.'
         : nextQuestion({ parsed, lead, incomingText })
     return [
-        `${price('printed')} ₪ כולל משלוח עד הבית.`,
+        `${price('printed')} ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.`,
         `היום משלמים ${DEPOSIT.amount} ₪, ואת ${DEPOSIT.balance} ₪ הנוספים רק כשהספר מוכן ואישרתם אותו להדפסה.`,
         tail,
     ].filter(Boolean).join('\n')
@@ -661,7 +661,7 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'diagnose_checkout') return 'איפה זה נתקע לך, בפתיחת הקישור או בשלב התשלום?'
     if (decision.nextBestAction === 'send_payment_link') {
         const selected = packageFor({ parsed, lead, incomingText })
-        const afterPayment = 'אחרי התשלום מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.'
+        const afterPayment = 'אחרי התשלום מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי. מעמדים מוכנים מגיעים אליכם עד הבית.'
         // The printed book: the sales page, where they type the name that
         // names the book, then pay the deposit.
         return `הספר המודפס, ${selected.price} ₪: מקדמה של ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה. עד האישור אפשר לקבל החזר מלא. מתחילים כאן: ${selected.checkout}\n${afterPayment}`

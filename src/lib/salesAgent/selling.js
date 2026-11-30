@@ -161,7 +161,7 @@ export function priceDodged(incomingText, messages) {
  */
 export function priceFallbackMessage() {
     const printedPrice = PACKAGES.find(p => p.id === 'printed')?.price || 0
-    return `ספר מודפס ${ils(printedPrice)}: מקדמה של ${ils(DEPOSIT.amount)} היום, ו-${ils(DEPOSIT.balance)} רק כשהספר מוכן ומאושר להדפסה. הספר הדיגיטלי כלול. הכל כולל מע״מ.`
+    return `ספר מודפס ${ils(printedPrice)}: מקדמה של ${ils(DEPOSIT.amount)} היום, ו-${ils(DEPOSIT.balance)} רק כשהספר מוכן ומאושר להדפסה. מעמדים מוכנים והספר הדיגיטלי כלולים. הכל כולל מע״מ.`
 }
 
 export default {

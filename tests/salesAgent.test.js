@@ -490,7 +490,7 @@ describe('system prompt — what actually reaches the model', () => {
         const prompt = buildSystemPrompt({}, '2026-08-16')
         expect(prompt).toContain('## ככה זה נשמע כשזה טוב')
         expect(prompt).toContain('הלקוח: "מבררת עבור בר מצווה של אחיין"')
-        expect(prompt).toContain('ספר מודפס בכריכה קשה עד הבית, 990 שח: 190 שח היום והשאר רק כשהוא מוכן ומאושר להדפסה.')
+        expect(prompt).toContain('ספר מודפס בכריכה קשה ומעמדים מוכנים, עד הבית, 990 שח: 190 שח היום והשאר רק כשהוא מוכן ומאושר להדפסה.')
         expect(prompt).toContain(SALES_LINKS.page)
         expect(prompt).not.toContain('1,490')
         expect(prompt).not.toContain('1490')

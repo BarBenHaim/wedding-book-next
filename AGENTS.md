@@ -11,6 +11,16 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.11 — every order includes ready stands
+
+Lord: every order comes with ready stands carrying the sign, delivered home. In
+the catalog (package and facts) and in the price, offer, payment-link and
+price-repair lines. **How many and when are not known to us**, and the fact tells
+the model not to guess. The QR sign by mail is still sent. The sales site, the
+checkout page and the order mail do not mention the stands yet.
+
+---
+
 ## 30.11 — Claude on the PC can send a lead pictures and words
 
 Lord asked for the sender behind the bot to be usable from the chat with Claude,

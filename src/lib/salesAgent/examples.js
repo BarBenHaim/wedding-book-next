@@ -32,7 +32,7 @@ export function workedExamples() {
     // rest only when it is ready and approved for print.
     const deposit = `${DEPOSIT.amount} שח`
     const balance = `${DEPOSIT.balance} שח`
-    const depositLine = `ספר מודפס בכריכה קשה עד הבית, ${printedPrice}: ${deposit} היום והשאר רק כשהוא מוכן ומאושר להדפסה.`
+    const depositLine = `ספר מודפס בכריכה קשה ומעמדים מוכנים, עד הבית, ${printedPrice}: ${deposit} היום והשאר רק כשהוא מוכן ומאושר להדפסה.`
     const extraCopy = `${ADDONS[0]?.price || 0} שח`
     const twoBooks = `${(printed()?.price || 0) + (ADDONS[0]?.price || 0)} שח`
 
