@@ -79,6 +79,8 @@ import {
     signOpeningVariableDownload,
 } from '@/lib/salesAgent/openingVariableRuntimeStore'
 import { readPriorConversationContext } from '@/lib/salesAgent/priorContext'
+import { OWNER_TEST_PHONE, parseOwnerTestCommand } from '@/lib/salesAgent/ownerTestCore'
+import { ownerTestActive, startOwnerTest, stopOwnerTest, touchOwnerTest } from '@/lib/salesAgent/ownerTest'
 
 // What the customer sees when the machinery breaks. Deliberately honest
 // and short — no apology theatre, no invented reason.
@@ -106,6 +108,18 @@ const CUSTOMER_REPLY = `היי! אם אתם מחפשים את הקישור לס�
 // so Lord can mute the bot mid-conversation from his phone. Unset means
 // the feature is simply off.
 const OWNER_PHONE = normalizePhone(process.env.SALES_AGENT_OWNER_PHONE || '')
+
+// The owner trying the bot as a lead (ownerTestCore.js).
+const TEST_STARTED = [
+    'מצב בדיקה פעיל 🧪 מעכשיו הבוט עונה לך כמו לליד חדש.',
+    'אפשר לפתוח כמו לקוח, למשל: מעניין אותי ספר ברכות לבר מצווה',
+    'אם הבוט משתתק אחרי העברה לאדם, כותבים שוב: בדיקה',
+    'דוח, שקט <מספר> ובוט <מספר> ממשיכים לעבוד כרגיל',
+    'לסיום כותבים: סיום (נסגר לבד אחרי שעתיים בלי הודעות)',
+].join('\n')
+const TEST_STOPPED = 'מצב הבדיקה הסתיים. הפקודות הרגילות חזרו (דוח, שקט, בוט).'
+const TEST_FAILED = 'לא הצלחתי לעדכן את מצב הבדיקה. אפשר לנסות שוב.'
+const TEST_PHOTO = 'קיבלתי את התמונה. בבדיקה לא נוצרת דוגמת עיצוב אמיתית.'
 
 function authorized(req) {
     const secret = process.env.SALES_AGENT_SECRET
@@ -289,8 +303,28 @@ export async function POST(req) {
     // For an echo the customer is the RECIPIENT; for a normal message the
     // sender. `body.phone` stays the fallback so the older Make mapping,
     // which sent only that, keeps working unchanged.
-    const phone = outgoing ? to || normalizePhone(body?.phone) : normalizePhone(body?.phone) || from
-    if (!phone) return NextResponse.json({ error: 'bad-phone' }, { status: 400 })
+    const sender = outgoing ? to || normalizePhone(body?.phone) : normalizePhone(body?.phone) || from
+    if (!sender) return NextResponse.json({ error: 'bad-phone' }, { status: 400 })
+    // Lord can try the bot as a lead from his own phone: "בדיקה" opens the test
+    // and "סיום" closes it. While it is open his messages run as a new lead under
+    // a test number; Make still sends the answers to the phone that wrote.
+    const fromOwner = !!OWNER_PHONE && sender === OWNER_PHONE
+    const testCommand = fromOwner && !outgoing ? parseOwnerTestCommand(text) : null
+    // The report, mute and draft commands keep working in the middle of a test.
+    let ownerCommand = false
+    if (fromOwner && !outgoing && !testCommand) {
+        const named = parseOwnerCommand(text)
+        ownerCommand = !!parseOwnerDraftCommand(text) || named?.action === 'digest' || !!named?.phone
+    }
+    let testing = false
+    if (fromOwner && !testCommand && !ownerCommand) {
+        try {
+            testing = await ownerTestActive()
+        } catch {
+            console.error('[sales-agent] owner test state unreadable')
+        }
+    }
+    const phone = testing ? OWNER_TEST_PHONE : sender
     if (Date.now() >= routeDeadlineAtMs) return NextResponse.json({ error: 'inbound-deadline-exhausted' }, { status: 503 })
 
     let claim
@@ -316,7 +350,7 @@ export async function POST(req) {
     // paused, existing customer) can end the request without saving it. It
     // runs after the response, so it cannot delay or change the reply.
     // Lord's own phone and the echoes of outgoing messages are not customers.
-    if (!outgoing && !(OWNER_PHONE && phone === OWNER_PHONE)) {
+    if (!outgoing && !fromOwner) {
         scheduleCustomerCapture({ eventId, phone, body }, { onStored: () => draftForCustomer({ eventId, phone }) })
     }
     const providerDeadlineAtMs = routeDeadlineAtMs - FALLBACK_COMMIT_RESERVE_MS
@@ -476,6 +510,12 @@ export async function POST(req) {
     //
     // Silence here is the whole feature: no reply, no owner ping. Lord
     // knows he is typing.
+    if (testing) {
+        // The bot's own answer echoing back must not read as Lord taking the chat over.
+        if (outgoing) return complete({ ok: true, send: [], sendText: '', handoff: false, noReply: true, skipped: 'owner-test-echo' })
+        await noteOwnerWrote().catch(() => console.error('[sales-agent] owner window not recorded'))
+        await touchOwnerTest().catch(() => console.error('[sales-agent] owner test not extended'))
+    }
     if (outgoing) {
         if (isOwnEcho(lead, text)) {
             return complete({ ok: true, send: [], sendText: '', handoff: false, noReply: true, skipped: 'own-echo' })
@@ -503,6 +543,16 @@ export async function POST(req) {
     if (OWNER_PHONE && phone === OWNER_PHONE) {
         // His message opens the window in which drafts can reach his phone.
         await noteOwnerWrote().catch(() => console.error('[sales-agent] owner window not recorded'))
+        if (testCommand) {
+            let answer = testCommand === 'start' ? TEST_STARTED : TEST_STOPPED
+            try {
+                await (testCommand === 'start' ? startOwnerTest() : stopOwnerTest())
+            } catch {
+                console.error('[sales-agent] owner test command failed')
+                answer = TEST_FAILED
+            }
+            return complete({ ok: true, send: [answer], sendText: answer, skipped: 'owner-command' })
+        }
         const draftCommand = parseOwnerDraftCommand(text)
         if (draftCommand) {
             const answer = await runDraftCommand(draftCommand)
@@ -580,7 +630,7 @@ export async function POST(req) {
     // locally-new phone is allowed to receive the opening bundle, prove that
     // it has no older conversation there. An unavailable check is treated as
     // prior history: the normal answer may continue, but never a cold reset.
-    if (lead.isNew === true) {
+    if (lead.isNew === true && !testing) {
         const prior = await readPriorConversationContext(phone, { occurredAt: body.occurredAt })
         if (prior.state === 'found') {
             lead = {
@@ -623,7 +673,7 @@ export async function POST(req) {
     let customer = null
     if (lead.stage === 'closed_won') {
         customer = { weddingId: lead.weddingId || null, ownerName: lead.name || null }
-    } else {
+    } else if (!testing) {
         customer = await findCustomerByPhone(phone)
     }
     if (customer) {
@@ -667,6 +717,7 @@ export async function POST(req) {
     // the chat stays with the bot. If it cannot be queued, it falls through to
     // the usual attachment handling and goes to Lord.
     if (body.mediaId && acceptsSamplePhoto({ lead, messageType }) && !isOwnMediaEcho(lead, messageType, Date.now())) {
+        if (testing) return complete({ ok: true, send: [TEST_PHOTO], sendText: TEST_PHOTO, handoff: false, noReply: false })
         const ack = samplePhotoAck(lead.designSample.kind)
         let received = null
         try {

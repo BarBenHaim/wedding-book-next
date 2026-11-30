@@ -11,6 +11,16 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.11 — the owner can try the bot as a lead
+
+From `SALES_AGENT_OWNER_PHONE`, "בדיקה" opens a test and "סיום" closes it
+(`salesAgent/ownerTestCore.js`, state in `sales_runtime/owner_test`). While open,
+his messages run as a new lead under `972500000999`; Make answers the phone that
+wrote (`contacts[].wa_id`). Digest, mute and draft commands still work. The test
+lead is deleted on open and close, closes by itself after two idle hours, and is
+skipped by follow-ups, the handoff sweep and the digest. Model calls and picture
+statistics do count.
+
 ## 30.11 — `/demo`, the one link the WhatsApp bot sends
 
 The bot had been sending leads to a demo event that no longer exists.

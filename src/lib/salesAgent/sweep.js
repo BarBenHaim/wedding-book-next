@@ -31,7 +31,7 @@
 // go to Lord as a list and stay his.
 
 import { MAX_ATTEMPTS } from './followupPolicy'
-import { HUMAN_PAUSE_HOURS } from './leadsCore'
+import { HUMAN_PAUSE_HOURS, isTestPhone } from './leadsCore'
 
 // How long after the customer's last message a lead counts as forgotten.
 // Long enough that a conversation still in motion is never swept up
@@ -114,7 +114,7 @@ export function findOrphans(leads, { nowMs = Date.now(), maxAttempts = MAX_ATTEM
 export function findStaleHandoffs(leads, { nowMs = Date.now(), afterHours = HUMAN_PAUSE_HOURS } = {}) {
     const cutoff = nowMs - afterHours * 3600 * 1000
     return (Array.isArray(leads) ? leads : []).filter(lead => {
-        if (!lead || !lead.phone) return false
+        if (!lead || !lead.phone || isTestPhone(lead.phone)) return false
         if (isClosed(lead.stage)) return false
         if (!lead.human) return false
         const since = msOf(lead.humanSince)

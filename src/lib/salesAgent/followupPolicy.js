@@ -33,6 +33,7 @@
 
 import { addDaysISO } from './prompt'
 import { followUpEvidence } from './followupEvidence'
+import { isTestPhone } from './leadsCore'
 
 export { followUpEvidence }
 
@@ -221,6 +222,7 @@ export function isInsideWhatsAppWindow(lead, nowMs = Date.now()) {
 
 export function isDueFollowUpCandidate(lead, todayISO, nowMs = Date.now()) {
     if (!lead?.followUpAt || !todayISO || lead.followUpAt > todayISO) return false
+    if (isTestPhone(lead.phone)) return false
     if (lead.customerDeferred === true && (!lead.customerCallbackAt || lead.customerCallbackAt > todayISO)) return false
     if (lead.stage === 'commit_later' && !lead.customerCallbackAt && !lead.callbackPromised) return false
     if (lead.callbackPromised && lead.callbackPromised >= todayISO) return false

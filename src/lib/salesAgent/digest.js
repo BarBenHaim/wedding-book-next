@@ -22,6 +22,7 @@
 
 import { relativeHe } from './leadsView'
 import { isVerifiedPayment } from './paymentTruth'
+import { isTestPhone } from './leadsCore'
 
 const DAY_MS = 86400000
 
@@ -69,6 +70,8 @@ function waitingLines(leads, limit = 4) {
  * @param {Array}  alerts       something broken that Lord has to know today
  */
 export function buildDigest(items = [], { todayISO, nowMs = Date.now(), experiments, gaps = [], alerts = [] } = {}) {
+    // The owner's own test chats are not business.
+    items = items.filter(l => !isTestPhone(l?.phone))
     const yISO = yesterdayISO(todayISO)
     const { start, end } = israelDayBounds(yISO)
     const inYesterday = ms => ms != null && ms >= start && ms < end

@@ -76,9 +76,18 @@ const mocks = vi.hoisted(() => ({
     sendInboundSequenceDirect: vi.fn(),
     scheduleCustomerCapture: vi.fn(),
     optOutCustomer: vi.fn(),
+    ownerTestActive: vi.fn(),
+    touchOwnerTest: vi.fn(),
+    startOwnerTest: vi.fn(),
+    stopOwnerTest: vi.fn(),
 }))
 
 vi.mock('@/lib/customerData', () => ({ optOutCustomer: mocks.optOutCustomer }))
+
+vi.mock('@/lib/salesAgent/ownerTest', () => ({
+    ownerTestActive: mocks.ownerTestActive, touchOwnerTest: mocks.touchOwnerTest,
+    startOwnerTest: mocks.startOwnerTest, stopOwnerTest: mocks.stopOwnerTest,
+}))
 
 vi.mock('@/lib/salesAgent/customerInbox', () => ({ scheduleCustomerCapture: mocks.scheduleCustomerCapture }))
 
@@ -292,6 +301,10 @@ beforeEach(async () => {
     mocks.sampleAlerts.mockResolvedValue([])
     mocks.draftAlerts.mockResolvedValue([])
     mocks.noteOwnerWrote.mockResolvedValue(undefined)
+    mocks.ownerTestActive.mockResolvedValue(false)
+    mocks.touchOwnerTest.mockResolvedValue(undefined)
+    mocks.startOwnerTest.mockResolvedValue(undefined)
+    mocks.stopOwnerTest.mockResolvedValue(undefined)
     mocks.cancelDraftsFor.mockResolvedValue(0)
     mocks.findCustomerByPhone.mockResolvedValue(null)
     mocks.isPausedForHuman.mockReturnValue(false)
@@ -2517,5 +2530,107 @@ describe('real opening runtime reaches the contextual reply policy', () => {
                 }),
             }),
         }))
+    })
+})
+
+describe('the owner trying the bot as a lead', () => {
+    const TEST_PHONE = '972500000999'
+    const owner = text => inbound({ phone: 'owner-token', from: 'owner-token', text })
+    const newLead = { isNew: true, stage: 'new', turns: [], followUpCount: 0, imagesSent: [], mediaSent: [] }
+
+    it.each([['בדיקה', 'startOwnerTest'], ['בדיקה.', 'startOwnerTest'], ['סיום', 'stopOwnerTest']])('answers "%s" as a command, without a model', async (text, call) => {
+        const result = await post(owner(text))
+        expect(mocks[call]).toHaveBeenCalledTimes(1)
+        expect(result.body.sendText).toContain('בדיקה')
+        expect(mocks.claimInboundEvent).toHaveBeenCalledWith(expect.objectContaining({ phone: 'owner-token' }))
+        expect(mocks.callClaude).not.toHaveBeenCalled()
+        expect(mocks.parseOwnerCommand).not.toHaveBeenCalled()
+    })
+
+    it('says so when the test could not be opened', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        mocks.startOwnerTest.mockRejectedValue(new Error('down'))
+        const result = await post(owner('בדיקה'))
+        expect(result.body.sendText).toContain('לא הצלחתי')
+    })
+
+    it('runs the owner message as a new lead under the test number while the test is open', async () => {
+        prepareDecisionPath()
+        mocks.ownerTestActive.mockResolvedValue(true)
+        mocks.getLead.mockResolvedValue({ ...newLead })
+        const result = await post(owner('מעניין אותי ספר ברכות לבר מצווה'))
+        expect(mocks.claimInboundEvent).toHaveBeenCalledWith(expect.objectContaining({ phone: TEST_PHONE }))
+        expect(mocks.getLead).toHaveBeenCalledWith(TEST_PHONE)
+        expect(mocks.decideSalesTurn).toHaveBeenCalledWith(expect.objectContaining({ lead: expect.objectContaining({ isNew: true }) }))
+        expect(result.body.sendText).toBe('model draft')
+        // An older chat in BusinessOS, or a customer record, must not turn the test lead into someone known.
+        expect(mocks.readPriorConversationContext).not.toHaveBeenCalled()
+        expect(mocks.findCustomerByPhone).not.toHaveBeenCalled()
+        expect(mocks.scheduleCustomerCapture).not.toHaveBeenCalled()
+        expect(mocks.noteOwnerWrote).toHaveBeenCalled()
+        expect(mocks.touchOwnerTest).toHaveBeenCalled()
+    })
+
+    it.each([
+        ['דוח', { action: 'digest', phone: null }],
+        ['שקט 0501234567', { action: 'pause', phone: '0501234567' }],
+        ['שלח 12', null],
+    ])('still obeys "%s" in the middle of a test', async (text, command) => {
+        mocks.ownerTestActive.mockResolvedValue(true)
+        mocks.parseOwnerCommand.mockReturnValue(command)
+        mocks.decideDraft.mockResolvedValue('בוצע')
+        mocks.listLeads.mockResolvedValue([])
+        await post(owner(text))
+        expect(mocks.claimInboundEvent).toHaveBeenCalledWith(expect.objectContaining({ phone: 'owner-token' }))
+        expect(mocks.callClaude).not.toHaveBeenCalled()
+    })
+
+    it('reads a bare command word in a test as something the lead said', async () => {
+        prepareDecisionPath()
+        mocks.ownerTestActive.mockResolvedValue(true)
+        mocks.parseOwnerCommand.mockReturnValue({ action: 'pause', phone: null })
+        await post(owner('stop'))
+        expect(mocks.claimInboundEvent).toHaveBeenCalledWith(expect.objectContaining({ phone: TEST_PHONE }))
+    })
+
+    it('keeps the owner commands when no test is open', async () => {
+        const result = await post(owner('היי'))
+        expect(mocks.claimInboundEvent).toHaveBeenCalledWith(expect.objectContaining({ phone: 'owner-token' }))
+        expect(mocks.parseOwnerCommand).toHaveBeenCalledWith('היי')
+        expect(result.body.sendText).toBe('')
+        expect(mocks.callClaude).not.toHaveBeenCalled()
+    })
+
+    it('treats the owner as the owner when the test state cannot be read', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        mocks.ownerTestActive.mockRejectedValue(new Error('down'))
+        await post(owner('היי'))
+        expect(mocks.claimInboundEvent).toHaveBeenCalledWith(expect.objectContaining({ phone: 'owner-token' }))
+        expect(mocks.callClaude).not.toHaveBeenCalled()
+    })
+
+    it('ignores the echo of its own answer during a test', async () => {
+        mocks.ownerTestActive.mockResolvedValue(true)
+        const result = await post(inbound({ businessPhone: 'business-token', from: 'business-token', to: 'owner-token', phone: 'owner-token', text: 'model draft', field: 'smb_message_echoes' }))
+        expect(mocks.setHuman).not.toHaveBeenCalled()
+        expect(mocks.callClaude).not.toHaveBeenCalled()
+        expect(result.body.shouldSend).toBe(false)
+    })
+
+    it('answers a sample photo in a test without queuing a drawing', async () => {
+        mocks.ownerTestActive.mockResolvedValue(true)
+        mocks.getLead.mockResolvedValue({ ...newLead, isNew: false, stage: 'engaged', designSample: { kind: 'sign', status: 'offered', offeredAt: Date.now() } })
+        const result = await post(inbound({ phone: 'owner-token', from: 'owner-token', messageType: 'image', mediaId: 'media-token' }))
+        expect(mocks.receiveSamplePhoto).not.toHaveBeenCalled()
+        expect(mocks.notifyOwnerOfPhoto).not.toHaveBeenCalled()
+        expect(result.body.sendText).toContain('בבדיקה')
+    })
+
+    it('leaves a customer who writes the word as a customer', async () => {
+        prepareDecisionPath()
+        await post(inbound({ text: 'בדיקה' }))
+        expect(mocks.startOwnerTest).not.toHaveBeenCalled()
+        expect(mocks.ownerTestActive).not.toHaveBeenCalled()
+        expect(mocks.claimInboundEvent).toHaveBeenCalledWith(expect.objectContaining({ phone: 'test-phone-token' }))
     })
 })
