@@ -30,3 +30,12 @@
 
 .arrow:focus-visible { outline: 3px solid #ffb938; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .arrow { transition: none; } }
+
+/* the public sample book: the way on to the blessing page */
+.demo { position: relative; z-index: 10; display: grid; justify-items: center; gap: 12px; padding: 0 16px 22px; }
+.demoWrite {
+    display: flex; align-items: center; justify-content: center; width: min(100%, 340px); min-height: 54px; border-radius: 16px;
+    font-size: 19px; font-weight: 700; color: #fff3d4; background: var(--wt-primary); border: 2px solid #d9b265; box-shadow: 0 0 0 1px #86621f, 0 10px 18px -8px rgba(30, 16, 66, .7);
+}
+.demoBack { font-size: 15px; font-weight: 500; color: #52247f; text-decoration: underline; text-underline-offset: 4px; }
+.demoWrite:focus-visible, .demoBack:focus-visible { outline: 3px solid #ffb938; outline-offset: 3px; }

@@ -520,7 +520,7 @@ describe('the funnel mechanism', () => {
         const { decision, result } = turn('בר מצווה', { isNew: false, stage: 'opening_completed' })
         expect(decision).toMatchObject({ intent: 'event_answer', nextBestAction: 'show_workflow' })
         expect(result.messages).toHaveLength(1)
-        expect(result.messages[0]).toContain('/photo')
+        expect(result.messages[0]).toContain('app.weddingtales.co.il/demo')
         expect(result.messages[0]).not.toMatch(/690|990|רוצה שאפתח/)
         expect(result.messages[0].length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
         expect(result.image).toBeNull()
@@ -532,7 +532,7 @@ describe('the funnel mechanism', () => {
         const { result } = turn('חתונה בפברואר', { isNew: false, imagesSent: ['book_wedding'] }, { celebrantName: 'נועה ודן' })
         expect(result.messages[0]).not.toContain('שם')
         expect(result.image).toBeNull()
-        expect(result.messages[0]).toContain('/photo')
+        expect(result.messages[0]).toContain('app.weddingtales.co.il/demo')
     })
 
     it('can show the workflow when the event is known but still answers questions first', () => {
@@ -549,7 +549,7 @@ describe('the funnel mechanism', () => {
         const { decision, result } = turn('בת מצווה', lead)
         expect(decision.nextBestAction).toBe('show_workflow')
         expect(result.messages[0]).not.toContain('690')
-        expect(result.messages[0]).toContain('/photo')
+        expect(result.messages[0]).toContain('app.weddingtales.co.il/demo')
         expect(result.messages[0]).not.toContain('שאפתח')
     })
 

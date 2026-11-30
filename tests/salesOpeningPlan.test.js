@@ -27,7 +27,7 @@ describe('proof-first opening plan', () => {
         expect(result.qualificationTarget).toBe('eventTypeAndDate')
         expect(result.mediaParts.map(part => part.key)).toEqual(['cover_personalised', 'book_open_spread'])
         expect(result.mediaParts.map(part => part.order)).toEqual([2, 3])
-        expect(result.closingText).toContain(DEMO.writeBlessing)
+        expect(result.closingText).toContain(DEMO.link)
         expect(result.closingText).toContain('לאיזה אירוע ומתי')
         expect(result.closingText.match(/\?/g)).toHaveLength(1)
         expect(JSON.stringify(result)).not.toMatch(/phone|customerText|972\d{6}/i)
@@ -56,7 +56,7 @@ describe('proof-first opening plan', () => {
 
         const known = planFor({ lead: { isNew: true, eventType: 'bar_mitzvah', eventDate: '2026-11-05' } })
         expect(known.qualificationTarget).toBeNull()
-        expect(known.closingText).toContain(DEMO.writeBlessing)
+        expect(known.closingText).toContain(DEMO.link)
         expect(known.closingText).not.toContain('?')
     })
 

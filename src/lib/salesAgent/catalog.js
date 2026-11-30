@@ -58,12 +58,17 @@ export const BUSINESS = {
     shop: 'https://weddingtales.co.il',
 }
 
-// The live demo event — the strongest sales asset there is. The agent is
-// told to send it early, because a parent who writes a blessing on their
-// own phone has already imagined their own event.
+// The live demo — the strongest sales asset there is. The agent is told to
+// send it early, because a parent who writes a blessing on their own phone
+// has already imagined their own event. `link` is the one address a lead
+// gets: a page that opens a sample book to flip and the guest's blessing page.
+// Until 30.11.2026 this pointed at an event that had been deleted.
+const DEMO_EVENT = 'https://app.weddingtales.co.il/wedding/dT0ZBrV4doQag3eHBNPL'
 export const DEMO = {
-    writeBlessing: 'https://app.weddingtales.co.il/wedding/0oeixSvNuY9uKEmZ0GVg/photo',
-    label: 'אירוע דמו אמיתי — אפשר לכתוב ברכה ולהעלות תמונה מהטלפון',
+    link: 'https://app.weddingtales.co.il/demo',
+    blessingPage: `${DEMO_EVENT}/photo?dv=book`,
+    sampleBook: `${DEMO_EVENT}/book/38bb66f2-831d-4023-aa8f-da7a635e6dc1`,
+    label: 'ספר לדוגמה לדפדוף, וכתיבת ברכה מהטלפון כמו אורח',
 }
 
 // Bar mitzvah is the commercial focus (see the landing page). The same
@@ -162,7 +167,7 @@ export const MEDIA = {
     // which is the specific hesitation sitting between the cheap package
     // and the one that pays.
     upload_screen: {
-        url: `${ORIGIN}/imgs/portfolio/shared/upload-screen.jpg`,
+        url: `${ORIGIN}/imgs/portfolio/shared/upload-screen-book.jpg`,
         caption: 'ככה זה נראה לאורח: סורק QR, כותב ברכה, מוסיף תמונה. בלי אפליקציה ובלי הרשמה',
         when: 'כל אירוע, כששואלים איך זה עובד לאורחים, אם צריך אפליקציה, או חוששים שזה מסובך למבוגרים',
     },

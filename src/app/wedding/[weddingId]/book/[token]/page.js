@@ -41,6 +41,8 @@ import BookBackCoverTemplate from '@/components/BookBackCoverTemplate/BookBackCo
 import defaultStyle, { resolveInteriorDesign, withNoCropOverride } from '@/app/wedding/[weddingId]/viewer/defaultStyle'
 import { listPresets, resolvePreset, filterPresetsByEventType, BUILTIN_PRESETS } from '@/lib/studioPresets'
 import { adoptSurfaceKeepCover } from '@/lib/presetFilters'
+import { visibleBookEntries } from '@/lib/demoBook'
+import { getSubmissions } from '@/lib/mySubmissions'
 import { applyPresetClean } from '@/lib/bookDesignSchema'
 import { NextIntlClientProvider } from 'next-intl'
 import { getMessages } from '@/i18n/getMessages'
@@ -101,7 +103,9 @@ export default function DigitalEditionPage() {
                 // imageUrl = photoUrl = whichever field actually holds the
                 // URL, so every book layout (which reads entry.imageUrl)
                 // renders it.
-                const normalized = list.map(e => {
+                // The sample book that leads flip through shows each visitor only the samples and their own tries.
+                const shown = visibleBookEntries(w, list, getSubmissions(weddingId).map(s => s.id))
+                const normalized = shown.map(e => {
                     const real = e.imageUrl || e.photoUrl
                     return real ? { ...e, imageUrl: real, photoUrl: real } : e
                 })
@@ -347,7 +351,8 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
             // strip itself was dropped — the book now uses that
             // recovered height to grow toward the full viewport on
             // mobile. Total ≈ 160-180px reserved.
-            const vh = window.innerHeight - (embedded ? 120 : 180)
+            // The sample book has two links under the controls.
+            const vh = window.innerHeight - (embedded ? 120 : 180) - (wedding?.isDemo === true ? 96 : 0)
             const isWide = vw >= (embedded ? 680 : 900)
             // Wide screen: two pages side-by-side. Each page can be
             // up to 48% of viewport width. The book is square (Lulu
@@ -359,7 +364,9 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
             const target = Math.min(targetByWidth, vh)
             // Floor to pixel + minimum 320 so flipbook stays usable
             // on tiny screens.
-            const size = Math.max(320, Math.floor(target))
+            // The sample book may go smaller: its links must stay on a short screen
+            // (a browser opened from WhatsApp), and this screen does not scroll.
+            const size = Math.max(wedding?.isDemo === true ? 250 : 320, Math.floor(target))
             setPageSize({ w: size, h: size, isPortrait: !isWide })
         }
         recalc()
@@ -1071,7 +1078,15 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
                 sticks across devices and into production. (Reversal of
                 the earlier "studio is the sole source of truth"
                 decision, per 2026 product request.) */}
-            {!embed && <PresetStrip presets={presets} activeStyle={styleSettings} onApply={applyPreset} noCrop={noPhotoCrop} />}
+            {/* A pick here is saved for everyone, so the public sample book offers none. */}
+            {!embed && wedding.isDemo !== true && <PresetStrip presets={presets} activeStyle={styleSettings} onApply={applyPreset} noCrop={noPhotoCrop} />}
+
+            {wedding.isDemo === true && (
+                <div className={hall.demo}>
+                    <a className={hall.demoWrite} href={`/wedding/${weddingId}/photo?dv=book`}>לכתוב ברכה, כמו אורח</a>
+                    <a className={hall.demoBack} href='/demo'>חזרה לדף ההדגמה</a>
+                </div>
+            )}
 
             {shareToast && (
                 <div

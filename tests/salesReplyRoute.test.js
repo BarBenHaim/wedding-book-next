@@ -2442,7 +2442,7 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         expect(result.body.openingMediaParts).toEqual([])
         expect(result.body.openingMediaCount).toBe(0)
         expect(result.body.postOpeningText).toBe('')
-        expect(result.body.sendText).not.toContain('/photo')
+        expect(result.body.sendText).not.toContain('app.weddingtales.co.il/demo')
         expect(mocks.buildOpeningPlan).not.toHaveBeenCalled()
         expect(mocks.completeSuccessfulExchange).toHaveBeenCalledTimes(1)
     })
@@ -2461,7 +2461,7 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         expect(mocks.buildOpeningPlan).toHaveBeenCalledWith(expect.objectContaining({
             lead: expect.objectContaining({ eventType: 'bar_mitzvah', eventDate: '2026-12-15' }),
         }))
-        expect(result.body.postOpeningText).toContain('/photo')
+        expect(result.body.postOpeningText).toContain('app.weddingtales.co.il/demo')
         expect(result.body.postOpeningText).not.toMatch(/לאיזה אירוע|מתי האירוע|מתי הוא מתקיים/)
         expect(result.body.openingSequenceParts.map(part => part.kind)).toEqual(['text', 'image', 'image', 'text'])
         expect(result.body.openingSequenceParts.map(part => part.order)).toEqual([1, 2, 3, 4])

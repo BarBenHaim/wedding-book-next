@@ -75,7 +75,7 @@ export function buildOpeningPlan({ lead = {}, decision = {}, settings = {}, libr
     const target = qualificationTarget(lead)
     const question = qualificationQuestion(target)
     const closingText = [
-        `אפשר גם לנסות בעצמך איך אורח מעלה ברכה ותמונה: ${DEMO.writeBlessing}`,
+        `אפשר גם לדפדף בספר לדוגמה ולנסות לכתוב ברכה כמו אורח: ${DEMO.link}`,
         question,
     ].filter(Boolean).join('\n\n')
     const mediaParts = selectMedia({ lead, settings, library, stats }).map((key, index) => ({

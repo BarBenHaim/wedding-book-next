@@ -260,7 +260,7 @@ describe('preserve prior timing through factual questions', () => {
     it('does not push price or checkout just because the event was identified', () => {
         const { decision, result } = turn('בר מצווה בעוד חודש', { isNew: false, stage: 'engaged', turns: [] }, { eventDate: '2026-11-04' })
         expect(decision.nextBestAction).toBe('show_workflow')
-        expect(result.messages[0]).toContain('/photo')
+        expect(result.messages[0]).toContain('app.weddingtales.co.il/demo')
         expect(result.messages[0]).not.toMatch(/690|990|שאפתח|מתי האירוע/)
         expect(result.stage).toBe('engaged')
     })

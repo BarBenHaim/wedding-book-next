@@ -11,6 +11,23 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.11 — `/demo`, the one link the WhatsApp bot sends
+
+The bot had been sending leads to a demo event that no longer exists.
+
+- `DEMO.link` (`salesAgent/catalog.js`) is `/demo` (`app/demo`): a sample book
+  to flip and the new blessing page (`?dv=book`), both on the event `ariel`
+  (`dT0ZBrV4doQag3eHBNPL`, `isDemo: true`). Deleting that event breaks the bot.
+- On an `isDemo` event the digital book shows only `demo-entry-*` blessings and
+  the ones sent from this device (`lib/demoBook.js`), offers no design strip
+  (a pick is saved for everyone) and links to the blessing page; the thank-you
+  screen links back to the book. The filter is presentation, not access control.
+- `/demo` left the redirect list in `next.config.mjs`.
+- The ad button's text names the event, so a new lead's first answer is
+  `show_workflow`; it now greets and explains before the link.
+- Asking for an example, a video or the inside adds the link in code
+  (`owesDemoLink`), so it does not depend on the model.
+
 ## 27.11 — a new blessing page: writing straight onto the book's page
 
 Opt-in only: an event gets it with `designVariant: 'book'` (chosen in

@@ -339,7 +339,7 @@ function nextAction(intent, lead, incomingText) {
     if (intent === 'general'
         && lead?.eventType
         && !pricesStated(lead)
-        && !assistantTexts(lead).some(text => text.includes(DEMO.writeBlessing))
+        && !assistantTexts(lead).some(text => text.includes(DEMO.link))
         && !isQuestion(incomingText)
         && ['new', 'opening_completed', 'engaged', undefined, null, ''].includes(lead?.stage)) {
         return 'show_workflow'
@@ -547,7 +547,11 @@ const CALL_LINE = () => `ואם נוח יותר בטלפון, ${OWNER()} יחז�
 function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'show_workflow') {
         const dateQuestion = parsed.eventDate || lead.eventDate ? '' : ' מתי האירוע?'
-        return `אפשר לנסות כאן איך האורחים כותבים ברכה ומצרפים תמונה מהטלפון: ${DEMO.writeBlessing}${dateQuestion}`
+        // The ad button lands here, so for a new lead this is the whole first impression.
+        const opening = lead?.isNew === true
+            ? 'היי, כיף שכתבתם 😊 האורחים סורקים QR, כותבים ברכה ומצרפים תמונה, והכול הופך לספר בכריכה קשה. '
+            : ''
+        return `${opening}דפדפו כאן בספר לדוגמה ונסו לכתוב ברכה: ${DEMO.link}${dateQuestion}`
     }
     if (decision.nextBestAction === 'respect_timing') return customerWillReturn(incomingText)
         ? 'כמובן, נמתין שתפנו אלינו כשתרצו להמשיך.'
@@ -973,7 +977,26 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         result.image = null
         result.openingMediaKeys = []
     }
+    if (owesDemoLink({ result, decision, incomingText })) {
+        const last = result.messages.length - 1
+        result.messages = result.messages.map((m, i) => i === last ? `${m} לדפדוף בספר לדוגמה: ${DEMO.link}` : m)
+    }
     return applyCustomerTiming({ result, decision, lead, incomingText })
+}
+
+// Someone who asks to see the book gets the demo link whether or not the model
+// remembered it (30.11: "יש סרטון של הספר מבפנים?" was answered with "אין").
+// A question about the sign sample is not about the book.
+const ASKS_TO_SEE = /דוגמ|סרטון|וידאו|מבפנים|לדפדף/
+function owesDemoLink({ result, decision, incomingText }) {
+    const asked = normalizedText(incomingText)
+    if (!ASKS_TO_SEE.test(asked) || /שלט/.test(asked)) return false
+    if (result.handoff || !result.messages?.length) return false
+    if (['close_lost', 'send_payment_link', 'diagnose_checkout'].includes(decision.nextBestAction)) return false
+    // A new lead's opening messages end with the link; saying it twice reads as a machine.
+    if (decision.openingBundleRequired && ['general', 'process', 'event_answer', 'price'].includes(decision.intent)
+        && ['answer_then_qualify', 'answer', 'present_offer', 'quote_price'].includes(decision.nextBestAction)) return false
+    return !result.messages.some(m => m.includes(DEMO.link))
 }
 
 export default decideSalesTurn
