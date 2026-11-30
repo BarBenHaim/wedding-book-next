@@ -44,10 +44,13 @@ describe('admin weddings GET returns what the editors write', () => {
         const writable = [...allowed.matchAll(/'([a-zA-Z]+)'/g)].map(m => m[1])
         // `key,` matches a shorthand property (weddingDate, amountPaid,
         // currency are computed above and spread in by name).
-        // bookDesign is the one deliberate omission: it is the heavy
-        // object, and the list carries the derived `hasDesign` instead.
+        // The deliberate omissions are the design fields. The two designs are
+        // heavy objects (the list carries the derived `hasDesign`/`hasCover`),
+        // and all three are written by the book viewer, which reads them from
+        // the document itself, never from this list.
+        const VIEWER_OWNED = ['bookDesign', 'coverDesign', 'bookDesignPresetId']
         const dropped = writable.filter(
-            k => !new RegExp(`\\b${k}\\s*[,:]`).test(returned) && !['bookDesign'].includes(k),
+            k => !new RegExp(`\\b${k}\\s*[,:]`).test(returned) && !VIEWER_OWNED.includes(k),
         )
         expect(dropped, `writable but never returned: ${dropped.join(', ')}`).toEqual([])
     })

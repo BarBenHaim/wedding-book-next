@@ -350,6 +350,7 @@
     "exportError": "PDF generation error: {error}",
     "downloadPdf": "Download PDF — {format}",
     "closeWindow": "Close window",
+    "designSaveFailed": "Your change was not saved. Check the connection and try again.",
     "sendToPrint": "Send to print",
     "printStatusGenerating": "Generating PDFs...",
     "printStatusUploading": "Uploading files...",

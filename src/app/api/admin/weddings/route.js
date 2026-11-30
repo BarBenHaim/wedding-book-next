@@ -251,6 +251,10 @@ export async function PATCH(req) {
             // surgically reset stray fields (e.g. a stuck fontWeight:700)
             // without replacing the whole design.
             'bookDesign',
+            // The viewer's design saves for the super-admin: the cover, and the
+            // link between the interior and a studio preset. The database rules
+            // let only the couple write these from the browser.
+            'coverDesign', 'bookDesignPresetId',
             // "Don't crop photos" (album mode). Kept OUTSIDE bookDesign on
             // purpose: every preset pick rewrites bookDesign wholesale, so a
             // photoFit stored in there would be silently reset. Overlaid onto
@@ -413,10 +417,30 @@ export async function PATCH(req) {
                 continue
             }
 
+            if (key === 'coverDesign') {
+                // As the viewer sends it. A data: picture is an upload that
+                // failed, and does not belong in the document.
+                if (v && typeof v === 'object' && !Array.isArray(v) && JSON.stringify(v).length < 12000
+                    && !String(v.coverImage || '').startsWith('data:')) {
+                    clean[key] = v
+                }
+                continue
+            }
+
+            if (key === 'bookDesignPresetId') {
+                if (v === null) clean[key] = null
+                else if (typeof v === 'string' && v.length > 0 && v.length < 120) clean[key] = v
+                continue
+            }
+
             // string fields: trim; '' → null
             if (typeof v === 'string') v = v.trim()
             clean[key] = v === '' || v == null ? null : v
         }
+
+        // The preset link describes the book design: it never moves for one
+        // that was dropped above.
+        if (Object.prototype.hasOwnProperty.call(patch, 'bookDesign') && !clean.bookDesign) delete clean.bookDesignPresetId
 
         if (Object.keys(clean).length === 0) {
             return NextResponse.json({ error: 'No valid fields in patch' }, { status: 400 })
@@ -431,8 +455,11 @@ export async function PATCH(req) {
         const updatedFields = Object.keys(clean)
         await ref.set({ ...clean, updatedAt: FieldValue.serverTimestamp() }, { merge: true })
 
+        // A design change says nothing about a payment, and the viewer sends one
+        // for every slider move: leave the sales lead alone.
+        const designOnly = updatedFields.every(field => ['bookDesign', 'bookDesignPresetId', 'coverDesign'].includes(field))
         let reconciliation = 'not_applicable'
-        try {
+        if (!designOnly) try {
             const complete = await ref.get()
             const result = await reconcileWeddingSale(weddingId, complete.data() || {}, { closeLeadOnPurchase })
             if (result.action === 'closed') reconciliation = 'closed'

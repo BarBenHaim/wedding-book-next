@@ -11,6 +11,18 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.11 — the owner's design changes on a customer's book are saved
+
+The viewer wrote them from the browser, the rules let only the couple write the
+event document, and the failure was silent (a cover uploaded for a customer sat in
+storage and never reached the book). `lib/designSave.js`: a super-admin save goes
+through `PATCH /api/admin/weddings` (`coverDesign`, `bookDesignPresetId` added;
+design-only patches skip sale reconciliation), one at a time; the couple still
+writes directly. Every cover upload gets a new file name, because storage rules
+refuse writing over a file. A failed save shows a red notice in the viewer.
+
+---
+
 ## 30.11 — a message the bot cannot read
 
 Make passes `text.body` only, so a button tap or an unsupported type arrives

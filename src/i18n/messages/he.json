@@ -350,6 +350,7 @@
     "exportError": "שגיאה ביצירת ה-PDF: {error}",
     "downloadPdf": "הורדת PDF — {format}",
     "closeWindow": "סגור חלון",
+    "designSaveFailed": "השינוי לא נשמר. בדקו את החיבור ונסו שוב.",
     "sendToPrint": "שליחה להדפסה",
     "printStatusGenerating": "מייצר קבצי PDF...",
     "printStatusUploading": "מעלה קבצים...",

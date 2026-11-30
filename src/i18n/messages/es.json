@@ -350,6 +350,7 @@
     "exportError": "Error generando PDF: {error}",
     "downloadPdf": "Descargar PDF — {format}",
     "closeWindow": "Cerrar ventana",
+    "designSaveFailed": "El cambio no se guardó. Comprueba la conexión e inténtalo de nuevo.",
     "sendToPrint": "Enviar a imprimir",
     "printStatusGenerating": "Generando PDFs...",
     "printStatusUploading": "Subiendo archivos...",

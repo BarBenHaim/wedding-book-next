@@ -85,3 +85,52 @@ describe('admin wedding payment reconciliation', () => {
         expect(harness.reconcileWeddingSale).not.toHaveBeenCalled()
     })
 })
+
+// The viewer saves the super-admin's design changes here: the database rules let only
+// the couple write their own event from the browser.
+describe('admin design saves', () => {
+    const stored = () => harness.weddings.get('wed-test-one')
+    const save = patch => PATCH(request({ weddingId: 'wed-test-one', patch }))
+    const cover = { coverImage: 'https://files.example.test/o/cover-1.png', coverImageScale: 128, coverTitle: 'ספר הברכות', coverSubtitle: null }
+
+    it('saves the cover as sent, and says so', async () => {
+        const response = await save({ coverDesign: cover })
+        expect(response.status).toBe(200)
+        expect(stored().coverDesign).toEqual(cover)
+        expect((await response.json()).updated).toEqual(['coverDesign'])
+        expect(harness.setCalls[0].options).toEqual({ merge: true })
+    })
+
+    it('saves a book design together with its preset link, and can clear the link', async () => {
+        await save({ bookDesign: { template: 'classic' }, bookDesignPresetId: 'studio_abc123' })
+        expect(stored()).toMatchObject({ bookDesign: { template: 'classic' }, bookDesignPresetId: 'studio_abc123' })
+        const response = await save({ bookDesign: { template: 'classic', fontColor: '#111111' }, bookDesignPresetId: null })
+        expect(stored().bookDesignPresetId).toBe(null)
+        expect((await response.json()).updated).toEqual(['bookDesign', 'bookDesignPresetId'])
+    })
+
+    it('refuses a picture that was never uploaded, and a cover that is not a design', async () => {
+        for (const bad of [{ coverImage: 'data:image/png;base64,AAAA' }, 'dark', [cover], null, { coverTitle: 'א'.repeat(13000) }]) {
+            const response = await save({ coverDesign: bad })
+            expect(response.status).toBe(400)
+        }
+        expect(harness.setCalls).toHaveLength(0)
+    })
+
+    it('never moves the preset link for a book design it did not save', async () => {
+        const response = await save({ bookDesign: { note: 'x'.repeat(13000) }, bookDesignPresetId: null })
+        expect(response.status).toBe(400)
+        expect(harness.setCalls).toHaveLength(0)
+    })
+
+    it('does not touch the sales lead for a design change', async () => {
+        const response = await save({ coverDesign: cover, bookDesign: { template: 'classic' }, bookDesignPresetId: null })
+        expect(harness.reconcileWeddingSale).not.toHaveBeenCalled()
+        expect((await response.json()).reconciliation).toBe('not_applicable')
+    })
+
+    it('still reconciles when a payment detail changes along with a design', async () => {
+        await save({ coverDesign: cover, amountPaid: 1090 })
+        expect(harness.reconcileWeddingSale).toHaveBeenCalledTimes(1)
+    })
+})

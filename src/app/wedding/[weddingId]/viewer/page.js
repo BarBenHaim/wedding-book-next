@@ -22,6 +22,7 @@ import BookBackCoverTemplate from '@/components/BookBackCoverTemplate/BookBackCo
 import { expandBookPages } from '@/lib/bookPages'
 import { entryIdsOnPage } from '@/lib/bookPageIndex'
 import { isBlankPage } from '@/lib/entryKinds'
+import { coverUploadPath, writeDesign } from '@/lib/designSave'
 import PrintOrderModal from '@/components/PrintOrderModal/PrintOrderModal'
 import { getEntries } from '../../../../lib/classifyMedia'
 import defaultStyle, { resolveInteriorDesign } from '@/app/wedding/[weddingId]/viewer/defaultStyle'
@@ -254,8 +255,13 @@ function BookViewerInner({ onLocaleDiscovered }) {
     const [isGenerating, setIsGenerating] = useState(false)
     const [showPrintModal, setShowPrintModal] = useState(false)
     const [printStatus, setPrintStatus] = useState('idle') // 'idle' | 'generating' | 'uploading' | 'ordering' | 'done' | 'error'
-    const [saveStatus, setSaveStatus] = useState('idle') // 'idle' | 'saving' | 'saved'
+    const [saveStatus, setSaveStatus] = useState('idle') // 'idle' | 'saving' | 'saved' | 'error'
     const saveTimerRef = useRef(null)
+    const showSaved = useCallback(() => {
+        setSaveStatus('saved')
+        // A failure that arrives within these 2.5 s stays on the screen.
+        setTimeout(() => setSaveStatus(s => (s === 'saved' ? 'idle' : s)), 2500)
+    }, [])
 
     // ── Auto-export (super-admin "Download PDFs") ─────────────────────────────
     // If the URL has ?autoExport=<formatId>, we generate the PDFs in that
@@ -485,9 +491,7 @@ function BookViewerInner({ onLocaleDiscovered }) {
         try {
             const blob = await (await fetch(coverImg)).blob()
             const mime = blob.type || 'image/jpeg'
-            const ext = mime.split('/')[1] || 'jpg'
-            const path = `weddings/${weddingId}/cover.${ext}`
-            const fileRef = ref(storage, path)
+            const fileRef = ref(storage, coverUploadPath(weddingId, mime))
             await uploadBytes(fileRef, blob, { contentType: mime })
             const url = await getDownloadURL(fileRef)
             return url
@@ -533,19 +537,19 @@ function BookViewerInner({ onLocaleDiscovered }) {
                     )
                     payload.bookDesignPresetId = match?.id || null
                 }
-                await setDoc(
-                    doc(db, 'weddings', weddingId),
+                await writeDesign({
+                    weddingId,
                     payload,
-                    { merge: true }
-                )
-                setSaveStatus('saved')
-                setTimeout(() => setSaveStatus('idle'), 2500)
+                    user: auth.currentUser,
+                    writeDirect: data => setDoc(doc(db, 'weddings', weddingId), data, { merge: true }),
+                })
+                showSaved()
             } catch (err) {
                 console.error('Failed to save design:', err?.message || err)
-                setSaveStatus('idle')
+                setSaveStatus('error')
             }
         }, 800)
-    }, [weddingId, migrateCoverImageIfNeeded, livePresets])
+    }, [weddingId, migrateCoverImageIfNeeded, livePresets, showSaved])
 
     // Toggle "don't crop photos" for THIS wedding. Written to the wedding
     // doc's top level — deliberately not into bookDesign, which every
@@ -574,15 +578,14 @@ function BookViewerInner({ onLocaleDiscovered }) {
                     body: JSON.stringify({ weddingId, patch: { noPhotoCrop: value } }),
                 })
                 if (!res.ok) throw new Error(`save failed (${res.status})`)
-                setSaveStatus('saved')
-                setTimeout(() => setSaveStatus('idle'), 2500)
+                showSaved()
             } catch (err) {
                 console.error('Failed to save photo-crop setting:', err?.message || err)
                 setWeddingDoc(prev)
-                setSaveStatus('idle')
+                setSaveStatus('error')
             }
         },
-        [weddingId, weddingDoc]
+        [weddingId, weddingDoc, showSaved]
     )
 
     // handleStyleChange routes updates by mode: cover edits flow into
@@ -950,6 +953,13 @@ function BookViewerInner({ onLocaleDiscovered }) {
                         <b>{getMessages(locale).header.designBook}</b>
                         <i />
                     </div>
+                    {/* Here and not in the side panel: a phone has no side
+                        panel, and a change that was not saved must be seen. */}
+                    {saveStatus === 'error' && (
+                        <p role='alert' className='absolute top-3 inset-x-3 z-40 mx-auto max-w-md rounded-xl bg-red-700 px-4 py-2 text-center text-sm font-bold text-white shadow-lg'>
+                            {t('designSaveFailed')}
+                        </p>
+                    )}
                     <div
                         ref={attachBook}
                         className={`relative shrink-0 ${room.book}`}

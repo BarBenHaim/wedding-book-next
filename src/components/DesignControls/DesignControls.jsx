@@ -5,6 +5,7 @@ import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage
 import { getAuth, onAuthStateChanged } from 'firebase/auth'
 import { storage, app as firebaseApp } from '@/lib/firebaseClient'
 import { isSuperAdmin } from '@/lib/superAdmin'
+import { coverUploadPath } from '@/lib/designSave'
 import { heebo, frankRuhl, notoHebrew, gveretLevin, playpenSansHebrew } from '@/app/fonts'
 import { getMessages } from '@/i18n/getMessages'
 import { dirFor, normalizeLocale } from '@/i18n/locales'
@@ -425,9 +426,7 @@ export default function DesignControls({
             setUploadingCover(true)
             try {
                 const mime = file.type || 'image/jpeg'
-                const ext = mime.split('/')[1] || 'jpg'
-                const path = `weddings/${weddingId}/cover.${ext}`
-                const fileRef = storageRef(storage, path)
+                const fileRef = storageRef(storage, coverUploadPath(weddingId, mime))
                 await uploadBytes(fileRef, file, { contentType: mime })
                 const url = await getDownloadURL(fileRef)
                 onChange({ ...settings, coverImage: url })
