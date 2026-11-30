@@ -4,7 +4,9 @@
 //
 // Super-admin tool that renders every book page to a single 20×20 cm JPG at
 // print resolution and bundles them as a ZIP, ready to drop into Picabook
-// (picabook.co.il) — the square book ("ספר ריבועי", 20×20).
+// (picabook.co.il): the page count already in Picabook's steps of 4
+// (lib/picabookLayout) and the hard cover as one wraparound picture
+// (lib/picabookCover).
 //
 // ── Picabook's documented full-page workflow (from their site) ──
 // Picabook is an online editor + a downloadable "Picabook Designer". Per their
@@ -25,7 +27,8 @@
 //
 // ── File spec ──
 // 20×20 cm net + 2 mm bleed = 2410 × 2410 px, JPG, sRGB, 300 DPI. Files named
-// 001.jpg, 002.jpg, … in book reading order; optional cover.jpg + cover_back.jpg.
+// 001.jpg, 002.jpg, … in book reading order; manifest.json; optional
+// cover_wrap.jpg (the whole cover) + cover.jpg + cover_back.jpg.
 
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { useParams } from 'next/navigation'
@@ -41,6 +44,8 @@ import BookBackCoverTemplate from '@/components/BookBackCoverTemplate/BookBackCo
 import defaultStyle, { withNoCropOverride } from '@/app/wedding/[weddingId]/viewer/defaultStyle'
 import { applyPresetClean } from '@/lib/bookDesignSchema'
 import { expandBookPages } from '@/lib/bookPages'
+import { picabookLayout, PICABOOK_MAX, PICABOOK_STEP } from '@/lib/picabookLayout'
+import { buildCoverWrap, coverWrapGeometry } from '@/lib/picabookCover'
 import { measureAspect } from '@/lib/useImageAspect'
 import {
     Printer, Lock, CheckCircle2, Loader2, AlertTriangle,
@@ -72,10 +77,35 @@ const FULL_PX = PAGE_PX + 2 * BLEED_PX // ≈ 2410 px, full bled square canvas
 const SAFE_INSET_MM = 8          // keep faces/text this far from edges
 const PICABOOK_URL = 'https://www.picabook.co.il/HE-IL/Albums.asp?type=0'
 
-// Picabook albums are even-page from 24 up. We let the operator pick 24–140
-// in steps of 2 so the count is always valid.
-const MIN_PAGES = 24
-const MAX_PAGES = 140
+// The two cover captures joined into Picabook's one wraparound picture.
+async function wrapCover(frontBlob, backBlob, rtl) {
+    const g = coverWrapGeometry(FULL_PX)
+    const face = async blob => {
+        const bitmap = await createImageBitmap(blob)
+        const canvas = document.createElement('canvas')
+        canvas.width = g.face.width
+        canvas.height = g.face.height
+        const ctx = canvas.getContext('2d')
+        // fill the face and cut the overflow evenly (the face is a hair taller than wide)
+        const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height)
+        const w = bitmap.width * scale
+        const h = bitmap.height * scale
+        ctx.imageSmoothingQuality = 'high'
+        ctx.drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
+        return ctx.getImageData(0, 0, canvas.width, canvas.height)
+    }
+    const front = await face(frontBlob)
+    const back = await face(backBlob)
+    // a right-to-left book has its front cover on the left of the wrap
+    const wrap = buildCoverWrap(rtl ? front : back, rtl ? back : front, FULL_PX)
+    const canvas = document.createElement('canvas')
+    canvas.width = wrap.width
+    canvas.height = wrap.height
+    canvas.getContext('2d').putImageData(new ImageData(wrap.data, wrap.width, wrap.height), 0, 0)
+    return new Promise((resolve, reject) => {
+        canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('cover wrap failed'))), 'image/jpeg', JPEG_QUALITY)
+    })
+}
 
 function SuperAdminGate({ children }) {
     const [state, setState] = useState('checking')
@@ -108,7 +138,9 @@ function PicabookExportContent() {
     const [wedding, setWedding] = useState(null)
     const [entries, setEntries] = useState([])
     const [loadStatus, setLoadStatus] = useState('loading')
-    const [pageCount, setPageCount] = useState(MIN_PAGES)
+    // null = as long as the book needs
+    const [chosenCount, setChosenCount] = useState(null)
+    const [keepLastPage, setKeepLastPage] = useState(true)
     const [includeCover, setIncludeCover] = useState(true)
     // Partial export: "3", "3-5", "3-5,12,20-22" — 1-based page numbers.
     // Empty = the whole book. Exported files keep their TRUE position
@@ -128,7 +160,6 @@ function PicabookExportContent() {
         }
         return out.size ? out : null
     }
-    const selectedPages = parsePagesFilter(pagesFilter, pageCount)
     const [running, setRunning] = useState(false)
     const [progress, setProgress] = useState({ done: 0, total: 0, label: '' })
     const [done, setDone] = useState(false)
@@ -149,12 +180,6 @@ function PicabookExportContent() {
                 const list = await getEntries(weddingId)
                 if (cancelled) return
                 setEntries(list)
-                // Default to enough pages to hold every blessing (rounded up to
-                // the even 24 minimum). Account for smart auto-split.
-                const _bd = wSnap.data()?.bookDesign || wSnap.data()?.book?.designSettings || {}
-                const _needed = expandBookPages(list, { autoSplit: _bd.autoSplit, splitThreshold: _bd.splitThreshold, entriesPerPage: _bd.entriesPerPage, photoLayout: _bd.photoLayout, padToSpread: true, spreadOffset: 1 }).length
-                const _even = _needed % 2 === 0 ? _needed : _needed + 1
-                setPageCount(Math.max(MIN_PAGES, Math.min(MAX_PAGES, _even)))
                 setLoadStatus('ready')
             } catch (err) {
                 console.error('[picabook-export] load failed', err)
@@ -181,9 +206,13 @@ function PicabookExportContent() {
     })()
 
     const bookPages = expandBookPages(entries, { autoSplit: styleSettings.autoSplit, splitThreshold: styleSettings.splitThreshold, entriesPerPage: styleSettings.entriesPerPage, photoLayout: styleSettings.photoLayout, padToSpread: true, spreadOffset: 1 })
-    const slotsNeeded = bookPages.length
-    const willPad = slotsNeeded < pageCount
-    const willTrim = slotsNeeded > pageCount
+    // One source for the count, the files and their numbers.
+    const layout = picabookLayout(bookPages, { pageCount: chosenCount, keepLastPage })
+    const pageCount = layout.count
+    const selectedPages = parsePagesFilter(pagesFilter, pageCount)
+    const countChoices = []
+    for (let n = layout.required; n <= PICABOOK_MAX; n += PICABOOK_STEP) countChoices.push(n)
+    const coverFiles = includeCover ? 3 : 0
 
     const weddingTitle = (() => {
         const b = wedding?.brideNameHe || wedding?.brideName || ''
@@ -226,7 +255,7 @@ function PicabookExportContent() {
     }, [])
 
     const handleExport = async () => {
-        if (running) return
+        if (running || layout.tooLong) return
         setRunning(true)
         setDone(false)
         setError('')
@@ -234,9 +263,9 @@ function PicabookExportContent() {
         const renderList = []
         for (let i = 0; i < pageCount; i++) {
             if (selectedPages && !selectedPages.has(i + 1)) continue
-            renderList.push({ kind: 'page', entry: bookPages[i] || null, index: i })
+            renderList.push({ kind: 'page', entry: layout.pages[i], index: i })
         }
-        const total = (includeCover ? 2 : 0) + renderList.length
+        const total = coverFiles + renderList.length
         setProgress({ done: 0, total, label: 'מתחיל...' })
 
         try {
@@ -278,13 +307,19 @@ function PicabookExportContent() {
                 setProgress({ done: stepIdx, total, label: 'מצלם כריכה קדמית...' })
                 setRenderingItem({ kind: 'cover' })
                 await new Promise(r => setTimeout(r, 200))
-                zip.file('cover.jpg', await captureCurrentStage(FULL_PX, FULL_PX))
+                const front = await captureCurrentStage(FULL_PX, FULL_PX)
+                zip.file('cover.jpg', front)
                 stepIdx++
 
                 setProgress({ done: stepIdx, total, label: 'מצלם כריכה אחורית...' })
                 setRenderingItem({ kind: 'back' })
                 await new Promise(r => setTimeout(r, 200))
-                zip.file('cover_back.jpg', await captureCurrentStage(FULL_PX, FULL_PX))
+                const back = await captureCurrentStage(FULL_PX, FULL_PX)
+                zip.file('cover_back.jpg', back)
+                stepIdx++
+
+                setProgress({ done: stepIdx, total, label: 'מחבר כריכה עוטפת...' })
+                zip.file('cover_wrap.jpg', await wrapCover(front, back, ['he', 'ar'].includes(coverDesign.locale)))
                 stepIdx++
                 setProgress({ done: stepIdx, total, label: 'כריכות ✓' })
             }
@@ -301,34 +336,40 @@ function PicabookExportContent() {
                 setProgress({ done: stepIdx, total, label: `${num} ✓` })
             }
 
-            const manifest = [
+            const decorative = layout.pages.map((page, i) => (page._divider ? i + 1 : 0)).filter(Boolean)
+            const readme = [
                 `Wedding Tales — Picabook export`,
                 `Event: ${weddingTitle}`,
                 `Suggested album name: ${albumName}`,
                 `Generated: ${new Date().toISOString()}`,
                 ``,
-                `Product on Picabook:  ספר ריבועי (square book) 20×20 · hard cover`,
+                `Product on Picabook:  פיקאבוק פריזמה קטן · hard cover · ${pageCount} pages`,
                 `Page dimensions:      20×20 cm net + ${BLEED_MM}mm bleed = ${FULL_PX} × ${FULL_PX} px @ ${DPI} DPI`,
-                `File format:          JPG, sRGB, ${DPI} DPI, q=${JPEG_QUALITY}`,
-                `Files:                ${includeCover ? 'cover.jpg (front) + cover_back.jpg (back) + ' : ''}001.jpg … ${String(renderList.length).padStart(3, '0')}.jpg  (one image per page)`,
-                `Bleed note:           images include 2mm bleed each side — Picabook trims it; the page fills edge to edge.`,
+                `File format:          JPG, sRGB, q=${JPEG_QUALITY}`,
+                `Files:                ${includeCover ? 'cover_wrap.jpg (the whole cover) + cover.jpg + cover_back.jpg + ' : ''}one JPG per page, named by its page number`,
                 ``,
-                `Blessings in book:    ${entries.filter(e => e?.kind !== 'blank').length} · Pages exported: ${selectedPages ? `${selectedPages.size} selected of ${pageCount}` : pageCount} (${Math.max(0, pageCount - slotsNeeded)} blank)`,
+                `Blessings in book:    ${entries.filter(e => e?.kind !== 'blank').length} · Pages exported: ${selectedPages ? `${selectedPages.size} selected of ${pageCount}` : pageCount}`,
+                `Decorative pages:     ${decorative.join(', ') || 'none'} (${layout.added} of them added to reach a step of ${PICABOOK_STEP})`,
                 `Safe area:            keep faces / text at least ${SAFE_INSET_MM} mm from every edge.`,
                 ``,
-                `HOW TO ORDER ON picabook.co.il:`,
+                `HOW TO ENTER IT on picabook.co.il:`,
                 `  1. Open ${PICABOOK_URL}  (button: "פתח Picabook + העתק שם")`,
-                `  2. Choose the square book 20×20 ("ספר ריבועי"), hard cover, ${pageCount} pages (even).`,
-                `  3. In the editor add these JPGs to the photo gallery, then for each page pick a`,
-                `     "עמוד מלא" (full page) layout — its FIRST option (single image, H1V0) — or use the`,
-                `     photo wizard ("אשף סידור התמונות") to drop them all in order at once.`,
-                `  4. Each image fills its page; the 2mm bleed is trimmed automatically.`,
-                ``,
-                `Cover note: Picabook's hard cover is a wraparound (front+spine+back). cover.jpg is a`,
-                `square front-cover image — use it in a window cover, or design the wraparound cover in`,
-                `Picabook directly. The interior pages (001…) are the exact book content.`,
+                `  2. פריזמה קטן, hard cover, ${pageCount} pages, "עיצוב עצמי", "תבנית ריקה".`,
+                `  3. Add these JPGs to the photo gallery and sort it by name.`,
+                `  4. Cover: set cover_wrap.jpg as the cover background (front, spine and back in one).`,
+                `  5. Pages: set each file as the background of the page with its number.`,
             ].join('\n')
-            zip.file('README.txt', manifest)
+            zip.file('README.txt', readme)
+            // the same facts for a script: page kinds only, nothing a guest wrote
+            zip.file('manifest.json', JSON.stringify({
+                pages: pageCount,
+                added: layout.added,
+                cover: includeCover ? ['cover_wrap.jpg', 'cover.jpg', 'cover_back.jpg'] : [],
+                files: renderList.map(({ entry, index }) => ({
+                    file: `${String(index + 1).padStart(3, '0')}.jpg`,
+                    kind: entry._divider ? 'decorative' : entry._split ? `split-${entry._split}` : 'page',
+                })),
+            }, null, 1))
 
             setProgress({ done: total, total, label: 'אורז ZIP...' })
             const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 5 } })
@@ -380,7 +421,7 @@ function PicabookExportContent() {
                             <Printer size={20} className='text-white' />
                         </div>
                         <div>
-                            <h1 className='font-bold text-[#1a1410] text-[22px] leading-tight'>ייצוא ל-Picabook (ספר ריבועי 20×20)</h1>
+                            <h1 className='font-bold text-[#1a1410] text-[22px] leading-tight'>ייצוא ל-Picabook (פריזמה קטן)</h1>
                             <p className='text-[12px] text-[#a89378] mt-0.5'>עמוד בודד · 20×20 ס&quot;מ + 2מ&quot;מ bleed · {FULL_PX}×{FULL_PX}px · sRGB {DPI}dpi</p>
                         </div>
                     </div>
@@ -409,7 +450,7 @@ function PicabookExportContent() {
                     </button>
                     <p className='text-[11.5px] text-[#7a6a52] leading-relaxed mt-2'>
                         נפתח עורך האלבומים של Picabook, ושם האלבום (&quot;{albumName}&quot;) מועתק ללוח. בחר
-                        <b> ספר ריבועי 20×20</b>, <b>כריכה קשה</b>, ו<b>{pageCount} עמודים</b> (מספר זוגי).
+                        <b> פריזמה קטן</b>, <b>כריכה קשה</b>, <b>פתיחה עברית</b> ו<b>{pageCount} עמודים</b>.
                         <br />
                         <span className='text-[#a89378]'>הערה: גם ל-Picabook אין קישור מוכן שבוחר הכל מראש — העורך רץ בצד-לקוח, אז זה הקיצור המקסימלי.</span>
                     </p>
@@ -420,26 +461,31 @@ function PicabookExportContent() {
                     <p className='text-[11px] text-[#a89378] uppercase tracking-widest font-semibold'>שלב 2 · ייצוא קבצי העמודים</p>
 
                     <div>
-                        <label className='block text-[12px] font-semibold text-[#3d2e1a] mb-1'>מספר עמודים ({MIN_PAGES}–{MAX_PAGES}, זוגי)</label>
+                        <label className='block text-[12px] font-semibold text-[#3d2e1a] mb-1'>מספר עמודים (בקפיצות של {PICABOOK_STEP}, כמו ב-Picabook)</label>
                         <div className='flex items-center gap-2'>
-                            <input
-                                type='number'
-                                min={MIN_PAGES}
-                                max={MAX_PAGES}
-                                step='2'
+                            <select
                                 value={pageCount}
-                                onChange={e => {
-                                    let v = parseInt(e.target.value, 10) || MIN_PAGES
-                                    if (v % 2 !== 0) v += 1
-                                    v = Math.max(MIN_PAGES, Math.min(MAX_PAGES, v))
-                                    setPageCount(v)
-                                }}
-                                disabled={running}
+                                onChange={e => setChosenCount(Number(e.target.value))}
+                                disabled={running || layout.tooLong}
                                 className='w-24 px-3 py-2 rounded-lg text-[14px] font-bold text-[#3d2e1a] outline-none text-center'
                                 style={{ background: '#fff', border: '1px solid #ead9b3' }}
-                            />
+                            >
+                                {(layout.tooLong ? [pageCount] : countChoices).map(n => <option key={n} value={n}>{n}</option>)}
+                            </select>
                             <span className='text-[12px] text-[#7a6a52]'>= {pageCount} קבצי JPG (עמוד אחד לכל קובץ)</span>
                         </div>
+                        {layout.endsOnSingle && layout.added > 0 && (
+                            <label className='flex items-center gap-2 mt-2 cursor-pointer text-[12px] text-[#3d2e1a]'>
+                                <input
+                                    type='checkbox'
+                                    checked={keepLastPage}
+                                    onChange={e => setKeepLastPage(e.target.checked)}
+                                    disabled={running}
+                                    style={{ accentColor: '#aa8840' }}
+                                />
+                                העמוד האחרון בספר נשאר אחרון (עמודי הקישוט נכנסים לפניו)
+                            </label>
+                        )}
                         <p className='text-[11px] text-[#a89378] mt-1.5'>
                             כל עמוד = 20×20 ס&quot;מ + {BLEED_MM}מ&quot;מ bleed = {FULL_PX}×{FULL_PX}px @ {DPI}dpi · ה-bleed נחתך אוטומטית וממלא מקצה לקצה. בחר את אותו מספר עמודים ב-Picabook.
                         </p>
@@ -475,9 +521,9 @@ function PicabookExportContent() {
                                 style={{ accentColor: '#aa8840' }}
                             />
                             <div className='flex-1'>
-                                <p className='text-[12.5px] font-bold text-[#3d2e1a]'>כלול תמונות כריכה (קדמית + אחורית)</p>
+                                <p className='text-[12.5px] font-bold text-[#3d2e1a]'>כלול כריכה מוכנה</p>
                                 <p className='text-[11px] text-[#7a6a52] leading-relaxed mt-0.5'>
-                                    יוצר <b>cover.jpg</b> (כריכה קדמית ריבועית, כמו ב-viewer) ו-<b>cover_back.jpg</b>. שים לב: הכריכה הקשה ב-Picabook היא <b>עוטפת</b> (קדמי+שדרה+אחורי) — אפשר להשתמש בתמונה הריבועית בכריכת חלון או לעצב את העטיפה ישירות ב-Picabook.
+                                    יוצר <b>cover_wrap.jpg</b>: תמונה אחת לכל הכריכה הקשה (קדמי, שדרה ואחורי), לשים כרקע של הכריכה. מצורפות גם <b>cover.jpg</b> ו-<b>cover_back.jpg</b> בנפרד.
                                 </p>
                             </div>
                         </label>
@@ -487,20 +533,23 @@ function PicabookExportContent() {
                     <div className='rounded-lg px-3 py-2.5 flex items-start gap-2' style={{ background: '#fdfaf3', border: '1px solid #f0e8d4' }}>
                         <Info size={14} className='flex-shrink-0 mt-0.5' style={{ color: '#aa8840' }} />
                         <div className='flex-1 text-[12px] text-[#3d2e1a] leading-relaxed'>
-                            יש לך <b>{entries.length}</b> ברכות (= <b>{slotsNeeded}</b> עמודים אחרי פיצול). ההגדרה הנוכחית: <b>{pageCount}</b> עמודים.
-                            {willPad && <span className='text-[#7a6a52]'> ‒ יוסיף {pageCount - slotsNeeded} עמודים ריקים.</span>}
-                            {willTrim && <span className='text-[#b32424]'> ‒ ⚠️ {slotsNeeded - pageCount} עמודים לא ייכנסו! העלה את מספר העמודים.</span>}
-                            {!willPad && !willTrim && <span className='text-[#4f7a3e]'> ‒ ✓ התאמה מושלמת.</span>}
+                            יש לך <b>{entries.length}</b> ברכות (= <b>{pageCount - layout.added}</b> עמודים בספר).
+                            {layout.tooLong
+                                ? <span className='text-[#b32424]'> ⚠️ יותר מ-{PICABOOK_MAX} עמודים: Picabook לא מדפיס ספר כזה, צריך לקצר אותו.</span>
+                                : layout.added > 0
+                                    ? <span className='text-[#7a6a52]'> נוספו {layout.added} עמודי קישוט כדי להגיע ל-<b>{pageCount}</b>. אף ברכה לא זזה.</span>
+                                    : <span className='text-[#4f7a3e]'> ✓ בדיוק {pageCount} עמודים.</span>}
                         </div>
                     </div>
 
                     {!running && !done && (
                         <button
                             onClick={handleExport}
+                            disabled={layout.tooLong}
                             className='w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-white text-[14px] font-bold'
                             style={{ background: 'linear-gradient(180deg, #d3b46a 0%, #b8893d 100%)', boxShadow: '0 10px 22px -10px rgba(170,136,64,0.45)' }}
                         >
-                            <FileArchive size={16} /> ייצא ZIP של {pageCount + (includeCover ? 2 : 0)} קבצים
+                            <FileArchive size={16} /> ייצא ZIP של {(selectedPages ? selectedPages.size : pageCount) + coverFiles} תמונות
                         </button>
                     )}
                     {running && (
@@ -532,9 +581,9 @@ function PicabookExportContent() {
                     <p className='text-[11px] text-[#a89378] uppercase tracking-widest font-semibold mb-2'>הערות (מפרט Picabook)</p>
                     <ul className='text-[12.5px] text-[#3d2e1a] leading-relaxed space-y-1.5 list-disc pr-5'>
                         <li>כל עמוד = 20×20 ס&quot;מ נטו + 2מ&quot;מ bleed = {FULL_PX}×{FULL_PX}px @ {DPI}dpi, JPG בפרופיל <b>sRGB</b>. שמור תוכן חשוב לפחות <b>{SAFE_INSET_MM} מ&quot;מ מהקצוות</b>.</li>
-                        <li>ב-Picabook בעורך, לכל עמוד בחר תבנית <b>&quot;עמוד מלא&quot;</b> ואת האפשרות הראשונה (תמונה אחת), או השתמש ב<b>אשף סידור התמונות</b> כדי לסדר הכל בבת אחת לפי הסדר.</li>
-                        <li>מספר העמודים ב-Picabook הוא <b>זוגי</b> (מ-24 ומעלה). בחר את אותו מספר שבחרת כאן.</li>
-                        <li>הכריכה הקשה ב-Picabook היא <b>עטיפה</b> (קדמי+שדרה+אחורי) — תמונת הכריכה הריבועית כאן מתאימה לכריכת חלון או כבסיס; אפשר לעצב את העטיפה המלאה ישירות ב-Picabook.</li>
+                        <li>ב-Picabook בעורך, כל קובץ נכנס כ<b>רקע</b> של העמוד עם אותו מספר (תבנית ריקה).</li>
+                        <li>מספר העמודים ב-Picabook הוא <b>בקפיצות של {PICABOOK_STEP}</b> (24 עד {PICABOOK_MAX}). הקובץ כבר בנוי כך.</li>
+                        <li>הכריכה: <b>cover_wrap.jpg</b> כרקע של הכריכה. רק שני הריבועים המסומנים בעורך נראים, השאר מתקפל מסביב.</li>
                         <li>קובץ <code>README.txt</code> בתוך ה-ZIP מסכם את כל ההגדרות וההוראות.</li>
                     </ul>
                 </div>
@@ -569,26 +618,12 @@ function PicabookExportContent() {
                     <BookBackCoverTemplate scaledWidth={FULL_PX} scaledHeight={FULL_PX} />
                 )}
                 {renderingItem?.kind === 'page' && (
-                    renderingItem.entry ? (
-                        <BookPageTemplate
-                            entry={renderingItem.entry}
-                            styleSettings={styleSettings}
-                            scaledWidth={FULL_PX}
-                            scaledHeight={FULL_PX}
-                        />
-                    ) : (
-                        <div
-                            style={{
-                                width: '100%',
-                                height: '100%',
-                                backgroundColor: styleSettings?.backgroundColor || '#fdfaf3',
-                                backgroundImage: styleSettings?.backgroundUrl ? `url(${styleSettings.backgroundUrl})` : 'none',
-                                backgroundRepeat: 'repeat',
-                                backgroundSize: 'cover',
-                                backgroundPosition: 'center',
-                            }}
-                        />
-                    )
+                    <BookPageTemplate
+                        entry={renderingItem.entry}
+                        styleSettings={styleSettings}
+                        scaledWidth={FULL_PX}
+                        scaledHeight={FULL_PX}
+                    />
                 )}
             </div>
         </div>

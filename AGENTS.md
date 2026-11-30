@@ -24,6 +24,16 @@ image/video/audio/document are unchanged. Open: Make module 3 should also map
 
 ---
 
+## 30.11 — the Picabook export comes out ready to enter
+
+`admin/wedding/<id>/picabook-export`. Page counts are Picabook's steps of 4
+(`lib/picabookLayout.js`): `expandBookPages` is untouched, decorative leaves are
+added only after the last photo-and-text pair, no blessing moves, nothing is
+trimmed. `cover_wrap.jpg` (`lib/picabookCover.js`, plain RGBA) is the whole hard
+cover: editor canvas 919x454, faces x 38-450 and 470-882, y 20-435, front on the
+left for a Hebrew book. The ZIP carries `manifest.json` (page kinds, no text).
+Going down a step still means moving a blessing, by hand and with the owner's yes.
+
 ## 30.11 — the conversation the owner approved
 
 After trying the bot he asked for: one message per reply, each question once
