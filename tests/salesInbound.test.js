@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseInboundBody, MAX_BODY_CHARS } from '@/lib/salesAgent/inbound'
+import { parseInboundBody, MAX_BODY_CHARS, isUnreadableInbound } from '@/lib/salesAgent/inbound'
 
 // The bug this file exists for: on 8 August a two-line message arrived,
 // the literal newline broke the JSON body Make had hand-assembled, this
@@ -60,6 +60,24 @@ describe('valid JSON', () => {
             messageType: 'document',
             referral: { campaignId: '120', adId: '122', sourceUrl: 'https://fb.me/ad' },
         })
+    })
+
+    it('keeps the type WhatsApp reported, so an unreadable message is known for what it is', () => {
+        const typed = messageType => parseInboundBody(JSON.stringify({ eventId: 'wamid.x', phone: 'test-phone-token', text: '', messageType })).body
+        expect(typed('button').providerType).toBe('button')
+        expect(typed('Unsupported').providerType).toBe('unsupported')
+        expect(typed('document').providerType).toBe('document')
+        expect(typed('').providerType).toBe('text')
+        expect(typed('<b>x</b>').providerType).toBe('unknown')
+    })
+
+    it('reads a message as unreadable only when it has no words and is no known kind', () => {
+        const body = fields => parseInboundBody(JSON.stringify({ eventId: 'wamid.x', phone: 'test-phone-token', text: '', ...fields })).body
+        expect(isUnreadableInbound(body({ messageType: 'interactive' }))).toBe(true)
+        expect(isUnreadableInbound(body({ messageType: 'sticker' }))).toBe(true)
+        expect(isUnreadableInbound(body({ messageType: 'button', text: 'מחירים' }))).toBe(false)
+        expect(isUnreadableInbound(body({ messageType: 'document' }))).toBe(false)
+        expect(isUnreadableInbound(body({ messageType: 'text' }))).toBe(false)
     })
 
     it('treats non-empty text without media as text when Make reports a conflicting type', () => {

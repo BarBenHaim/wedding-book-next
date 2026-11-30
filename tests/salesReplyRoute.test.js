@@ -2140,7 +2140,7 @@ describe('inbound failure logging', () => {
 
 describe('non-text inbound media', () => {
     for (const [requestedType, normalizedType] of [
-        ['image', 'image'], ['video', 'video'], ['audio', 'audio'], ['document', 'document'], ['sticker', 'document'],
+        ['image', 'image'], ['video', 'video'], ['audio', 'audio'], ['document', 'document'],
     ]) {
         it(`hands off ${requestedType} as ${normalizedType} without calling Claude`, async () => {
             const result = await post(inbound({ messageType: requestedType }))
@@ -2159,6 +2159,85 @@ describe('non-text inbound media', () => {
             expectNoProviderWork()
         })
     }
+
+    // 30.11: a new lead's button tap arrived with no words, was filed as a
+    // document, and she was told a person would get back to her.
+    for (const messageType of ['button', 'interactive', 'unsupported', 'sticker']) {
+        it(`answers a new lead whose first message is an unreadable ${messageType} like a greeting`, async () => {
+            vi.spyOn(console, 'warn').mockImplementation(() => {})
+            prepareDecisionPath()
+            mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'new' })
+
+            const result = await post(inbound({ messageType }))
+
+            expect(result.body).toMatchObject({ handoff: false, sendText: 'model draft' })
+            expect(mocks.setHuman).not.toHaveBeenCalled()
+            expect(mocks.decideSalesTurn).toHaveBeenCalledWith(expect.objectContaining({ incomingText: 'היי' }))
+            // the record says what really arrived, not words she never wrote
+            expect(mocks.completeSuccessfulExchange).toHaveBeenCalledWith(expect.objectContaining({
+                exchange: expect.objectContaining({ incomingText: `[הודעה שלא נקראה: ${messageType}]` }),
+            }))
+        })
+    }
+
+    it('hands an unreadable message in an ongoing chat to a person and names its type', async () => {
+        const result = await post(inbound({ messageType: 'unsupported' }))
+
+        expect(result.body).toMatchObject({ handoff: true, stage: 'handoff' })
+        expect(mocks.setHuman).toHaveBeenCalledWith('test-phone-token', true, expect.stringContaining('(unsupported)'))
+    })
+
+    it('does not greet a number with earlier history as a new lead', async () => {
+        mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'new' })
+        mocks.readPriorConversationContext.mockResolvedValue({ state: 'unavailable', hasPriorConversation: true })
+
+        const result = await post(inbound({ messageType: 'button' }))
+
+        expect(result.body).toMatchObject({ handoff: true })
+    })
+
+    for (const messageType of ['reaction', 'system']) {
+        it(`stays quiet and keeps the bot on a ${messageType}`, async () => {
+            const result = await post(inbound({ messageType }))
+
+            expect(result.body).toMatchObject({ send: [], sendText: '', noReply: true, handoff: false, skipped: 'not-a-message' })
+            expect(mocks.setHuman).not.toHaveBeenCalled()
+            expect(mocks.callClaude).not.toHaveBeenCalled()
+        })
+    }
+
+    it('quotes what arrived, not the stand-in word, when such a chat reaches the owner', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        prepareDecisionPath()
+        mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'new' })
+        mocks.parseAgentJson.mockReturnValue({
+            malformed: false, messages: ['model draft'], stage: 'handoff', handoff: true, handoffReason: 'בדיקה',
+            image: null, eventType: null, callbackPromised: null, followUpAt: null,
+        })
+
+        const result = await post(inbound({ messageType: 'button' }))
+
+        expect(result.body.notifyOwner).toContain('[הודעה שלא נקראה: button]')
+        expect(result.body.notifyOwner).not.toContain('"היי"')
+    })
+
+    for (const messageType of ['image', 'audio', 'document']) {
+        it(`still hands a new lead's real ${messageType} to a person`, async () => {
+            mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'new' })
+
+            const result = await post(inbound({ messageType, mediaId: 'opaque-media-id' }))
+
+            expect(result.body).toMatchObject({ handoff: true, stage: 'handoff' })
+        })
+    }
+
+    it('does not silence a message that carries words, whatever type it came as', async () => {
+        prepareDecisionPath()
+
+        const result = await post(inbound({ messageType: 'system', text: 'כמה זה עולה?' }))
+
+        expect(result.body).toMatchObject({ sendText: 'model draft' })
+    })
 
     it('leaves the claim retriable when media handoff persistence fails', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})

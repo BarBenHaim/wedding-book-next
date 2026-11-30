@@ -11,6 +11,19 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.11 — a message the bot cannot read
+
+Make passes `text.body` only, so a button tap or an unsupported type arrives
+wordless and used to be filed as `document`: handoff, "a person will get back to
+you", 48 hours muted. A new lead got exactly that. Now `inbound.js` keeps
+`providerType`; `reaction`/`system` stay quiet; a new lead with any other unknown
+wordless type gets the normal first message (the record says what arrived); an
+ongoing chat still goes to a person, with the type in the reason. Real
+image/video/audio/document are unchanged. Open: Make module 3 should also map
+`button.text` and `interactive.*_reply.title` into `text`.
+
+---
+
 ## 30.11 — the conversation the owner approved
 
 After trying the bot he asked for: one message per reply, each question once

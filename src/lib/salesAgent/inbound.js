@@ -45,6 +45,15 @@ export const BODY_KEYS = [
 ]
 
 const MESSAGE_TYPES = new Set(['text', 'image', 'video', 'audio', 'document'])
+
+// WhatsApp sends these about a chat; there is nothing in them to answer.
+export const QUIET_INBOUND_TYPES = new Set(['reaction', 'system'])
+
+// No words, and not a kind we know: a button tap Make passes without its label,
+// a sticker, a type WhatsApp itself does not hand over.
+export function isUnreadableInbound(body) {
+    return !String(body?.text || '').trim() && !MESSAGE_TYPES.has(body?.providerType)
+}
 const REFERRAL_KEYS = ['campaignId', 'campaignName', 'adsetId', 'adId', 'adName', 'ctwaClid', 'sourceUrl', 'headline']
 
 // Keep Make's older scalar fields available to the route, while giving
@@ -54,6 +63,8 @@ const REFERRAL_KEYS = ['campaignId', 'campaignName', 'adsetId', 'adId', 'adName'
 function normalizeInboundBody(input) {
     const body = { ...input }
     const requestedType = String(body.messageType || 'text').toLowerCase()
+    // What WhatsApp called it, before it is folded into the kinds below.
+    body.providerType = /^[a-z_]{1,30}$/.test(requestedType) ? requestedType : 'unknown'
     body.eventId = String(body.eventId || '')
     body.providerMessageId = String(body.providerMessageId || '')
     body.providerAccountId = String(body.providerAccountId || '')

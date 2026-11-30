@@ -50,7 +50,7 @@ import {
     resolveOrEnrollModelAssignment,
 } from '@/lib/salesAgent/leads'
 import { costOfClaudeUsage } from '@/lib/salesAgent/pricing'
-import { parseInboundBody } from '@/lib/salesAgent/inbound'
+import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/lib/salesAgent/inbound'
 import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA } from '@/lib/salesAgent/catalog'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
@@ -287,8 +287,11 @@ export async function POST(req) {
     // duplicate fencing, or the customer response.
     await recordInboundHeartbeatBestEffort(Date.now())
 
-    const text = String(body?.text || '').trim()
-    const messageType = body.messageType
+    let text = String(body?.text || '').trim()
+    let messageType = body.messageType
+    const unreadable = isUnreadableInbound(body)
+    // What the lead record keeps instead of words that never arrived.
+    let heard = null
 
     // Who sent this, and to whom. On a coexistence number Meta echoes
     // the business's OWN outgoing messages back through the same webhook,
@@ -462,6 +465,12 @@ export async function POST(req) {
         // Reactions and empty text events stay quiet. Their event is still
         // finalized above so a provider retry cannot later wake the bot.
         return complete({ ok: true, send: [], sendText: '', handoff: false, noReply: true, skipped: 'empty-text' })
+    }
+
+    // A thumbs-up or a WhatsApp notice is not a message to answer, and not a
+    // reason to take the chat away from the bot.
+    if (!outgoing && !text && QUIET_INBOUND_TYPES.has(body.providerType)) {
+        return complete({ ok: true, send: [], sendText: '', handoff: false, noReply: true, skipped: 'not-a-message' })
     }
 
     // Load the owner-controlled mode before any branch that could create a
@@ -713,6 +722,15 @@ export async function POST(req) {
         })
     }
 
+    // A stranger who opens a chat with something we cannot read gets the normal
+    // first message. On 30.11 one was told a person would get back to her.
+    if (unreadable && lead.isNew === true && lead.hasPriorConversation !== true) {
+        console.warn(`[sales-agent] unreadable first message type=${body.providerType}`)
+        heard = `[הודעה שלא נקראה: ${body.providerType}]`
+        text = 'היי'
+        messageType = 'text'
+    }
+
     // A picture that answers the free-sample offer: queued for drawing, and
     // the chat stays with the bot. If it cannot be queued, it falls through to
     // the usual attachment handling and goes to Lord.
@@ -820,7 +838,7 @@ export async function POST(req) {
             }
             const exchange = {
                 phone,
-                incomingText: text || `[${messageType}]`,
+                incomingText: heard || text || `[${messageType}]`,
                 parsed,
                 followUpAt: null,
                 profileName: body?.profileName,
@@ -987,7 +1005,7 @@ export async function POST(req) {
         }
         const exchange = {
             phone,
-            incomingText: text || `[${messageType}]`,
+            incomingText: heard || text || `[${messageType}]`,
             parsed,
             followUpAt: openingFollowUpAt,
             profileName: body?.profileName,
@@ -1044,7 +1062,9 @@ export async function POST(req) {
     if (messageType !== 'text') {
         const handoffReason = messageType === 'image'
             ? 'הלקוח שלח תמונה — נדרשת בדיקה אנושית והכנת דוגמה אם הוצעה'
-            : `הלקוח שלח ${messageType} — נדרשת בדיקה אנושית`
+            : unreadable
+                ? `הלקוח שלח הודעה שהבוט לא יכול לקרוא (${body.providerType}) — נדרשת בדיקה אנושית`
+                : `הלקוח שלח ${messageType} — נדרשת בדיקה אנושית`
         try {
             // This write is deliberately before event completion. Otherwise
             // a retry could be suppressed while the lead was never marked
@@ -1149,7 +1169,7 @@ export async function POST(req) {
         }
         const exchange = {
             phone,
-            incomingText: text,
+            incomingText: heard || text,
             parsed,
             followUpAt: null,
             profileName: body?.profileName,
@@ -1627,11 +1647,11 @@ export async function POST(req) {
         handoff: parsed.handoff,
         followUpAt,
         notifyOwner: parsed.handoff
-            ? ownerPing(phone, parsed.handoffReason, { name: parsed.customerName || lead.name, stage: parsed.stage, lastText: text })
-            : hotLeadPing(phone, parsed, lead, { name: parsed.customerName || lead.name || body?.profileName, lastText: text }),
+            ? ownerPing(phone, parsed.handoffReason, { name: parsed.customerName || lead.name, stage: parsed.stage, lastText: heard || text })
+            : hotLeadPing(phone, parsed, lead, { name: parsed.customerName || lead.name || body?.profileName, lastText: heard || text }),
     })
     const exchange = {
-        phone, incomingText: text, parsed, followUpAt, profileName: body?.profileName,
+        phone, incomingText: heard || text, parsed, followUpAt, profileName: body?.profileName,
         source: resolveSource({ isNew: !!lead.isNew, text, existing: lead.source, fallback: body?.source }),
         variant, isNew: !!lead.isNew,
     }
