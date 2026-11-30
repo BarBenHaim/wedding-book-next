@@ -11,6 +11,22 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.11 — the conversation the owner approved
+
+After trying the bot he asked for: one message per reply, each question once
+(event, date, payment link), the demo once, no promise to check and come back,
+amounts with ₪. `tests/salesScriptedFlow.test.js` is that conversation.
+
+- Written replies (`SCRIPTED_ACTIONS` in `decisionPolicy.js`): `first_touch`
+  (a bare greeting, a request for details, the event or the price; any other
+  question goes to the model), `quote_price`, `show_workflow` (event named),
+  `offer_open` (the date answered). A plain yes to the payment-link question
+  sends the page: one book is sold.
+- One picture per chat, after the event is named. All the general pictures show a
+  bar mitzvah book, so none goes out before.
+- The opening plan adds the picture only; it has no closing message.
+- A model answer thrown out by a guard is logged as `model answer replaced <rule>`.
+
 ## 30.11 — the owner can try the bot as a lead
 
 From `SALES_AGENT_OWNER_PHONE`, "בדיקה" opens a test and "סיום" closes it

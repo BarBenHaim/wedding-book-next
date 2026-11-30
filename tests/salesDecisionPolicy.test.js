@@ -146,7 +146,7 @@ describe('deterministic WhatsApp reply contract', () => {
 
     const decisionFor = (incomingText, lead = {}) => decideSalesTurn({ incomingText, lead })
 
-    it('keeps one message, one question, within the char limit', () => {
+    it('keeps one message, at most one question, within the char limit', () => {
         const decision = decisionFor('אשמח לעוד פרטים')
         const result = enforceSalesReply({
             parsed: {
@@ -165,7 +165,9 @@ describe('deterministic WhatsApp reply contract', () => {
         expect(result.messages).toHaveLength(1)
         for (const m of result.messages) expect(m.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
         const questions = result.messages.join(' ').match(/\?/g) || []
-        expect(questions).toHaveLength(1)
+        // A clipped answer that lost its question is sent as it is (30.11).
+        expect(questions.length).toBeLessThanOrEqual(1)
+        expect(result.messages[0]).not.toContain('אני בודק')
     })
 
     it('still delivers the price when the model buried it in a second bubble', () => {
@@ -523,7 +525,8 @@ describe('the funnel mechanism', () => {
         expect(result.messages[0]).toContain('app.weddingtales.co.il/demo')
         expect(result.messages[0]).not.toMatch(/690|990|רוצה שאפתח/)
         expect(result.messages[0].length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
-        expect(result.image).toBeNull()
+        // No picture went out before the event had a name, so this is the one.
+        expect(result.image).toBe('book_bar_mitzvah')
         expect(result.stage).toBe('engaged')
         expect(result.eventType).toBe('bar_mitzvah')
     })
@@ -553,13 +556,13 @@ describe('the funnel mechanism', () => {
         expect(result.messages[0]).not.toContain('שאפתח')
     })
 
-    it('answers a plain price question from the catalog and closes when the event is known', () => {
+    it('answers a plain price question from the catalog and asks the next thing, without a picture', () => {
         const known = turn('כמה זה עולה?', { isNew: false, eventType: 'wedding' })
         expect(known.decision.nextBestAction).toBe('quote_price')
-        expect(known.result.messages[0]).toMatch(/990.*190.*800.*רוצה שאפתח/)
-        expect(known.result.image).toBe('book_wedding')
+        expect(known.result.messages[0]).toMatch(/990[\s\S]*190[\s\S]*800[\s\S]*מתי האירוע\?/)
+        expect(known.result.image).toBeNull()
         const unknown = turn('מה המחיר?', { isNew: false })
-        expect(unknown.result.messages[0]).toMatch(/990.*190.*800.*לאיזה אירוע/)
+        expect(unknown.result.messages[0]).toMatch(/990[\s\S]*190[\s\S]*800[\s\S]*לאיזה אירוע/)
     })
 
     it('confirms the format after agreeing to open a book, without assuming printed', () => {
@@ -720,7 +723,7 @@ describe('the deposit funnel', () => {
             expect(result.handoff).toBe(false)
             expect(result.stage).not.toBe('handoff')
             // The model's own answer reaches the customer.
-            expect(result.messages[0]).toContain(`${DEPOSIT.amount} שח היום`)
+            expect(result.messages[0]).toMatch(new RegExp(`${DEPOSIT.amount} (?:שח|₪) היום`))
         })
 
         it.each([
@@ -742,7 +745,7 @@ describe('the deposit funnel', () => {
         it('lets the deposit and the balance through next to the totals', () => {
             const { decision, result } = priceTurn([`הספר המודפס ${price('printed')} בסך הכול: ${DEPOSIT.amount} שח היום ו-${DEPOSIT.balance} שח בהמשך.`])
             expect(decision.intent).toBe('price')
-            expect(result.messages[0]).toContain(`${DEPOSIT.amount} שח היום`)
+            expect(result.messages[0]).toMatch(new RegExp(`${DEPOSIT.amount} (?:שח|₪) היום`))
             expect(result.messages[0]).toContain(`${DEPOSIT.balance} שח בהמשך`)
         })
 
@@ -774,8 +777,8 @@ describe('the deposit funnel', () => {
             expect(decision.nextBestAction).toBe('send_payment_link')
             const payment = result.messages.at(-1)
             expect(payment).toContain(SALES_LINKS.page)
-            expect(payment).toContain(`${DEPOSIT.amount} שח`)
-            expect(payment).toContain(`${DEPOSIT.balance} שח`)
+            expect(payment).toContain(`${DEPOSIT.amount} ₪`)
+            expect(payment).toContain(`${DEPOSIT.balance} ₪`)
             expect(payment).toMatch(/החזר מלא/)
             expect(payment).toContain('אחרי התשלום מגיע מייל')
             expect(payment.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
@@ -837,11 +840,11 @@ describe('the deposit funnel', () => {
                 const offer = enforceSalesReply({ parsed: { messages: ['טיוטה'], stage: 'engaged', handoff: false, celebrantName: longName }, decision, lead, incomingText: 'בר מצווה' }).messages[0]
                 expect(offer.length, `${eventType} offer`).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
                 expect(offer, `${eventType} offer`).toContain('רוצה שאפתח')
-                expect(offer).toContain(`${DEPOSIT.amount} שח`)
+                expect(offer).toContain(`${DEPOSIT.amount} ₪`)
 
                 const quote = turn('כמה זה עולה?', lead).result.messages[0]
                 expect(quote.length, `${eventType} quote`).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
-                expect(quote, `${eventType} quote`).toContain('רוצה שאפתח')
+                expect(quote, `${eventType} quote`).toContain('מתי האירוע?')
             }
         })
 

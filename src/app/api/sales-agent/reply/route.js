@@ -1485,8 +1485,8 @@ export async function POST(req) {
     // wait, an unresolved question/handoff, or a checkout clarification.
     const allowOpeningEvidence = !parsed.handoff && !parsed.noReply && !parsed.customerDeferred
         && !['handoff', 'closed_won', 'closed_lost', 'ready_to_pay', 'commit_later'].includes(parsed.stage)
-        && ['general', 'process', 'event_answer', 'price'].includes(turnDecision.intent)
-        && ['answer_then_qualify', 'answer', 'present_offer', 'quote_price'].includes(turnDecision.nextBestAction)
+        && ['general', 'process', 'event_answer', 'price', 'demo'].includes(turnDecision.intent)
+        && ['first_touch', 'answer_then_qualify', 'answer', 'present_offer', 'quote_price'].includes(turnDecision.nextBestAction)
     const openingPlan = allowOpeningEvidence
         ? buildOpeningPlan({
             lead: { ...lead, eventType: parsed.eventType || lead.eventType, eventDate: parsed.eventDate || lead.eventDate },

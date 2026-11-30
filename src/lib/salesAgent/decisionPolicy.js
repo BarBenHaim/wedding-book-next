@@ -30,6 +30,18 @@ function normalizedText(text) {
     return String(text || '').trim().toLowerCase()
 }
 
+// Each question is asked once in a chat (30.11: the event was asked in every
+// reply). These recognise a question the bot already put.
+const EVENT_ASK = /(?:לאיזה|איזה)\s+אירוע/
+const DATE_ASK = /מתי\s+(?:האירוע|בדיוק|הוא\s+מתקיים)|מה\s+התאריך|ומתי\s+בערך/
+const PAY_ASK = /לשלוח\s+קישור\s+לתשלום/
+// A time, not a topic: "משנה" and "ראשון" alone are not one.
+const TIME_WORDS = /(?:^|[\s,])(?:ב|ו|ל)?(?:עוד\s+)?(?:חצי\s+שנה|שנה|שנתיים|חודשיים|חודשים|חודש|שבועיים|שבועות|שבוע|ימים|מחר|ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|קיץ|חורף|אביב|סתיו|פסח|סוכות|חנוכה|שבועות)(?=$|[\s,.!])|\d{1,2}[./]\d{1,2}/
+const FAR_AHEAD = /שנה|שנתיים|חודשיים|חודשים/
+function asked(lead, pattern) {
+    return assistantTexts(lead).some(text => pattern.test(text))
+}
+
 // The way to pay is a link, and since 22.11 the first link on that way is
 // the sales page itself (name the book there, then checkout). A model line
 // carrying either one, outside a turn where the customer chose a package,
@@ -71,6 +83,8 @@ function explicitPackageChoice(text) {
 // book, digital included), and it also stops an older printed choice from
 // being sent as if it were the latest.
 function confirmedPackageId(lead, incomingText) {
+    // One book is sold, so a plain yes to "לשלוח קישור לתשלום?" chooses it.
+    if (PACKAGES.length === 1 && isAffirmative(incomingText) && PAY_ASK.test(lastAssistantRequest(lead))) return PACKAGES[0].id
     const current = explicitPackageChoice(incomingText)
     if (current === 'digital') return null
     if (current) return current
@@ -182,6 +196,8 @@ export function detectSalesIntent(text = '', lead = null) {
     // opening asked. Until 29.9 the model answered it with another
     // explanation and another question, and the customer left. Now it
     // is the moment the offer goes out.
+    if (lead && lead.isNew !== true && !lead.eventDate && DATE_ASK.test(lastAssistantText(lead))
+        && TIME_WORDS.test(value) && !isQuestion(value)) return 'date_answer'
     if (eventTypeOf(value) && !lead?.eventType && !isQuestion(value)) return 'event_answer'
     return 'general'
 }
@@ -316,6 +332,7 @@ function nextAction(intent, lead, incomingText) {
     if (intent === 'process') return 'answer'
     if (intent === 'demo') return 'show_proof'
     if (intent === 'event_answer') return 'show_workflow'
+    if (intent === 'date_answer') return 'offer_open'
     // A yes answers the last request. Prices/stage alone never authorize
     // checkout, and opening a book is not selecting its printed package.
     if (intent === 'affirmative') {
@@ -401,14 +418,36 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
     }
 
     const intent = detectSalesIntent(incomingText, lead)
+    const action = nextAction(intent, lead, incomingText)
     return {
         ...base,
         conversationKind: 'sales',
         intent,
-        nextBestAction: nextAction(intent, lead, incomingText),
+        nextBestAction: base.openingBundleRequired && isFirstTouch(intent, action, incomingText) ? 'first_touch' : action,
         modelEligible: true,
     }
 }
+
+// A new lead who asks for details, names the event or asks the price gets one
+// written first message. A specific question goes to the model.
+const FIRST_TOUCH_ACTIONS = new Set(['answer_then_qualify', 'answer', 'show_proof', 'show_workflow', 'quote_price'])
+function isFirstTouch(intent, action, incomingText) {
+    if (!FIRST_TOUCH_ACTIONS.has(action)) return false
+    const value = normalizedText(incomingText)
+    // The price message says what delivery and size are; anything else asked goes on.
+    if (intent === 'price') return !OTHER_TOPIC.test(value)
+    if (OTHER_TOPIC.test(value) || /משלוח/.test(value)) return false
+    if (['process', 'event_answer'].includes(intent)) return true
+    // The word "picture" alone is not a request to see the book.
+    if (intent === 'demo') return /דוגמ|סרטון|וידאו|לראות|איך\s+זה\s+נראה/.test(value)
+    if (intent !== 'general') return false
+    // A bare greeting, or a request for details; a greeting before a question is that question.
+    const rest = value.replace(GREETING, '').trim()
+    return rest ? ASKS_DETAILS.test(rest) : GREETING.test(value)
+}
+const GREETING = /^(?:היי+|הי|שלום|אהלן|בוקר\s+טוב|ערב\s+טוב|צהריים\s+טובים)(?=$|[\s,.!?🙂😊👋])[\s,.!?🙂😊👋]*/u
+const ASKS_DETAILS = /פרטים|מידע|מעוניינ|מתעניינ|מעניין\s+אותי/
+const OTHER_TOPIC = /מתי|איפה|נייר|דפים|עמודים|כמה\s+זמן|צלמת?(?![א-ת])|לשתף|שיתוף|קבלה|חשבונית|החזר|ביטול|הנחה|תשלומים/
 
 // gpt-4.1-mini sometimes finishes a Hebrew word in Arabic letters:
 // "לאיזה אירוע זה אצلكם?" (seven of ten follow-up drafts on 29.9). The
@@ -470,8 +509,8 @@ const price = id => PACKAGES.find(p => p.id === id)?.price || 0
 // is ready and approved for print. Kept short on purpose: the offer is this
 // line plus an event line plus the close, and all of it has to fit one
 // 260-char bubble, or the close is what gets clipped.
-const DEPOSIT_TERMS = () => `${DEPOSIT.amount} שח היום, ו-${DEPOSIT.balance} שח רק כשהספר מוכן ומאושר להדפסה`
-const PRICE_LINE = () => `ספר מודפס בכריכה קשה עד הבית, ${price('printed')} שח: ${DEPOSIT_TERMS()}.`
+const DEPOSIT_TERMS = () => `${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה`
+const PRICE_LINE = () => `ספר מודפס בכריכה קשה עד הבית, ${price('printed')} ₪: ${DEPOSIT_TERMS()}.`
 
 // One sentence that puts the book at THEIR event. The generic line
 // ("האורחים סורקים QR...") is what the opening already said; here the
@@ -503,12 +542,72 @@ function presentOfferMessage({ parsed, lead, incomingText }) {
     return `${line} ${prices}${closeQuestion(lead, parsed)}`
 }
 
+const PRODUCT = 'האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים ספר בכריכה קשה.'
+const PAY_OFFER = () => `אפשר לפתוח את הספר כבר עכשיו ב-${DEPOSIT.amount} ₪, עם החזר מלא עד אישור ההדפסה, והקישור וה-QR יחכו לכם. לשלוח קישור לתשלום?`
+
+function knownEvent({ parsed, lead, incomingText }) {
+    return eventTypeOf(incomingText) || parsed?.eventType || lead?.eventType || null
+}
+function dateIsKnown({ parsed, lead, incomingText }) {
+    return Boolean(parsed?.eventDate || lead?.eventDate || TIME_WORDS.test(normalizedText(incomingText)))
+}
+
+function mentionsPrice(text) {
+    return asksPrice(text) || /מחיר|עלות|כמה.{0,12}עולה/.test(normalizedText(text))
+}
+
+// One message: what it is, the demo, one question.
+function firstTouchMessage({ parsed, lead, incomingText }) {
+    const type = knownEvent({ parsed, lead, incomingText })
+    const about = mentionsPrice(incomingText)
+        ? `הספר עולה ${price('printed')} ₪ כולל משלוח עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`
+        : PRODUCT
+    const question = !type ? 'לאיזה אירוע זה?' : dateIsKnown({ parsed, lead, incomingText }) ? '' : 'מתי האירוע?'
+    const size = /גודל|מידות/.test(normalizedText(incomingText)) ? ' הספר בגודל 22x22 ס״מ.' : ''
+    return [`${type ? 'היי, מזל טוב! 🎉' : 'היי 😊'} ${about}${size}`, `הכי קל לראות: ${DEMO.link}`, question].filter(Boolean).join('\n')
+}
+
+// The next thing not yet asked, in the order a sale goes: event, date, order.
+function nextQuestion({ parsed, lead, incomingText }) {
+    if (!knownEvent({ parsed, lead, incomingText })) return asked(lead, EVENT_ASK) ? '' : 'לאיזה אירוע זה?'
+    if (!dateIsKnown({ parsed, lead, incomingText }) && !asked(lead, DATE_ASK)) return 'מתי האירוע?'
+    return asked(lead, PAY_ASK) ? '' : 'לשלוח קישור לתשלום?'
+}
+
 function quotePriceMessage({ parsed, lead, incomingText }) {
-    const type = eventTypeOf(incomingText) || parsed?.eventType || lead?.eventType
     const tail = isCustomerDeferral(incomingText) || lead.customerDeferred === true
         ? 'נוכל להמשיך בזמן שמתאים לכם.'
-        : type ? closeQuestion(lead, parsed) : 'לאיזה אירוע זה אצלכם?'
-    return `${PRICE_LINE()} ${tail}`
+        : nextQuestion({ parsed, lead, incomingText })
+    return [
+        `${price('printed')} ₪ כולל משלוח עד הבית.`,
+        `היום משלמים ${DEPOSIT.amount} ₪, ואת ${DEPOSIT.balance} ₪ הנוספים רק כשהספר מוכן ואישרתם אותו להדפסה.`,
+        tail,
+    ].filter(Boolean).join('\n')
+}
+
+function offerOpenMessage({ lead, incomingText }) {
+    const start = FAR_AHEAD.test(normalizedText(incomingText)) ? 'מעולה, יש זמן.' : 'מעולה.'
+    return asked(lead, PAY_ASK) ? `${start} רשמתי.` : `${start} ${PAY_OFFER()}`
+}
+
+// The event was just named: congratulate, show the demo if it was never sent,
+// and move to the next thing not yet asked.
+function eventAckMessage({ parsed, lead, incomingText }) {
+    const hello = eventTypeOf(incomingText) ? 'מזל טוב! 🎉' : ''
+    const demo = asked(lead, new RegExp(DEMO.link.replace(/[.\/]/g, '\\$&'))) ? '' : `אפשר לראות ספר לדוגמה כאן: ${DEMO.link}`
+    const question = !dateIsKnown({ parsed, lead, incomingText })
+        ? (asked(lead, DATE_ASK) ? '' : 'מתי האירוע?')
+        : asked(lead, PAY_ASK) ? '' : PAY_OFFER()
+    return demo
+        ? [hello, demo, question].filter(Boolean).join('\n')
+        : [hello, question].filter(Boolean).join(' ') || 'רשמתי 🙂'
+}
+
+// When there is nothing better to say. It used to promise to check and come
+// back, which nothing did (30.11).
+function lastResortMessage({ parsed, lead, incomingText }) {
+    const ask = !knownEvent({ parsed, lead, incomingText }) && !asked(lead, EVENT_ASK) ? ' לאיזה אירוע זה?' : ''
+    return `רשמתי 🙂 אפשר לשאול כאן כל דבר על הספר, על המחיר או על איך זה עובד.${ask}`
 }
 
 function isPriceObjection(text) {
@@ -526,10 +625,10 @@ function objectionMessage({ decision, lead, incomingText, parsed }) {
         // the money back until the print approval. Last: the one
         // concession, with its date. There is no digital-only door any more.
         if (!(lead?.objectionCount > 0) && !offered) {
-            return `מבין. לא צריך לשלם הכול עכשיו: ${DEPOSIT.amount} שח היום, ואת ה-${DEPOSIT.balance} שח רק כשהספר מוכן ואישרתם אותו, ועד אז אפשר לקבל החזר מלא. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
+            return `מבין. לא צריך לשלם הכול עכשיו: ${DEPOSIT.amount} ₪ היום, ואת ה-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו, ועד אז אפשר לקבל החזר מלא. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
         }
         if (!offered) return `אני יכול לעשות דבר אחד: ${concessionLine(today)}. זה הכי רחוק שאני יכול ללכת. ${CALL_LINE()} ${closeQuestion(lead, parsed)}`
-        return `זה המחיר, בלי הפתעות: כריכה קשה ומשלוח בפנים, ו-${DEPOSIT.amount} שח היום מספיקים כדי להתחיל. ${closeQuestion(lead, parsed)}`
+        return `זה המחיר, בלי הפתעות: כריכה קשה ומשלוח בפנים, ו-${DEPOSIT.amount} ₪ היום מספיקים כדי להתחיל. ${closeQuestion(lead, parsed)}`
     }
     if (isFarDateObjection(incomingText)) {
         const extra = offered ? '' : ` ${concessionLine(today)}, אז שווה להחליט השבוע.`
@@ -545,19 +644,14 @@ const OWNER = () => BUSINESS.ownerName || 'מישהו מהצוות'
 const CALL_LINE = () => `ואם נוח יותר בטלפון, ${OWNER()} יחזור אלייך בשעות הפעילות.`
 
 function deterministicMessage({ parsed, decision, lead, incomingText }) {
-    if (decision.nextBestAction === 'show_workflow') {
-        const dateQuestion = parsed.eventDate || lead.eventDate ? '' : ' מתי האירוע?'
-        // The ad button lands here, so for a new lead this is the whole first impression.
-        const opening = lead?.isNew === true
-            ? 'היי, כיף שכתבתם 😊 האורחים סורקים QR, כותבים ברכה ומצרפים תמונה, והכול הופך לספר בכריכה קשה. '
-            : ''
-        return `${opening}דפדפו כאן בספר לדוגמה ונסו לכתוב ברכה: ${DEMO.link}${dateQuestion}`
-    }
+    if (decision.nextBestAction === 'first_touch') return firstTouchMessage({ parsed, lead, incomingText })
+    if (decision.nextBestAction === 'offer_open') return offerOpenMessage({ lead, incomingText })
+    if (decision.nextBestAction === 'show_workflow') return eventAckMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'respect_timing') return customerWillReturn(incomingText)
         ? 'כמובן, נמתין שתפנו אלינו כשתרצו להמשיך.'
         : 'אין בעיה, נתקדם בזמן שמתאים לכם. מתי נוח שנחזור לזה?'
     if (decision.nextBestAction === 'clarify_quantity') return 'מדובר בשני עותקים של אותו ספר, או בספר נפרד לכל אירוע?'
-    if (decision.nextBestAction === 'clarify_package') return `יש אצלנו ספר אחד: מודפס בכריכה קשה, ${price('printed')} שח (${DEPOSIT.amount} שח היום והשאר רק אחרי אישור), והוא כולל גם את הספר הדיגיטלי וקובץ PDF. שולח את הקישור?`
+    if (decision.nextBestAction === 'clarify_package') return `יש אצלנו ספר אחד: מודפס בכריכה קשה, ${price('printed')} ₪ (${DEPOSIT.amount} ₪ היום והשאר רק אחרי אישור), והוא כולל גם את הספר הדיגיטלי וקובץ PDF. שולח את הקישור?`
     if (decision.nextBestAction === 'confirm_checkout') return 'תרצו שאשלח קישור לתשלום עבור הספר שבחרתם?'
     if (decision.nextBestAction === 'handoff_question') return 'השאלה הזו צריכה בדיקה של הצוות. אני מעביר אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'
     if (decision.nextBestAction === 'offer_call') return `בטח. ${OWNER()} יחזור אלייך בשעות הפעילות. באיזו שעה נוח לך?`
@@ -569,7 +663,7 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
         const afterPayment = 'אחרי התשלום מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.'
         // The printed book: the sales page, where they type the name that
         // names the book, then pay the deposit.
-        return `הספר המודפס, ${selected.price} שח: מקדמה של ${DEPOSIT.amount} שח היום, ו-${DEPOSIT.balance} שח רק כשהספר מוכן ומאושר להדפסה. עד האישור אפשר לקבל החזר מלא. מתחילים כאן: ${selected.checkout}\n${afterPayment}`
+        return `הספר המודפס, ${selected.price} ₪: מקדמה של ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה. עד האישור אפשר לקבל החזר מלא. מתחילים כאן: ${selected.checkout}\n${afterPayment}`
     }
     if (decision.nextBestAction === 'present_offer') return presentOfferMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'quote_price') return quotePriceMessage({ parsed, lead, incomingText })
@@ -577,18 +671,13 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'send_demo') {
         // A second tap on the ad button. Everything is already above; the
         // only useful move is the one question that starts a real chat.
-        return 'הכל למעלה, איך זה עובד והמחירים. לאיזה אירוע זה אצלכם?'
+        return asked(lead, EVENT_ASK) ? 'הכל למעלה, איך זה עובד והמחירים.' : 'הכל למעלה, איך זה עובד והמחירים. לאיזה אירוע זה אצלכם?'
     }
     if (decision.nextBestAction === 'handoff_print') return 'הדפסה של קובץ מוכן זה משהו שמישהו מהצוות מתמחר בנפרד. אני מעביר אליו, והוא יחזור אלייך כאן בשעות הפעילות.'
     if (decision.intent === 'price') return quotePriceMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'show_proof') return 'זו דוגמה למבנה הספר, עם ברכה ותמונה בעמוד.'
     if (decision.intent === 'process') return 'האורחים סורקים QR, כותבים ברכה ומעלים תמונה בלי אפליקציה. בסוף מאשרים הכול ומקבלים ספר.'
-    // The last resort when no model answer exists. It used to open with a
-    // product definition and a two-way question, which read as a machine
-    // to everyone who got it. A person who cannot answer right now says so
-    // and asks the one thing that lets them help.
-    if (lead?.eventType || lead?.eventDate) return 'רגע, אני בודק ומיד חוזר אלייך עם תשובה מסודרת. בינתיים, מה הכי חשוב לך שנפתור, האורחים או הספר עצמו?'
-    return 'שמח שכתבת. כדי שאכוון אותך נכון, לאיזה אירוע זה ומתי בערך?'
+    return lastResortMessage({ parsed, lead, incomingText })
 }
 
 export function buildDeterministicSalesReply({ decision, lead = {}, incomingText = '' } = {}) {
@@ -692,6 +781,17 @@ function keepOneQuestion(message, maxQuestions) {
 
 function compactMessage(message) {
     return String(message || '').replace(/\s*\n+\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
+}
+
+const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price'])
+
+// Drops a question the bot already put from a free answer.
+function withoutRepeatedAsks(message, lead) {
+    const repeats = [EVENT_ASK, DATE_ASK, PAY_ASK].filter(pattern => asked(lead, pattern))
+    if (!repeats.length) return message
+    return message.split(/(?<=[.!?])\s+/)
+        .filter(sentence => !(sentence.trim().endsWith('?') && repeats.some(pattern => pattern.test(sentence))))
+        .join(' ')
 }
 
 // Silk-finish or thick paper, and a designer laying out the pages, are not
@@ -811,6 +911,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     const candidates = inline.messages
         .map(compactMessage)
         .map(withoutUnbackedClaims)
+        .map(message => withoutRepeatedAsks(message, lead))
         .filter(Boolean)
         .slice(0, Math.max(1, decision.maxMessages || 1))
 
@@ -826,7 +927,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         || decision.nextBestAction === 'send_demo'
         || decision.nextBestAction === 'handoff_print'
         || decision.nextBestAction === 'present_offer'
-        || decision.nextBestAction === 'show_workflow'
+        || SCRIPTED_ACTIONS.has(decision.nextBestAction)
         || decision.nextBestAction === 'quote_price'
         || decision.nextBestAction === 'handle_objection'
         || ['clarify_package', 'confirm_checkout', 'clarify_quantity', 'respect_timing'].includes(decision.nextBestAction)
@@ -837,6 +938,15 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         || hasMixedScript(candidates[0])
         || containsRepeatedKnownQuestion(candidates[0], decision)
     )
+    // A model answer thrown away is invisible in the chat; say which rule did it.
+    if (mustUseDeterministic && !SCRIPTED_ACTIONS.has(decision.nextBestAction) && (parsed.messages || []).length) {
+        const rule = !candidates.length ? 'empty'
+            : CALL_LANGUAGE.test(normalizedText(candidates[0])) ? 'call-language'
+                : hasMixedScript(candidates[0]) ? 'mixed-script'
+                    : containsRepeatedKnownQuestion(candidates[0], decision) ? 'repeated-question'
+                        : hasCheckoutLink(candidates.join(' ')) ? 'checkout-link' : 'policy'
+        if (rule !== 'policy') console.warn('[sales-agent] model answer replaced', rule)
+    }
     // The payment line itself stays deterministic (right price, right
     // link, always), but "ספר מודפס עולה ₪990… לתשלום מאובטח:" on its own
     // is a vending machine. If the model wrote a short human sentence with
@@ -883,7 +993,9 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         .map(m => clipMessage(m, decision.maxChars, ''))
         .filter(Boolean)
     let out = [first, ...rest]
-    if (hadQuestion && !out.some(m => m.includes('?')) && fallback.includes('?')) {
+    // A clipped answer without its question still beats the last-resort line.
+    if (hadQuestion && !out.some(m => m.includes('?')) && fallback.includes('?')
+        && !(out[0] && fallback === lastResortMessage({ parsed, lead, incomingText }))) {
         out = [compactMessage(fallback)]
     }
     if (!out[0]) out = [clipMessage(compactMessage(fallback), decision.maxChars, '')].filter(Boolean)
@@ -914,6 +1026,23 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         result.image = null
         result.openingMediaKeys = []
     }
+    if (SCRIPTED_ACTIONS.has(decision.nextBestAction)) {
+        // Written line by line: the line breaks survive, and the only picture
+        // of a first reply is the one the opening plan adds.
+        result.messages = [deterministicMessage({ parsed: result, decision, lead, incomingText })]
+        // One picture in a chat: with the first reply (the opening plan adds it), or here when the event is named.
+        const named = decision.nextBestAction === 'show_workflow' && eventTypeOf(incomingText)
+        result.image = named && !seenImages(lead).size ? pickEventImage(named, lead) : null
+        result.openingMediaKeys = []
+        result.handoff = false
+        result.handoffReason = null
+        if (decision.nextBestAction === 'first_touch') result.stage = mentionsPrice(incomingText) ? 'offer_sent' : 'engaged'
+        if (decision.nextBestAction === 'offer_open') result.stage = 'offer_sent'
+        if (['first_touch', 'offer_open'].includes(decision.nextBestAction) && !isCustomerDeferral(incomingText)) {
+            result.customerDeferred = false
+            result.callbackPromised = null
+        }
+    }
     if (['affirmative', 'positive_signal'].includes(decision.intent) && decision.nextBestAction !== 'send_payment_link') {
         if (decision.nextBestAction !== 'show_proof') result.stage = lead.stage || 'engaged'
         result.packageInterest = lead.packageInterest || null
@@ -927,7 +1056,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     // from their kind of event; the price objection with an open spread.
     // Never a picture they already got.
     if (['present_offer', 'quote_price'].includes(decision.nextBestAction)) {
-        result.image = pickEventImage(result.eventType || lead.eventType, lead)
+        result.image = decision.nextBestAction === 'present_offer' ? pickEventImage(result.eventType || lead.eventType, lead) : null
         result.stage = 'offer_sent'
         result.handoff = false
         result.handoffReason = null
@@ -1007,9 +1136,6 @@ function owesDemoLink({ result, decision, incomingText }) {
     if (!ASKS_TO_SEE.test(asked) || /שלט/.test(asked)) return false
     if (result.handoff || !result.messages?.length) return false
     if (['close_lost', 'send_payment_link', 'diagnose_checkout'].includes(decision.nextBestAction)) return false
-    // A new lead's opening messages end with the link; saying it twice reads as a machine.
-    if (decision.openingBundleRequired && ['general', 'process', 'event_answer', 'price'].includes(decision.intent)
-        && ['answer_then_qualify', 'answer', 'present_offer', 'quote_price'].includes(decision.nextBestAction)) return false
     return !result.messages.some(m => m.includes(DEMO.link))
 }
 

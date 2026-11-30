@@ -41,9 +41,22 @@ function performanceScore(stat = {}) {
     return replied / delivered + 3 * (won / delivered)
 }
 
+// A picture of one kind of event never opens a chat about another, or about
+// an event the lead has not named yet. The three general ones show a bar
+// mitzvah book.
+const EVENT_PICTURE = /^(?:book|pages)_(bar_mitzvah|wedding|birthday)$/
+const BAR_PICTURES = new Set(['cover_personalised', 'book_open_spread', 'upload_screen'])
+function family(eventType) {
+    return eventType === 'bat_mitzvah' ? 'bar_mitzvah' : eventType
+}
+
 function selectMedia({ lead, settings, library, stats }) {
     const configured = unique(settings?.openingMediaSequence)
+    const own = lead?.eventType ? `book_${family(lead.eventType)}` : null
     const requested = unique([...configured, ...DEFAULT_OPENING_MEDIA, ...Object.keys(library || {})])
+        .filter(key => !EVENT_PICTURE.test(key) || key.match(EVENT_PICTURE)[1] === family(lead?.eventType))
+        .filter(key => !BAR_PICTURES.has(key) || family(lead?.eventType) === 'bar_mitzvah')
+        .filter(() => Boolean(lead?.eventType))
     const seen = new Set([...(lead?.imagesSent || []), ...(lead?.mediaSent || [])].map(String))
     const candidates = requested.filter(key => library?.[key]?.kind === 'image' && !seen.has(key))
     const scored = candidates.map((key, configuredOrder) => ({
@@ -60,7 +73,8 @@ function selectMedia({ lead, settings, library, stats }) {
             return b.score - a.score || a.configuredOrder - b.configuredOrder
         })
     }
-    return scored.slice(0, 2).map(item => item.key)
+    if (own && candidates.includes(own)) return [own]
+    return scored.slice(0, 1).map(item => item.key)
 }
 
 function partId(eventId, index, key) {
@@ -72,12 +86,10 @@ export function buildOpeningPlan({ lead = {}, decision = {}, settings = {}, libr
         return { eligible: false, qualificationTarget: null, closingText: '', mediaParts: [] }
     }
 
+    // The first reply is one message that already holds the demo and the one
+    // question (decisionPolicy, first_touch); the opening only adds its picture.
     const target = qualificationTarget(lead)
-    const question = qualificationQuestion(target)
-    const closingText = [
-        `אפשר גם לדפדף בספר לדוגמה ולנסות לכתוב ברכה כמו אורח: ${DEMO.link}`,
-        question,
-    ].filter(Boolean).join('\n\n')
+    const closingText = ''
     const mediaParts = selectMedia({ lead, settings, library, stats }).map((key, index) => ({
         partId: partId(eventId, index, key),
         order: index + 2,
@@ -89,6 +101,8 @@ export function buildOpeningPlan({ lead = {}, decision = {}, settings = {}, libr
         demoEvidence: true,
     }))
 
+    // Nothing to add: the reply goes the ordinary way, as one message.
+    if (!mediaParts.length) return { eligible: false, qualificationTarget: null, closingText: '', mediaParts: [] }
     return { eligible: true, qualificationTarget: target, closingText, mediaParts }
 }
 

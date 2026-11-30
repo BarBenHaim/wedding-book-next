@@ -39,7 +39,7 @@ describe('the first answer to the ad button', () => {
     const answer = lead => {
         const incomingText = 'מעניין אותי ספר ברכות לבר מצווה'
         const decision = decideSalesTurn({ incomingText, lead })
-        expect(decision.nextBestAction).toBe('show_workflow')
+        expect(decision.nextBestAction).toBe(lead.isNew ? 'first_touch' : 'show_workflow')
         return buildDeterministicSalesReply({ decision, lead, incomingText }).messages
     }
     it('greets a new lead, says what the product is, links the demo and asks the date', () => {
@@ -87,11 +87,11 @@ describe('a lead who asks to see the book', () => {
     it('does not get it twice when the model already sent it', () => {
         expect(links(reply('יש סרטון?', running, `אפשר לדפדף כאן: ${DEMO.link}`))).toBe(1)
     })
-    it('leaves it to the opening messages when those carry it', () => {
+    it('has it once in a first reply, which the opening does not repeat', () => {
         const lead = { isNew: true }
         const incomingText = 'אשמח לקבל פרטים על מחיר? גודל ודוגמא'
-        expect(links(reply(incomingText, lead))).toBe(0)
-        expect(buildOpeningPlan({ lead, decision: decideSalesTurn({ incomingText, lead }) }).closingText).toContain(DEMO.link)
+        expect(links(reply(incomingText, lead))).toBe(1)
+        expect(buildOpeningPlan({ lead, decision: decideSalesTurn({ incomingText, lead }) }).closingText).toBe('')
     })
     it.each([
         'כמה זה עולה?',

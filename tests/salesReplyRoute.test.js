@@ -2474,10 +2474,11 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         expect(mocks.buildOpeningPlan).toHaveBeenCalledWith(expect.objectContaining({
             lead: expect.objectContaining({ eventType: 'bar_mitzvah', eventDate: '2026-12-15' }),
         }))
-        expect(result.body.postOpeningText).toContain('app.weddingtales.co.il/demo')
-        expect(result.body.postOpeningText).not.toMatch(/לאיזה אירוע|מתי האירוע|מתי הוא מתקיים/)
-        expect(result.body.openingSequenceParts.map(part => part.kind)).toEqual(['text', 'image', 'image', 'text'])
-        expect(result.body.openingSequenceParts.map(part => part.order)).toEqual([1, 2, 3, 4])
+        expect(result.body.sendText).toContain('app.weddingtales.co.il/demo')
+        expect(result.body.sendText).not.toMatch(/לאיזה אירוע|מתי האירוע|מתי הוא מתקיים/)
+        expect(result.body.postOpeningText).toBe('')
+        expect(result.body.openingSequenceParts.map(part => part.kind)).toEqual(['text', 'image'])
+        expect(result.body.openingSequenceParts.map(part => part.order)).toEqual([1, 2])
     })
 
     it('does not append evidence when the model hands an otherwise general inquiry to a human', async () => {

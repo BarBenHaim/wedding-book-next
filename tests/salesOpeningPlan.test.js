@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { DEMO } from '@/lib/salesAgent/catalog'
 import { decideSalesTurn } from '@/lib/salesAgent/decisionPolicy'
 import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
 
@@ -10,7 +9,7 @@ const library = {
     flip_video: { kind: 'video', url: 'https://media.test/flip.mp4', caption: 'וידאו' },
 }
 
-const planFor = ({ lead = { isNew: true }, text = 'אפשר פרטים?', sequence = [], stats = {} } = {}) => buildOpeningPlan({
+const planFor = ({ lead = { isNew: true, eventType: 'bar_mitzvah' }, text = 'אפשר פרטים?', sequence = [], stats = {} } = {}) => buildOpeningPlan({
     lead,
     decision: decideSalesTurn({ lead, incomingText: text }),
     settings: { openingMediaSequence: sequence },
@@ -20,21 +19,19 @@ const planFor = ({ lead = { isNew: true }, text = 'אפשר פרטים?', sequen
 })
 
 describe('proof-first opening plan', () => {
-    it('composes two approved images and the live demo before one combined qualification question', () => {
+    it('adds one approved picture to the first reply and no second message', () => {
         const result = planFor({ sequence: ['cover_personalised', 'book_open_spread'] })
 
         expect(result.eligible).toBe(true)
-        expect(result.qualificationTarget).toBe('eventTypeAndDate')
-        expect(result.mediaParts.map(part => part.key)).toEqual(['cover_personalised', 'book_open_spread'])
-        expect(result.mediaParts.map(part => part.order)).toEqual([2, 3])
-        expect(result.closingText).toContain(DEMO.link)
-        expect(result.closingText).toContain('לאיזה אירוע ומתי')
-        expect(result.closingText.match(/\?/g)).toHaveLength(1)
+        expect(result.qualificationTarget).toBe('eventDate')
+        expect(result.mediaParts.map(part => part.key)).toEqual(['cover_personalised'])
+        expect(result.mediaParts.map(part => part.order)).toEqual([2])
+        expect(result.closingText).toBe('')
         expect(JSON.stringify(result)).not.toMatch(/phone|customerText|972\d{6}/i)
     })
 
     it('uses safe catalog defaults when no opening sequence was configured', () => {
-        expect(planFor().mediaParts.map(part => part.key)).toEqual(['cover_personalised', 'book_open_spread'])
+        expect(planFor().mediaParts.map(part => part.key)).toEqual(['cover_personalised'])
     })
 
     it('keeps configured order below 30 delivered exposures and prefers proven performance at 30', () => {
@@ -42,37 +39,45 @@ describe('proof-first opening plan', () => {
         expect(planFor({ sequence, stats: {
             cover_personalised: { delivered: 29, replied: 1, won: 0 },
             book_open_spread: { delivered: 29, replied: 25, won: 0 },
-        } }).mediaParts.map(part => part.key)).toEqual(sequence)
+        } }).mediaParts.map(part => part.key)).toEqual([sequence[0]])
 
         expect(planFor({ sequence, stats: {
             cover_personalised: { delivered: 30, replied: 2, won: 0 },
             book_open_spread: { delivered: 30, replied: 20, won: 1 },
-        } }).mediaParts.map(part => part.key)).toEqual(['book_open_spread', 'cover_personalised'])
+        } }).mediaParts.map(part => part.key)).toEqual(['book_open_spread'])
     })
 
-    it('asks only for the fact that is still missing and asks nothing when both are known', () => {
-        expect(planFor({ lead: { isNew: true, eventType: 'bar_mitzvah' } }).closingText).toMatch(/מתי האירוע\?$/)
-        expect(planFor({ lead: { isNew: true, eventDate: '2026-11-05' } }).closingText).toMatch(/לאיזה אירוע זה\?$/)
-
-        const known = planFor({ lead: { isNew: true, eventType: 'bar_mitzvah', eventDate: '2026-11-05' } })
-        expect(known.qualificationTarget).toBeNull()
-        expect(known.closingText).toContain(DEMO.link)
-        expect(known.closingText).not.toContain('?')
+    it('says which fact is still missing', () => {
+        expect(planFor().qualificationTarget).toBe('eventDate')
+        expect(planFor({ lead: { isNew: true, eventType: 'bar_mitzvah', eventDate: '2026-11-05' } }).qualificationTarget).toBeNull()
     })
 
-    it('excludes video, missing and previously sent assets and caps the opening at two images', () => {
+    it('adds nothing before the event is named: every general picture shows a bar mitzvah', () => {
+        expect(planFor({ lead: { isNew: true } })).toEqual({ eligible: false, qualificationTarget: null, closingText: '', mediaParts: [] })
+    })
+
+    it('never opens with a picture of another kind of event', () => {
+        const events = { ...library, book_bar_mitzvah: { kind: 'image', url: 'https://media.test/bar.jpg' }, book_wedding: { kind: 'image', url: 'https://media.test/wed.jpg' } }
+        const keys = lead => buildOpeningPlan({ lead, decision: decideSalesTurn({ lead, incomingText: 'אפשר פרטים?' }), settings: { openingMediaSequence: ['book_bar_mitzvah'] }, library: events, eventId: 'e' }).mediaParts.map(part => part.key)
+        expect(keys({ isNew: true })).toEqual([])
+        expect(keys({ isNew: true, eventType: 'birthday' })).toEqual([])
+        expect(keys({ isNew: true, eventType: 'wedding' })).toEqual(['book_wedding'])
+        expect(keys({ isNew: true, eventType: 'bat_mitzvah' })).toEqual(['book_bar_mitzvah'])
+    })
+
+    it('excludes video, missing and previously sent assets and caps the opening at one picture', () => {
         const result = planFor({
-            lead: { isNew: true, imagesSent: ['cover_personalised'] },
+            lead: { isNew: true, eventType: 'bar_mitzvah', imagesSent: ['cover_personalised'] },
             sequence: ['cover_personalised', 'flip_video', 'missing', 'upload_screen', 'book_open_spread'],
         })
-        expect(result.mediaParts.map(part => part.key)).toEqual(['upload_screen', 'book_open_spread'])
+        expect(result.mediaParts.map(part => part.key)).toEqual(['upload_screen'])
     })
 
     it('uses stable unique phone-free part IDs', () => {
         const first = planFor()
         const second = planFor()
         expect(first.mediaParts.map(part => part.partId)).toEqual(second.mediaParts.map(part => part.partId))
-        expect(new Set(first.mediaParts.map(part => part.partId)).size).toBe(2)
+        expect(new Set(first.mediaParts.map(part => part.partId)).size).toBe(1)
         for (const part of first.mediaParts) expect(part.partId).toMatch(/^[a-f0-9]{32}$/)
     })
 
