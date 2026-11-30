@@ -77,6 +77,8 @@ const mocks = vi.hoisted(() => ({
     scheduleCustomerCapture: vi.fn(),
     optOutCustomer: vi.fn(),
     ownerTestActive: vi.fn(),
+    sendNudgePreview: vi.fn(),
+    readNudgeSwitch: vi.fn(),
     touchOwnerTest: vi.fn(),
     startOwnerTest: vi.fn(),
     stopOwnerTest: vi.fn(),
@@ -84,6 +86,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/customerData', () => ({ optOutCustomer: mocks.optOutCustomer }))
 
+vi.mock('@/lib/salesAgent/leadNudge', () => ({ sendNudgePreview: mocks.sendNudgePreview, readNudgeSwitch: mocks.readNudgeSwitch }))
 vi.mock('@/lib/salesAgent/ownerTest', () => ({
     ownerTestActive: mocks.ownerTestActive, touchOwnerTest: mocks.touchOwnerTest,
     startOwnerTest: mocks.startOwnerTest, stopOwnerTest: mocks.stopOwnerTest,
@@ -302,6 +305,8 @@ beforeEach(async () => {
     mocks.draftAlerts.mockResolvedValue([])
     mocks.noteOwnerWrote.mockResolvedValue(undefined)
     mocks.ownerTestActive.mockResolvedValue(false)
+    mocks.sendNudgePreview.mockResolvedValue({ ok: true })
+    mocks.readNudgeSwitch.mockResolvedValue({ enabled: false, sinceMs: 0 })
     mocks.touchOwnerTest.mockResolvedValue(undefined)
     mocks.startOwnerTest.mockResolvedValue(undefined)
     mocks.stopOwnerTest.mockResolvedValue(undefined)
@@ -2704,6 +2709,34 @@ describe('the owner trying the bot as a lead', () => {
         expect(mocks.receiveSamplePhoto).not.toHaveBeenCalled()
         expect(mocks.notifyOwnerOfPhoto).not.toHaveBeenCalled()
         expect(result.body.sendText).toContain('בבדיקה')
+    })
+
+    it('sends the owner both follow-up wordings on "תזכורת", also during a test', async () => {
+        mocks.ownerTestActive.mockResolvedValue(true)
+        const result = await post(owner('תזכורת'))
+        expect(mocks.sendNudgePreview).toHaveBeenCalledWith('owner-token')
+        expect(mocks.claimInboundEvent).toHaveBeenCalledWith(expect.objectContaining({ phone: 'owner-token' }))
+        expect(result.body.sendText).toContain('כבוי')
+        expect(mocks.callClaude).not.toHaveBeenCalled()
+    })
+
+    it('says the follow-up is on when it is', async () => {
+        mocks.readNudgeSwitch.mockResolvedValue({ enabled: true, sinceMs: 5 })
+        const result = await post(owner('תזכורת'))
+        expect(result.body.sendText).toContain('פעילה')
+    })
+
+    it('tells the owner why the preview could not be sent', async () => {
+        mocks.sendNudgePreview.mockResolvedValue({ ok: false, code: 190 })
+        const result = await post(owner('תזכורת'))
+        expect(result.body.sendText).toContain('190')
+        expect(result.body.sendText).toContain('לא נשלחה')
+    })
+
+    it('does not send the preview for a customer who writes the word', async () => {
+        prepareDecisionPath()
+        await post(inbound({ text: 'תזכורת' }))
+        expect(mocks.sendNudgePreview).not.toHaveBeenCalled()
     })
 
     it('leaves a customer who writes the word as a customer', async () => {

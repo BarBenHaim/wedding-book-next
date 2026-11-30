@@ -80,6 +80,8 @@ import {
 } from '@/lib/salesAgent/openingVariableRuntimeStore'
 import { readPriorConversationContext } from '@/lib/salesAgent/priorContext'
 import { OWNER_TEST_PHONE, parseOwnerTestCommand } from '@/lib/salesAgent/ownerTestCore'
+import { isNudgePreviewCommand } from '@/lib/salesAgent/leadNudgeCore'
+import { readNudgeSwitch, sendNudgePreview } from '@/lib/salesAgent/leadNudge'
 import { ownerTestActive, startOwnerTest, stopOwnerTest, touchOwnerTest } from '@/lib/salesAgent/ownerTest'
 
 // What the customer sees when the machinery breaks. Deliberately honest
@@ -313,11 +315,12 @@ export async function POST(req) {
     // a test number; Make still sends the answers to the phone that wrote.
     const fromOwner = !!OWNER_PHONE && sender === OWNER_PHONE
     const testCommand = fromOwner && !outgoing ? parseOwnerTestCommand(text) : null
-    // The report, mute and draft commands keep working in the middle of a test.
+    // The report, mute, draft and follow-up preview commands keep working in the middle of a test.
     let ownerCommand = false
     if (fromOwner && !outgoing && !testCommand) {
         const named = parseOwnerCommand(text)
         ownerCommand = !!parseOwnerDraftCommand(text) || named?.action === 'digest' || !!named?.phone
+            || isNudgePreviewCommand(text)
     }
     let testing = false
     if (fromOwner && !testCommand && !ownerCommand) {
@@ -560,6 +563,10 @@ export async function POST(req) {
                 console.error('[sales-agent] owner test command failed')
                 answer = TEST_FAILED
             }
+            return complete({ ok: true, send: [answer], sendText: answer, skipped: 'owner-command' })
+        }
+        if (isNudgePreviewCommand(text)) {
+            const answer = await nudgePreviewAnswer(phone)
             return complete({ ok: true, send: [answer], sendText: answer, skipped: 'owner-command' })
         }
         const draftCommand = parseOwnerDraftCommand(text)
@@ -1689,6 +1696,20 @@ const DRAFT_REFUSALS = {
     NEWER_MESSAGE: 'הלקוח כתב שוב אחרי הטיוטה. חכה לטיוטה החדשה או ענה ידנית.',
     NOTHING_TO_SEND: 'אין טיוטה לשליחה בבקשה הזאת. ענה ידנית.',
     SEND_FAILED: 'ההודעה לא נשלחה. אפשר לנסות שוב.',
+}
+
+// "תזכורת": the follow-up wording lands on the owner's phone, sent the way a
+// lead would get it.
+async function nudgePreviewAnswer(phone) {
+    try {
+        const sent = await sendNudgePreview(phone)
+        if (!sent.ok) return `התזכורת לדוגמה לא נשלחה. קוד: ${sent.code}`
+        const { enabled } = await readNudgeSwitch()
+        return `אלה שני הנוסחים: למי ששמע מחיר, ולמי שלא. השליחה האוטומטית ${enabled ? 'פעילה' : 'כבויה'}.`
+    } catch {
+        console.error('[sales-agent] nudge preview failed')
+        return 'לא הצלחתי לבדוק את התזכורת כרגע.'
+    }
 }
 
 // Lord's "שלח 3" / "בטל 3", answered in words.

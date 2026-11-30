@@ -206,7 +206,8 @@ function isQuestion(text) {
     return /\?|^(?:איך|מה|כמה|האם|אפשר|למה|מתי|יש\s+מצב|יש\s+אפשרות)\b|\s(?:איך|האם|אפשר|יש\s+מצב)\s/.test(normalizedText(text))
 }
 
-const AFFIRMATIVE = /^(?:כן|כן\s+כן|כן\s+בבקשה|כן\s+תודה|אוקיי|אוקי|אוקיי\s+תודה|ok|okay|yes|sure|סבבה|בסדר|יאללה|קדימה|מתאים|מתאים\s+לי|בטח|אשמח|נשמע\s+טוב|למה\s+לא|בואי|בוא|יאללה\s+בוא|👍|🙏|👌|💪)[\s!.,🙂😊👍🙏]*$/u
+// "תשלחו" and its forms are a yes to "לשלוח קישור לתשלום?" (30.11: they got no link).
+const AFFIRMATIVE = /^(?:כן|כן\s+כן|כן\s+בבקשה|כן\s+תודה|אוקיי|אוקי|אוקיי\s+תודה|ok|okay|yes|sure|סבבה|בסדר|יאללה|קדימה|מתאים|מתאים\s+לי|בטח|אשמח|כן\s+אשמח|אשמח\s+לקישור|(?:כן\s+)?תשלחו?(?:\s+לי)?|נשמע\s+טוב|למה\s+לא|בואי|בוא|יאללה\s+בוא|👍|🙏|👌|💪)[\s!.,🙂😊👍🙏]*$/u
 export function isAffirmative(text) {
     const value = normalizedText(text)
     return value.length <= 24 && AFFIRMATIVE.test(value)
@@ -651,7 +652,7 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
         ? 'כמובן, נמתין שתפנו אלינו כשתרצו להמשיך.'
         : 'אין בעיה, נתקדם בזמן שמתאים לכם. מתי נוח שנחזור לזה?'
     if (decision.nextBestAction === 'clarify_quantity') return 'מדובר בשני עותקים של אותו ספר, או בספר נפרד לכל אירוע?'
-    if (decision.nextBestAction === 'clarify_package') return `יש אצלנו ספר אחד: מודפס בכריכה קשה, ${price('printed')} ₪ (${DEPOSIT.amount} ₪ היום והשאר רק אחרי אישור), והוא כולל גם את הספר הדיגיטלי וקובץ PDF. שולח את הקישור?`
+    if (decision.nextBestAction === 'clarify_package') return `יש אצלנו ספר אחד: מודפס בכריכה קשה, ${price('printed')} ₪ (${DEPOSIT.amount} ₪ היום והשאר רק אחרי אישור), והוא כולל גם את הספר הדיגיטלי וקובץ PDF. לשלוח קישור לתשלום?`
     if (decision.nextBestAction === 'confirm_checkout') return 'תרצו שאשלח קישור לתשלום עבור הספר שבחרתם?'
     if (decision.nextBestAction === 'handoff_question') return 'השאלה הזו צריכה בדיקה של הצוות. אני מעביר אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'
     if (decision.nextBestAction === 'offer_call') return `בטח. ${OWNER()} יחזור אלייך בשעות הפעילות. באיזו שעה נוח לך?`

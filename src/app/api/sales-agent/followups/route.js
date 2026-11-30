@@ -62,10 +62,13 @@ import { createOutboundId } from '@/lib/salesAgent/delivery'
 import { isDemoEvidenceContent } from '@/lib/salesAgent/followupEvidence'
 import { readSalesSettings } from '@/lib/salesAgent/settingsStore'
 import { planFollowUp, readFollowUpOffer, buildFollowUpMessages } from '@/lib/salesAgent/followupStrategy'
+import { runLeadNudges } from '@/lib/salesAgent/leadNudge'
 import { hasMixedScript, repeatsKnownSalesQuestion } from '@/lib/salesAgent/decisionPolicy'
 
-// This deployment is intentionally inbound-only. Proactive follow-ups stay
-// disabled until they are separately reviewed and explicitly authorized.
+// The follow-up ladder below stays disabled until it is separately reviewed
+// and explicitly authorized. What was authorized on 30.11.2026 is one message
+// to a quiet new lead (lib/salesAgent/leadNudge.js, its own switch). It runs
+// only while the ladder is off, so no lead can hear from both.
 function proactiveFollowUpsEnabled() {
     return process.env.SALES_PROACTIVE_FOLLOWUPS_APPROVED === 'true'
 }
@@ -152,6 +155,13 @@ export async function GET(req) {
 
     const today = todayISO()
     if (!proactiveFollowUpsEnabled()) {
+        let nudge
+        try {
+            nudge = await runLeadNudges({ dry: new URL(req.url).searchParams.get('dry') === '1' })
+        } catch {
+            console.error('[sales-agent/followups] lead nudge failed')
+            nudge = { status: 'failed' }
+        }
         return NextResponse.json({
             ok: true,
             skipped: 'proactive-followups-disabled',
@@ -159,6 +169,7 @@ export async function GET(req) {
             date: today,
             count: 0,
             items: [],
+            nudge,
         })
     }
     let settings

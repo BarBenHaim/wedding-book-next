@@ -1,0 +1,85 @@
+// The one follow-up the owner approved (30.11.2026): a new lead who went quiet
+// after our answer hears from us once, inside WhatsApp's 24 hours. Pure rules;
+// the sending is in leadNudge.js. The older follow-up ladder stays off.
+
+import { DEMO, DEPOSIT, SALES_LINKS } from './catalog'
+import { detectSalesIntent, pricesStated } from './decisionPolicy'
+import { isTestPhone } from './leadsCore'
+
+const HOUR_MS = 3600 * 1000
+export const NUDGE_MIN_IDLE_MS = 3 * HOUR_MS
+// WhatsApp takes free text for 24 hours from the lead's last message; stop an
+// hour early so a slow run never lands outside it.
+export const NUDGE_MAX_IDLE_MS = 23 * HOUR_MS
+export const NUDGE_MAX_PER_RUN = 10
+
+const CLOSED_STAGES = new Set(['closed_won', 'closed_lost', 'handoff', 'commit_later'])
+// A no, a "later", or something only a person should answer.
+const LEAVE_ALONE = new Set(['negative_exit', 'not_our_product', 'defer_request', 'call_request', 'print_only'])
+const OPT_OUT = /^["'״]?הסר["'״]?[.!]?$/
+// "I'll come back to you" in the wordings the bot's own rules do not count.
+const LATER = /(?:^|\s)(?:אחזור|נחזור|אעדכן|נעדכן)|אחרי\s+ה?(?:חג|שבת)|בשבוע\s+הבא|בחודש\s+הבא|לא\s+כרגע/
+
+export function msOf(value) {
+    if (value == null) return null
+    if (typeof value.toMillis === 'function') return value.toMillis()
+    if (Number.isFinite(value._seconds)) return value._seconds * 1000
+    const ms = typeof value === 'number' ? value : Date.parse(value)
+    return Number.isFinite(ms) ? ms : null
+}
+
+// Why this lead gets nothing, or null when the follow-up is due.
+export function nudgeBlock(lead, { nowMs, sinceMs, ownerPhone }) {
+    if (isTestPhone(lead.phone) || (ownerPhone && lead.phone === ownerPhone)) return 'owner'
+    const createdMs = msOf(lead.createdAt)
+    if (!sinceMs || createdMs == null || createdMs < sinceMs) return 'before-start'
+    if (lead.nudge) return 'already-nudged'
+    // Once the owner has stepped into a chat it stays theirs.
+    if (lead.human || lead.humanSince) return 'human'
+    if (lead.weddingId || lead.customerSource) return 'customer'
+    if (lead.paymentVerified === true) return 'paid'
+    // A photo is in and the sign is still to come: the next word is ours.
+    if (lead.designSample && !['offered', 'sent'].includes(lead.designSample.status)) return 'sample'
+    if (CLOSED_STAGES.has(lead.stage)) return 'stage'
+    if (lead.customerDeferred === true || lead.customerCallbackAt || lead.callbackPromised) return 'deferred'
+    const turns = Array.isArray(lead.turns) ? lead.turns : []
+    const lastFromLead = [...turns].reverse().find(turn => turn?.role === 'user')
+    if (!lastFromLead) return 'no-message'
+    if (turns.at(-1)?.role !== 'assistant') return 'waiting-for-us'
+    const words = String(lastFromLead.text || '').trim()
+    if (OPT_OUT.test(words) || LATER.test(words) || LEAVE_ALONE.has(detectSalesIntent(words, lead))) return 'said-no'
+    const lastMs = msOf(lead.lastInboundAt)
+    if (lastMs == null) return 'no-time'
+    if (nowMs - lastMs < NUDGE_MIN_IDLE_MS) return 'too-soon'
+    if (nowMs - lastMs >= NUDGE_MAX_IDLE_MS) return 'too-late'
+    return null
+}
+
+// The wording the owner approves. Prices and links come from the catalog.
+export function nudgeTexts() {
+    return {
+        priced: [
+            'היי 😊 רק רציתי לוודא שלא נשארה שאלה פתוחה לגבי ספר הברכות.',
+            `אפשר לפתוח אותו ב-${DEPOSIT.amount} ₪, עם ${DEPOSIT.refund}:`,
+            // The bot's own link: the page where the book is named, then paid.
+            SALES_LINKS.page,
+            'ואם משהו לא ברור, אפשר לשאול כאן.',
+        ].join('\n'),
+        open: [
+            'היי 😊 הכי קל להבין איך זה נראה בדפדוף בספר לדוגמה:',
+            DEMO.link,
+            'אם יש שאלה, גם על המחיר, אפשר לשאול כאן.',
+        ].join('\n'),
+    }
+}
+
+// Whoever has heard the price also gets the link that leads to payment.
+export function nudgeMessage(lead) {
+    const variant = pricesStated(lead) ? 'priced' : 'open'
+    return { variant, text: nudgeTexts()[variant] }
+}
+
+// The owner's word for seeing both wordings on their own phone.
+export function isNudgePreviewCommand(text) {
+    return String(text || '').replace(/[^\p{L}\p{N}\s]/gu, '').trim() === 'תזכורת'
+}

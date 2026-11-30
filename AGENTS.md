@@ -11,6 +11,35 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.11 — one follow-up to a quiet new lead
+
+Eight campaign leads in a day, six heard the price, none got the payment link and
+nobody wrote to them again. Lord approved one automatic message.
+`salesAgent/leadNudgeCore.js` (who and what) and `leadNudge.js` (send). It runs in
+`GET /api/sales-agent/followups` (cron 07:30 and 15:30 UTC) only while the old
+ladder is off; **`SALES_PROACTIVE_FOLLOWUPS_APPROVED` stays unset** (old leads
+carry `followUpAt` and a template flag exists: enabling it could message
+hundreds). Switch: `admin_settings/leadNudge` `{enabled, sinceMs}`, **off when
+absent**; only leads first seen after `sinceMs`. Once per lead (`lead.nudge`,
+claimed in a transaction before the send), 3 to 23 hours after their last message,
+09:00 to 21:00, not Saturday, at most 10 a run. Never: a chat the owner touched
+(`human`/`humanSince`), a customer, closed/handoff/later, a no, a question we have
+not answered. Whoever heard the price gets the sales page (name the book, then
+pay: the bot's own link, not the direct checkout), others the sample book. Direct Graph send; an account refusal gives the chance back and stops the
+run. Status callbacks for it answer 202 (not registered in the delivery ledger).
+The owner writes "תזכורת" to get both wordings the same way, with the switch
+state. Every non-dry run stamps `sales_runtime/lead_nudge` (also off, quiet
+hours, failed). A lead who writes between Friday morning and Saturday morning
+falls outside every sendable run and gets none. **A manual reply that does not echo to the app is invisible here: send
+"שקט <number>" when taking a chat over.**
+
+**Fixed with it:** "אני רוצה להזמין" or "איך משלמים" was answered "שולח את
+הקישור?", which no yes rule recognised, so "כן" got no link. The line now ends
+"לשלוח קישור לתשלום?", and "תשלחו" / "כן אשמח" / "אשמח לקישור" count as a yes to
+it (`tests/salesYesGetsLink.test.js`).
+
+---
+
 ## 30.11 — blessing edits on the manage page are saved
 
 `/wedding/<id>/admin` wrote text, name, framing, rotation, split, line breaks and

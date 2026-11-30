@@ -33,7 +33,10 @@ const mocks = vi.hoisted(() => ({
     sendWhatsAppTemplate: vi.fn(),
     createOutboundId: vi.fn(),
     readSalesSettings: vi.fn(),
+    runLeadNudges: vi.fn(),
 }))
+
+vi.mock('@/lib/salesAgent/leadNudge', () => ({ runLeadNudges: mocks.runLeadNudges }))
 
 vi.mock('@/lib/firebaseAdmin', () => ({ adminAuth: { verifyIdToken: mocks.verifyIdToken } }))
 vi.mock('@/lib/superAdmin', () => ({ isSuperAdmin: mocks.isSuperAdmin }))
@@ -145,6 +148,7 @@ beforeEach(async () => {
     mocks.sendWhatsAppTemplate.mockResolvedValue({ accepted: true, providerMessageId: 'wamid-template-fixture' })
     mocks.recordDeliveryEvent.mockResolvedValue({ action: 'applied', status: 'accepted', advanced: false })
     mocks.readSalesSettings.mockResolvedValue({ enabled: true, mode: 'full_conversation' })
+    mocks.runLeadNudges.mockResolvedValue({ status: 'off', due: 0, sent: 0, failed: 0 })
     ;({ GET } = await import('@/app/api/sales-agent/followups/route'))
 })
 
@@ -171,6 +175,40 @@ describe('inbound-only safety mode', () => {
         expect(mocks.recordFollowUpRun).not.toHaveBeenCalled()
         expect(mocks.sendWhatsAppText).not.toHaveBeenCalled()
         expect(mocks.sendWhatsAppTemplate).not.toHaveBeenCalled()
+    })
+})
+
+describe('the one approved follow-up', () => {
+    it('runs while the old follow-ups stay off, and reports what it did', async () => {
+        delete process.env.SALES_PROACTIVE_FOLLOWUPS_APPROVED
+        mocks.runLeadNudges.mockResolvedValue({ status: 'ran', due: 2, sent: 2, failed: 0 })
+        const result = await runCron()
+        expect(mocks.runLeadNudges).toHaveBeenCalledWith({ dry: false })
+        expect(result.body).toMatchObject({ skipped: 'proactive-followups-disabled', nudge: { status: 'ran', sent: 2 } })
+        expect(mocks.dueFollowUps).not.toHaveBeenCalled()
+    })
+    it('can be previewed without sending', async () => {
+        delete process.env.SALES_PROACTIVE_FOLLOWUPS_APPROVED
+        await runCron('?dry=1')
+        expect(mocks.runLeadNudges).toHaveBeenCalledWith({ dry: true })
+    })
+    it('never runs beside the old follow-ups', async () => {
+        await runCron()
+        expect(mocks.runLeadNudges).not.toHaveBeenCalled()
+    })
+    it('does not break the cron when it fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        delete process.env.SALES_PROACTIVE_FOLLOWUPS_APPROVED
+        mocks.runLeadNudges.mockRejectedValue(new Error('down'))
+        const result = await runCron()
+        expect(result.status).toBe(200)
+        expect(result.body.nudge).toEqual({ status: 'failed' })
+    })
+    it('is not run for a caller without a key', async () => {
+        delete process.env.SALES_PROACTIVE_FOLLOWUPS_APPROVED
+        const response = await GET(new Request('http://localhost/api/sales-agent/followups'))
+        expect(response.status).toBe(401)
+        expect(mocks.runLeadNudges).not.toHaveBeenCalled()
     })
 })
 

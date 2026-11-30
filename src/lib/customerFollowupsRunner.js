@@ -6,18 +6,10 @@ import { adminDb } from '@/lib/firebaseAdmin'
 import { sendWhatsAppTemplate } from '@/lib/salesAgent/whatsapp'
 import { recordDeliveryEvent } from '@/lib/salesAgent/leads'
 import { createOutboundId } from '@/lib/salesAgent/delivery'
-import { dueFollowup, mobileOf, templateFor } from '@/lib/customerFollowups'
+import { ACCOUNT_REFUSALS, dueFollowup, mobileOf, templateFor } from '@/lib/customerFollowups'
 import { FOLLOWUPS_COLLECTION, loadCustomerBooks, readFollowupSettings } from '@/lib/customerData'
 
 export const MAX_PER_RUN = 20
-
-// Refusals that are about the account or a template, not about one customer:
-// token, permission, template missing / paused / disabled, parameters, payment,
-// registration and rate limits. Nothing left, and the next send would fail too.
-const ACCOUNT_REFUSALS = new Set([
-    10, 100, 190, 200, 368, 80007, 130429, 131042, 131045, 131048, 132000, 132001, 132005,
-    132007, 132012, 132015, 132016, 133010, 'TEMPLATE_NOT_CONFIGURED', 'WHATSAPP_NOT_CONFIGURED',
-])
 
 const firebaseDeps = {
     readSettings: readFollowupSettings,

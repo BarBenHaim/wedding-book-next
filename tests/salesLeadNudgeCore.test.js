@@ -1,0 +1,112 @@
+// The one follow-up the owner approved (30.11.2026): a new lead who went quiet
+// hears from us once, inside WhatsApp's 24 hours, and never anyone else.
+import { describe, expect, it } from 'vitest'
+import { isNudgePreviewCommand, nudgeBlock, nudgeMessage } from '@/lib/salesAgent/leadNudgeCore'
+import { OWNER_TEST_PHONE } from '@/lib/salesAgent/ownerTestCore'
+
+const H = 3600 * 1000
+const now = Date.parse('2026-12-01T09:30:00+02:00')
+const since = now - 48 * H
+const stamp = ms => ({ toMillis: () => ms })
+
+const lead = (over = {}) => ({
+    phone: '972501234567',
+    createdAt: stamp(now - 5 * H),
+    lastInboundAt: stamp(now - 4 * H),
+    stage: 'offer_sent',
+    turns: [
+        { role: 'user', text: 'כמה זה עולה' },
+        { role: 'assistant', text: '990 ₪ כולל משלוח. היום 190 ₪. לשלוח קישור לתשלום?' },
+    ],
+    ...over,
+})
+const block = (over, options = {}) => nudgeBlock(lead(over), { nowMs: now, sinceMs: since, ownerPhone: '972520000000', ...options })
+const said = text => ({ turns: [{ role: 'user', text }, { role: 'assistant', text: 'תשובה' }] })
+
+describe('who gets the one follow-up', () => {
+    it('is a new lead who has been quiet for a few hours', () => {
+        expect(block()).toBeNull()
+    })
+    it.each([
+        ['wrote before the follow-up was switched on', { createdAt: stamp(since - H) }, 'before-start'],
+        ['has no known first contact', { createdAt: undefined }, 'before-start'],
+        ['already had it', { nudge: { status: 'sent' } }, 'already-nudged'],
+        ['had it fail', { nudge: { status: 'failed' } }, 'already-nudged'],
+        ['is being handled by the owner', { human: true }, 'human'],
+        ['was handled by the owner days ago', { human: false, humanSince: stamp(now - 90 * H) }, 'human'],
+        ['is a customer with a book', { weddingId: 'abc' }, 'customer'],
+        ['came from the order records', { customerSource: 'order-backfill' }, 'customer'],
+        ['paid', { paymentVerified: true }, 'paid'],
+        ['is waiting for a sign sample', { designSample: { status: 'received' } }, 'sample'],
+        ['is closed as won', { stage: 'closed_won' }, 'stage'],
+        ['is closed as lost', { stage: 'closed_lost' }, 'stage'],
+        ['is waiting for a person', { stage: 'handoff' }, 'stage'],
+        ['said later', { stage: 'commit_later' }, 'stage'],
+        ['asked to be left until later', { customerDeferred: true }, 'deferred'],
+        ['picked a day to talk', { customerCallbackAt: '2026-12-05' }, 'deferred'],
+        ['was promised a callback', { callbackPromised: '2026-12-05' }, 'deferred'],
+        ['never wrote anything', { turns: [{ role: 'assistant', text: 'היי' }] }, 'no-message'],
+        ['is still waiting for our answer', { turns: [{ role: 'user', text: 'ומה הגודל?' }] }, 'waiting-for-us'],
+        ['wrote less than three hours ago', { lastInboundAt: stamp(now - 2 * H) }, 'too-soon'],
+        ['is about to leave the 24 hour window', { lastInboundAt: stamp(now - 23.5 * H), createdAt: stamp(now - 30 * H) }, 'too-late'],
+        ['has no time of last message', { lastInboundAt: undefined }, 'no-time'],
+    ])('is not someone who %s', (_name, over, reason) => {
+        expect(block(over)).toBe(reason)
+    })
+    it.each(['לא מעוניינים תודה', 'ויתרנו על זה', 'הסר', 'אפשר שתתקשרו אליי?', 'נחזור אליכם אחרי החגים', 'אני רוצה ספר ריק לכתוב ביד',
+        'אעדכן אתכם', 'לא כרגע', 'נבדוק את זה בשבוע הבא', 'אחרי החג'])(
+        'is not someone whose last words were "%s"', text => {
+            expect(block(said(text))).toBe('said-no')
+        })
+    it.each(['מעוניינת', 'והברקוד מתי מגיע אליי', 'זה קצת יקר', 'מה הגודל?'])('still is after "%s"', text => {
+        expect(block(said(text))).toBeNull()
+    })
+    it('is never the owner or the owner test chat', () => {
+        expect(block({ phone: '972520000000' })).toBe('owner')
+        expect(block({ phone: OWNER_TEST_PHONE })).toBe('owner')
+    })
+    it('is nobody while there is no start date', () => {
+        expect(block({}, { sinceMs: 0 })).toBe('before-start')
+    })
+    it.each(['offered', 'sent'])('still is after a sign sample was %s', status => {
+        expect(block({ designSample: { status } })).toBeNull()
+    })
+    it('reads times stored as numbers too', () => {
+        expect(block({ createdAt: now - 5 * H, lastInboundAt: now - 4 * H })).toBeNull()
+    })
+})
+
+describe('what it says', () => {
+    it('gives someone who heard the price the page where the book is named and paid, as the bot does', () => {
+        const { variant, text } = nudgeMessage(lead())
+        expect(variant).toBe('priced')
+        expect(text).toBe([
+            'היי 😊 רק רציתי לוודא שלא נשארה שאלה פתוחה לגבי ספר הברכות.',
+            'אפשר לפתוח אותו ב-190 ₪, עם החזר מלא עד אישור ההדפסה:',
+            'https://weddingtales.co.il/',
+            'ואם משהו לא ברור, אפשר לשאול כאן.',
+        ].join('\n'))
+    })
+    it('gives someone who has not asked the price the sample book and no payment link', () => {
+        const { variant, text } = nudgeMessage(lead({
+            stage: 'engaged',
+            turns: [{ role: 'user', text: 'מעניין אותי' }, { role: 'assistant', text: 'מתי האירוע?' }],
+        }))
+        expect(variant).toBe('open')
+        expect(text).toBe([
+            // Works whether or not the link already went out in this chat.
+            'היי 😊 הכי קל להבין איך זה נראה בדפדוף בספר לדוגמה:',
+            'https://app.weddingtales.co.il/demo',
+            'אם יש שאלה, גם על המחיר, אפשר לשאול כאן.',
+        ].join('\n'))
+    })
+})
+
+describe('the owner preview word', () => {
+    it('is the whole message', () => {
+        expect(isNudgePreviewCommand('תזכורת')).toBe(true)
+        expect(isNudgePreviewCommand(' תזכורת! ')).toBe(true)
+        expect(isNudgePreviewCommand('תזכורת למחר')).toBe(false)
+        expect(isNudgePreviewCommand('')).toBe(false)
+    })
+})
