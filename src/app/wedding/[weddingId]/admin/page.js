@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useMemo } from 'react'
 import { getEntries } from '../../../../lib/classifyMedia'
 import { useParams } from 'next/navigation'
-import { doc, getDoc, updateDoc, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } from 'firebase/firestore'
+import { doc, getDoc, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } from 'firebase/firestore'
 import { db, auth } from '../../../../lib/firebaseClient'
 import { onAuthStateChanged, getIdToken } from 'firebase/auth'
 import { isSuperAdmin } from '@/lib/superAdmin'
@@ -17,6 +17,7 @@ import EntryPhoto from '@/components/EntryPhoto/EntryPhoto'
 import useImageAspect from '@/lib/useImageAspect'
 import { thumbUrl, fallBackToOriginal } from '@/lib/imgProxy'
 import { uploadEventImage } from '@/lib/uploadEventImage'
+import { saveEntryUpdate, entrySaveMessage, applyEntryFields } from '@/lib/entrySave'
 import { buildPageIndex, pageLabel } from '@/lib/bookPageIndex'
 import { applyPresetClean } from '@/lib/bookDesignSchema'
 import { Heebo } from 'next/font/google'
@@ -228,6 +229,7 @@ export default function AdminDashboard() {
     const [loading, setLoading] = useState(true)
     const [editingId, setEditingId] = useState(null)
     const [editValues, setEditValues] = useState({ name: '', text: '' })
+    const [savingEdit, setSavingEdit] = useState(false)
     const [expandedId, setExpandedId] = useState(null)
     const [currentPage, setCurrentPage] = useState(1)
     const [showAll, setShowAll] = useState(false)
@@ -397,6 +399,19 @@ export default function AdminDashboard() {
         await persistOrder(reordered)
     }
 
+    // Every change to a blessing goes through the server: firestore.rules
+    // refuses client updates on entries. The card changes only after the
+    // server saved it; each caller shows a message when it did not.
+    async function updateEntry(entryId, patch) {
+        const fields = await saveEntryUpdate({ weddingId, entryId, patch, user: auth.currentUser })
+        setEntries(prev => prev.map(e => (e.id === entryId ? applyEntryFields(e, fields) : e)))
+    }
+
+    function reportUnsaved(err) {
+        console.error('Blessing change was not saved:', err)
+        alert(entrySaveMessage(err))
+    }
+
     // ── Photo framing (focal point + rotation) ──────────────────────────
     function openFraming(entry) {
         setFramingId(entry.id)
@@ -414,17 +429,13 @@ export default function AdminDashboard() {
     }
     async function saveFraming() {
         if (!framingId) return
+        const id = framingId
         setSavingFraming(true)
         try {
-            await updateDoc(doc(db, 'weddings', weddingId, 'entries', framingId), {
-                photoPosition: framingPos,
-                photoRotation: framingRot,
-            })
-            setEntries(prev => prev.map(e => (e.id === framingId ? { ...e, photoPosition: framingPos, photoRotation: framingRot } : e)))
-            setFramingId(null)
+            await updateEntry(id, { photoPosition: framingPos, photoRotation: framingRot })
+            setFramingId(current => (current === id ? null : current))
         } catch (err) {
-            console.error('Error saving framing:', err)
-            alert('שגיאה בשמירת התמונה')
+            reportUnsaved(err)
         } finally {
             setSavingFraming(false)
         }
@@ -494,22 +505,27 @@ export default function AdminDashboard() {
     }
 
     async function handleUpdateEntry(id) {
-        if (!weddingId) return
-        // Store the text as-typed. The book templates collapse whitespace
-        // at display time via getBlessingText() unless the entry has
-        // preserveLineBreaks set — in which case the admin's line breaks
-        // here will render verbatim on the book page.
-        const nextText = editValues.text || ''
-        const nextPLB = !!editValues.preserveLineBreaks
-        await updateDoc(doc(db, 'weddings', weddingId, 'entries', id), {
-            name: editValues.name,
-            text: nextText,
-            // Save the chosen line mode together with the text so "smart
-            // paragraphs" actually renders (continuous = false, smart = true).
-            preserveLineBreaks: nextPLB,
-        })
-        setEntries(prev => prev.map(e => (e.id === id ? { ...e, ...editValues, text: nextText, preserveLineBreaks: nextPLB } : e)))
-        setEditingId(null)
+        if (!weddingId || savingEdit) return
+        setSavingEdit(true)
+        try {
+            // Store the text as-typed. The book templates collapse whitespace
+            // at display time via getBlessingText() unless the entry has
+            // preserveLineBreaks set — in which case the admin's line breaks
+            // here will render verbatim on the book page.
+            await updateEntry(id, {
+                name: editValues.name || '',
+                text: editValues.text || '',
+                // Save the chosen line mode together with the text so "smart
+                // paragraphs" actually renders (continuous = false, smart = true).
+                preserveLineBreaks: !!editValues.preserveLineBreaks,
+            })
+            // A failed save leaves the editor open, so nothing typed is lost.
+            setEditingId(current => (current === id ? null : current))
+        } catch (err) {
+            reportUnsaved(err)
+        } finally {
+            setSavingEdit(false)
+        }
     }
 
     // Per-entry toggle: when true, the book templates render the text
@@ -520,24 +536,18 @@ export default function AdminDashboard() {
     async function toggleForceSplit(entryId, next) {
         if (!weddingId) return
         try {
-            await updateDoc(doc(db, 'weddings', weddingId, 'entries', entryId), { forceSplit: next })
-            setEntries(prev => prev.map(e => (e.id === entryId ? { ...e, forceSplit: next } : e)))
+            await updateEntry(entryId, { forceSplit: next })
         } catch (err) {
-            console.error('Failed to toggle forceSplit', err)
-            alert('שגיאה בשמירת הגדרת הפיצול')
+            reportUnsaved(err)
         }
     }
 
     async function togglePreserveLineBreaks(entryId, next) {
         if (!weddingId) return
         try {
-            await updateDoc(doc(db, 'weddings', weddingId, 'entries', entryId), {
-                preserveLineBreaks: next,
-            })
-            setEntries(prev => prev.map(e => (e.id === entryId ? { ...e, preserveLineBreaks: next } : e)))
+            await updateEntry(entryId, { preserveLineBreaks: next })
         } catch (err) {
-            console.error('Failed to toggle preserveLineBreaks', err)
-            alert('שגיאה בשמירת הגדרת ירידות שורה')
+            reportUnsaved(err)
         }
     }
 
@@ -636,7 +646,14 @@ export default function AdminDashboard() {
             const filename = `photo-${Date.now()}.jpg`
             // Straight to Storage when the browser can reach it, through
             // our own domain when it cannot (lib/uploadEventImage.js).
-            const newUrl = await uploadEventImage({ weddingId, filename, blob: file })
+            let url
+            try {
+                url = await uploadEventImage({ weddingId, filename, blob: file })
+            } catch (err) {
+                console.error('Error uploading the replacement image:', err)
+                alert('שגיאה בהעלאת התמונה. התמונה לא הוחלפה.')
+                return
+            }
 
             // Aspect twin — keeps the smart/no-crop album layouts accurate
             // for photos replaced here too.
@@ -647,14 +664,10 @@ export default function AdminDashboard() {
                 bmp.close?.()
             } catch { /* best-effort */ }
 
-            await updateDoc(doc(db, 'weddings', weddingId, 'entries', entryId), {
-                imageUrl: newUrl,
-                imgAspect,
-            })
-            setEntries(prev => prev.map(ent => (ent.id === entryId ? { ...ent, imageUrl: newUrl, imgAspect } : ent)))
+            // The server keeps the guest's own photo beside the new one.
+            await updateEntry(entryId, { photo: { url, aspect: imgAspect } })
         } catch (err) {
-            console.error('Error replacing image:', err)
-            alert('שגיאה בהעלאת התמונה')
+            reportUnsaved(err)
         } finally {
             setUploadingImageId(null)
         }
@@ -936,13 +949,15 @@ export default function AdminDashboard() {
                                                                 <div className='p-4' onClick={e => e.stopPropagation()}>
                                                                     <div className='space-y-3'>
                                                                         <input
-                                                                            value={editValues.name}
+                                                                            value={editValues.name || ''}
+                                                                            readOnly={savingEdit}
                                                                             onChange={e => setEditValues({ ...editValues, name: e.target.value })}
                                                                             placeholder='שם האורח'
                                                                             className='w-full bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#AA8840]/20 focus:border-[#AA8840] outline-none'
                                                                         />
                                                                         <textarea
-                                                                            value={editValues.text}
+                                                                            value={editValues.text || ''}
+                                                                            readOnly={savingEdit}
                                                                             onChange={e => setEditValues({ ...editValues, text: e.target.value })}
                                                                             placeholder='תוכן הברכה'
                                                                             className='w-full bg-gray-50 border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm text-gray-700 focus:ring-2 focus:ring-[#AA8840]/20 focus:border-[#AA8840] outline-none resize-none h-24'
@@ -956,6 +971,7 @@ export default function AdminDashboard() {
                                                                             <span className='text-[11px] text-gray-400'>שורות:</span>
                                                                             <button
                                                                                 type='button'
+                                                                                disabled={savingEdit}
                                                                                 onClick={() => setEditValues({ ...editValues, text: normalizeBlessing(editValues.text), preserveLineBreaks: false })}
                                                                                 className={`text-xs px-3 py-1.5 rounded-lg border transition-colors ${!editValues.preserveLineBreaks ? 'bg-[#AA8840] text-white border-[#AA8840]' : 'bg-white text-gray-600 border-gray-200 hover:border-[#AA8840]/40'}`}
                                                                             >
@@ -963,6 +979,7 @@ export default function AdminDashboard() {
                                                                             </button>
                                                                             <button
                                                                                 type='button'
+                                                                                disabled={savingEdit}
                                                                                 onClick={() => setEditValues({ ...editValues, text: formatBlessingSmart(editValues.text), preserveLineBreaks: true })}
                                                                                 className={`text-xs px-3 py-1.5 rounded-lg border transition-colors ${editValues.preserveLineBreaks ? 'bg-[#AA8840] text-white border-[#AA8840]' : 'bg-white text-gray-600 border-gray-200 hover:border-[#AA8840]/40'}`}
                                                                             >
@@ -973,8 +990,8 @@ export default function AdminDashboard() {
                                                                             <button onClick={() => setEditingId(null)} className='text-sm text-gray-500 px-3.5 py-2 hover:bg-gray-50 rounded-lg transition-colors'>
                                                                                 ביטול
                                                                             </button>
-                                                                            <button onClick={() => handleUpdateEntry(entry.id)} className='text-sm font-bold gold-shimmer text-white px-5 py-2 rounded-lg'>
-                                                                                שמור
+                                                                            <button onClick={() => handleUpdateEntry(entry.id)} disabled={savingEdit} className='text-sm font-bold gold-shimmer text-white px-5 py-2 rounded-lg disabled:opacity-50'>
+                                                                                {savingEdit ? 'שומר...' : 'שמור'}
                                                                             </button>
                                                                         </div>
                                                                     </div>

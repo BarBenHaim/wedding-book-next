@@ -11,6 +11,23 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.11 — blessing edits on the manage page are saved
+
+`/wedding/<id>/admin` wrote text, name, framing, rotation, split, line breaks and
+a replaced photo with `updateDoc`. The rules say `allow update: if false` on
+entries (the released ruleset was read on 30.11 and equals the repo), so all of it
+was refused, for the couple and the super-admin. Now one route,
+`/api/entries/update` (owner or super-admin; the field list and limits are in
+`lib/entryEdit.js`), and `lib/entrySave.js` on the page. A replaced photo is
+written to `imageUrlOverride` like every other replacement, so the guest's photo
+stays. A failed save shows a message and the editor keeps what was typed. Not
+tried live: it needs a sign-in, and localhost writes production. Still open:
+`portal/page.js`, the gallery and the guest pages read the raw `imageUrl`, so they
+show the old photo after any replacement, and a photo changed in the portal stays
+hidden under an earlier replacement.
+
+---
+
 ## 30.11 — the owner's design changes on a customer's book are saved
 
 The viewer wrote them from the browser, the rules let only the couple write the
