@@ -37,7 +37,6 @@ const DATE_ASK = /מתי\s+(?:האירוע|בדיוק|הוא\s+מתקיים)|מ�
 const PAY_ASK = /לשלוח\s+קישור\s+לתשלום/
 // A time, not a topic: "משנה" and "ראשון" alone are not one.
 const TIME_WORDS = /(?:^|[\s,])(?:ב|ו|ל)?(?:עוד\s+)?(?:חצי\s+שנה|שנה|שנתיים|חודשיים|חודשים|חודש|שבועיים|שבועות|שבוע|ימים|מחר|ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|קיץ|חורף|אביב|סתיו|פסח|סוכות|חנוכה|שבועות)(?=$|[\s,.!])|\d{1,2}[./]\d{1,2}/
-const FAR_AHEAD = /שנה|שנתיים|חודשיים|חודשים/
 function asked(lead, pattern) {
     return assistantTexts(lead).some(text => pattern.test(text))
 }
@@ -129,6 +128,15 @@ export function pricesRecentlyStated(lead = {}) {
     return recent.some(t => hasOnlyCurrentCatalogPrices(String(t?.text || '')))
 }
 
+// "אני אעביר לך 190" is someone paying. Left to the model it could end in a
+// bare "בטח.", because a repeated pay question is removed from its reply (1.12).
+const PAY_STATEMENT = /(?<![א-ת])(?<!לא\s)(?:אעביר|יעביר|נעביר|אשלם|ישלם|נשלם)(?![א-ת])(?:\s+\S+){0,2}?\s+(?:את\s+)?(?:ה[-־\s]?)?(?:190|מקדמה)/
+
+function isPayStatement(text) {
+    const value = normalizedText(text)
+    return PAY_STATEMENT.test(value) && !isQuestion(value)
+}
+
 export function detectSalesIntent(text = '', lead = null) {
     const value = normalizedText(text)
 
@@ -153,10 +161,12 @@ export function detectSalesIntent(text = '', lead = null) {
     if (/אותו\s+ספר.{0,25}ספר\s+נפרד/.test(lastAssistantText(lead))
         && /נפרד|אירועים\s+שונים|שני\s+אירועים/.test(value)) return 'needs_verified_answer'
     if (PROOF_REQUEST.test(value)) return 'demo'
+    if (lead && lead.isNew !== true && isSignOff(value)) return 'sign_off'
     const asksAlongsideDeferral = asksPrice(value) || /איך\s+זה\s+עובד|מה\s+(?:מקבלים|כלול)|איך\s+האורחים|מתי.{0,12}(?:מגיע|מוכן)|האם/.test(value)
     if (isCustomerDeferral(value) && !asksAlongsideDeferral) return 'defer_request'
     if (explicitPackageChoice(value) && /איזה\s+ספר\s+תרצו/.test(lastAssistantText(lead))) return 'payment_intent'
-    if (/רוצה\s+להזמין|רוצ[הים]\s+לסגור|איך\s+משלמ|אפשר\s+לשלם|קישור.{0,12}תשלום|אקח\s+את|נלך\s+על|אפשר\s+להזמין/.test(value)) {
+    if (/רוצ(?:ה|ים|ות)\s+להזמין|רוצ[הים]\s+לסגור|איך\s+משלמ|אפשר\s+לשלם|קישור.{0,12}תשלום|אקח\s+את|נלך\s+על|אפשר\s+להזמין/.test(value)
+        || isPayStatement(value)) {
         // Answer a condition/question in THIS turn before looking up a
         // package from history. “I want to order, but when does it arrive?”
         // is not permission to skip the delivery question.
@@ -304,12 +314,49 @@ function plainPriceQuestion(text) {
 // "תודה לך" after the bot closed the loop. On 30.9 it got "רגע, אני בודק
 // ומיד חוזר אלייך" - the generic fallback - from a bot that had just said
 // goodbye. Silence is the right answer to a courtesy.
-const COURTESY = /^(?:תודה|תודה לך|תודה רבה|תודה בכל מקרה|בסדר|אוקיי|אוקי|סבבה|יום טוב|ערב טוב|להתראות|ביי|בהצלחה)[\s!.🙏🙂❤️]*$/u
+const COURTESY = /^(?:תודה|תודה לך|תודה רבה|תודה בכל מקרה|בסדר|אוקיי|אוקי|סבבה|יום טוב|ערב טוב|לילה טוב|בוקר טוב|שבוע טוב|שבת שלום|יום נעים|להתראות|ביי|בהצלחה)[\s!.🙏🙂😊❤️]*$/u
 export function isCourtesy(text) {
     return COURTESY.test(normalizedText(text))
 }
 
+// Someone wrapping up ("מחר בבוקר נדבר"). The owner, 30.11: say "בסדר גמור,
+// ערב טוב" and leave it there, no praise, push or question.
+// "Talk" alone is no goodbye ("בוא נדבר", "עם מי מדברים"): it needs a later time.
+const TALK = String.raw`(?<![א-ת])(?:נדבר|מדברים|נשוחח)(?![א-ת])`
+const LATER_TIME = String.raw`(?<![א-ת])(?:מחר|בבוקר|בצהריים|בערב|בלילה|אחר\s+כך|אח"כ|בהמשך|בשבוע|אחרי\s+\S+|ביום\s+\S+)(?![א-ת])`
+const SIGN_OFF = new RegExp([
+    String.raw`(?<![א-ת])(?:נהיה\s+בקשר|אעדכן|נעדכן)(?![א-ת])`,
+    `${LATER_TIME}.{0,16}${TALK}`,
+    `${TALK}.{0,16}${LATER_TIME}`,
+    String.raw`(?<![א-ת])מחר.{0,24}(?:נבחר|יבחר|תבחר|נחליט|יחליט|תחליט)`,
+].join('|'))
+// Money, a link, a price or a call in the same breath is a request, not a goodbye.
+const NOT_A_SIGN_OFF = /190|מקדמה|תשלום|לשלם|אשלם|ישלם|אעביר|יעביר|קישור|לינק|מחיר|טלפון|להתקשר|תתקשר/
+export function isSignOff(text) {
+    const value = normalizedText(text)
+    return value.length <= 60 && !isQuestion(value) && !NOT_A_SIGN_OFF.test(value) && SIGN_OFF.test(value)
+}
+
+// A thanks hours later is someone coming back to the chat, not leaving it.
+const GOODBYE_WINDOW_MS = 3 * 3_600_000
+function justSpoke(lead, now = Date.now()) {
+    const last = [...(lead?.turns || [])].reverse().find(turn => turn?.role === 'assistant')
+    return !last?.at || now - Number(last.at) < GOODBYE_WINDOW_MS
+}
+// The fixed line, or the same goodbye as the model words it.
+const CLOSE_LINE = /^בסדר גמור(?:, [א-ת ]{3,12})?\s*(?:😊|🙂|\.)?$/u
+function greetingNow(now = new Date()) {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23', weekday: 'short' })
+        .formatToParts(now).map(part => [part.type, part.value]))
+    const hour = Number(parts.hour)
+    if ((parts.weekday === 'Fri' && hour >= 14) || (parts.weekday === 'Sat' && hour < 19)) return 'שבת שלום'
+    if (hour >= 5 && hour < 12) return 'יום נעים'
+    if (hour >= 12 && hour < 17) return 'יום טוב'
+    return hour >= 17 && hour < 21 ? 'ערב טוב' : 'לילה טוב'
+}
+
 function nextAction(intent, lead, incomingText) {
+    if (intent === 'sign_off') return 'sign_off'
     if (intent === 'negative_exit') return 'close_lost'
     if (intent === 'not_our_product') return 'close_lost'
     if (intent === 'call_request') return 'offer_call'
@@ -418,6 +465,22 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
         }
     }
 
+    // Thanks after a "later", with nothing of ours left to answer: one plain
+    // line, and once it has been said, nothing more.
+    if ((lead?.customerDeferred === true || lead?.stage === 'commit_later')
+        && isCourtesy(incomingText) && justSpoke(lead) && !lastAssistantRequest(lead).endsWith('?')) {
+        const said = CLOSE_LINE.test(lastAssistantText(lead).trim())
+        return {
+            ...base,
+            openingBundleRequired: false,
+            qualificationTarget: null,
+            conversationKind: 'sales',
+            intent: said ? 'courtesy_after_close' : 'sign_off',
+            nextBestAction: said ? 'silence' : 'sign_off',
+            modelEligible: false,
+        }
+    }
+
     const intent = detectSalesIntent(incomingText, lead)
     const action = nextAction(intent, lead, incomingText)
     return {
@@ -425,7 +488,7 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
         conversationKind: 'sales',
         intent,
         nextBestAction: base.openingBundleRequired && isFirstTouch(intent, action, incomingText) ? 'first_touch' : action,
-        modelEligible: true,
+        modelEligible: action !== 'sign_off',
     }
 }
 
@@ -531,7 +594,7 @@ function celebrant(lead, parsed) {
 
 function closeQuestion(lead, parsed) {
     const name = celebrant(lead, parsed)
-    return name ? `רוצה שאפתח את הספר של ${name}? שולח קישור.` : 'רוצה שאפתח לכם את הספר? שולח קישור.'
+    return name ? `רוצה שאפתח את הספר של ${name}? שולחת קישור.` : 'רוצה שאפתח לכם את הספר? שולחת קישור.'
 }
 
 function presentOfferMessage({ parsed, lead, incomingText }) {
@@ -586,9 +649,8 @@ function quotePriceMessage({ parsed, lead, incomingText }) {
     ].filter(Boolean).join('\n')
 }
 
-function offerOpenMessage({ lead, incomingText }) {
-    const start = FAR_AHEAD.test(normalizedText(incomingText)) ? 'מעולה, יש זמן.' : 'מעולה.'
-    return asked(lead, PAY_ASK) ? `${start} רשמתי.` : `${start} ${PAY_OFFER()}`
+function offerOpenMessage({ lead }) {
+    return asked(lead, PAY_ASK) ? 'רשמתי.' : `רשמתי. ${PAY_OFFER()}`
 }
 
 // The event was just named: congratulate, show the demo if it was never sent,
@@ -626,9 +688,9 @@ function objectionMessage({ decision, lead, incomingText, parsed }) {
         // the money back until the print approval. Last: the one
         // concession, with its date. There is no digital-only door any more.
         if (!(lead?.objectionCount > 0) && !offered) {
-            return `מבין. לא צריך לשלם הכול עכשיו: ${DEPOSIT.amount} ₪ היום, ואת ה-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו, ועד אז אפשר לקבל החזר מלא. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
+            return `מבינה. לא צריך לשלם הכול עכשיו: ${DEPOSIT.amount} ₪ היום, ואת ה-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו, ועד אז אפשר לקבל החזר מלא. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
         }
-        if (!offered) return `אני יכול לעשות דבר אחד: ${concessionLine(today)}. זה הכי רחוק שאני יכול ללכת. ${CALL_LINE()} ${closeQuestion(lead, parsed)}`
+        if (!offered) return `אני יכולה לעשות דבר אחד: ${concessionLine(today)}. זה הכי רחוק שאני יכולה ללכת. ${CALL_LINE()} ${closeQuestion(lead, parsed)}`
         return `זה המחיר, בלי הפתעות: כריכה קשה ומשלוח בפנים, ו-${DEPOSIT.amount} ₪ היום מספיקים כדי להתחיל. ${closeQuestion(lead, parsed)}`
     }
     if (isFarDateObjection(incomingText)) {
@@ -644,17 +706,28 @@ function objectionMessage({ decision, lead, incomingText, parsed }) {
 const OWNER = () => BUSINESS.ownerName || 'מישהו מהצוות'
 const CALL_LINE = () => `ואם נוח יותר בטלפון, ${OWNER()} יחזור אלייך בשעות הפעילות.`
 
+// A payer is told where the deposit is paid. Replaying a real chat (1.12), one
+// was told what book we sell.
+function payStatementMessage(lead) {
+    return assistantTexts(lead).some(hasCheckoutLink)
+        ? `בטח. את ה-${DEPOSIT.amount} ₪ משלמים בקישור ההזמנה ששלחתי כאן.`
+        : `בטח. את ה-${DEPOSIT.amount} ₪ משלמים בדף ההזמנה, עם החזר מלא עד אישור ההדפסה. לשלוח קישור לתשלום?`
+}
+
 function deterministicMessage({ parsed, decision, lead, incomingText }) {
+    if (decision.nextBestAction === 'sign_off') return `בסדר גמור, ${greetingNow()} 😊`
     if (decision.nextBestAction === 'first_touch') return firstTouchMessage({ parsed, lead, incomingText })
-    if (decision.nextBestAction === 'offer_open') return offerOpenMessage({ lead, incomingText })
+    if (decision.nextBestAction === 'offer_open') return offerOpenMessage({ lead })
     if (decision.nextBestAction === 'show_workflow') return eventAckMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'respect_timing') return customerWillReturn(incomingText)
         ? 'כמובן, נמתין שתפנו אלינו כשתרצו להמשיך.'
         : 'אין בעיה, נתקדם בזמן שמתאים לכם. מתי נוח שנחזור לזה?'
+    if (['clarify_package', 'diagnose_checkout'].includes(decision.nextBestAction)
+        && isPayStatement(incomingText) && !hasCheckoutFriction(incomingText)) return payStatementMessage(lead)
     if (decision.nextBestAction === 'clarify_quantity') return 'מדובר בשני עותקים של אותו ספר, או בספר נפרד לכל אירוע?'
     if (decision.nextBestAction === 'clarify_package') return `יש אצלנו ספר אחד: מודפס בכריכה קשה, ${price('printed')} ₪ (${DEPOSIT.amount} ₪ היום והשאר רק אחרי אישור), והוא כולל גם את הספר הדיגיטלי וקובץ PDF. לשלוח קישור לתשלום?`
     if (decision.nextBestAction === 'confirm_checkout') return 'תרצו שאשלח קישור לתשלום עבור הספר שבחרתם?'
-    if (decision.nextBestAction === 'handoff_question') return 'השאלה הזו צריכה בדיקה של הצוות. אני מעביר אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'
+    if (decision.nextBestAction === 'handoff_question') return 'השאלה הזו צריכה בדיקה של הצוות. אני מעבירה אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'
     if (decision.nextBestAction === 'offer_call') return `בטח. ${OWNER()} יחזור אלייך בשעות הפעילות. באיזו שעה נוח לך?`
     if (decision.intent === 'not_our_product') return 'הבנתי, ספר אורחים לכתיבה ביד זה לא מה שאנחנו עושים, אצלנו האורחים כותבים מהטלפון ומצרפים תמונה. בהצלחה באירוע, ואם תרצו בכל זאת, אני כאן.'
     if (decision.nextBestAction === 'close_lost') return 'תודה שעדכנת, שמחתי לעזור. אם זה יחזור להיות רלוונטי, אנחנו כאן.'
@@ -674,7 +747,7 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
         // only useful move is the one question that starts a real chat.
         return asked(lead, EVENT_ASK) ? 'הכל למעלה, איך זה עובד והמחירים.' : 'הכל למעלה, איך זה עובד והמחירים. לאיזה אירוע זה אצלכם?'
     }
-    if (decision.nextBestAction === 'handoff_print') return 'הדפסה של קובץ מוכן זה משהו שמישהו מהצוות מתמחר בנפרד. אני מעביר אליו, והוא יחזור אלייך כאן בשעות הפעילות.'
+    if (decision.nextBestAction === 'handoff_print') return 'הדפסה של קובץ מוכן זה משהו שמישהו מהצוות מתמחר בנפרד. אני מעבירה אליו, והוא יחזור אלייך כאן בשעות הפעילות.'
     if (decision.intent === 'price') return quotePriceMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'show_proof') return 'זו דוגמה למבנה הספר, עם ברכה ותמונה בעמוד.'
     if (decision.intent === 'process') return 'האורחים סורקים QR, כותבים ברכה ומעלים תמונה בלי אפליקציה. בסוף מאשרים הכול ומקבלים ספר.'
@@ -894,7 +967,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         && decision.nextBestAction !== 'close_lost') {
         return applyCustomerTiming({ result: {
             ...parsed,
-            messages: ['השאלה הזו צריכה בדיקה של הצוות. אני מעביר אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'],
+            messages: ['השאלה הזו צריכה בדיקה של הצוות. אני מעבירה אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'],
             stage: 'handoff', handoff: true,
             handoffReason: parsed.handoffReason || 'נדרשת תשובה מאומתת לשאלה האחרונה של הלקוח',
             image: null, openingMediaKeys: [], noReply: false,
@@ -931,7 +1004,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         || SCRIPTED_ACTIONS.has(decision.nextBestAction)
         || decision.nextBestAction === 'quote_price'
         || decision.nextBestAction === 'handle_objection'
-        || ['clarify_package', 'confirm_checkout', 'clarify_quantity', 'respect_timing'].includes(decision.nextBestAction)
+        || ['clarify_package', 'confirm_checkout', 'clarify_quantity', 'respect_timing', 'sign_off'].includes(decision.nextBestAction)
         || (decision.nextBestAction !== 'send_payment_link' && hasCheckoutLink(candidates.join(' ')))
         || (decision.intent === 'price' && !hasOnlyCurrentCatalogPrices(candidates.join('\n')))
         || candidates.length === 0

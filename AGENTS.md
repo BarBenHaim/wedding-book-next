@@ -11,6 +11,45 @@ the ones that touch what you are about to change.
 
 ---
 
+## 1.12 — answer what was meant, then stop
+
+Lord, on the bot's chats: it answers from the hip and says odd things (praise and
+echo for every detail, "no pressure" to someone about to pay, tips nobody asked
+for). The instructions asked for each: "write fast", "advance every turn", "a
+reply is good if it invites another", "react to the detail and the date first",
+and a tip chosen from the calendar and the stage. Those lines are gone; a tip now
+comes only from what the customer wrote (or after payment), and the bot speaks of
+itself as a woman, fixed lines included. `salesPlainReplies.test.js` holds this.
+Also: "אעביר 190" / "אשלם מקדמה" is now a payment intent (a model that repeated
+the pay question had it removed and could answer a payer with a bare "בטח."),
+and the date answer opens with "רשמתי." instead of "מעולה, יש זמן."
+Replaying that chat through the new code then showed the payer being told what
+book we sell; a payer is now told where the deposit is paid (the link already in
+the chat, or "לשלוח קישור לתשלום?").
+Tests cannot show the replies read better: try the bot after an upload.
+
+**Not covered:** the live settings text (`sales_agent_settings/active`
+businessInstructions, rev 34) still says to advance a step every reply and to lead
+to a payment link, and is injected after these sections. Changing it is a separate
+write that needs Lord's yes. The old follow-up templates (ladder off) still say
+"שולח קישור".
+
+---
+
+## 30.11 — a goodbye gets a plain goodbye
+
+A lead said "מחר בבוקר נדבר", "מחר יעבור יבחר איתו ביחד", "תודה", and each got
+praise, a push and a question. Lord wants "בסדר גמור, ערב טוב". `isSignOff`
+(decisionPolicy) answers with one fixed line, greeting by the Israel hour, marks
+the lead deferred, and calls no model; after a "later", a bare thanks gets that
+line once and then silence. A question, money, a link, a price or a call in the
+same message is answered as before. Also: "רוצים להזמין" (plural) was not read as
+wanting to order. **Not done, and low value:** several messages in a few seconds
+each get an answer, but on 30.11 only 4 of 88 arrived before the previous answer
+was finished.
+
+---
+
 ## 30.11 — every order includes ready stands
 
 Lord: every order comes with ready stands carrying the sign, delivered home. In

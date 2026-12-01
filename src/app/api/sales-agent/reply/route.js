@@ -86,7 +86,7 @@ import { ownerTestActive, startOwnerTest, stopOwnerTest, touchOwnerTest } from '
 
 // What the customer sees when the machinery breaks. Deliberately honest
 // and short — no apology theatre, no invented reason.
-const FALLBACK_REPLY = 'רגע אחד, אני מעביר אותך לנציג שלנו 🙏'
+const FALLBACK_REPLY = 'רגע אחד, אני מעבירה אותך לנציג שלנו 🙏'
 const AI_OUTAGE_REPLY = 'קיבלתי את ההודעה שלך. מישהו מהצוות יחזור אליך בהקדם.'
 // What the customer hears when they send something the bot cannot read.
 const MEDIA_ACK = {

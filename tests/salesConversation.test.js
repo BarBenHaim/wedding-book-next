@@ -5,8 +5,10 @@ const user = text => ({ role: 'user', text })
 const bot = text => ({ role: 'assistant', text })
 
 describe('the craft guide', () => {
-    it('names the only metric that matters', () => {
-        expect(CONVERSATION_CRAFT).toMatch(/מזמינה תשובה/)
+    // 30.11: "does the message invite a reply" made every reply push on.
+    it('measures a reply by whether it answered what was meant', () => {
+        expect(CONVERSATION_CRAFT).toMatch(/תשובה למה שהתכוון/)
+        expect(CONVERSATION_CRAFT).toMatch(/מותר לעצור/)
     })
 
     it('prefers open questions and says why', () => {

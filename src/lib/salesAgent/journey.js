@@ -67,30 +67,11 @@ export const VALUE_TIPS = [
         when: 'כשמזכירים סבא וסבתא או אורחים מבוגרים שקשה להם עם טלפון',
         text: 'לסבא וסבתא לא צריך טלפון חכם. מישהו צעיר במשפחה יושב לידם דקה, וכותב את הברכה שלהם מהטלפון שלו, עם תמונה משותפת.',
     },
-    {
-        id: 'far_date',
-        when: 'כשהאירוע רחוק והלקוח מרגיש שאין סיבה לסגור עכשיו',
-        text: 'כשסוגרים מוקדם, קישור האורחים והשלט מגיעים הרבה לפני האירוע, ואפשר לשלוח את הקישור עם ההזמנה. ככה מי שלא יגיע כותב עוד לפני האירוע.',
-    },
 ]
 
-// The one tip that fits THIS conversation, or null. The full list used to
-// be pasted into every prompt with "pick one when it fits"; in practice the
-// model either ignored it or read three of them out loud. One tip, chosen
-// here from what the customer actually wrote and where the event sits in
-// time, is something the model can drop into a sentence.
-const NEAR_DAYS = 21
-const FAR_DAYS = 75
-
-function daysUntil(iso, todayISO) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/
-    if (!m.test(String(iso || '')) || !m.test(String(todayISO || ''))) return null
-    const a = Date.parse(`${iso}T12:00:00Z`)
-    const b = Date.parse(`${todayISO}T12:00:00Z`)
-    if (Number.isNaN(a) || Number.isNaN(b)) return null
-    return Math.round((a - b) / 86_400_000)
-}
-
+// The one tip that fits THIS message, or null. Chosen only from what the
+// customer actually wrote. The calendar and the stage used to choose one too,
+// so almost every reply ended with advice nobody asked for (30.11).
 const TIP_TRIGGERS = [
     { id: 'older_guests', re: /סבא|סבתא|מבוגר|קשיש|לא\s+יודע(?:ים|ת)?\s+להשתמש|לא\s+מסתדר(?:ים|ת)?\s+עם/ },
     { id: 'panel_fixes', re: /שגיא|כתיב|מביך|מה\s+יכתבו|יכתבו\s+שטויות|לשלוט|לאשר/ },
@@ -100,23 +81,13 @@ const TIP_TRIGGERS = [
     { id: 'timing', re: /דחוף|בעוד\s+שבוע|נספיק|יספיק|מהר|בזמן\s+ל/ },
 ]
 
-export function pickValueTip({ stage = 'new', eventDate = null, todayISO = null, text = '' } = {}) {
-    const value = String(text || '')
-    if (value) {
-        for (const t of TIP_TRIGGERS) {
-            if (t.re.test(value)) return VALUE_TIPS.find(v => v.id === t.id) || null
-        }
-    }
+export function pickValueTip({ stage = 'new', text = '' } = {}) {
     const byId = id => VALUE_TIPS.find(v => v.id === id) || null
-    const days = daysUntil(eventDate, todayISO)
-    if (days !== null && days < 0) return byId('after_event')
-    if (days !== null && days <= NEAR_DAYS) return byId('timing')
-    if (stage === 'closed_won') return byId('poster_placement')
-    if (['offer_sent', 'objection', 'commit_later'].includes(stage)) {
-        return days !== null && days >= FAR_DAYS ? byId('far_date') : byId('mc_reminder')
-    }
-    if (days !== null && days >= FAR_DAYS) return byId('far_date')
-    return null
+    const value = String(text || '')
+    const asked = value && TIP_TRIGGERS.find(t => t.re.test(value))
+    if (asked) return byId(asked.id)
+    // After payment the stage brief itself asks for the tip that brings guests.
+    return stage === 'closed_won' ? byId('poster_placement') : null
 }
 
 // ── The journey ─────────────────────────────────────────────────────
@@ -140,9 +111,9 @@ export const JOURNEY = {
         title: 'מכירים את האירוע',
         goal: 'להראות איך המוצר מתאים לאירוע ולפתור את השאלות לפני החלטה',
         do: [
-            'קודם תגיב למה שהוא כתב. אם אמר "בר מצווה של האחיין" או נתן תאריך, מילה אחת על זה לפני כל דבר אחר.',
+            'ענה למה שהוא כתב. פרט שמסר מקבל אישור קצר, בלי שבחים ובלי לחזור עליו.',
             'כשסוג האירוע ידוע, אפשר להראות את חוויית האורח בדוגמה ולברר רק מה שחסר. שאלת מחיר נענית מיד; אין בקשת הזמנה אוטומטית.',
-            'אם יש שם לחוגג/ת, השתמש בו. זה מה שהופך את זה לאישי.',
+            'שם החוגג/ת מופיע כשהוא דרוש להבנה, לא בכל הודעה.',
         ],
         avoid: ['לפרט רשימת תכונות', 'לשלוח שוב אותה דוגמה', 'לחזור על מחירים שכבר נאמרו', 'להניח שסוג האירוע מוכיח מוכנות לקנות', 'יותר משני משפטים'],
     },
@@ -168,7 +139,6 @@ export const JOURNEY = {
         title: 'התנגדות',
         goal: 'להבין מה באמת עומד מאחורי זה, ולא לנצח בוויכוח',
         do: [
-            'תקף את ההתנגדות במילים שלו לפני שאתה עונה.',
             'ענה להתנגדות המסוימת בעזרת עובדות מאושרות. בקשת זמן אינה התנגדות מחיר, ושתיהן אינן הסכמה לקישור תשלום.',
         ],
         avoid: ['להתווכח', 'לחזור על אותם יתרונות בניסוח אחר', 'להציע הנחה שלא קיימת'],
@@ -176,8 +146,8 @@ export const JOURNEY = {
     commit_later: {
         title: 'הבטיח לחזור',
         goal: 'לשמור על הדלת פתוחה בלי ללחוץ',
-        do: ['אשר בחיוב וקצר', 'שאל מתי נוח שנחזור, ותכבד את התאריך'],
-        avoid: ['לנסות לסגור עכשיו בכל זאת', 'לשלוח עוד חומר "רק כדי שיהיה"'],
+        do: ['אשר בשורה אחת', 'אם הוא כותב עכשיו על תשלום, מחיר, עיצוב או כל פרט אחר, ענה על זה', 'שאל מתי נוח שנחזור רק אם עוד לא אמר, ותכבד את התאריך'],
+        avoid: ['לומר שאין לחץ או שיש מספיק זמן', 'לנסות לסגור עכשיו בכל זאת', 'לשלוח עוד חומר "רק כדי שיהיה"'],
     },
     ready_to_pay: {
         title: 'מוכן לשלם',
@@ -218,7 +188,7 @@ export function journeyBlock(stage, { tip = null } = {}) {
         ? `
 ## משהו שווה לתת לו עכשיו, בחינם
 ${tip.text}
-תשלב את זה במשפט אחד, במילים שלך, רק אם זה יושב טבעי על מה שהוא כתב. לא כטיפ מספר אחת, לא כרשימה, ולא אם כבר אמרת לו את זה.
+תשלב את זה במשפט אחד, במילים שלך, רק אם זה חלק מהתשובה למה שהוא שאל. לא כטיפ מספר אחת, לא כרשימה, ולא אם כבר אמרת לו את זה.
 `
         : ''
     return `## איפה אתה נמצא בשיחה הזאת: ${j.title}

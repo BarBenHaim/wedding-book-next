@@ -57,7 +57,7 @@ describe('the approved conversation', () => {
         expect(event.result.eventType).toBe('bar_mitzvah')
     })
     it('answers the date with an offer and keeps the lead open', () => {
-        expect(date.result.messages).toEqual([`מעולה, יש זמן. ${OFFER}`])
+        expect(date.result.messages).toEqual([`רשמתי. ${OFFER}`])
         expect(date.result.stage).toBe('offer_sent')
         expect(date.result.customerDeferred).toBe(false)
     })

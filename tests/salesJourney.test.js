@@ -78,7 +78,7 @@ describe('things worth giving away', () => {
     })
 
     it('puts exactly one chosen tip in the prompt, never the list', () => {
-        const p = buildSystemPrompt({ stage: 'offer_sent' }, '2026-08-07')
+        const p = buildSystemPrompt({ stage: 'offer_sent' }, '2026-08-07', { incomingText: 'אנשים באמת יכתבו?' })
         expect(p).toContain('## משהו שווה לתת לו עכשיו, בחינם')
         const shown = VALUE_TIPS.filter(t => p.includes(t.text))
         expect(shown).toHaveLength(1)
@@ -106,19 +106,14 @@ describe('pickValueTip', () => {
         expect(id({ text: 'סבתא לא תסתדר', eventDate: '2026-09-25' })).toBe('older_guests')
     })
 
-    it('reads the calendar when the text says nothing', () => {
-        expect(id({ eventDate: '2026-09-10' })).toBe('after_event')
-        expect(id({ eventDate: '2026-10-05' })).toBe('timing')
-        expect(id({ eventDate: '2027-01-15' })).toBe('far_date')
-        expect(id({ eventDate: '2026-11-10' })).toBeNull()
+    // 30.11: the calendar and the stage chose a tip for almost every reply.
+    it('gives nothing when the text asks for nothing', () => {
+        for (const eventDate of ['2026-09-10', '2026-10-05', '2027-01-15']) expect(id({ eventDate }), eventDate).toBeNull()
+        for (const stage of ['new', 'engaged', 'offer_sent', 'objection', 'commit_later']) expect(id({ stage }), stage).toBeNull()
     })
 
-    it('reads the stage when there is no date', () => {
+    it('keeps the one tip a paid customer is meant to get', () => {
         expect(id({ stage: 'closed_won' })).toBe('poster_placement')
-        expect(id({ stage: 'offer_sent' })).toBe('mc_reminder')
-        expect(id({ stage: 'objection', eventDate: '2027-02-01' })).toBe('far_date')
-        expect(id({ stage: 'new' })).toBeNull()
-        expect(id({ stage: 'engaged' })).toBeNull()
     })
 
     it('survives garbage dates', () => {
