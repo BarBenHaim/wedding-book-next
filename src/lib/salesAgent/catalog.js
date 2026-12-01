@@ -114,6 +114,16 @@ export const ADDONS = [
     { name: 'הפקת אקספרס', price: 190 },
 ]
 
+// The owner, 1.12.2026: the birthday book is written from home through a link and
+// comes without stands. Every other event gets them.
+export const standsWith = eventType => eventType !== 'birthday'
+// Which event decides it: the one on the record. A message only counts while the
+// record has none, so a bar mitzvah lead who mentions a birthday keeps the stands.
+export const standsEvent = (recorded, ...named) => (recorded && recorded !== 'other' ? recorded : named.find(Boolean) || null)
+
+const STANDS_FACT = 'כל הזמנה כוללת גם מעמדים מוכנים עם שלט ה-QR, שמגיעים עד הבית. כמה מעמדים מקבלים ומתי הם מגיעים עדיין לא ידוע לך: לא מנחשים כמות או מועד.'
+const NO_STANDS_FACT = 'בספר ליום הולדת אין מעמדים: שולחים קישור, כל אחד כותב מהטלפון ומוסיף תמונה, ומקבלים ספר מעוצב עד הבית. לא מציעים ולא מבטיחים מעמדים.'
+
 // Answers to the questions that actually come up. The agent may quote
 // these; anything outside this list is a handoff, not a guess.
 export const FACTS = [
@@ -125,7 +135,8 @@ export const FACTS = [
     'בונים את הספר באתר: בוחרים סוג אירוע, מקלידים את השם, ועוברים לתשלום.',
     'אחרי התשלום הכול אוטומטי: מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.',
     // The owner, 30.11.2026: in every order. How many and when were not said.
-    'כל הזמנה כוללת גם מעמדים מוכנים עם שלט ה-QR, שמגיעים עד הבית. כמה מעמדים מקבלים ומתי הם מגיעים עדיין לא ידוע לך: לא מנחשים כמות או מועד.',
+    // A birthday is the exception (standsWith above).
+    STANDS_FACT,
     'הספר המודפס יוצא לדפוס אחרי שסוגרים את הברכות ומגיע עד הבית תוך 14 ימי עסקים. יש מסלול אקספרס בתוספת תשלום.',
     'לא מדפיסים כלום לפני אישור מלא של הלקוח — רואים כל עמוד, מבקשים תיקונים בלי הגבלה.',
     'הקישור נשאר פתוח גם אחרי האירוע — מי שפספס משלים מהבית, ואפשר גם להתחיל אחרי שהאירוע כבר עבר.',
@@ -133,6 +144,14 @@ export const FACTS = [
     'המחירים כוללים מע״מ.',
     'אין היום ספר דיגיטלי בלבד: הספר הדיגיטלי וקובץ ה-PDF כלולים בספר המודפס, בלי תוספת.',
 ]
+
+// The packages and facts as they apply to one event.
+export const packagesFor = eventType => (standsWith(eventType)
+    ? PACKAGES
+    : PACKAGES.map(p => ({ ...p, includes: p.includes.filter(line => !line.startsWith('מעמדים')) })))
+export const factsFor = eventType => (standsWith(eventType)
+    ? FACTS
+    : FACTS.map(fact => (fact === STANDS_FACT ? NO_STANDS_FACT : fact)))
 
 // ── Images the agent is allowed to send ─────────────────────────────
 //

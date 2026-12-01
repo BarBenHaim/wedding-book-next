@@ -23,7 +23,7 @@
 // down because the model's untrained instinct is sales copy, and sales
 // copy is exactly what people ignore.
 
-import { PACKAGES, DEPOSIT } from './catalog'
+import { PACKAGES, DEPOSIT, standsWith } from './catalog'
 
 const ils = n => `₪${Number(n).toLocaleString('he-IL')}`
 
@@ -156,9 +156,9 @@ export function priceDodged(incomingText, messages) {
  * the model has already demonstrated it will not produce the number, so
  * asking it again is the one thing guaranteed not to work.
  */
-export function priceFallbackMessage() {
+export function priceFallbackMessage(eventType = null) {
     const printedPrice = PACKAGES.find(p => p.id === 'printed')?.price || 0
-    return `ספר מודפס ${ils(printedPrice)}: מקדמה של ${ils(DEPOSIT.amount)} היום, ו-${ils(DEPOSIT.balance)} רק כשהספר מוכן ומאושר להדפסה. מעמדים מוכנים והספר הדיגיטלי כלולים. הכל כולל מע״מ.`
+    return `ספר מודפס ${ils(printedPrice)}: מקדמה של ${ils(DEPOSIT.amount)} היום, ו-${ils(DEPOSIT.balance)} רק כשהספר מוכן ומאושר להדפסה. ${standsWith(eventType) ? 'מעמדים מוכנים והספר הדיגיטלי כלולים' : 'הספר הדיגיטלי כלול'}. הכל כולל מע״מ.`
 }
 
 export default {

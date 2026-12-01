@@ -52,9 +52,10 @@ import {
 import { costOfClaudeUsage } from '@/lib/salesAgent/pricing'
 import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/lib/salesAgent/inbound'
 import { resolveSource } from '@/lib/salesAgent/attribution'
-import { BUSINESS, MEDIA } from '@/lib/salesAgent/catalog'
+import { BUSINESS, MEDIA, standsEvent } from '@/lib/salesAgent/catalog'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
+import { eventTypeOf } from '@/lib/salesAgent/eventType'
 import { mediaGuard } from '@/lib/salesAgent/mediaGuard'
 import { DEFAULT_SALES_SETTINGS, resolveSalesSettings } from '@/lib/salesAgent/settings'
 import { readSalesSettings } from '@/lib/salesAgent/settingsStore'
@@ -1477,7 +1478,8 @@ export async function POST(req) {
     // thing that was asked for.
     if (priceDodged(text, parsed.messages)) {
         console.warn('[sales-agent] price dodged, repairing')
-        parsed.messages = [...parsed.messages, priceFallbackMessage()].slice(0, 3)
+        const forEvent = standsEvent(lead.eventType, eventTypeOf(text), parsed.eventType)
+        parsed.messages = [...parsed.messages, priceFallbackMessage(forEvent)].slice(0, 3)
     }
 
     // ── The media guard ──────────────────────────────────────────────

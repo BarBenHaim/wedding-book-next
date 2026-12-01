@@ -1,11 +1,19 @@
 // The "straight into the book" blessing page: the guest fills the page of the
 // book itself. Pure rules, so they are testable. An event gets it only by
-// asking for it (designVariant, or ?dv= for a one-off look).
+// asking for it (designVariant, or ?dv= for a one-off look); a new birthday
+// order asks for it when the event is created.
 
 export const BOOK_VARIANT = 'book'
 
 export function isBookVariant(eventType, designVariant) {
     return designVariant === BOOK_VARIANT && eventType !== 'poker'
+}
+
+// What a new paid event adds for its guest page. The birthday book (1.12.2026) is
+// written from home through a link, so its guest writes straight into the page.
+// A look picked later in the studio clears the variant.
+export function newEventVariant(eventType) {
+    return eventType === 'birthday' ? { designVariant: BOOK_VARIANT } : {}
 }
 
 export function filledParts({ text, name, photoUrl }) {

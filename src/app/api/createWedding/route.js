@@ -12,6 +12,7 @@ import { lockDecision, needsWelcomeResume, briefError } from '@/lib/orderLock'
 import { renderBalancePaidEmail, bookTitleOf } from '@/lib/lifecycle'
 import { signatureDesign } from '@/lib/guestSignature'
 import { autoBookDesign } from '@/lib/autoDesign'
+import { newEventVariant } from '@/lib/bookWrite'
 import { NextResponse } from 'next/server'
 import nodemailer from 'nodemailer'
 import crypto from 'crypto'
@@ -242,6 +243,8 @@ export async function POST(req) {
                     // The house look of the blessing page for a new event (the owner's own
                     // choice in the design studio replaces it; existing events are untouched).
                     ...(details.fields.eventType ? { guestDesign: signatureDesign(details.fields.eventType) } : {}),
+                    // A birthday opens on the page where the guest writes straight into the book.
+                    ...newEventVariant(details.fields.eventType),
                     // The book itself starts dressed for its occasion (lib/autoDesign.js), so the
                     // owner's first look is a finished design rather than the plain default.
                     // Written only here, when the event is created: the owner's own pick replaces it.

@@ -11,6 +11,30 @@ the ones that touch what you are about to change.
 
 ---
 
+## 1.12 — birthdays: a gift written from home, no stands
+
+Lord wants a second audience: someone organising a birthday gift. Everyone writes
+from home through a link and the family gets a designed book, without stands.
+
+- `/birthday` is a static sales page in `public/birthday/`, rewritten in
+  `next.config.mjs`. It is a copy: edit `sales-kit/landing-birthday/` (outside this
+  repo) and run its `publish-to-app.mjs`. Pixel and Clarity load only on
+  weddingtales.co.il; it hands the shop the same `wt_draft` / `wt_src` cookies as the
+  live sales page. noindex on purpose (the shop has its own birthday page).
+- A paid birthday order opens with `designVariant: "book"` (`newEventVariant`), the
+  straight-into-the-book guest page. Nobody has sent a blessing through that page
+  from a real phone yet: try it before ads run.
+- A new birthday book also starts on the silk design the page shows (`autoDesign`).
+  The picker offers silk to weddings only (`studio_presets/studio_house_wd-silk`,
+  `eventTypes`): add `birthday` there at upload (a data write, needs Lord's yes).
+- The bot: `standsWith(eventType)` is false for a birthday only, in the fixed lines,
+  the price repair and the prompt facts. The recorded event decides; a message counts
+  only while there is none (`standsEvent`). This is every birthday lead and order, not
+  only those from the new page. The opening line for a birthday still says guests
+  scan a QR at the event, and the order mail still carries the printable sign.
+
+---
+
 ## 1.12 — answer what was meant, then stop
 
 Lord, on the bot's chats: it answers from the hip and says odd things (praise and

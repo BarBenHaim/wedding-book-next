@@ -10,7 +10,8 @@ describe('the design a new event starts with', () => {
         expect(autoDesignKeyFor('bar_mitzvah')).toBe('bm-jerusalem')
         expect(autoDesignKeyFor('twins_bar_mitzvah')).toBe('bm-jerusalem')
         expect(autoDesignKeyFor('bat_mitzvah')).toBe('bm-iceblue')
-        expect(autoDesignKeyFor('birthday')).toBe('bd-balloons')
+        // 1.12: the design the birthday page, ads and film show
+        expect(autoDesignKeyFor('birthday')).toBe('wd-silk')
         for (const other of ['poker', 'travel', 'nope', undefined]) expect(autoDesignKeyFor(other)).toBe('nt-linen')
     })
 

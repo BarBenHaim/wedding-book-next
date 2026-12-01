@@ -36,7 +36,8 @@ const nextConfig = {
             // optimizer answers 404, and the mobile app (wedding-tales-mobile
             // src/lib/img.ts) asks for every guest photo at that address.
             beforeFiles: [{ source: '/_next/image', destination: '/api/img' }],
-            afterFiles: [],
+            // The birthday sales page is static files in public/birthday (1.12.2026).
+            afterFiles: [{ source: '/birthday', destination: '/birthday/index.html' }],
             fallback: [],
         };
     },

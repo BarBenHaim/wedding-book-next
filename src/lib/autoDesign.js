@@ -51,7 +51,8 @@ const BY_EVENT = {
     bar_mitzvah: 'bm-jerusalem',
     twins_bar_mitzvah: 'bm-jerusalem',
     bat_mitzvah: 'bm-iceblue',
-    birthday: 'bd-balloons',
+    // The design the birthday page and ads show (1.12.2026); balloons stay in the owner's picker.
+    birthday: 'wd-silk',
 }
 
 /** The house design key for an event type; any other type gets the plain linen one. */

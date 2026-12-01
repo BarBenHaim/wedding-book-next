@@ -17,7 +17,7 @@
 // Prices are interpolated so a catalog change cannot leave a stale
 // number in the one place the model is told to copy from.
 
-import { PACKAGES, ADDONS, DEPOSIT } from './catalog'
+import { PACKAGES, ADDONS, DEPOSIT, standsWith } from './catalog'
 
 const price = id => {
     const p = PACKAGES.find(x => x.id === id)
@@ -25,13 +25,14 @@ const price = id => {
 }
 const printed = () => PACKAGES.find(p => p.id === 'printed')
 
-export function workedExamples() {
+export function workedExamples(eventType = null) {
     const printedPrice = price('printed')
     // The deposit funnel (22.11): the printed book leads, 190 today, the
     // rest only when it is ready and approved for print.
     const deposit = `${DEPOSIT.amount} שח`
     const balance = `${DEPOSIT.balance} שח`
-    const depositLine = `ספר מודפס בכריכה קשה ומעמדים מוכנים, עד הבית, ${printedPrice}: ${deposit} היום והשאר רק כשהוא מוכן ומאושר להדפסה.`
+    const stands = standsWith(eventType) ? ' ומעמדים מוכנים' : ''
+    const depositLine = `ספר מודפס בכריכה קשה${stands}, עד הבית, ${printedPrice}: ${deposit} היום והשאר רק כשהוא מוכן ומאושר להדפסה.`
     const extraCopy = `${ADDONS[0]?.price || 0} שח`
     const twoBooks = `${(printed()?.price || 0) + (ADDONS[0]?.price || 0)} שח`
 

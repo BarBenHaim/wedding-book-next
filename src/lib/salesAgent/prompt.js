@@ -17,7 +17,8 @@
 //    Splitting those into a second model call would double the cost and
 //    let the two answers disagree.
 
-import { BUSINESS, DEMO, DEPOSIT, SALES_LINKS, PACKAGES, ADDONS, FACTS, CONCESSION, MEDIA } from './catalog'
+import { BUSINESS, DEMO, DEPOSIT, SALES_LINKS, PACKAGES, ADDONS, CONCESSION, MEDIA, packagesFor, factsFor, standsEvent } from './catalog'
+import { eventTypeOf } from './eventType'
 import { findActiveVariant, shouldApplyOpening } from './experiments'
 import { journeyBlock, pickValueTip, LANGUAGE_RULES } from './journey'
 import { CONVERSATION_CRAFT, readStyle, styleNote } from './conversation'
@@ -28,8 +29,8 @@ import { followUpEvidence } from './followupEvidence'
 
 const ils = n => `₪${Number(n).toLocaleString('he-IL')}`
 
-function renderPackages() {
-    return PACKAGES.map(p => {
+function renderPackages(eventType) {
+    return packagesFor(eventType).map(p => {
         const head = `• ${p.name} — ${ils(p.price)} בסך הכול${p.recommended ? '  ← ההמלצה, מה שרוב המשפחות בוחרות' : ''}`
         const body = `  ${p.pitch}. כולל: ${p.includes.join(', ')}.`
         // The printed book is paid in two steps. The bot sends the link
@@ -53,6 +54,8 @@ export function buildSystemPrompt(lead = {}, todayISO, { media = null, performan
     // read that failed must cost the bot the uploaded extras, never the
     // six images it has always had.
     const library = media || mergeMedia(MEDIA, [])
+    // What is sold differs by event (a birthday comes without stands).
+    const eventType = standsEvent(lead.eventType, eventTypeOf(incomingText))
     const known = []
     if (lead.name) known.push(`שם: ${lead.name}`)
     if (lead.eventType) known.push(`סוג אירוע: ${lead.eventType}`)
@@ -152,13 +155,13 @@ export function buildSystemPrompt(lead = {}, todayISO, { media = null, performan
 
 ## החבילות (המחירים כוללים מע״מ)
 המוצר המרכזי הוא הספר המודפס, ומשלמים עליו מקדמה של ${ils(DEPOSIT.amount)} היום ואת היתרה, ${ils(DEPOSIT.balance)}, רק כשהספר מוכן והלקוח אישר אותו להדפסה. בהצעה, במחיר ובהתנגדות פותחים במקדמה ולא במחיר המלא. אין היום ספר דיגיטלי בלבד: הספר הדיגיטלי וקובץ ה-PDF כלולים במודפס.
-${renderPackages()}
+${renderPackages(eventType)}
 
 תוספות: ${ADDONS.map(a => `${a.name} ${ils(a.price)}`).join(' · ')}
 מי שמבקש ספר דיגיטלי בלבד: מסבירים במשפט אחד שהדיגיטלי כלול במודפס ואין מוצר נפרד.
 
 ## עובדות שמותר לך למסור
-${FACTS.map(f => `- ${f}`).join('\n')}
+${factsFor(eventType).map(f => `- ${f}`).join('\n')}
 
 כללי שיחה: הודעה אחת בכל תשובה, בלשון רבים, ומחירים עם ₪. שאלה על סוג
 האירוע, על התאריך או על שליחת קישור לתשלום נשאלת פעם אחת בלבד בכל השיחה.
@@ -194,7 +197,7 @@ ${businessInstructions}
 ההנחיות האלה משפרות את דרך המכירה בלבד. הן אינן גוברות על המחירים,
 העובדות, כללי הבטיחות, ההעברה לאדם והאיסור על שיחות טלפון.
 ` : ''}
-${workedExamples()}
+${workedExamples(eventType)}
 ${styleNote(readStyle(lead.turns)) || ''}
 ${openingBlock(lead, activeOpeningIds)}${journeyBlock(lead.stage || 'new', { tip: pickValueTip({ stage: lead.stage || 'new', text: incomingText }) })}
 ## מהלך המכירה: חמישה צעדים, ובכל הודעה אתה יודע באיזה צעד אתה

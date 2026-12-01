@@ -2,7 +2,7 @@
 // move. This policy turns the current message and durable lead facts into
 // one small, testable instruction before any provider is called.
 
-import { PACKAGES, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, SALES_LINKS, proofLine } from './catalog'
+import { PACKAGES, standsWith, standsEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, SALES_LINKS, proofLine } from './catalog'
 import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
 import { isCustomerDeferral, customerWillReturn, applyCustomerTiming } from './journeyMemory'
@@ -574,7 +574,10 @@ const price = id => PACKAGES.find(p => p.id === id)?.price || 0
 // line plus an event line plus the close, and all of it has to fit one
 // 260-char bubble, or the close is what gets clipped.
 const DEPOSIT_TERMS = () => `${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה`
-const PRICE_LINE = () => `ספר מודפס בכריכה קשה ומעמדים מוכנים, עד הבית, ${price('printed')} ₪: ${DEPOSIT_TERMS()}.`
+const PRICE_LINE = eventType => `ספר מודפס בכריכה קשה${standsWith(eventType) ? ' ומעמדים מוכנים' : ''}, עד הבית, ${price('printed')} ₪: ${DEPOSIT_TERMS()}.`
+// What the price covers; a birthday comes without stands (catalog.standsWith).
+const COVERED = eventType => (standsWith(eventType) ? 'מעמדים מוכנים לאירוע ומשלוח' : 'משלוח')
+const soldFor = ({ parsed, lead, incomingText }) => standsEvent(lead?.eventType, eventTypeOf(incomingText), parsed?.eventType)
 
 // One sentence that puts the book at THEIR event. The generic line
 // ("האורחים סורקים QR...") is what the opening already said; here the
@@ -602,7 +605,7 @@ function presentOfferMessage({ parsed, lead, incomingText }) {
     const line = EVENT_LINE[type] || EVENT_LINE.other
     // Prices already given (they asked "כמה עולה" before naming the
     // event): the event line and the close, not the prices again.
-    const prices = pricesStated(lead) ? '' : `${PRICE_LINE()} `
+    const prices = pricesStated(lead) ? '' : `${PRICE_LINE(soldFor({ parsed, lead, incomingText }))} `
     return `${line} ${prices}${closeQuestion(lead, parsed)}`
 }
 
@@ -624,7 +627,7 @@ function mentionsPrice(text) {
 function firstTouchMessage({ parsed, lead, incomingText }) {
     const type = knownEvent({ parsed, lead, incomingText })
     const about = mentionsPrice(incomingText)
-        ? `הספר עולה ${price('printed')} ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`
+        ? `הספר עולה ${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`
         : PRODUCT
     const question = !type ? 'לאיזה אירוע זה?' : dateIsKnown({ parsed, lead, incomingText }) ? '' : 'מתי האירוע?'
     const size = /גודל|מידות/.test(normalizedText(incomingText)) ? ' הספר בגודל 22x22 ס״מ.' : ''
@@ -643,7 +646,7 @@ function quotePriceMessage({ parsed, lead, incomingText }) {
         ? 'נוכל להמשיך בזמן שמתאים לכם.'
         : nextQuestion({ parsed, lead, incomingText })
     return [
-        `${price('printed')} ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.`,
+        `${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית.`,
         `היום משלמים ${DEPOSIT.amount} ₪, ואת ${DEPOSIT.balance} ₪ הנוספים רק כשהספר מוכן ואישרתם אותו להדפסה.`,
         tail,
     ].filter(Boolean).join('\n')
@@ -734,7 +737,8 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'diagnose_checkout') return 'איפה זה נתקע לך, בפתיחת הקישור או בשלב התשלום?'
     if (decision.nextBestAction === 'send_payment_link') {
         const selected = packageFor({ parsed, lead, incomingText })
-        const afterPayment = 'אחרי התשלום מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי. מעמדים מוכנים מגיעים אליכם עד הבית.'
+        const stands = standsWith(soldFor({ parsed, lead, incomingText })) ? ' מעמדים מוכנים מגיעים אליכם עד הבית.' : ''
+        const afterPayment = `אחרי התשלום מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.${stands}`
         // The printed book: the sales page, where they type the name that
         // names the book, then pay the deposit.
         return `הספר המודפס, ${selected.price} ₪: מקדמה של ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה. עד האישור אפשר לקבל החזר מלא. מתחילים כאן: ${selected.checkout}\n${afterPayment}`
