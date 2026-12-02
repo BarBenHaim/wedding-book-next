@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
     isOwnMediaEcho: vi.fn(),
     parseOwnerCommand: vi.fn(),
     setHuman: vi.fn(),
+    recordMediaHandoff: vi.fn(),
     findCustomerByPhone: vi.fn(),
     listLeads: vi.fn(),
     recordSpend: vi.fn(),
@@ -114,7 +115,7 @@ vi.mock('@/lib/salesAgent/agent', () => ({
 vi.mock('@/lib/salesAgent/leads', () => ({
     getLead: mocks.getLead, saveExchange: mocks.saveExchange, toApiMessages: mocks.toApiMessages,
     isPausedForHuman: mocks.isPausedForHuman, isOwnEcho: mocks.isOwnEcho, isOwnMediaEcho: mocks.isOwnMediaEcho,
-    parseOwnerCommand: mocks.parseOwnerCommand, setHuman: mocks.setHuman,
+    parseOwnerCommand: mocks.parseOwnerCommand, setHuman: mocks.setHuman, recordMediaHandoff: mocks.recordMediaHandoff,
     findCustomerByPhone: mocks.findCustomerByPhone, listLeads: mocks.listLeads,
     recordSpend: mocks.recordSpend, listMedia: mocks.listMedia,
     recordMediaSent: mocks.recordMediaSent, creditPendingMedia: mocks.creditPendingMedia,
@@ -299,6 +300,7 @@ beforeEach(async () => {
         activeOpeningIds: ['question_first'], openingMediaSequence: [],
     })
     mocks.setHuman.mockResolvedValue(undefined)
+    mocks.recordMediaHandoff.mockResolvedValue(undefined)
     mocks.readDesignSettings.mockResolvedValue({ enabled: false, testPhones: [] })
     mocks.markSampleOffered.mockResolvedValue(undefined)
     mocks.sampleAlerts.mockResolvedValue([])
@@ -1341,7 +1343,7 @@ describe('inbound event duplicate fencing', () => {
         expect(result.body).toMatchObject({ stage: 'handoff', handoff: true })
         expect(result.body.skipped).toBeUndefined()
         expect(mocks.getLead).toHaveBeenCalledTimes(1)
-        expect(mocks.setHuman).toHaveBeenCalledTimes(1)
+        expect(mocks.recordMediaHandoff).toHaveBeenCalledTimes(1)
     })
 
     it.each(['2026-10-17T20:10:00.000Z', 1792267800, 1792267800000, '1792267800', '1792267800000'])('keeps a replay of completed stale timestamp %j silent', async occurredAt => {
@@ -2052,7 +2054,7 @@ describe('free sign sample', () => {
 
         const result = await post(photo())
 
-        expect(mocks.setHuman).toHaveBeenCalledWith('test-phone-token', true, expect.any(String))
+        expect(mocks.recordMediaHandoff).toHaveBeenCalledWith('test-phone-token', expect.objectContaining({ messageType: 'image', reason: expect.any(String) }))
         expect(result.body.handoff).toBe(true)
     })
 })
@@ -2156,7 +2158,7 @@ describe('non-text inbound media', () => {
             expect(result.body).toMatchObject({ ok: true, hasImage: false, hasVideo: false, stage: 'handoff', handoff: true })
             expect(result.body.sendText).toMatch(/^קיבלתי/)
             expect(result.body.send).toEqual([result.body.sendText])
-            expect(mocks.setHuman).toHaveBeenCalledWith('test-phone-token', true, expect.stringContaining(reason))
+            expect(mocks.recordMediaHandoff).toHaveBeenCalledWith('test-phone-token', expect.objectContaining({ messageType: normalizedType, reason: expect.stringContaining(reason), ack: result.body.sendText }))
             expect(mocks.completeInboundEvent).toHaveBeenCalledWith(expect.objectContaining({
                 outcome: expect.objectContaining({ handoff: true, noReply: false, stage: 'handoff' }),
             }))
@@ -2189,7 +2191,7 @@ describe('non-text inbound media', () => {
         const result = await post(inbound({ messageType: 'unsupported' }))
 
         expect(result.body).toMatchObject({ handoff: true, stage: 'handoff' })
-        expect(mocks.setHuman).toHaveBeenCalledWith('test-phone-token', true, expect.stringContaining('(unsupported)'))
+        expect(mocks.recordMediaHandoff).toHaveBeenCalledWith('test-phone-token', expect.objectContaining({ providerType: 'unsupported', reason: expect.stringContaining('(unsupported)'), ack: expect.any(String) }))
     })
 
     it('does not greet a number with earlier history as a new lead', async () => {
@@ -2246,7 +2248,7 @@ describe('non-text inbound media', () => {
 
     it('leaves the claim retriable when media handoff persistence fails', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
-        mocks.setHuman.mockRejectedValue(new Error('persistence unavailable'))
+        mocks.recordMediaHandoff.mockRejectedValue(new Error('persistence unavailable'))
 
         const result = await post(inbound({ messageType: 'audio' }))
 
@@ -2515,7 +2517,7 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         const result = await post(inbound({ messageType: 'image', mediaId: 'new-image' }))
         expect(result.status).toBe(200)
         expect(result.body).toMatchObject({ handoff: true, noReply: false })
-        expect(mocks.setHuman).toHaveBeenCalledTimes(1)
+        expect(mocks.recordMediaHandoff).toHaveBeenCalledTimes(1)
         expect(mocks.callClaude).not.toHaveBeenCalled()
         expect(mocks.completeSuccessfulExchange).not.toHaveBeenCalled()
     })

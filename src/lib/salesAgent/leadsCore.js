@@ -61,6 +61,19 @@ export function toApiMessages(turns, incomingText) {
     return out
 }
 
+// What the chat record keeps of something the bot cannot read (a voice note,
+// a file, a message type WhatsApp does not pass on), and of the line the bot
+// answered with. Until 2.12.2026 neither was saved, so whoever opened the lead
+// saw a handoff with no message in it and a window that looked closed.
+const MEDIA_LABEL = { image: 'תמונה', audio: 'הודעה קולית', video: 'סרטון', document: 'מסמך' }
+export function mediaTurns({ messageType, providerType = null, ack = '', nowMs = Date.now() } = {}) {
+    const label = MEDIA_LABEL[messageType] || `הודעה שלא נקראה${providerType ? `: ${String(providerType).slice(0, 40)}` : ''}`
+    const turns = [{ role: 'user', text: `[${label}]`, at: nowMs }]
+    const reply = String(ack || '').trim()
+    if (reply) turns.push({ role: 'assistant', text: reply, at: nowMs })
+    return turns
+}
+
 // ── Telling our own voice apart from Lord's ─────────────────────────
 //
 // When the number runs in "coexistence" mode — the WhatsApp Business app

@@ -20,7 +20,7 @@ import { adminDb } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
 import crypto from 'node:crypto'
 import { normalizePhone } from './agent'
-import { isPausedForHuman, trimTurns, toApiMessages, isOwnEcho, isOwnMediaEcho, parseOwnerCommand, isTestPhone, MAX_TURNS, HUMAN_PAUSE_HOURS } from './leadsCore'
+import { isPausedForHuman, trimTurns, toApiMessages, isOwnEcho, isOwnMediaEcho, parseOwnerCommand, isTestPhone, mediaTurns, MAX_TURNS, HUMAN_PAUSE_HOURS } from './leadsCore'
 import { isoInIsrael } from './leadsView'
 import { phoneVariants } from './customerInboxCore'
 import { FOLLOWUP_STRATEGY_IDS, FOLLOWUP_CTAS } from './followupStrategy'
@@ -1567,6 +1567,29 @@ export async function setHuman(phone, human, reason = null) {
             humanSince: human ? FieldValue.serverTimestamp() : null,
             handoffReason: human ? reason : null,
             updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+    )
+    return id
+}
+
+// A voice note, file or other message the bot cannot read: the handoff, plus the
+// record of what arrived and what the bot answered, and the real time of the
+// inbound (the 24 h window the outbox checks runs from it).
+export async function recordMediaHandoff(phone, { messageType, providerType = null, ack = '', reason = null } = {}) {
+    const id = normalizePhone(phone)
+    if (!id) return null
+    const nowMs = Date.now()
+    await ref(id).set(
+        {
+            human: true,
+            humanSince: FieldValue.serverTimestamp(),
+            handoffReason: reason,
+            lastInboundAt: FieldValue.serverTimestamp(),
+            lastMessageAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+            turns: FieldValue.arrayUnion(...mediaTurns({ messageType, providerType, ack, nowMs })),
+            userTurns: FieldValue.increment(1),
         },
         { merge: true },
     )

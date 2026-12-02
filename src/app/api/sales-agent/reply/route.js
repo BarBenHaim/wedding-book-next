@@ -42,7 +42,7 @@ import { buildSystemPrompt, addDaysISO } from '@/lib/salesAgent/prompt'
 import { callClaude, parseAgentJson, normalizePhone, resolveFollowUp } from '@/lib/salesAgent/agent'
 import {
     getLead, toApiMessages, isPausedForHuman,
-    isOwnEcho, isOwnMediaEcho, parseOwnerCommand, setHuman, findCustomerByPhone, listLeads, recordSpend,
+    isOwnEcho, isOwnMediaEcho, parseOwnerCommand, setHuman, recordMediaHandoff, findCustomerByPhone, listLeads, recordSpend,
     listMedia, creditPendingMedia,
     claimInboundEvent, completeInboundEvent,
     acquireProviderCircuit, recordProviderFailure, recordProviderSuccess, releaseProviderProbe, completeProviderFallback as persistProviderFallback, completeSuccessfulExchange, compactLeadBestEffort,
@@ -1073,19 +1073,21 @@ export async function POST(req) {
             : unreadable
                 ? `הלקוח שלח הודעה שהבוט לא יכול לקרוא (${body.providerType}) — נדרשת בדיקה אנושית`
                 : `הלקוח שלח ${messageType} — נדרשת בדיקה אנושית`
-        try {
-            // This write is deliberately before event completion. Otherwise
-            // a retry could be suppressed while the lead was never marked
-            // for the human who needs to open the existing WhatsApp chat.
-            await setHuman(phone, true, handoffReason)
-        } catch {
-            console.error('[sales-agent] media handoff persistence failed')
-            return NextResponse.json({ error: 'media-handoff-persist-failed' }, { status: 503 })
-        }
         // Silence after a document is the worst answer there is: on 22.9
         // a customer sent what was almost certainly the invitation and got
         // nothing back for hours. One warm line, then the human takes it.
         const ack = MEDIA_ACK[messageType] || MEDIA_ACK.document
+        try {
+            // This write is deliberately before event completion. Otherwise
+            // a retry could be suppressed while the lead was never marked
+            // for the human who needs to open the existing WhatsApp chat.
+            // It also keeps what arrived and the line we answered with, so
+            // the chat record is whole (2.12.2026).
+            await recordMediaHandoff(phone, { messageType, providerType: body.providerType, ack, reason: handoffReason })
+        } catch {
+            console.error('[sales-agent] media handoff persistence failed')
+            return NextResponse.json({ error: 'media-handoff-persist-failed' }, { status: 503 })
+        }
         return complete({
             ok: true,
             send: [ack],
