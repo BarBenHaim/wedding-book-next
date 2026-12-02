@@ -46,6 +46,15 @@ describe('the birthday page', () => {
         expect(used.filter(file => !fs.existsSync(path.join(ROOT, file)))).toEqual([])
     })
 
+    it('sends its buttons to WhatsApp with the birthday words, so the bot answers as to a birthday', () => {
+        const js = read('app.js')
+        expect(js).toContain('toWhatsApp: true')
+        expect(js).toContain("'https://wa.me/972515350253?text=' + encodeURIComponent('היי, מעניין אותי ספר ברכות ליום הולדת')")
+        const html = read('index.html')
+        expect(html).not.toContain('מתחילים ספר ב-')
+        expect(html.match(/data-open="[a-z]+">מתחילים בוואטסאפ</g)).toHaveLength(4)
+    })
+
     it('hands the shop what it reads: the birthday, the name and who sent the buyer', () => {
         const js = read('app.js')
         expect(js).toContain('https://weddingtales.co.il/checkout/?add-to-cart=6271&wt_dep=1')

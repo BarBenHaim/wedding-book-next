@@ -13,6 +13,10 @@
   var CFG = {
     total: 990, deposit: 190, balance: 800, copy: 290,
     buy: 'https://weddingtales.co.il/checkout/?add-to-cart=6271&wt_dep=1',
+    /* 3.12.2026: the buttons open WhatsApp, where the bot answers birthday leads with their own wording.
+       Set toWhatsApp to false to put the name step and the checkout back. */
+    toWhatsApp: true,
+    wa: 'https://wa.me/972515350253?text=' + encodeURIComponent('היי, מעניין אותי ספר ברכות ליום הולדת'),
     printDays: 14
   };
   $$('[data-p]').forEach(function (el) { var v = CFG[el.getAttribute('data-p')]; if (v) el.textContent = v; });
@@ -192,6 +196,12 @@
   function openBook(from) {
     track('open_' + from);
     once('opened', function () { track('book_opened'); fb('BookOpened'); });
+    if (CFG.toWhatsApp) {
+      track('go_to_whatsapp'); fb('WhatsAppOpened');
+      if (w.WT_PREVIEW) return;
+      setTimeout(function () { location.href = CFG.wa; }, 140);
+      return;
+    }
     if (!dlg || typeof dlg.showModal !== 'function') { location.href = CFG.buy; return; }
     dlg.showModal();
     if (w.matchMedia && w.matchMedia('(min-width:900px)').matches) setTimeout(function () { nameIn.focus(); }, 60);

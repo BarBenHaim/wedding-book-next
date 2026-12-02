@@ -33,7 +33,7 @@ function normalizedText(text) {
 // Each question is asked once in a chat (30.11: the event was asked in every
 // reply). These recognise a question the bot already put.
 const EVENT_ASK = /(?:לאיזה|איזה)\s+אירוע/
-const DATE_ASK = /מתי\s+(?:האירוע|בדיוק|הוא\s+מתקיים)|מה\s+התאריך|ומתי\s+בערך/
+const DATE_ASK = /מתי\s+(?:האירוע|יום\s+ההולדת|בדיוק|הוא\s+מתקיים)|מה\s+התאריך|ומתי\s+בערך/
 const PAY_ASK = /לשלוח\s+קישור\s+לתשלום/
 // Read when used, not at load: some tests replace the catalog with a partial mock.
 const salesPageSent = lead => asked(lead, new RegExp(SALES_LINKS.page.replace(/[.\/]/g, '\\$&') + '(?![\\w.])'))
@@ -612,6 +612,9 @@ function presentOfferMessage({ parsed, lead, incomingText }) {
 }
 
 const PRODUCT = 'האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים ספר בכריכה קשה.'
+// 3.12.2026: birthday ads lead to WhatsApp. Nobody scans at a party here: the family writes from home.
+const PRODUCT_BIRTHDAY = 'כל המשפחה והחברים כותבים ברכה ומוסיפים תמונה, כל אחד מהטלפון שלו, והמתנה היא ספר מעוצב בכריכה קשה.'
+const dateQuestion = type => (type === 'birthday' ? 'מתי יום ההולדת?' : 'מתי האירוע?')
 const PAY_OFFER = () => `אפשר לפתוח את הספר כבר עכשיו ב-${DEPOSIT.amount} ₪, עם החזר מלא עד אישור ההדפסה, והקישור וה-QR יחכו לכם. לשלוח קישור לתשלום?`
 
 function knownEvent({ parsed, lead, incomingText }) {
@@ -630,16 +633,16 @@ function firstTouchMessage({ parsed, lead, incomingText }) {
     const type = knownEvent({ parsed, lead, incomingText })
     const about = mentionsPrice(incomingText)
         ? `הספר עולה ${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`
-        : PRODUCT
-    const question = !type ? 'לאיזה אירוע זה?' : dateIsKnown({ parsed, lead, incomingText }) ? '' : 'מתי האירוע?'
+        : type === 'birthday' ? PRODUCT_BIRTHDAY : PRODUCT
+    const question = !type ? 'לאיזה אירוע זה?' : dateIsKnown({ parsed, lead, incomingText }) ? '' : dateQuestion(type)
     const size = /גודל|מידות/.test(normalizedText(incomingText)) ? ' הספר בגודל 22x22 ס״מ.' : ''
-    return [`${type ? 'היי, מזל טוב! 🎉' : 'היי 😊'} ${about}${size}`, `הכי קל לראות: ${DEMO.link}`, question].filter(Boolean).join('\n')
+    return [`${type === 'birthday' ? 'היי 🙂 איזה רעיון יפה למתנה.' : type ? 'היי, מזל טוב! 🎉' : 'היי 😊'} ${about}${size}`, `הכי קל לראות: ${DEMO.link}`, question].filter(Boolean).join('\n')
 }
 
 // The next thing not yet asked, in the order a sale goes: event, date, order.
 function nextQuestion({ parsed, lead, incomingText }) {
     if (!knownEvent({ parsed, lead, incomingText })) return asked(lead, EVENT_ASK) ? '' : 'לאיזה אירוע זה?'
-    if (!dateIsKnown({ parsed, lead, incomingText }) && !asked(lead, DATE_ASK)) return 'מתי האירוע?'
+    if (!dateIsKnown({ parsed, lead, incomingText }) && !asked(lead, DATE_ASK)) return dateQuestion(knownEvent({ parsed, lead, incomingText }))
     // 3.12.2026: of 9 leads who asked the price since 25.11, none answered
     // "לשלוח קישור לתשלום?" and no link went out. Once the price is said and nothing
     // else is open, the way to start is in the same message, one tap away.
@@ -667,7 +670,7 @@ function eventAckMessage({ parsed, lead, incomingText }) {
     const hello = eventTypeOf(incomingText) ? 'מזל טוב! 🎉' : ''
     const demo = asked(lead, new RegExp(DEMO.link.replace(/[.\/]/g, '\\$&'))) ? '' : `אפשר לראות ספר לדוגמה כאן: ${DEMO.link}`
     const question = !dateIsKnown({ parsed, lead, incomingText })
-        ? (asked(lead, DATE_ASK) ? '' : 'מתי האירוע?')
+        ? (asked(lead, DATE_ASK) ? '' : dateQuestion(knownEvent({ parsed, lead, incomingText })))
         : asked(lead, PAY_ASK) ? '' : PAY_OFFER()
     return demo
         ? [hello, demo, question].filter(Boolean).join('\n')

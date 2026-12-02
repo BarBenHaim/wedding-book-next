@@ -844,7 +844,7 @@ describe('the deposit funnel', () => {
 
                 const quote = turn('כמה זה עולה?', lead).result.messages[0]
                 expect(quote.length, `${eventType} quote`).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
-                expect(quote, `${eventType} quote`).toContain('מתי האירוע?')
+                expect(quote, `${eventType} quote`).toContain(eventType === 'birthday' ? 'מתי יום ההולדת?' : 'מתי האירוע?')
             }
         })
 
