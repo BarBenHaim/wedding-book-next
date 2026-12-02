@@ -35,6 +35,8 @@ function normalizedText(text) {
 const EVENT_ASK = /(?:לאיזה|איזה)\s+אירוע/
 const DATE_ASK = /מתי\s+(?:האירוע|בדיוק|הוא\s+מתקיים)|מה\s+התאריך|ומתי\s+בערך/
 const PAY_ASK = /לשלוח\s+קישור\s+לתשלום/
+// Read when used, not at load: some tests replace the catalog with a partial mock.
+const salesPageSent = lead => asked(lead, new RegExp(SALES_LINKS.page.replace(/[.\/]/g, '\\$&') + '(?![\\w.])'))
 // A time, not a topic: "משנה" and "ראשון" alone are not one.
 const TIME_WORDS = /(?:^|[\s,])(?:ב|ו|ל)?(?:עוד\s+)?(?:חצי\s+שנה|שנה|שנתיים|חודשיים|חודשים|חודש|שבועיים|שבועות|שבוע|ימים|מחר|ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|קיץ|חורף|אביב|סתיו|פסח|סוכות|חנוכה|שבועות)(?=$|[\s,.!])|\d{1,2}[./]\d{1,2}/
 function asked(lead, pattern) {
@@ -638,7 +640,10 @@ function firstTouchMessage({ parsed, lead, incomingText }) {
 function nextQuestion({ parsed, lead, incomingText }) {
     if (!knownEvent({ parsed, lead, incomingText })) return asked(lead, EVENT_ASK) ? '' : 'לאיזה אירוע זה?'
     if (!dateIsKnown({ parsed, lead, incomingText }) && !asked(lead, DATE_ASK)) return 'מתי האירוע?'
-    return asked(lead, PAY_ASK) ? '' : 'לשלוח קישור לתשלום?'
+    // 3.12.2026: of 9 leads who asked the price since 25.11, none answered
+    // "לשלוח קישור לתשלום?" and no link went out. Once the price is said and nothing
+    // else is open, the way to start is in the same message, one tap away.
+    return asked(lead, PAY_ASK) || salesPageSent(lead) ? '' : `מתחילים כאן: ${SALES_LINKS.page}`
 }
 
 function quotePriceMessage({ parsed, lead, incomingText }) {
