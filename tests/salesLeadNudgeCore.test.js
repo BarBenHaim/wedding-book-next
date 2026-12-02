@@ -81,10 +81,9 @@ describe('what it says', () => {
         const { variant, text } = nudgeMessage(lead())
         expect(variant).toBe('priced')
         expect(text).toBe([
-            'היי 😊 רק רציתי לוודא שלא נשארה שאלה פתוחה לגבי ספר הברכות.',
-            'אפשר לפתוח אותו ב-190 ₪, עם החזר מלא עד אישור ההדפסה:',
-            'https://weddingtales.co.il/',
-            'ואם משהו לא ברור, אפשר לשאול כאן.',
+            'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
+            'אם יש שאלה על הספר, על המחיר או על ההזמנה, אני כאן.',
+            'ואם נוח להתקדם, מתחילים כאן: https://weddingtales.co.il/',
         ].join('\n'))
     })
     it('gives someone who has not asked the price the sample book and no payment link', () => {
@@ -95,9 +94,9 @@ describe('what it says', () => {
         expect(variant).toBe('open')
         expect(text).toBe([
             // Works whether or not the link already went out in this chat.
-            'היי 😊 הכי קל להבין איך זה נראה בדפדוף בספר לדוגמה:',
-            'https://app.weddingtales.co.il/demo',
-            'אם יש שאלה, גם על המחיר, אפשר לשאול כאן.',
+            'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
+            'אם יש שאלה על הספר, על המחיר או על ההזמנה, אני כאן.',
+            'הכי קל להבין איך זה נראה בדפדוף בספר לדוגמה: https://app.weddingtales.co.il/demo',
         ].join('\n'))
     })
 })

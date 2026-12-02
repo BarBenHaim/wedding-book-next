@@ -152,7 +152,7 @@ describe('a dry run', () => {
             listRecent: async () => [quiet('972501111111', 4, { lastInboundAt: Date.parse('2026-12-01T17:00:00+02:00'), createdAt: Date.parse('2026-12-01T16:00:00+02:00') })],
         } })
         expect(result).toMatchObject({ status: 'dry', due: 1, sent: 0 })
-        expect(result.items).toEqual([{ tail: '1111', variant: 'priced', text: expect.stringContaining('190') }])
+        expect(result.items).toEqual([{ tail: '1111', variant: 'priced', text: expect.stringContaining('weddingtales.co.il') }])
         expect(JSON.stringify(result)).not.toContain('972501111111')
         for (const write of [deps.claim, deps.send, deps.recordSent, deps.stamp]) expect(write).not.toHaveBeenCalled()
     })

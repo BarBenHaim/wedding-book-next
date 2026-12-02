@@ -2,7 +2,7 @@
 // after our answer hears from us once, inside WhatsApp's 24 hours. Pure rules;
 // the sending is in leadNudge.js. The older follow-up ladder stays off.
 
-import { DEMO, DEPOSIT, SALES_LINKS } from './catalog'
+import { DEMO, SALES_LINKS } from './catalog'
 import { detectSalesIntent, pricesStated } from './decisionPolicy'
 import { isTestPhone } from './leadsCore'
 
@@ -58,17 +58,17 @@ export function nudgeBlock(lead, { nowMs, sinceMs, ownerPhone }) {
 // The wording the owner approves. Prices and links come from the catalog.
 export function nudgeTexts() {
     return {
+        // 3.12.2026, in the owner's words: a light check-in that brings them back.
         priced: [
-            'היי 😊 רק רציתי לוודא שלא נשארה שאלה פתוחה לגבי ספר הברכות.',
-            `אפשר לפתוח אותו ב-${DEPOSIT.amount} ₪, עם ${DEPOSIT.refund}:`,
+            'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
+            'אם יש שאלה על הספר, על המחיר או על ההזמנה, אני כאן.',
             // The bot's own link: the page where the book is named, then paid.
-            SALES_LINKS.page,
-            'ואם משהו לא ברור, אפשר לשאול כאן.',
+            `ואם נוח להתקדם, מתחילים כאן: ${SALES_LINKS.page}`,
         ].join('\n'),
         open: [
-            'היי 😊 הכי קל להבין איך זה נראה בדפדוף בספר לדוגמה:',
-            DEMO.link,
-            'אם יש שאלה, גם על המחיר, אפשר לשאול כאן.',
+            'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
+            'אם יש שאלה על הספר, על המחיר או על ההזמנה, אני כאן.',
+            `הכי קל להבין איך זה נראה בדפדוף בספר לדוגמה: ${DEMO.link}`,
         ].join('\n'),
     }
 }
