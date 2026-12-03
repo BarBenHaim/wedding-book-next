@@ -2059,6 +2059,27 @@ describe('free sign sample', () => {
     })
 })
 
+// 4.12.2026: the price answer now offers a free sample cover (a name and a photo). A lead who
+// does exactly that must get a warm line and Bar must hear about it: never dead air.
+describe('a photo sent after the free-cover offer in the price answer', () => {
+    it('is acknowledged in the chat and handed to Lord, not met with silence', async () => {
+        prepareDecisionPath()
+        const offered = ({ ...lead, turns: [
+            { role: 'user', text: 'כמה עולה?' },
+            { role: 'assistant', text: '690 ₪ כולל משלוח עד הבית.\nאפשר לראות איך זה ייראה אצלכם: שלחו שם ותמונה של החוגג/ת ואכין כריכה לדוגמה, בחינם ובלי התחייבות.\nכשתרצו להזמין, כתבו לי.' },
+        ] })
+        mocks.getLead.mockResolvedValue(offered)
+
+        const result = await post(inbound({ messageType: 'image', mediaId: 'meta-media-1', profileName: 'דנה' }))
+
+        expect(result.body).toMatchObject({ shouldSend: true, handoff: true })
+        expect(result.body.sendText).toMatch(/קיבלתי את התמונה/)
+        expect(mocks.recordMediaHandoff).toHaveBeenCalledWith('test-phone-token', expect.objectContaining({ messageType: 'image' }))
+        expect(result.body.notifyOwner).toBeTruthy()
+        expect(mocks.callClaude).not.toHaveBeenCalled()
+    })
+})
+
 describe('customer requests', () => {
     const owner = text => inbound({ phone: 'owner-token', text })
 
@@ -2462,7 +2483,7 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         expect(result.body.sendText).toMatch(/90/)
         expect(result.body.sendText).toMatch(/690/)
         expect(result.body.sendText).not.toMatch(/990/)
-        expect(JSON.stringify(result.body)).not.toMatch(/שלחי תמונה|תמונה של הבן|שם הילד|checkout/)
+        expect(JSON.stringify(result.body)).not.toMatch(/שלחי תמונה|תמונה של הבן|שם הילד|אכין.*דוגמה|checkout/)
         expect(result.body.openingExperiment).toBeUndefined()
         expect(mocks.completeSuccessfulExchange.mock.calls[0][0].exchange.openingRuntime).toBeUndefined()
         expect(mocks.loadOpeningVariableVersions).not.toHaveBeenCalled()

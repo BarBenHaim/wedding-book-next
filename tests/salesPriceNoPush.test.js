@@ -113,3 +113,17 @@ describe('the door to ordering is always open', () => {
         expect(reply('איך זה עובד?').decision.nextBestAction).not.toBe('send_payment_link')
     })
 })
+
+describe('the free cover is asked for in the right words for the event', () => {
+    const said = eventType => text(answer({ eventType, turns: [{ role: 'user', text: 'שלום' }, { role: 'assistant', text: 'היי 😊' }] }))
+    it('asks a wedding lead for the couple, not for "the celebrant"', () => {
+        expect(said('wedding')).toContain('שם ותמונה של החתן והכלה')
+        expect(said('wedding')).not.toContain('החוגג/ת')
+    })
+    it('asks a brit lead for the baby', () => {
+        expect(said('brit')).toContain('שם ותמונה של התינוק')
+    })
+    it('keeps the generic words for a bar mitzvah, a birthday and the rest', () => {
+        for (const type of ['bar_mitzvah', 'birthday', 'other']) expect(said(type), type).toContain('שם ותמונה של החוגג/ת')
+    })
+})

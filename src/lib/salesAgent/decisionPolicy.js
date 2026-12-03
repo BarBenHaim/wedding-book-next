@@ -42,7 +42,10 @@ const ORDER_REQUEST_ALL = new RegExp(ORDER_REQUEST.source, 'g')
 const isOrderRequest = text => ORDER_REQUEST.test(text)
 // The one soft line at the end of a price answer: the door, not a push.
 // 4.12.2026 (the owner): the offer is the free personal cover first, then the book. One step, no push.
-const DOOR_LINE = 'אפשר לראות איך זה ייראה אצלכם: שלחו שם ותמונה של החוגג/ת ואכין כריכה לדוגמה, בחינם ובלי התחייבות.\nכשתרצו להזמין, כתבו לי.'
+// Who the sample cover is for: the same sentence, the right words for the event.
+const DOOR_WHO = { wedding: 'שם ותמונה של החתן והכלה', brit: 'שם ותמונה של התינוק' }
+const doorLine = type => `אפשר לראות איך זה ייראה אצלכם: שלחו ${DOOR_WHO[type] || 'שם ותמונה של החוגג/ת'} ואכין כריכה לדוגמה, בחינם ובלי התחייבות.
+כשתרצו להזמין, כתבו לי.`
 const DOOR_ASKED = /כשתרצו\s+להזמין,\s+כתבו\s+לי/
 // A time, not a topic: "משנה" and "ראשון" alone are not one.
 const TIME_WORDS = /(?:^|[\s,])(?:ב|ו|ל)?(?:עוד\s+)?(?:חצי\s+שנה|שנה|שנתיים|חודשיים|חודשים|חודש|שבועיים|שבועות|שבוע|ימים|מחר|ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|קיץ|חורף|אביב|סתיו|פסח|סוכות|חנוכה|שבועות)(?=$|[\s,.!])|\d{1,2}[./]\d{1,2}/
@@ -657,7 +660,7 @@ function nextQuestion({ parsed, lead, incomingText }) {
     if (!dateIsKnown({ parsed, lead, incomingText }) && !asked(lead, DATE_ASK)) return dateQuestion(knownEvent({ parsed, lead, incomingText }))
     // 3.12.2026 (evening), the owner: the bot gives value and does not push for
     // payment. Nothing is open once event and date are known; the price answer
-    // carries its own soft door line (DOOR_LINE), the link comes when they ask.
+    // carries its own soft door line (doorLine), the link comes when they ask.
     return ''
 }
 
@@ -666,7 +669,7 @@ function quotePriceMessage({ parsed, lead, incomingText }) {
     return [
         `${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית.`,
         `היום משלמים ${DEPOSIT.amount} ₪, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.`,
-        deferred ? 'נוכל להמשיך בזמן שמתאים לכם.' : (asked(lead, DOOR_ASKED) ? '' : DOOR_LINE),
+        deferred ? 'נוכל להמשיך בזמן שמתאים לכם.' : (asked(lead, DOOR_ASKED) ? '' : doorLine(knownEvent({ parsed, lead, incomingText }))),
         deferred ? '' : nextQuestion({ parsed, lead, incomingText }),
     ].filter(Boolean).join('\n')
 }
