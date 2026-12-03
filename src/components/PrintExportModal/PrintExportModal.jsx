@@ -28,11 +28,12 @@ import { picabookLayout } from '@/lib/picabookLayout'
 import { buildCoverWrap } from '@/lib/picabookCover'
 import { measureAspect } from '@/lib/useImageAspect'
 import { spreadsOf } from '@/lib/printSpreads'
+import { bookLengthOf, choosePrintDefaults, printChecks, printVerdict, readPrintPrefs, savePrintPrefs } from '@/lib/printPlan'
 import {
     BOOK_TYPES, PAGE_MIN, PAGE_STEP, SUPPLIER, maxPagesFor, printSpec, sizeLabel, sizesFor, typeById,
 } from '@/lib/printSpecs'
 import {
-    AlertTriangle, CheckCircle2, Check, FileArchive, Loader2, Minus, Plus, Printer, X,
+    AlertTriangle, CheckCircle2, Check, FileArchive, Info, Loader2, Minus, Plus, Printer, X,
 } from 'lucide-react'
 import BookTypeArt, { CoverDiagram } from './BookTypeArt'
 
@@ -144,6 +145,45 @@ function readmeText({ spec, title, albumName, unit, pageCount, layout, spreads, 
     ].filter(line => line !== '').join('\n')
 }
 
+const LEVEL_LOOK = {
+    block: { color: '#b32424', bg: '#fff5f5', border: '#ffcdcd', Icon: AlertTriangle },
+    warn: { color: '#8a5a12', bg: '#fff8e6', border: '#f0d899', Icon: AlertTriangle },
+    info: { color: '#5b4a2e', bg: '#f7f1e3', border: '#e7dcc0', Icon: Info },
+}
+
+// What the window found out about this book, before anything is downloaded.
+function ReadyBanner({ verdict, checks, blessings, pageCount, startNote }) {
+    const ok = verdict === 'ready'
+    const head = ok
+        ? `הספר מוכן להדפסה: ${blessings} ברכות, ${pageCount} עמודים.`
+        : verdict === 'blocked'
+            ? 'יש דבר שעוצר את ההכנה:'
+            : `${blessings} ברכות, ${pageCount} עמודים. כמה דברים לבדוק לפני שמדפיסים:`
+    const tone = ok ? { color: '#2f5a22', bg: '#f1f8ec', border: '#cfe3c2' } : verdict === 'blocked' ? LEVEL_LOOK.block : LEVEL_LOOK.warn
+    return (
+        <div role='status' className='rounded-2xl px-4 py-3 space-y-2' style={{ background: tone.bg, border: `1px solid ${tone.border}`, color: tone.color }}>
+            <p className='flex items-center gap-2 text-[13.5px] font-bold'>
+                {ok ? <CheckCircle2 size={17} /> : <AlertTriangle size={17} />}
+                {head}
+            </p>
+            {startNote && <p className='text-[12.5px] text-[#5b4a2e]'>{startNote}</p>}
+            {checks.length > 0 && (
+                <ul className='space-y-1.5'>
+                    {checks.map(c => {
+                        const look = LEVEL_LOOK[c.level]
+                        return (
+                            <li key={c.code} className='flex items-start gap-2 text-[12.5px] leading-relaxed' style={{ color: look.color }}>
+                                <look.Icon size={14} className='mt-0.5 flex-shrink-0' />
+                                <span>{c.text}</span>
+                            </li>
+                        )
+                    })}
+                </ul>
+            )}
+        </div>
+    )
+}
+
 function Section({ title, hint, children }) {
     return (
         <section className='space-y-2.5'>
@@ -202,6 +242,8 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     const [done, setDone] = useState(false)
     const [error, setError] = useState('')
     const [stage, setStage] = useState(null)
+    const [startNote, setStartNote] = useState('')
+    const startedRef = useRef(false)
 
     const stageRef = useRef(null)
     const cancelRef = useRef(false)
@@ -272,6 +314,23 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
         spreadOffset: 1,
     }), [entries, styleSettings])
 
+    // The window opens already set: the album, size and options used last on
+    // this computer, moved to an album long enough for this book. Once per
+    // opening, when the event has loaded (the page count itself is always
+    // worked out from the blessings below).
+    useEffect(() => {
+        if (loadState !== 'ready' || startedRef.current) return
+        startedRef.current = true
+        const storage = typeof window !== 'undefined' ? window.localStorage : null
+        const start = choosePrintDefaults({ saved: readPrintPrefs(storage), bookLength: bookLengthOf(bookPages) })
+        setTypeId(start.typeId)
+        setSizeKey(start.sizeKey)
+        setUnit(start.unit)
+        setKeepLastPage(start.keepLastPage)
+        if (start.moved) setStartNote(`עברתי ל${typeById(start.typeId).label} כי הספר ארוך מדי לסוג ששימשת בפעם הקודמת.`)
+        else if (start.remembered) setStartNote('נפתח על הסוג והגודל של ההדפסה הקודמת. אפשר לשנות.')
+    }, [loadState, bookPages])
+
     const kind = typeById(typeId)
     const sizes = sizesFor(typeId)
     const maxPages = maxPagesFor(typeId)
@@ -293,7 +352,9 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     const albumName = title ? `ספר הברכות של ${title}` : `ספר הברכות ${weddingId}`
 
     const fileCount = (unit === 'spreads' ? spreads.length : pageCount) + (includeCover ? 4 : 0)
-    const canRun = loadState === 'ready' && !running && !layout.tooLong && !!spec
+    const checks = loadState === 'ready' ? printChecks({ entries, layout, spec, typeId, sizeKey }) : []
+    const verdict = printVerdict(checks)
+    const canRun = loadState === 'ready' && !running && !layout.tooLong && !!spec && verdict !== 'blocked'
 
     const pickType = id => {
         if (running) return
@@ -347,6 +408,8 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
 
     const run = async () => {
         if (!canRun) return
+        // remember this choice for the next event
+        savePrintPrefs(typeof window !== 'undefined' ? window.localStorage : null, { typeId, sizeKey, unit, keepLastPage })
         cancelRef.current = false
         setRunning(true)
         setDone(false)
@@ -442,6 +505,8 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                 spineMm: spec.spineMm,
                 unit,
                 rtl,
+                blessings,
+                checks: checks.map(c => c.code),
                 cover: includeCover ? ['cover_wrap.jpg', 'cover_front.jpg', 'cover_back.jpg', 'cover_guides.jpg'] : [],
                 files: unit === 'spreads'
                     ? spreads.map(s => ({ file: s.name, pages: s.pages, left: s.left, right: s.right }))
@@ -562,6 +627,8 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                         <div className='grid gap-0 md:grid-cols-[minmax(0,1fr)_320px]'>
                             {/* choices */}
                             <div className='px-6 sm:px-8 py-6 space-y-7'>
+                                <ReadyBanner verdict={verdict} checks={checks} blessings={blessings} pageCount={pageCount} startNote={startNote} />
+
                                 <Section title='איזה ספר?'>
                                     <div className='grid grid-cols-3 gap-2.5'>
                                         {BOOK_TYPES.map(t => (
