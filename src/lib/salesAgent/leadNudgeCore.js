@@ -56,7 +56,7 @@ export function nudgeBlock(lead, { nowMs, sinceMs, ownerPhone }) {
 }
 
 // The wording the owner approves. Prices and links come from the catalog.
-export function nudgeTexts() {
+export function nudgeTexts(lead) {
     return {
         // 3.12.2026, in the owner's words: a light check-in that brings them back.
         priced: [
@@ -68,7 +68,7 @@ export function nudgeTexts() {
         open: [
             'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
             'אם יש שאלה על הספר, על המחיר או על ההזמנה, אני כאן.',
-            `הכי קל להבין איך זה נראה בדפדוף בספר לדוגמה: ${DEMO.link}`,
+            `הכי קל להבין איך זה נראה בדפדוף בספר לדוגמה: ${lead?.eventType === 'birthday' ? DEMO.birthdayLink : DEMO.link}`,
         ].join('\n'),
     }
 }
@@ -76,7 +76,7 @@ export function nudgeTexts() {
 // Whoever has heard the price also gets the link that leads to payment.
 export function nudgeMessage(lead) {
     const variant = pricesStated(lead) ? 'priced' : 'open'
-    return { variant, text: nudgeTexts()[variant] }
+    return { variant, text: nudgeTexts(lead)[variant] }
 }
 
 // The owner's word for seeing both wordings on their own phone.

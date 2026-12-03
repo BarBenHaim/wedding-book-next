@@ -406,7 +406,7 @@ function nextAction(intent, lead, incomingText) {
     if (intent === 'general'
         && lead?.eventType
         && !pricesStated(lead)
-        && !assistantTexts(lead).some(text => text.includes(DEMO.link))
+        && !assistantTexts(lead).some(text => text.includes(DEMO.link) || text.includes(DEMO.birthdayLink))
         && !isQuestion(incomingText)
         && ['new', 'opening_completed', 'engaged', undefined, null, ''].includes(lead?.stage)) {
         return 'show_workflow'
@@ -613,7 +613,8 @@ function presentOfferMessage({ parsed, lead, incomingText }) {
 
 const PRODUCT = 'האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים ספר בכריכה קשה.'
 // 3.12.2026: birthday ads lead to WhatsApp. Nobody scans at a party here: the family writes from home.
-const PRODUCT_BIRTHDAY = 'כל המשפחה והחברים כותבים ברכה ומוסיפים תמונה, כל אחד מהטלפון שלו, והמתנה היא ספר מעוצב בכריכה קשה.'
+const PRODUCT_BIRTHDAY = 'כל המשפחה והחברים כותבים ברכה ומוסיפים תמונה דרך קישור פשוט אחד, בלי מעמדים ובלי QR, והמתנה היא ספר מעוצב בכריכה קשה.'
+const demoLinkFor = type => (type === 'birthday' ? DEMO.birthdayLink : DEMO.link)
 const dateQuestion = type => (type === 'birthday' ? 'מתי יום ההולדת?' : 'מתי האירוע?')
 const PAY_OFFER = () => `אפשר לפתוח את הספר כבר עכשיו ב-${DEPOSIT.amount} ₪, עם החזר מלא עד אישור ההדפסה, והקישור וה-QR יחכו לכם. לשלוח קישור לתשלום?`
 
@@ -636,7 +637,7 @@ function firstTouchMessage({ parsed, lead, incomingText }) {
         : type === 'birthday' ? PRODUCT_BIRTHDAY : PRODUCT
     const question = !type ? 'לאיזה אירוע זה?' : dateIsKnown({ parsed, lead, incomingText }) ? '' : dateQuestion(type)
     const size = /גודל|מידות/.test(normalizedText(incomingText)) ? ' הספר בגודל 22x22 ס״מ.' : ''
-    return [`${type === 'birthday' ? 'היי 🙂 איזה רעיון יפה למתנה.' : type ? 'היי, מזל טוב! 🎉' : 'היי 😊'} ${about}${size}`, `הכי קל לראות: ${DEMO.link}`, question].filter(Boolean).join('\n')
+    return [`${type === 'birthday' ? 'היי 🙂 איזה רעיון יפה למתנה.' : type ? 'היי, מזל טוב! 🎉' : 'היי 😊'} ${about}${size}`, `הכי קל לראות: ${demoLinkFor(type)}`, question].filter(Boolean).join('\n')
 }
 
 // The next thing not yet asked, in the order a sale goes: event, date, order.
@@ -667,8 +668,10 @@ function offerOpenMessage({ lead }) {
 // The event was just named: congratulate, show the demo if it was never sent,
 // and move to the next thing not yet asked.
 function eventAckMessage({ parsed, lead, incomingText }) {
+    const type = knownEvent({ parsed, lead, incomingText })
     const hello = eventTypeOf(incomingText) ? 'מזל טוב! 🎉' : ''
-    const demo = asked(lead, new RegExp(DEMO.link.replace(/[.\/]/g, '\\$&'))) ? '' : `אפשר לראות ספר לדוגמה כאן: ${DEMO.link}`
+    const link = demoLinkFor(type)
+    const demo = asked(lead, new RegExp(link.replace(/[.\/]/g, '\\$&') + '(?![\\w/])')) ? '' : `אפשר לראות ספר לדוגמה כאן: ${link}`
     const question = !dateIsKnown({ parsed, lead, incomingText })
         ? (asked(lead, DATE_ASK) ? '' : dateQuestion(knownEvent({ parsed, lead, incomingText })))
         : asked(lead, PAY_ASK) ? '' : PAY_OFFER()
@@ -1206,9 +1209,10 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         result.image = null
         result.openingMediaKeys = []
     }
-    if (owesDemoLink({ result, decision, incomingText })) {
+    const demoLink = demoLinkFor(knownEvent({ parsed, lead, incomingText }))
+    if (owesDemoLink({ result, decision, incomingText, demoLink })) {
         const last = result.messages.length - 1
-        result.messages = result.messages.map((m, i) => i === last ? `${m} לדפדוף בספר לדוגמה: ${DEMO.link}` : m)
+        result.messages = result.messages.map((m, i) => i === last ? `${m} לדפדוף בספר לדוגמה: ${demoLink}` : m)
     }
     return applyCustomerTiming({ result, decision, lead, incomingText })
 }
@@ -1217,12 +1221,12 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
 // remembered it (30.11: "יש סרטון של הספר מבפנים?" was answered with "אין").
 // A question about the sign sample is not about the book.
 const ASKS_TO_SEE = /דוגמ|סרטון|וידאו|מבפנים|לדפדף/
-function owesDemoLink({ result, decision, incomingText }) {
+function owesDemoLink({ result, decision, incomingText, demoLink = DEMO.link }) {
     const asked = normalizedText(incomingText)
     if (!ASKS_TO_SEE.test(asked) || /שלט/.test(asked)) return false
     if (result.handoff || !result.messages?.length) return false
     if (['close_lost', 'send_payment_link', 'diagnose_checkout'].includes(decision.nextBestAction)) return false
-    return !result.messages.some(m => m.includes(DEMO.link))
+    return !result.messages.some(m => m.includes(demoLink))
 }
 
 export default decideSalesTurn

@@ -16,6 +16,12 @@ describe('a lead who writes about a birthday', () => {
         expect(first).not.toContain('באירוע')
         expect(first).toContain('כל המשפחה והחברים כותבים ברכה')
     })
+    it('is told there are no stands, that one simple link goes to everyone, and gets the birthday sample', () => {
+        expect(first).toContain('בלי מעמדים ובלי QR')
+        expect(first).toContain('קישור פשוט אחד')
+        expect(first).toContain('https://app.weddingtales.co.il/birthday')
+        expect(first).not.toContain('app.weddingtales.co.il/demo')
+    })
     it('is asked when the birthday is, and that question counts as asked', () => {
         expect(first).toContain('מתי יום ההולדת?')
         const again = reply({

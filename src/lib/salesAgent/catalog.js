@@ -66,6 +66,9 @@ export const BUSINESS = {
 const DEMO_EVENT = 'https://app.weddingtales.co.il/wedding/dT0ZBrV4doQag3eHBNPL'
 export const DEMO = {
     link: 'https://app.weddingtales.co.il/demo',
+    // A birthday lead gets its own sample: the birthday page (a book to flip through and a
+    // blessing to try from the phone). No stands and no QR at an event.
+    birthdayLink: 'https://app.weddingtales.co.il/birthday',
     blessingPage: `${DEMO_EVENT}/photo?dv=book`,
     sampleBook: `${DEMO_EVENT}/book/38bb66f2-831d-4023-aa8f-da7a635e6dc1`,
     label: 'ספר לדוגמה לדפדוף, וכתיבת ברכה מהטלפון כמו אורח',
