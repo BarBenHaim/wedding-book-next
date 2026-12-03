@@ -103,9 +103,13 @@ function edgeColumn(out, x0, columns, radius) {
  * @param {{width:number,height:number,data:Uint8ClampedArray}} left  picture for the left face, already face sized
  * @param {{width:number,height:number,data:Uint8ClampedArray}} right picture for the right face, already face sized
  * @param {number} height pixel height of the wrap
+ * @param {object} [geometry] another printer's wrap, shaped like coverWrapGeometry (plus an optional `scale`
+ *   for the softening, 1 when the face is about 2200 px high, and an optional `soften` blur radius in px for
+ *   the band around the faces); Picabook's own when omitted
  */
-export function buildCoverWrap(left, right, height) {
-    const g = coverWrapGeometry(height)
+export function buildCoverWrap(left, right, height, geometry) {
+    const g = geometry || coverWrapGeometry(height)
+    const scale = g.scale ?? height / 2410
     for (const picture of [left, right]) {
         if (picture.width !== g.face.width || picture.height !== g.face.height) {
             throw new Error(`a cover picture must be face sized: ${g.face.width}x${g.face.height}`)
@@ -114,14 +118,14 @@ export function buildCoverWrap(left, right, height) {
     const out = { width: g.width, height, data: new Uint8ClampedArray(g.width * height * 4) }
     const spineEnd = g.spine.x + g.spine.width
     const halves = [[left, g.leftX, 0, g.spine.x], [right, g.rightX, spineEnd, g.width]]
-    const radius = Math.round((height / 2410) * 9)
+    const radius = g.soften ?? Math.round(scale * 9)
     for (const [picture, faceX, x0, x1] of halves) {
         paintHalf(out, picture, faceX, g.face.top, x0, x1)
         soften(out, x0, x1, radius)
         paintFace(out, picture, faceX, g.face.top)
     }
-    const columns = Math.max(1, Math.round((height / 2410) * 24))
-    const smooth = Math.round((height / 2410) * 40)
+    const columns = Math.max(1, Math.round(scale * 24))
+    const smooth = Math.round(scale * 40)
     const a = edgeColumn(out, g.spine.x - columns, columns, smooth)
     const b = edgeColumn(out, spineEnd, columns, smooth)
     for (let y = 0; y < height; y++) {

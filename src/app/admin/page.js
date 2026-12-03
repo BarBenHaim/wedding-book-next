@@ -5,6 +5,7 @@ import { getIdToken } from 'firebase/auth'
 import { auth } from '@/lib/firebaseClient'
 import AdminPageWrapper from '@/components/AdminPageWrapper/AdminPageWrapper'
 import { motion, AnimatePresence } from 'framer-motion'
+import dynamic from 'next/dynamic'
 import {
     CalendarDays, Settings2, ExternalLink, Crown, Users, Hash,
     MessageCircle, AlertCircle, Loader2, Heart, Sparkles, Search,
@@ -2318,6 +2319,9 @@ function OwnerTransferPanel({ wedding, onOwnerChanged }) {
     )
 }
 
+// The print window pulls in the book templates, so it loads only when opened.
+const PrintExportModal = dynamic(() => import('@/components/PrintExportModal/PrintExportModal'), { ssr: false })
+
 function WeddingDetailPanel({ wedding, onClose, onDelete, onResetPassword, onCheckLuluStatus, onSaveEdit, onOwnerChanged, onMark, onMessage }) {
     // ── Analytics state — funnel + recent scans pulled from
     //    /api/admin/wedding-stats. Loads fresh whenever the panel
@@ -2325,6 +2329,7 @@ function WeddingDetailPanel({ wedding, onClose, onDelete, onResetPassword, onChe
     //    the early-return below to keep React's hook order stable.
     const [stats, setStats] = useState(null)
     const [statsLoading, setStatsLoading] = useState(false)
+    const [printOpen, setPrintOpen] = useState(false)
     // Duplicate-event flow: idle → running → done | error
     const [dup, setDup] = useState({ phase: 'idle', result: null, error: '' })
     const [dupClean, setDupClean] = useState(true)
@@ -2506,6 +2511,14 @@ function WeddingDetailPanel({ wedding, onClose, onDelete, onResetPassword, onChe
             <div className='px-6 py-5 border-b border-[#f0e8d4]'>
                 <p className='text-[11px] text-[#7a6a52] uppercase tracking-widest font-semibold mb-3'>הדפסת ספר</p>
                 <div className='flex flex-wrap gap-2'>
+                    <button
+                        type='button'
+                        onClick={() => setPrintOpen(true)}
+                        className='inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold'
+                        style={{ background: 'linear-gradient(180deg, #d3b46a 0%, #b8893d 100%)', color: '#2a1f10', boxShadow: '0 10px 22px -10px rgba(170,136,64,0.55), inset 0 1px 0 rgba(255,255,255,0.35)' }}
+                    >
+                        <Printer size={14} /> הכן ספר להדפסה
+                    </button>
                     <a
                         href={`/admin/wedding/${wedding.id}/picabook-export`}
                         className='inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-bold'
@@ -2524,6 +2537,7 @@ function WeddingDetailPanel({ wedding, onClose, onDelete, onResetPassword, onChe
                 <p className='text-[11px] text-[#a89378] mt-2 leading-relaxed'>
                     albume: ZIP של עמודים 22×22 ב-300dpi. Picabook: ZIP של עמודים 20×20 (ספר ריבועי) ב-300dpi + 2מ&quot;מ bleed, JPG sRGB, תבנית &quot;עמוד מלא&quot;. WOW Pro: spreads layflat.
                 </p>
+                {printOpen && <PrintExportModal wedding={wedding} onClose={() => setPrintOpen(false)} />}
             </div>
 
             {/* ── Duplicate event ── */}

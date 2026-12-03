@@ -12,25 +12,32 @@ export const PICABOOK_MIN = 24
 export const PICABOOK_MAX = 140
 export const PICABOOK_STEP = 4
 
-const roundUp = n => Math.ceil(n / PICABOOK_STEP) * PICABOOK_STEP
 
 /**
  * @param {Array} pages from expandBookPages
  * @param {object} [opts]
  * @param {number} [opts.pageCount] a longer book than needed, if wanted
  * @param {boolean} [opts.keepLastPage=true] a closing single page stays last
+ * @param {number} [opts.min] fewest pages the printer makes (Picabook: 24)
+ * @param {number} [opts.max] most pages the printer makes (Picabook: 140)
+ * @param {number} [opts.step] pages come in this step (Picabook: 4)
  * @returns {{pages: Array, count: number, required: number, added: number, endsOnSingle: boolean, tooLong: boolean}}
  */
 export function picabookLayout(pages, opts = {}) {
+    // The rules are the printer's: Picabook's unless the caller names another printer's.
+    const min = opts.min ?? PICABOOK_MIN
+    const max = opts.max ?? PICABOOK_MAX
+    const step = opts.step ?? PICABOOK_STEP
+    const roundUp = n => Math.ceil(n / step) * step
     const list = Array.isArray(pages) ? [...pages] : []
     while (list.length && list[list.length - 1]._divider) list.pop()
     const size = list.length
     const endsOnSingle = size > 0 && !list[size - 1]._split
-    const required = Math.max(PICABOOK_MIN, roundUp(size))
-    if (size > PICABOOK_MAX) return { pages: list, count: size, required, added: 0, endsOnSingle, tooLong: true }
+    const required = Math.max(min, roundUp(size))
+    if (size > max) return { pages: list, count: size, required, added: 0, endsOnSingle, tooLong: true }
 
     const wanted = Number.isFinite(opts.pageCount) ? roundUp(opts.pageCount) : required
-    const count = Math.min(PICABOOK_MAX, Math.max(required, wanted))
+    const count = Math.min(max, Math.max(required, wanted))
     const added = count - size
 
     // A gap is "insert before page i"; i === size is the end of the book.
