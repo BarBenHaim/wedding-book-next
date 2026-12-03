@@ -11,7 +11,7 @@ const PRODUCT = 'האורחים סורקים QR באירוע, כותבים בר�
 const SHOW = `הכי קל לראות: ${DEMO.link}`
 // 3.12 evening, the owner: after the date the bot gives one planning tip, it does not ask for payment.
 const TIP = 'אחרי ההזמנה מקבלים במייל שלט QR להדפסה וקישור לאורחים.'
-const DOOR = 'כשתרצו לפתוח את ספר הברכות, כתבו לי ואשלח קישור.'
+const DOOR = 'אפשר לראות איך זה ייראה אצלכם: שלחו שם ותמונה של החוגג/ת ואכין כריכה לדוגמה, בחינם ובלי התחייבות.\nכשתרצו להזמין, כתבו לי.'
 
 const library = Object.fromEntries(['book_bar_mitzvah', 'cover_personalised', 'book_open_spread', 'upload_screen']
     .map(key => [key, { kind: 'image', url: `https://media.test/${key}.jpg`, caption: key }]))
@@ -51,7 +51,7 @@ describe('the approved conversation', () => {
         expect([price.result.image, date.result.image]).toEqual([null, null])
     })
     it('gives the price in shekels and does not ask for the event again', () => {
-        expect(price.result.messages).toEqual(['990 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.\nהיום משלמים 190 ₪, ואת 800 ₪ הנוספים רק כשהספר מוכן ואישרתם אותו להדפסה.\n' + DOOR])
+        expect(price.result.messages).toEqual(['690 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.\nהיום משלמים 90 ₪, ו-600 ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.\n' + DOOR])
         expect(price.result.image).toBeNull()
     })
     it('congratulates on the event and asks the date, without the demo again', () => {
@@ -60,7 +60,7 @@ describe('the approved conversation', () => {
     })
     it('answers the date with what comes after ordering, no offer, and keeps the lead open', () => {
         expect(date.result.messages).toEqual([`רשמתי. ${TIP}`])
-        expect(date.result.messages.join(' ')).not.toMatch(/לתשלום|190|₪/)
+        expect(date.result.messages.join(' ')).not.toMatch(/לתשלום|₪/)
         // The price was quoted earlier in this chat, so the stage stays "offer_sent".
         expect(date.result.stage).toBe('offer_sent')
         expect(date.result.customerDeferred).toBe(false)
@@ -84,7 +84,7 @@ describe('other first messages', () => {
     })
     it('answers a first price question with the price, the demo and the event question', () => {
         const { result } = chat().say('כמה עולה?')
-        expect(result.messages).toEqual([`היי 😊 הספר עולה 990 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית: 190 ₪ היום, ו-800 ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.\n${SHOW}\nלאיזה אירוע זה?`])
+        expect(result.messages).toEqual([`היי 😊 הספר עולה 690 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית: 90 ₪ היום, ו-600 ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.\n${SHOW}\nלאיזה אירוע זה?`])
         expect(result.stage).toBe('offer_sent')
     })
     it.each(['יש משלוח לאילת?', 'אני צלמת ורוצה לשתף פעולה', 'קיבלתם את התמונות ששלחתי'])('does not answer "%s" with the opening message', incomingText => {
@@ -96,7 +96,7 @@ describe('other first messages', () => {
     it('gives the size when a first price question asks for it', () => {
         const { text } = chat().say('אשמח לקבל פרטים על מחיר? גודל ודוגמא')
         expect(text).toContain('22x22')
-        expect(text).toContain('990 ₪')
+        expect(text).toContain('690 ₪')
         expect(text.split(DEMO.link).length - 1).toBe(1)
     })
     it.each(['היי', 'שלום, אפשר מידע?', 'מעוניינת', 'אשמח לפרטים'])('opens on "%s"', incomingText => {

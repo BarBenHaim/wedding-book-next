@@ -65,46 +65,46 @@ describe('what the instructions ask for instead', () => {
         'לשלוח קישור לתשלום?',
     ])('"%s"', line => expect(prompt).toContain(line))
     it('answers a payment statement from a lead who said later', () => {
-        const paying = promptFor('אני אעביר לך 190')
+        const paying = promptFor('אני אעביר לך 90')
         expect(paying).toContain('ענה על זה, בלי לומר שאין לחץ או שיש זמן')
     })
 })
 
 // A model that repeats the pay question has it removed, which left "בטח." alone.
 describe('saying they will pay', () => {
-    const asked = [{ role: 'assistant', text: 'אפשר לפתוח את הספר כבר עכשיו ב-190 ₪. לשלוח קישור לתשלום?' }, { role: 'user', text: 'בעזרת השם' }, { role: 'assistant', text: 'אמן 🙂' }]
+    const asked = [{ role: 'assistant', text: 'אפשר לפתוח את הספר כבר עכשיו ב-90 ₪. לשלוח קישור לתשלום?' }, { role: 'user', text: 'בעזרת השם' }, { role: 'assistant', text: 'אמן 🙂' }]
     const turn = (incomingText, over = {}, draft = 'בטח. לשלוח קישור לתשלום?') => {
         const known = lead({ turns: asked, ...over })
         const decision = decideSalesTurn({ lead: known, incomingText, todayISO: '2026-12-01' })
         const result = enforceSalesReply({ parsed: { messages: [draft], stage: known.stage, handoff: false }, decision, lead: { ...known }, incomingText })
         return { decision, result, text: result.messages.join('\n') }
     }
-    it.each(['אני אעביר לך 190', 'אני יעביר לך 190', 'מחר אעביר לכם 190', 'אשלם את המקדמה', 'נעביר את ה-190', 'אנחנו נשלם מקדמה'])('"%s" is offered the link', words => {
+    it.each(['אני אעביר לך 90', 'אני יעביר לך 90', 'מחר אעביר לכם 90', 'אשלם את המקדמה', 'נעביר את ה-90', 'אנחנו נשלם מקדמה'])('"%s" is offered the link', words => {
         const first = turn(words)
         expect(first.decision.intent).toBe('payment_intent')
         expect(first.text).toContain('לשלוח קישור לתשלום?')
         const yes = turn('כן', { turns: [...asked, { role: 'user', text: words }, { role: 'assistant', text: first.text }] }, 'בטח')
         expect(yes.text).toContain(SALES_LINKS.page)
     })
-    it.each(['לא אעביר 190', 'אני לא אשלם מקדמה', 'אעביר את זה לבעלי', 'כמה זה יוצא אם אשלם 190?', 'אפשר להעביר 190 בביט?'])('"%s" is not taken as paying', words => {
+    it.each(['לא אעביר 90', 'אני לא אשלם מקדמה', 'אעביר את זה לבעלי', 'כמה זה יוצא אם אשלם 90?', 'אפשר להעביר 90 בביט?'])('"%s" is not taken as paying', words => {
         expect(turn(words).decision.intent).not.toBe('payment_intent')
     })
     // Replaying that chat (1.12): the payer was told what book we sell.
     it('is told where the deposit is paid, not what the book is', () => {
-        expect(turn('אני יעביר לך 190').text).toBe('בטח. את ה-190 ₪ משלמים בדף ההזמנה, עם החזר מלא עד אישור ההדפסה. לשלוח קישור לתשלום?')
+        expect(turn('אני יעביר לך 90').text).toBe('בטח. את ה-90 ₪ משלמים בדף ההזמנה, עם החזר מלא עד אישור ההדפסה. לשלוח קישור לתשלום?')
     })
     it.each([
         ['after a yes to the link', []],
         ['after asking to order', [{ role: 'user', text: 'רוצה להזמין' }]],
     ])('is pointed back to a link already sent, %s', (_, before) => {
         const sent = [...asked, ...before, { role: 'user', text: 'כן' }, { role: 'assistant', text: `מתחילים כאן: ${SALES_LINKS.page}` }]
-        expect(turn('אעביר מחר 190', { turns: sent }).text).toBe('בטח. את ה-190 ₪ משלמים בקישור ההזמנה ששלחתי כאן.')
+        expect(turn('אעביר מחר 90', { turns: sent }).text).toBe('בטח. את ה-90 ₪ משלמים בקישור ההזמנה ששלחתי כאן.')
     })
     it('who says the payment fails is still asked where it stops', () => {
-        expect(turn('התשלום לא עובד, אעביר את ה-190 אחר כך').text).toContain('איפה זה נתקע')
+        expect(turn('התשלום לא עובד, אעביר את ה-90 אחר כך').text).toContain('איפה זה נתקע')
     })
     it('a condition is answered before any link', () => {
-        expect(turn('אעביר 190 אבל קודם רוצה לראות את העיצוב').decision.nextBestAction).not.toBe('clarify_package')
+        expect(turn('אעביר 90 אבל קודם רוצה לראות את העיצוב').decision.nextBestAction).not.toBe('clarify_package')
     })
 })
 

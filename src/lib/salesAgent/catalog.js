@@ -29,12 +29,12 @@ export const SALES_LINKS = Object.freeze({
 
 // The printed book is paid in two steps: a deposit today, the balance only
 // when the book is ready and the customer approved it for print. The total
-// stays 990. Full refund until print approval. After payment everything is
+// is 690 (since 4.12.2026, was 990). Full refund until print approval. After payment everything is
 // automatic (an e-mail with the guest link, a printable QR sign and the
 // personal-area link), so nothing here may promise manual work.
 export const DEPOSIT = Object.freeze({
-    amount: 190,
-    balance: 800,
+    amount: 90,
+    balance: 600,
     refund: 'החזר מלא עד אישור ההדפסה',
 })
 
@@ -85,8 +85,8 @@ export const PACKAGES = [
     {
         id: 'printed',
         name: 'ספר מודפס',
-        price: 990,
-        wasPrice: 1190,
+        price: 690,
+        wasPrice: 990,
         // What the bot sends a lead: the sales page (name first, then
         // checkout). `depositCheckout` is the direct link that skips the
         // naming step; `price` stays the total.
@@ -133,7 +133,10 @@ export const FACTS = [
     'האורחים לא מורידים שום אפליקציה — סריקת QR פותחת עמוד בדפדפן, כותבים, מעלים תמונה, שולחים.',
     'אין הגבלה על מספר הברכות והתמונות, גם באירוע של 500 אורחים.',
     'יש פאנל ניהול: מאשרים כל ברכה, מתקנים שגיאות כתיב, בוחרים תמונות ומסדרים את הסדר — ורק אז לדפוס.',
-    'הספר המודפס עולה 990 ₪ בסך הכול. משלמים מקדמה של 190 ₪ היום, ואת 800 ₪ הנוספים רק כשהספר מוכן והלקוח אישר אותו להדפסה.',
+    `הספר המודפס עולה ${PACKAGES[0].price} ₪ בסך הכול (עד ה-4.12.2026 הוא עלה ${PACKAGES[0].wasPrice} ₪). משלמים מקדמה של ${DEPOSIT.amount} ₪ היום, ואת ${DEPOSIT.balance} ₪ הנוספים רק כשהספר מוכן והלקוח אישר אותו להדפסה.`,
+    // The owner, 4.12.2026: the first step costs nothing. Whoever sends the celebrant's name and a photo gets a
+    // personal sample cover, free and without commitment. Bar sends it himself: no time is promised.
+    'אפשר לקבל בחינם, בלי התחייבות, כריכה אישית לדוגמה: שולחים שם החוגג/ת ותמונה, וחוזרים אליכם עם כריכה מוכנה. לא מבטיחים שעה מדויקת.',
     'עד אישור ההדפסה אפשר לקבל החזר מלא. הספר הדיגיטלי כלול בספר המודפס.',
     'בונים את הספר באתר: בוחרים סוג אירוע, מקלידים את השם, ועוברים לתשלום.',
     'אחרי התשלום הכול אוטומטי: מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.',

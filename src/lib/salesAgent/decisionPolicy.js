@@ -41,8 +41,9 @@ const ORDER_REQUEST = /רוצ(?:ה|ים|ות)\s+להזמין|רוצ[הים]\s+ל
 const ORDER_REQUEST_ALL = new RegExp(ORDER_REQUEST.source, 'g')
 const isOrderRequest = text => ORDER_REQUEST.test(text)
 // The one soft line at the end of a price answer: the door, not a push.
-const DOOR_LINE = 'כשתרצו לפתוח את ספר הברכות, כתבו לי ואשלח קישור.'
-const DOOR_ASKED = /כשתרצו\s+לפתוח\s+את\s+ספר\s+הברכות/
+// 4.12.2026 (the owner): the offer is the free personal cover first, then the book. One step, no push.
+const DOOR_LINE = 'אפשר לראות איך זה ייראה אצלכם: שלחו שם ותמונה של החוגג/ת ואכין כריכה לדוגמה, בחינם ובלי התחייבות.\nכשתרצו להזמין, כתבו לי.'
+const DOOR_ASKED = /כשתרצו\s+להזמין,\s+כתבו\s+לי/
 // A time, not a topic: "משנה" and "ראשון" alone are not one.
 const TIME_WORDS = /(?:^|[\s,])(?:ב|ו|ל)?(?:עוד\s+)?(?:חצי\s+שנה|שנה|שנתיים|חודשיים|חודשים|חודש|שבועיים|שבועות|שבוע|ימים|מחר|ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|קיץ|חורף|אביב|סתיו|פסח|סוכות|חנוכה|שבועות)(?=$|[\s,.!])|\d{1,2}[./]\d{1,2}/
 function asked(lead, pattern) {
@@ -116,7 +117,7 @@ function needsQuantityScope(text, lead) {
     return !/עותקים|אותו\s+ספר|ספר\s+נפרד|ספרים\s+נפרדים|שני\s+אירועים/.test(context)
 }
 
-// Since 22.11 the printed book is a 190 ₪ deposit today and 800 ₪ at print
+// Since 22.11 the printed book is a 90 ₪ deposit today and 600 ₪ at print
 // approval, with a full refund until that approval. So "מקדמה" and "do I
 // pay everything upfront" are ordinary sales questions with an answer in
 // the catalog, and no longer go to a human. What stays with a person:
@@ -140,7 +141,7 @@ export function pricesRecentlyStated(lead = {}) {
 
 // "אני אעביר לך 190" is someone paying. Left to the model it could end in a
 // bare "בטח.", because a repeated pay question is removed from its reply (1.12).
-const PAY_STATEMENT = /(?<![א-ת])(?<!לא\s)(?:אעביר|יעביר|נעביר|אשלם|ישלם|נשלם)(?![א-ת])(?:\s+\S+){0,2}?\s+(?:את\s+)?(?:ה[-־\s]?)?(?:190|מקדמה)/
+const PAY_STATEMENT = /(?<![א-ת])(?<!לא\s)(?:אעביר|יעביר|נעביר|אשלם|ישלם|נשלם)(?![א-ת])(?:\s+\S+){0,2}?\s+(?:את\s+)?(?:ה[-־\s]?)?(?:1?90|מקדמה)/
 
 function isPayStatement(text) {
     const value = normalizedText(text)
@@ -158,7 +159,7 @@ export function detectSalesIntent(text = '', lead = null) {
     // closes in a row did not change that. One honest line, and let go.
     if (/בכתב\s+יד|לכתוב\s+ביד|ספר\s+אורחים\s+(?:רגיל|פיזי|קלאסי)|ספר\s+(?:אורחים\s+)?ריק/.test(value)) return 'not_our_product'
     if (isCustomerDeferral(value) && /תתקשר|להתקשר|שיחת\s+טלפון|אפשר\s+לדבר/.test(value)) return 'defer_request'
-    // A 990 ₪ decision made by parents in Israel is often made on the
+    // A 690 ₪ decision made by parents in Israel is often made on the
     // phone. Until 1.10 the bot refused every mention of a call; now a
     // request for one is the warmest lead there is, and it goes to Bar.
     if (/תתקשר|להתקשר|תתקשרו|שיחת\s+טלפון|אפשר\s+לדבר|לדבר\s+עם|נציג|בן\s+אדם|מישהו\s+אמיתי|טלפון\s+שלכם|מספר\s+טלפון/.test(value)) return 'call_request'
@@ -303,10 +304,12 @@ function lastAssistantRequest(lead) {
 // pricing sheet excluded: that is an image the bot cannot read back).
 export function pricesStated(lead = {}) {
     if (['offer_sent', 'objection', 'commit_later', 'ready_to_pay'].includes(lead?.stage)) return true
-    // The total plus the deposit: the price line carries 990 / 190 / 800.
+    // The total plus the deposit: the price line carries 690 / 90 / 600.
     const printed = PACKAGES.find(p => p.id === 'printed')?.price
+    // The deposit must stand alone: "90" is also inside "690".
+    const depositAlone = new RegExp(`(?<!\\d)${DEPOSIT.amount}(?!\\d)`)
     return assistantTexts(lead).some(t => t.includes(String(printed))
-        && t.includes(String(DEPOSIT.amount)))
+        && depositAlone.test(t))
 }
 
 // The one concession goes out once per conversation, whatever the model
@@ -342,7 +345,7 @@ const SIGN_OFF = new RegExp([
     String.raw`(?<![א-ת])מחר.{0,24}(?:נבחר|יבחר|תבחר|נחליט|יחליט|תחליט)`,
 ].join('|'))
 // Money, a link, a price or a call in the same breath is a request, not a goodbye.
-const NOT_A_SIGN_OFF = /190|מקדמה|תשלום|לשלם|אשלם|ישלם|אעביר|יעביר|קישור|לינק|מחיר|טלפון|להתקשר|תתקשר/
+const NOT_A_SIGN_OFF = /1?90|מקדמה|תשלום|לשלם|אשלם|ישלם|אעביר|יעביר|קישור|לינק|מחיר|טלפון|להתקשר|תתקשר/
 export function isSignOff(text) {
     const value = normalizedText(text)
     return value.length <= 60 && !isQuestion(value) && !NOT_A_SIGN_OFF.test(value) && SIGN_OFF.test(value)
@@ -580,7 +583,7 @@ export function concessionLine(todayISO) {
 }
 
 const price = id => PACKAGES.find(p => p.id === id)?.price || 0
-// The printed book leads: 990 in total, 190 today, 800 only when the book
+// The printed book leads: 690 in total, 90 today, 600 only when the book
 // is ready and approved for print. Kept short on purpose: the offer is this
 // line plus an event line plus the close, and all of it has to fit one
 // 260-char bubble, or the close is what gets clipped.
@@ -662,7 +665,7 @@ function quotePriceMessage({ parsed, lead, incomingText }) {
     const deferred = isCustomerDeferral(incomingText) || lead.customerDeferred === true
     return [
         `${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית.`,
-        `היום משלמים ${DEPOSIT.amount} ₪, ואת ${DEPOSIT.balance} ₪ הנוספים רק כשהספר מוכן ואישרתם אותו להדפסה.`,
+        `היום משלמים ${DEPOSIT.amount} ₪, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.`,
         deferred ? 'נוכל להמשיך בזמן שמתאים לכם.' : (asked(lead, DOOR_ASKED) ? '' : DOOR_LINE),
         deferred ? '' : nextQuestion({ parsed, lead, incomingText }),
     ].filter(Boolean).join('\n')
@@ -921,7 +924,7 @@ function allowedPrices() {
         for (const a of ADDONS) for (let n = 1; n <= 3; n += 1) out.add(p.price + n * a.price)
     }
     for (const a of ADDONS) out.add(a.price)
-    // The deposit funnel: 190 today, 800 at print approval (990 in total).
+    // The deposit funnel: 90 today, 600 at print approval (690 in total).
     out.add(DEPOSIT.amount)
     out.add(DEPOSIT.balance)
     return out

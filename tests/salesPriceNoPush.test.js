@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { buildDeterministicSalesReply, decideSalesTurn } from '@/lib/salesAgent/decisionPolicy'
 import { DEMO, SALES_LINKS } from '@/lib/salesAgent/catalog'
 
-const DOOR = 'כשתרצו לפתוח את ספר הברכות, כתבו לי ואשלח קישור.'
+const DOOR = 'אפשר לראות איך זה ייראה אצלכם: שלחו שם ותמונה של החוגג/ת ואכין כריכה לדוגמה, בחינם ובלי התחייבות.\nכשתרצו להזמין, כתבו לי.'
 const lead = (over = {}) => ({
     isNew: false, stage: 'engaged', eventType: 'bar_mitzvah',
     turns: [
@@ -26,7 +26,7 @@ const NO_PUSH = new RegExp(`מתחילים כאן|לשלוח קישור לתשל
 describe('the price answer', () => {
     it('states the price, ends with one soft line, and does not push', () => {
         const said = text(answer())
-        expect(said).toContain('990')
+        expect(said).toContain('690')
         expect(said.trim().endsWith(DOOR)).toBe(true)
         expect(said).not.toMatch(NO_PUSH)
     })
@@ -38,7 +38,7 @@ describe('the price answer', () => {
     })
 
     it('says the soft line once in a chat', () => {
-        const turns = [...lead().turns, { role: 'user', text: 'כמה עולה' }, { role: 'assistant', text: `990 ₪ כולל משלוח.\n${DOOR}` }]
+        const turns = [...lead().turns, { role: 'user', text: 'כמה עולה' }, { role: 'assistant', text: `690 ₪ כולל משלוח.\n${DOOR}` }]
         expect(text(answer({ turns }, 'כמה זה עולה שוב'))).not.toContain(DOOR)
     })
 
@@ -46,6 +46,33 @@ describe('the price answer', () => {
         const said = text(answer({ customerDeferred: true }, 'כמה עולה? נדבר בהמשך'))
         expect(said).not.toMatch(NO_PUSH)
         expect(said).not.toContain(DOOR)
+    })
+})
+
+// 4.12.2026 (the owner): a price nobody can refuse, and a first step that costs nothing.
+describe('the offer: 690 all-in, a free personal cover first, 90 to start', () => {
+    it('states 690 in total, 90 today and 600 on print approval', () => {
+        const said = text(answer())
+        expect(said).toMatch(/690[\s\S]*90[\s\S]*600/)
+        expect(said).not.toMatch(/990|190|800/)
+    })
+
+    it('offers the free sample cover before any request to order or pay', () => {
+        const said = text(answer())
+        expect(said).toMatch(/כריכה לדוגמה[^.\n]*בחינם ובלי התחייבות/)
+        expect(said).not.toMatch(/להזמין עכשיו|לשלוח קישור|מקדמה היום/)
+    })
+
+    it('asks nothing in the offer itself, so the one question left is the event or the date', () => {
+        const said = text(answer())
+        expect((said.match(/\?/g) || []).length).toBeLessThanOrEqual(1)
+    })
+
+    it('fits the one-bubble limit for every event type', () => {
+        for (const eventType of ['bar_mitzvah', 'bat_mitzvah', 'wedding', 'brit', 'birthday', 'other']) {
+            const said = text(answer({ eventType, turns: [{ role: 'user', text: 'שלום' }, { role: 'assistant', text: 'היי 😊' }] }))
+            expect(said.length, eventType).toBeLessThanOrEqual(260)
+        }
     })
 })
 

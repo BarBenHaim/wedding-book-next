@@ -113,7 +113,7 @@ describe('deterministic WhatsApp reply contract', () => {
         const result = buildDeterministicSalesReply({ decision, lead, incomingText })
         expect(result).toMatchObject({ handoff: false, noReply: false })
         expect(result.messages).toHaveLength(1)
-        expect(result.messages[0]).toMatch(/690|990|1,?490|₪/)
+        expect(result.messages[0]).toMatch(/690|690|1,?490|₪/)
         expect(result.messages[0].length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
     })
 
@@ -174,7 +174,7 @@ describe('deterministic WhatsApp reply contract', () => {
         const incomingText = 'כמה זה יוצא?'
         const result = enforceSalesReply({
             parsed: {
-                messages: ['שאלה מצוינת, יש שלוש חבילות', 'המודפסת שרוב המשפחות בוחרות עולה ₪990 כולל משלוח'],
+                messages: ['שאלה מצוינת, יש שלוש חבילות', 'המודפסת שרוב המשפחות בוחרות עולה ₪690 כולל משלוח'],
                 stage: 'engaged',
                 handoff: false,
             },
@@ -185,7 +185,7 @@ describe('deterministic WhatsApp reply contract', () => {
         // One bubble since 24.9: the second is dropped and the price guard
         // supplies the catalog line instead.
         expect(result.messages).toHaveLength(1)
-        expect(result.messages.join(' ')).toContain('990')
+        expect(result.messages.join(' ')).toContain('690')
     })
 
     it('replaces a stale model price with the current catalog price', () => {
@@ -200,7 +200,7 @@ describe('deterministic WhatsApp reply contract', () => {
             lead: {},
             incomingText,
         })
-        expect(result.messages.join(' ')).toContain('990')
+        expect(result.messages.join(' ')).toContain('690')
         expect(result.messages.join(' ')).not.toContain('950')
     })
 
@@ -229,7 +229,7 @@ describe('deterministic WhatsApp reply contract', () => {
             incomingText,
         })
         expect(result.messages).toHaveLength(1)
-        expect(result.messages[0]).toContain('990')
+        expect(result.messages[0]).toContain('690')
         expect(result.messages[0].length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
     })
 
@@ -363,7 +363,7 @@ describe('deterministic WhatsApp reply contract', () => {
 describe('price mentions after the prices were just given', () => {
     const priced = { turns: [
         { role: 'user', text: 'מה המחיר?' },
-        { role: 'assistant', text: 'ספר מודפס בכריכה קשה עד הבית, 990 שח: 190 שח היום, ו-800 שח רק כשהספר מוכן ומאושר להדפסה. הכל כולל מע״מ.' },
+        { role: 'assistant', text: 'ספר מודפס בכריכה קשה עד הבית, 690 שח: 90 שח היום, ו-600 שח רק כשהספר מוכן ומאושר להדפסה. הכל כולל מע״מ.' },
     ] }
 
     it('does not treat a passing mention as a price question when prices were just stated', () => {
@@ -427,12 +427,12 @@ describe('what the 21-22.9 transcripts taught the enforcer', () => {
         // 21.9: "כמה יעלה לי 2 ספרים" twice, the price list twice.
         const incomingText = 'כמה יעלה לי 2 ספרים, שני עותקים של אותו ספר'
         const result = enforceSalesReply({
-            parsed: { messages: ['ספר מודפס 990 שח ועותק נוסף 290 שח, ביחד 1280 שח. לסבא וסבתא?'], stage: 'offer_sent', handoff: false },
+            parsed: { messages: ['ספר מודפס 690 שח ועותק נוסף 290 שח, ביחד 980 שח. לסבא וסבתא?'], stage: 'offer_sent', handoff: false },
             decision: decisionFor(incomingText),
             lead: {},
             incomingText,
         })
-        expect(result.messages[0]).toContain('1280')
+        expect(result.messages[0]).toContain('980')
         const invented = enforceSalesReply({
             parsed: { messages: ['שני ספרים 1400 שח'], stage: 'offer_sent', handoff: false },
             decision: decisionFor(incomingText),
@@ -442,14 +442,14 @@ describe('what the 21-22.9 transcripts taught the enforcer', () => {
         expect(invented.messages[0]).not.toContain('1400')
     })
 
-    it('no longer lets the model quote a 690 digital book or a 300 upgrade (dropped 23.11)', () => {
+    it('no longer lets the model quote a 590 digital book or a 300 upgrade (dropped 23.11)', () => {
         const incomingText = 'כמה עולה השדרוג למודפס?'
         const result = enforceSalesReply({
-            parsed: { messages: ['דיגיטלי 690 שח, ואחרי האירוע שדרוג למודפס ב-300 שח, סך הכל 990 שח. לאיזה אירוע?'], stage: 'offer_sent', handoff: false },
+            parsed: { messages: ['דיגיטלי 590 שח, ואחרי האירוע שדרוג למודפס ב-300 שח, סך הכל 690 שח. לאיזה אירוע?'], stage: 'offer_sent', handoff: false },
             decision: decisionFor(incomingText), lead: {}, incomingText,
         })
-        expect(result.messages[0]).not.toMatch(/690|300/)
-        expect(result.messages[0]).toContain('990')
+        expect(result.messages[0]).not.toMatch(/590|300/)
+        expect(result.messages[0]).toContain('690')
     })
 
     it('answers a second ad click with one question, not the opening again', () => {
@@ -471,22 +471,22 @@ describe('what the 21-22.9 transcripts taught the enforcer', () => {
     })
 
     it('hands a print-only request to a human instead of quoting the package', () => {
-        // 22.9: "אם אני מביאה קובץ רק רוצה להדפיס, כמה יעלה לי?" → "990 ש״ח".
+        // 22.9: "אם אני מביאה קובץ רק רוצה להדפיס, כמה יעלה לי?" → "690 ש״ח".
         const incomingText = 'אם אני מביאה קובץ רק רוצה להדפיס, כמה יעלה לי?'
         const decision = decisionFor(incomingText)
         expect(decision).toMatchObject({ intent: 'print_only', nextBestAction: 'handoff_print' })
         const result = enforceSalesReply({
-            parsed: { messages: ['עלות הדפסת ספר מודפס אצלנו היא 990 ש״ח'], stage: 'engaged', handoff: false },
+            parsed: { messages: ['עלות הדפסת ספר מודפס אצלנו היא 690 ש״ח'], stage: 'engaged', handoff: false },
             decision, lead: {}, incomingText,
         })
-        expect(result.messages[0]).not.toContain('990')
+        expect(result.messages[0]).not.toContain('690')
         expect(result.messages[0]).toContain('מישהו מהצוות')
         expect(result.handoff).toBe(true)
     })
 
     it('sends the thing instead of asking whether to send it', () => {
-        const spread = resolveOfferToSend('ספר דיגיטלי 690 שח, ספר מודפס 990 שח. רוצה שאשלח לך דוגמה של הספר המודפס?', { lead: {} })
-        expect(spread).toEqual({ message: 'ספר דיגיטלי 690 שח, ספר מודפס 990 שח.', image: 'book_open_spread', append: null })
+        const spread = resolveOfferToSend('ספר דיגיטלי 590 שח, ספר מודפס 690 שח. רוצה שאשלח לך דוגמה של הספר המודפס?', { lead: {} })
+        expect(spread).toEqual({ message: 'ספר דיגיטלי 590 שח, ספר מודפס 690 שח.', image: 'book_open_spread', append: null })
         // Already showed the spread: the next unseen picture.
         expect(resolveOfferToSend('רוצה שאשלח לך תמונה?', { lead: { imagesSent: ['book_open_spread'] } }).image).toBe('cover_personalised')
         // An image is already attached: just drop the question.
@@ -523,7 +523,7 @@ describe('the funnel mechanism', () => {
         expect(decision).toMatchObject({ intent: 'event_answer', nextBestAction: 'show_workflow' })
         expect(result.messages).toHaveLength(1)
         expect(result.messages[0]).toContain('app.weddingtales.co.il/demo')
-        expect(result.messages[0]).not.toMatch(/690|990|רוצה שאפתח/)
+        expect(result.messages[0]).not.toMatch(/590|690|רוצה שאפתח/)
         expect(result.messages[0].length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
         // No picture went out before the event had a name, so this is the one.
         expect(result.image).toBe('book_bar_mitzvah')
@@ -548,10 +548,10 @@ describe('the funnel mechanism', () => {
     })
 
     it('does not repeat the prices when the event arrives after "כמה עולה"', () => {
-        const lead = { isNew: false, stage: 'offer_sent', turns: [{ role: 'assistant', text: 'דיגיטלי 690 שח, מודפס בכריכה קשה 990 שח כולל משלוח. לאיזה אירוע זה אצלכם?' }] }
+        const lead = { isNew: false, stage: 'offer_sent', turns: [{ role: 'assistant', text: 'דיגיטלי 590 שח, מודפס בכריכה קשה 690 שח כולל משלוח. לאיזה אירוע זה אצלכם?' }] }
         const { decision, result } = turn('בת מצווה', lead)
         expect(decision.nextBestAction).toBe('show_workflow')
-        expect(result.messages[0]).not.toContain('690')
+        expect(result.messages[0]).not.toContain('590')
         expect(result.messages[0]).toContain('app.weddingtales.co.il/demo')
         expect(result.messages[0]).not.toContain('שאפתח')
     })
@@ -559,14 +559,14 @@ describe('the funnel mechanism', () => {
     it('answers a plain price question from the catalog and asks the next thing, without a picture', () => {
         const known = turn('כמה זה עולה?', { isNew: false, eventType: 'wedding' })
         expect(known.decision.nextBestAction).toBe('quote_price')
-        expect(known.result.messages[0]).toMatch(/990[\s\S]*190[\s\S]*800[\s\S]*מתי האירוע\?/)
+        expect(known.result.messages[0]).toMatch(/690[\s\S]*90[\s\S]*600[\s\S]*מתי האירוע\?/)
         expect(known.result.image).toBeNull()
         const unknown = turn('מה המחיר?', { isNew: false })
-        expect(unknown.result.messages[0]).toMatch(/990[\s\S]*190[\s\S]*800[\s\S]*לאיזה אירוע/)
+        expect(unknown.result.messages[0]).toMatch(/690[\s\S]*90[\s\S]*600[\s\S]*לאיזה אירוע/)
     })
 
     it('confirms the format after agreeing to open a book, without assuming printed', () => {
-        const lead = { isNew: false, eventType: 'bar_mitzvah', stage: 'offer_sent', turns: [{ role: 'assistant', text: 'בר מצווה זה בדיוק האירוע לזה. מודפס 990 שח, 190 שח היום. רוצה שאפתח לכם את הספר? שולח קישור.' }] }
+        const lead = { isNew: false, eventType: 'bar_mitzvah', stage: 'offer_sent', turns: [{ role: 'assistant', text: 'בר מצווה זה בדיוק האירוע לזה. מודפס 690 שח, 90 שח היום. רוצה שאפתח לכם את הספר? שולח קישור.' }] }
         const { decision, result } = turn('כן', lead)
         expect(decision).toMatchObject({ intent: 'affirmative', nextBestAction: 'clarify_package' })
         expect(result.messages.at(-1)).not.toContain('add-to-cart')
@@ -585,8 +585,8 @@ describe('the funnel mechanism', () => {
         const first = turn('זה יקר לי', { isNew: false, eventType: 'bar_mitzvah', stage: 'offer_sent' })
         expect(first.decision.nextBestAction).toBe('handle_objection')
         expect(first.result.image).toBe('book_open_spread')
-        // The deposit is the first door: 190 today, 800 later, a full refund until approval.
-        expect(first.result.messages[0]).toMatch(/190.*800.*החזר מלא/)
+        // The deposit is the first door: 90 today, 600 later, a full refund until approval.
+        expect(first.result.messages[0]).toMatch(/90.*600.*החזר מלא/)
         expect(first.result.messages[0]).toContain('«')
         expect(first.result.messages[0]).not.toContain('במתנה')
         expect(first.result).toMatchObject({ stage: 'objection', objectionRaised: true })
@@ -666,7 +666,7 @@ describe('what the first two days of the mechanism showed', () => {
         expect(decideSalesTurn({ incomingText: 'כמה?', lead: {} }).nextBestAction).toBe('quote_price')
     })
 
-    // 1.10: the phone is how parents in Israel close a 990 ₪ decision.
+    // 1.10: the phone is how parents in Israel close a 690 ₪ decision.
     it('hands a request for a call to the owner with a time question, and offers the call on the two hesitation lines', () => {
         for (const text of ['אפשר שתתקשרו אליי?', 'אני מעדיפה לדבר עם בן אדם', 'יש מספר טלפון?']) {
             const decision = decideSalesTurn({ incomingText: text, lead: { stage: 'offer_sent' }, todayISO: '2026-10-01' })
@@ -693,8 +693,8 @@ describe('what the first two days of the mechanism showed', () => {
     })
 })
 
-// 22.11: the printed book became a 190 ₪ deposit today and 800 ₪ at print
-// approval (990 in total, a full refund until approval). The agent has to
+// 22.11: the printed book became a 90 ₪ deposit today and 600 ₪ at print
+// approval (690 in total, a full refund until approval). The agent has to
 // answer questions about that like any other sales question, quote it, and
 // never promise manual work that no longer happens.
 describe('the deposit funnel', () => {
@@ -751,10 +751,10 @@ describe('the deposit funnel', () => {
         })
 
         it('still replaces a made-up price with the catalog line', () => {
-            const { result } = priceTurn(['הספר המודפס עולה 450 שח, ומשלמים 190 שח היום.'])
+            const { result } = priceTurn(['הספר המודפס עולה 450 שח, ומשלמים 90 שח היום.'])
             expect(result.messages[0]).not.toContain('450')
-            expect(result.messages[0]).toContain('990')
-            expect(result.messages[0]).toContain('190')
+            expect(result.messages[0]).toContain('690')
+            expect(result.messages[0]).toContain('90')
         })
 
         it('counts the deposit line as the prices having been given', () => {
@@ -765,8 +765,8 @@ describe('the deposit funnel', () => {
             // ...so a passing mention of the price is not a request for the list again.
             expect(detectSalesIntent('חשבתי שיש לכם מחיר מיוחד', lead)).not.toBe('price')
             // A line that only carries the total and the deposit counts as well.
-            expect(pricesStated({ turns: [{ role: 'assistant', text: 'מודפס 990 שח, מקדמה 190 שח' }] })).toBe(true)
-            expect(pricesStated({ turns: [{ role: 'assistant', text: 'מודפס 990 שח' }] })).toBe(false)
+            expect(pricesStated({ turns: [{ role: 'assistant', text: 'מודפס 690 שח, מקדמה 90 שח' }] })).toBe(true)
+            expect(pricesStated({ turns: [{ role: 'assistant', text: 'מודפס 690 שח' }] })).toBe(false)
         })
     })
 
@@ -799,7 +799,7 @@ describe('the deposit funnel', () => {
             expect(decision.nextBestAction).toBe('clarify_package')
             const message = result.messages.at(-1)
             expect(message).toMatch(/כולל גם את הספר הדיגיטלי/)
-            expect(message).not.toMatch(/add-to-cart|690/)
+            expect(message).not.toMatch(/add-to-cart|590/)
         })
     })
 
@@ -872,12 +872,12 @@ describe('no digital-only book (23.11)', () => {
         return { decision, text: result.messages.join(' ') }
     }
 
-    it('never offers or prices a 690 digital-only book in any line the policy writes', () => {
-        const lead = { isNew: false, stage: 'offer_sent', eventType: 'bar_mitzvah', turns: [{ role: 'assistant', text: 'ספר מודפס, 990 שח: 190 שח היום' }] }
+    it('never offers or prices a 590 digital-only book in any line the policy writes', () => {
+        const lead = { isNew: false, stage: 'offer_sent', eventType: 'bar_mitzvah', turns: [{ role: 'assistant', text: 'ספר מודפס, 690 שח: 90 שח היום' }] }
         for (const text of ['כמה עולה?', 'יקר לי', 'רוצה את הספר הדיגיטלי', 'ספר דיגיטלי בלבד', 'כן תשלח קישור']) {
             const { text: out } = reply(text, lead)
             expect(out.length, text).toBeGreaterThan(0)
-            expect(out, text).not.toMatch(/690|דיגיטלי בלבד/)
+            expect(out, text).not.toMatch(/590|דיגיטלי בלבד/)
         }
     })
 
@@ -886,6 +886,6 @@ describe('no digital-only book (23.11)', () => {
         const { decision, text } = reply('אני רוצה להזמין ספר דיגיטלי', lead)
         expect(decision.nextBestAction).toBe('clarify_package')
         expect(text).toMatch(/כולל גם את הספר הדיגיטלי/)
-        expect(text).not.toMatch(/690|add-to-cart/)
+        expect(text).not.toMatch(/590|add-to-cart/)
     })
 })

@@ -27,7 +27,7 @@ const printed = () => PACKAGES.find(p => p.id === 'printed')
 
 export function workedExamples(eventType = null) {
     const printedPrice = price('printed')
-    // The deposit funnel (22.11): the printed book leads, 190 today, the
+    // The deposit funnel (22.11): the printed book leads, 90 today, the
     // rest only when it is ready and approved for print.
     const deposit = `${DEPOSIT.amount} שח`
     const balance = `${DEPOSIT.balance} שח`
@@ -79,7 +79,7 @@ export function workedExamples(eventType = null) {
 טוב: "אמן 🙂"
 רע: "אמן, אין שום לחץ, יש מספיק זמן להתארגן." אף אחד לא דיבר על לחץ.
 
-הלקוח: "אני אעביר לך 190, כי האירוע באפריל" (קישור עוד לא הוצע)
+הלקוח: "אני אעביר לך 90, כי האירוע באפריל" (קישור עוד לא הוצע)
 טוב: "בטח. לשלוח קישור לתשלום?"
 רע: "אפריל עוד רחוק, אין שום לחץ." הוא בא לשלם.
 

@@ -17,21 +17,21 @@ function reply(incomingText, lead = BIRTHDAY, draft = 'טיוטה של המוד�
 describe('a birthday book comes without stands', () => {
     it('says the price without them', () => {
         const quote = reply('כמה זה עולה?')
-        expect(quote).toContain('990 ₪ כולל משלוח עד הבית.')
-        expect(quote).toContain('190 ₪')
+        expect(quote).toContain('690 ₪ כולל משלוח עד הבית.')
+        expect(quote).toContain('90 ₪')
         expect(quote).not.toContain('מעמד')
     })
 
     it('says the first price without them, when the first message names the birthday', () => {
         const first = reply('כמה עולה ספר ליום הולדת?', { isNew: true, stage: 'new', turns: [] })
-        expect(first).toContain('הספר עולה 990 ₪ כולל משלוח עד הבית')
+        expect(first).toContain('הספר עולה 690 ₪ כולל משלוח עד הבית')
         expect(first).not.toContain('מעמד')
         expect(first.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
     })
 
     it('makes the offer without them', () => {
         const offer = reply('יום הולדת', { ...BIRTHDAY, celebrantName: 'רות' }, 'טיוטה', 'present_offer')
-        expect(offer).toContain('990 ₪')
+        expect(offer).toContain('690 ₪')
         expect(offer).toContain('רוצה שאפתח')
         expect(offer).not.toContain('מעמד')
     })
@@ -44,7 +44,7 @@ describe('a birthday book comes without stands', () => {
     })
 
     it('repairs a dodged price without them', () => {
-        expect(priceFallbackMessage('birthday')).toContain('990')
+        expect(priceFallbackMessage('birthday')).toContain('690')
         expect(priceFallbackMessage('birthday')).not.toContain('מעמד')
         expect(priceFallbackMessage('bar_mitzvah')).toContain('מעמדים מוכנים')
         expect(priceFallbackMessage()).toContain('מעמדים מוכנים')

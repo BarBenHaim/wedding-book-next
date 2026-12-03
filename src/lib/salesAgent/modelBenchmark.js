@@ -14,8 +14,8 @@ const MAX_TURNS = 4
 const MAX_TURN_CHARS = 320
 const MAX_CONCURRENCY = 6
 const DEFAULT_BENCHMARK_BUDGET_MS = 45_000
-// 990 in total, paid as a 190 deposit and an 800 balance.
-const ALLOWED_PRICES = new Set([190, 800, 990])
+// 690 in total since 4.12.2026, paid as a 90 deposit and a 600 balance.
+const ALLOWED_PRICES = new Set([90, 600, 690])
 const STAGES = new Set(['new', 'engaged', 'opening_completed', 'qualified', 'demo_sent', 'offer_sent', 'objection', 'ready_to_pay', 'closed_won', 'closed_lost', 'handoff'])
 const INTENTS = new Set(['general', 'price', 'demo', 'positive_signal', 'objection', 'process', 'payment_intent', 'negative_exit', 'support', 'handoff_active'])
 const OUTCOMES = new Set(['open', 'won', 'lost', 'unresponsive'])

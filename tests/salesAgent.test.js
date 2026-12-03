@@ -373,9 +373,9 @@ describe('a fallback that fails too', () => {
 
 describe('catalog — the only facts the agent may state', () => {
     it('carries the live prices and checkout links', () => {
-        // One package since 23.11 (Bar dropped the 690 digital-only book).
+        // One package since 23.11 (Bar dropped the digital-only book).
         // "פרימיום מלכותי" (1,490) was removed on 19.9 - the shop never sold it.
-        expect(PACKAGES.map(p => p.price)).toEqual([990])
+        expect(PACKAGES.map(p => p.price)).toEqual([690])
         expect(findPackage('premium')).toBeFalsy()
         expect(findPackage('printed').includes).toEqual(expect.arrayContaining([
             'ספר דיגיטלי וקובץ PDF להורדה',
@@ -390,12 +390,12 @@ describe('catalog — the only facts the agent may state', () => {
     })
 
     it('carries the deposit funnel as facts, and nothing that promises manual work', () => {
-        // The total stays 990; 190 today and 800 at print approval add up to it.
+        // The total stays 690; 90 today and 600 at print approval add up to it.
         expect(DEPOSIT.amount + DEPOSIT.balance).toBe(findPackage('printed').price)
-        expect(findPackage('printed')).toMatchObject({ deposit: 190, balance: 800 })
+        expect(findPackage('printed')).toMatchObject({ deposit: 90, balance: 600 })
         const facts = FACTS.join(' ')
-        expect(facts).toContain('190')
-        expect(facts).toContain('800')
+        expect(facts).toContain('90')
+        expect(facts).toContain('600')
         expect(facts).toMatch(/החזר מלא/)
         // Everything after payment is automatic since 22.11.
         expect(facts).not.toMatch(/48 שעות|ליווי|יוצרים קשר בוואטסאפ|להתחלת העיצוב/)
@@ -477,8 +477,8 @@ describe('system prompt — what actually reaches the model', () => {
 
     it('leads with the deposit, names the sales page, and promises no manual work', () => {
         const prompt = buildSystemPrompt({}, '2026-11-22')
-        expect(prompt).toContain('מקדמה של ₪190 היום')
-        expect(prompt).toContain('₪800')
+        expect(prompt).toContain('מקדמה של ₪90 היום')
+        expect(prompt).toContain('₪600')
         expect(prompt).toContain('החזר מלא עד אישור ההדפסה')
         expect(prompt).toContain(`עמוד המכירה: ${SALES_LINKS.page}`)
         expect(prompt).toContain('אחרי התשלום הכול אוטומטי')
@@ -490,10 +490,19 @@ describe('system prompt — what actually reaches the model', () => {
         const prompt = buildSystemPrompt({}, '2026-08-16')
         expect(prompt).toContain('## ככה זה נשמע כשזה טוב')
         expect(prompt).toContain('הלקוח: "מבררת עבור בר מצווה של אחיין"')
-        expect(prompt).toContain('ספר מודפס בכריכה קשה ומעמדים מוכנים, עד הבית, 990 שח: 190 שח היום והשאר רק כשהוא מוכן ומאושר להדפסה.')
+        expect(prompt).toContain('ספר מודפס בכריכה קשה ומעמדים מוכנים, עד הבית, 690 שח: 90 שח היום והשאר רק כשהוא מוכן ומאושר להדפסה.')
         expect(prompt).toContain(SALES_LINKS.page)
         expect(prompt).not.toContain('1,490')
         expect(prompt).not.toContain('1490')
+    })
+
+    it('carries the 4.12.2026 offer: all-in price, free sample cover first, deposit only if they liked it', () => {
+        const prompt = buildSystemPrompt({}, '2026-12-04')
+        expect(prompt).toContain('## ההצעה והצעד הבא')
+        expect(prompt).toMatch(/כריכה אישית לדוגמה, בחינם ובלי התחייבות/)
+        expect(prompt).toContain('₪690 הכול כלול')
+        // ₪190 alone is the express add-on; the deposit is 90 and the balance 600.
+        expect(prompt).not.toMatch(/מקדמה[^.\n]*₪190|₪800/)
     })
 
     it('adds the bounded owner instruction as a separate editable layer', () => {
@@ -1175,13 +1184,13 @@ describe('parseOwnerCommand', () => {
 
 
 describe('one product, no digital-only book (23.11)', () => {
-    it('never tells the model about a 690 book or an upgrade door', () => {
+    it('never tells the model about a digital-only book or an upgrade door', () => {
         const p = buildSystemPrompt({}, '2026-11-23')
         expect(p).not.toMatch(/690/)
         expect(p).not.toContain('שדרוג מדיגיטלי')
         expect(p).not.toMatch(/דיגיטלי בלבד ב-/)
         expect(p).toContain('אין היום ספר דיגיטלי בלבד')
-        expect(FACTS.join(' ')).not.toMatch(/690|שדרג/)
+        expect(FACTS.join(' ')).not.toMatch(/שדרג|דיגיטלי[^.\n]{0,15}690/)
     })
 })
 

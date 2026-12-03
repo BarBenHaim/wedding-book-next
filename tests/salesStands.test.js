@@ -26,12 +26,12 @@ describe('the stands that come with every order', () => {
     })
     it('are said with the price', () => {
         const quote = reply('כמה זה עולה?')
-        expect(quote).toContain('990 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.')
+        expect(quote).toContain('690 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.')
         expect(quote).toContain('מתי האירוע?')
     })
     it('are said when the first message asks the price', () => {
         const first = reply('כמה עולה?', { isNew: true, stage: 'new', turns: [] })
-        expect(first).toContain('הספר עולה 990 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית')
+        expect(first).toContain('הספר עולה 690 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית')
         expect(first.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
     })
     it('are said in the offer, which still fits one bubble with its close', () => {

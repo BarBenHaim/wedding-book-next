@@ -47,7 +47,7 @@ describe('contextual customer journey, without live services', () => {
         const { decision, result } = turn(text)
         expect(decision.nextBestAction).toBe('clarify_package')
         expect(result.messages.at(-1)).toContain('כולל גם את הספר הדיגיטלי')
-        expect(result.messages.at(-1)).not.toMatch(/690|add-to-cart=6258/)
+        expect(result.messages.at(-1)).not.toMatch(/add-to-cart=6258/)
         noCheckout(result)
     })
     it('a scoped yes to payment uses the customer-selected format, not a model override', () => {
@@ -220,8 +220,8 @@ describe('customer timing survives later turns and automatic recovery', () => {
     })
     it('answers a direct price question alongside a deferral without trying to close', () => {
         const { result } = turn('לא עכשיו, אבל כמה זה עולה?')
-        expect(result.messages[0]).toMatch(/990[\s\S]*190[\s\S]*800/)
-        expect(result.messages[0]).not.toMatch(/690/)
+        expect(result.messages[0]).toMatch(/690[\s\S]*90[\s\S]*600/)
+        expect(result.messages[0]).not.toMatch(/990/)
         expect(result.messages[0]).not.toMatch(/שאפתח|במתנה|checkout/)
         expect(result.customerDeferred).toBe(true)
     })

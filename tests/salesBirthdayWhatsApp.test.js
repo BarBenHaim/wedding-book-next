@@ -29,7 +29,7 @@ describe('a lead who writes about a birthday', () => {
             turns: [{ role: 'user', text: 'מעניין אותי ספר ברכות ליום הולדת' }, { role: 'assistant', text: first }],
         }, 'כמה זה עולה?')
         expect(again).not.toContain('מתי יום ההולדת?')
-        expect(again).toContain('990')
+        expect(again).toContain('690')
     })
     it('a bar mitzvah lead still gets the event wording', () => {
         const other = reply({ isNew: true, turns: [] }, 'מעניין אותי ספר ברכות לבר מצווה')
