@@ -31,8 +31,9 @@ describe('contextual customer journey, without live services', () => {
         noCheckout(result)
     })
     it('does not infer customer choice from an old ready-to-pay label or model interest', () => {
-        const { decision, result } = turn('איך משלמים?', { ...known, packageInterest: 'printed' })
-        expect(decision.nextBestAction).toBe('clarify_package')
+        // Nothing but the customer's own request opens checkout: not a stage label, not the model's guess.
+        const { decision, result } = turn('נשמע טוב', { ...known, packageInterest: 'printed' })
+        expect(decision.nextBestAction).not.toBe('send_payment_link')
         noCheckout(result)
     })
     it('still supports an explicit checkout for the printed book', () => {

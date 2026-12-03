@@ -2,7 +2,7 @@
 // move. This policy turns the current message and durable lead facts into
 // one small, testable instruction before any provider is called.
 
-import { PACKAGES, standsWith, standsEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, SALES_LINKS, proofLine } from './catalog'
+import { PACKAGES, standsWith, standsEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, proofLine } from './catalog'
 import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
 import { isCustomerDeferral, customerWillReturn, applyCustomerTiming } from './journeyMemory'
@@ -35,8 +35,14 @@ function normalizedText(text) {
 const EVENT_ASK = /(?:לאיזה|איזה)\s+אירוע/
 const DATE_ASK = /מתי\s+(?:האירוע|יום\s+ההולדת|בדיוק|הוא\s+מתקיים)|מה\s+התאריך|ומתי\s+בערך/
 const PAY_ASK = /לשלוח\s+קישור\s+לתשלום/
-// Read when used, not at load: some tests replace the catalog with a partial mock.
-const salesPageSent = lead => asked(lead, new RegExp(SALES_LINKS.page.replace(/[.\/]/g, '\\$&') + '(?![\\w.])'))
+// Someone asking how to order, or for the link. Owner, 3.12.2026: value first, but the
+// door is always open, so these get the way to order at once (one book is sold).
+const ORDER_REQUEST = /רוצ(?:ה|ים|ות)\s+להזמין|רוצ[הים]\s+לסגור|איך\s+משלמ|אפשר\s+לשלם|קישור.{0,12}תשלום|אקח\s+את|נלך\s+על|אפשר\s+להזמין|איך\s+מזמינ|איך\s+מתחיל|איך\s+(?:ממשיכ|מתקדמ)|מה\s+עכשיו|(?:שלח|תשלח|שלחו|תשלחו)(?:\s+לי)?(?:\s+את)?(?:\s+ה)?\s*(?:קישור|לינק)/
+const ORDER_REQUEST_ALL = new RegExp(ORDER_REQUEST.source, 'g')
+const isOrderRequest = text => ORDER_REQUEST.test(text)
+// The one soft line at the end of a price answer: the door, not a push.
+const DOOR_LINE = 'כשתרצו לפתוח את ספר הברכות, כתבו לי ואשלח קישור.'
+const DOOR_ASKED = /כשתרצו\s+לפתוח\s+את\s+ספר\s+הברכות/
 // A time, not a topic: "משנה" and "ראשון" alone are not one.
 const TIME_WORDS = /(?:^|[\s,])(?:ב|ו|ל)?(?:עוד\s+)?(?:חצי\s+שנה|שנה|שנתיים|חודשיים|חודשים|חודש|שבועיים|שבועות|שבוע|ימים|מחר|ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|קיץ|חורף|אביב|סתיו|פסח|סוכות|חנוכה|שבועות)(?=$|[\s,.!])|\d{1,2}[./]\d{1,2}/
 function asked(lead, pattern) {
@@ -98,7 +104,9 @@ function confirmedPackageId(lead, incomingText) {
         if (selected === 'digital') return null
         if (selected) return selected
     }
-    return null
+    // One book is sold: someone asking to order it, or for the link, has chosen it, unless
+    // their own words earlier (digital only, a withdrawal) say otherwise (returned above).
+    return PACKAGES.length === 1 && isOrderRequest(normalizedText(incomingText)) ? PACKAGES[0].id : null
 }
 
 function needsQuantityScope(text, lead) {
@@ -167,12 +175,13 @@ export function detectSalesIntent(text = '', lead = null) {
     const asksAlongsideDeferral = asksPrice(value) || /איך\s+זה\s+עובד|מה\s+(?:מקבלים|כלול)|איך\s+האורחים|מתי.{0,12}(?:מגיע|מוכן)|האם/.test(value)
     if (isCustomerDeferral(value) && !asksAlongsideDeferral) return 'defer_request'
     if (explicitPackageChoice(value) && /איזה\s+ספר\s+תרצו/.test(lastAssistantText(lead))) return 'payment_intent'
-    if (/רוצ(?:ה|ים|ות)\s+להזמין|רוצ[הים]\s+לסגור|איך\s+משלמ|אפשר\s+לשלם|קישור.{0,12}תשלום|אקח\s+את|נלך\s+על|אפשר\s+להזמין/.test(value)
-        || isPayStatement(value)) {
+    if (isOrderRequest(value) || isPayStatement(value)) {
         // Answer a condition/question in THIS turn before looking up a
         // package from history. “I want to order, but when does it arrive?”
-        // is not permission to skip the delivery question.
-        if (/אבל|בתנאי|תלוי|לפני|קודם|(?:^|[\s,:])(?:כמה|מה|מתי|האם|למה)\s|איך\s+(?!משלמ)/.test(value)) return 'question_before_checkout'
+        // is not permission to skip the delivery question. The order request
+        // itself ("איך מזמינים", "מה עכשיו") is not such a question.
+        const rest = value.replace(ORDER_REQUEST_ALL, ' ')
+        if (/אבל|בתנאי|תלוי|לפני|קודם|(?:^|[\s,:])(?:כמה|מה|מתי|האם|למה)\s|איך\s+/.test(rest)) return 'question_before_checkout'
         return 'payment_intent'
     }
 
@@ -616,7 +625,6 @@ const PRODUCT = 'האורחים סורקים QR באירוע, כותבים בר�
 const PRODUCT_BIRTHDAY = 'כל המשפחה והחברים כותבים ברכה ומוסיפים תמונה דרך קישור פשוט אחד, בלי מעמדים ובלי QR, והמתנה היא ספר מעוצב בכריכה קשה.'
 const demoLinkFor = type => (type === 'birthday' ? DEMO.birthdayLink : DEMO.link)
 const dateQuestion = type => (type === 'birthday' ? 'מתי יום ההולדת?' : 'מתי האירוע?')
-const PAY_OFFER = () => `אפשר לפתוח את הספר כבר עכשיו ב-${DEPOSIT.amount} ₪, עם החזר מלא עד אישור ההדפסה, והקישור וה-QR יחכו לכם. לשלוח קישור לתשלום?`
 
 function knownEvent({ parsed, lead, incomingText }) {
     return eventTypeOf(incomingText) || parsed?.eventType || lead?.eventType || null
@@ -644,25 +652,28 @@ function firstTouchMessage({ parsed, lead, incomingText }) {
 function nextQuestion({ parsed, lead, incomingText }) {
     if (!knownEvent({ parsed, lead, incomingText })) return asked(lead, EVENT_ASK) ? '' : 'לאיזה אירוע זה?'
     if (!dateIsKnown({ parsed, lead, incomingText }) && !asked(lead, DATE_ASK)) return dateQuestion(knownEvent({ parsed, lead, incomingText }))
-    // 3.12.2026: of 9 leads who asked the price since 25.11, none answered
-    // "לשלוח קישור לתשלום?" and no link went out. Once the price is said and nothing
-    // else is open, the way to start is in the same message, one tap away.
-    return asked(lead, PAY_ASK) || salesPageSent(lead) ? '' : `מתחילים כאן: ${SALES_LINKS.page}`
+    // 3.12.2026 (evening), the owner: the bot gives value and does not push for
+    // payment. Nothing is open once event and date are known; the price answer
+    // carries its own soft door line (DOOR_LINE), the link comes when they ask.
+    return ''
 }
 
 function quotePriceMessage({ parsed, lead, incomingText }) {
-    const tail = isCustomerDeferral(incomingText) || lead.customerDeferred === true
-        ? 'נוכל להמשיך בזמן שמתאים לכם.'
-        : nextQuestion({ parsed, lead, incomingText })
+    const deferred = isCustomerDeferral(incomingText) || lead.customerDeferred === true
     return [
         `${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית.`,
         `היום משלמים ${DEPOSIT.amount} ₪, ואת ${DEPOSIT.balance} ₪ הנוספים רק כשהספר מוכן ואישרתם אותו להדפסה.`,
-        tail,
+        deferred ? 'נוכל להמשיך בזמן שמתאים לכם.' : (asked(lead, DOOR_ASKED) ? '' : DOOR_LINE),
+        deferred ? '' : nextQuestion({ parsed, lead, incomingText }),
     ].filter(Boolean).join('\n')
 }
 
-function offerOpenMessage({ lead }) {
-    return asked(lead, PAY_ASK) ? 'רשמתי.' : `רשמתי. ${PAY_OFFER()}`
+// The date is in: a plain "noted" and what comes after ordering, a fact the customer will want.
+// No request to pay and no advice nobody asked for (owner, 3.12.2026).
+function offerOpenMessage({ parsed, lead, incomingText }) {
+    return knownEvent({ parsed, lead, incomingText }) === 'birthday'
+        ? 'רשמתי. אחרי ההזמנה מקבלים במייל קישור אחד, ששולחים לכל המשפחה והחברים.'
+        : 'רשמתי. אחרי ההזמנה מקבלים במייל שלט QR להדפסה וקישור לאורחים.'
 }
 
 // The event was just named: congratulate, show the demo if it was never sent,
@@ -672,9 +683,10 @@ function eventAckMessage({ parsed, lead, incomingText }) {
     const hello = eventTypeOf(incomingText) ? 'מזל טוב! 🎉' : ''
     const link = demoLinkFor(type)
     const demo = asked(lead, new RegExp(link.replace(/[.\/]/g, '\\$&') + '(?![\\w/])')) ? '' : `אפשר לראות ספר לדוגמה כאן: ${link}`
-    const question = !dateIsKnown({ parsed, lead, incomingText })
-        ? (asked(lead, DATE_ASK) ? '' : dateQuestion(knownEvent({ parsed, lead, incomingText })))
-        : asked(lead, PAY_ASK) ? '' : PAY_OFFER()
+    // Date known: nothing more to ask, and no request to pay (3.12.2026).
+    const question = !dateIsKnown({ parsed, lead, incomingText }) && !asked(lead, DATE_ASK)
+        ? dateQuestion(knownEvent({ parsed, lead, incomingText }))
+        : ''
     return demo
         ? [hello, demo, question].filter(Boolean).join('\n')
         : [hello, question].filter(Boolean).join(' ') || 'רשמתי 🙂'
@@ -704,8 +716,9 @@ function objectionMessage({ decision, lead, incomingText, parsed }) {
         if (!(lead?.objectionCount > 0) && !offered) {
             return `מבינה. לא צריך לשלם הכול עכשיו: ${DEPOSIT.amount} ₪ היום, ואת ה-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו, ועד אז אפשר לקבל החזר מלא. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
         }
-        if (!offered) return `אני יכולה לעשות דבר אחד: ${concessionLine(today)}. זה הכי רחוק שאני יכולה ללכת. ${CALL_LINE()} ${closeQuestion(lead, parsed)}`
-        return `זה המחיר, בלי הפתעות: כריכה קשה ומשלוח בפנים, ו-${DEPOSIT.amount} ₪ היום מספיקים כדי להתחיל. ${closeQuestion(lead, parsed)}`
+        // No request to order at the end (3.12.2026): the answer stands on its own.
+        if (!offered) return `אני יכולה לעשות דבר אחד: ${concessionLine(today)}. זה הכי רחוק שאני יכולה ללכת. ${CALL_LINE()}`
+        return `זה המחיר, בלי הפתעות: כריכה קשה ומשלוח בפנים, ו-${DEPOSIT.amount} ₪ היום מספיקים כדי להתחיל.`
     }
     if (isFarDateObjection(incomingText)) {
         const extra = offered ? '' : ` ${concessionLine(today)}, אז שווה להחליט השבוע.`
@@ -731,7 +744,7 @@ function payStatementMessage(lead) {
 function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'sign_off') return `בסדר גמור, ${greetingNow()} 😊`
     if (decision.nextBestAction === 'first_touch') return firstTouchMessage({ parsed, lead, incomingText })
-    if (decision.nextBestAction === 'offer_open') return offerOpenMessage({ lead })
+    if (decision.nextBestAction === 'offer_open') return offerOpenMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'show_workflow') return eventAckMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'respect_timing') return customerWillReturn(incomingText)
         ? 'כמובן, נמתין שתפנו אלינו כשתרצו להמשיך.'
@@ -1126,7 +1139,8 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         result.handoff = false
         result.handoffReason = null
         if (decision.nextBestAction === 'first_touch') result.stage = mentionsPrice(incomingText) ? 'offer_sent' : 'engaged'
-        if (decision.nextBestAction === 'offer_open') result.stage = 'offer_sent'
+        // No offer goes out with the date any more (3.12.2026), so it is not an "offer_sent" chat.
+        if (decision.nextBestAction === 'offer_open') result.stage = ['offer_sent', 'objection', 'commit_later'].includes(lead.stage) ? lead.stage : 'engaged'
         if (['first_touch', 'offer_open'].includes(decision.nextBestAction) && !isCustomerDeferral(incomingText)) {
             result.customerDeferred = false
             result.callbackPromised = null

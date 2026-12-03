@@ -86,7 +86,7 @@ describe('a run', () => {
         expect(await run(deps)).toMatchObject({ status: 'ran', due: 2, sent: 2, failed: 0 })
         expect(deps.sent.map(s => s.phone)).toEqual(['972502222222', '972501111111'])
         expect(deps.recordSent).toHaveBeenCalledWith('972501111111', expect.objectContaining({
-            variant: 'priced', atMs: now, text: expect.stringContaining('https://weddingtales.co.il/'),
+            variant: 'priced', atMs: now, text: expect.stringContaining('אני כאן'),
         }))
         expect(await run(deps)).toMatchObject({ sent: 0 })
         expect(deps.send).toHaveBeenCalledTimes(2)
@@ -152,7 +152,7 @@ describe('a dry run', () => {
             listRecent: async () => [quiet('972501111111', 4, { lastInboundAt: Date.parse('2026-12-01T17:00:00+02:00'), createdAt: Date.parse('2026-12-01T16:00:00+02:00') })],
         } })
         expect(result).toMatchObject({ status: 'dry', due: 1, sent: 0 })
-        expect(result.items).toEqual([{ tail: '1111', variant: 'priced', text: expect.stringContaining('weddingtales.co.il') }])
+        expect(result.items).toEqual([{ tail: '1111', variant: 'priced', text: expect.stringContaining('אני כאן') }])
         expect(JSON.stringify(result)).not.toContain('972501111111')
         for (const write of [deps.claim, deps.send, deps.recordSent, deps.stamp]) expect(write).not.toHaveBeenCalled()
     })
@@ -163,7 +163,7 @@ describe('the owner preview', () => {
         const send = vi.fn(async () => ({ providerMessageId: 'wamid.1' }))
         expect(await sendNudgePreview('972520000000', { send })).toEqual({ ok: true })
         expect(send.mock.calls.map(c => c[0])).toEqual(['972520000000', '972520000000'])
-        expect(send.mock.calls[0][1]).toContain('https://weddingtales.co.il/')
+        expect(send.mock.calls[0][1]).not.toContain('weddingtales.co.il')
         expect(send.mock.calls[1][1]).toContain('/demo')
     })
     it('reports why a send failed', async () => {

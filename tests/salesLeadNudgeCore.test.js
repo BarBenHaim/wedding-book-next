@@ -77,13 +77,12 @@ describe('who gets the one follow-up', () => {
 })
 
 describe('what it says', () => {
-    it('gives someone who heard the price the page where the book is named and paid, as the bot does', () => {
+    it('gives someone who heard the price a light check-in and no link at all (owner, 3.12 evening)', () => {
         const { variant, text } = nudgeMessage(lead())
         expect(variant).toBe('priced')
         expect(text).toBe([
             'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
             'אם יש שאלה על הספר, על המחיר או על ההזמנה, אני כאן.',
-            'ואם נוח להתקדם, מתחילים כאן: https://weddingtales.co.il/',
         ].join('\n'))
     })
     it('gives someone who has not asked the price the sample book and no payment link', () => {

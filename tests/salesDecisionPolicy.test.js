@@ -595,11 +595,12 @@ describe('the funnel mechanism', () => {
         expect(second.result.image).toBeNull()
         expect(second.result.messages[0]).toContain('במתנה')
         expect(second.result.messages[0]).toMatch(/עד \d+ ב/)
-        expect(second.result.messages[0]).toMatch(/רוצה שאפתח/)
+        // Nothing asks them to order (owner, 3.12 evening).
+        expect(second.result.messages[0]).not.toMatch(/רוצה שאפתח|לשלוח קישור|מתחילים כאן/)
 
         const third = turn('יקר', { isNew: false, stage: 'objection', objectionCount: 2, turns: [{ role: 'assistant', text: 'עותק מודפס נוסף במתנה (שווי ₪290) בסגירה עד 2 באוקטובר' }] })
         expect(third.result.messages[0]).not.toContain('במתנה')
-        expect(third.result.messages[0]).toMatch(/רוצה שאפתח/)
+        expect(third.result.messages[0]).not.toMatch(/רוצה שאפתח|לשלוח קישור|מתחילים כאן/)
     })
 
     it('asks when to return without adding a concession to a customer pause', () => {

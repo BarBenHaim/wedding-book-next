@@ -93,7 +93,6 @@ describe('what is not a goodbye', () => {
 describe('wanting to order, in the plural', () => {
     it.each(['אנחנו רוצים להזמין', 'אנחנו רוצות להזמין'])('"%s" leads to the link', words => {
         const say = chat({ stage: 'offer_sent' })
-        expect(say(words).text).toContain('לשלוח קישור לתשלום?')
-        expect(say('כן').text).toContain(SALES_LINKS.page)
+        expect(say(words).text).toContain(SALES_LINKS.page)
     })
 })

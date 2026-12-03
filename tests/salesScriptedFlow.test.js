@@ -9,7 +9,9 @@ import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
 
 const PRODUCT = 'האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים ספר בכריכה קשה.'
 const SHOW = `הכי קל לראות: ${DEMO.link}`
-const OFFER = 'אפשר לפתוח את הספר כבר עכשיו ב-190 ₪, עם החזר מלא עד אישור ההדפסה, והקישור וה-QR יחכו לכם. לשלוח קישור לתשלום?'
+// 3.12 evening, the owner: after the date the bot gives one planning tip, it does not ask for payment.
+const TIP = 'אחרי ההזמנה מקבלים במייל שלט QR להדפסה וקישור לאורחים.'
+const DOOR = 'כשתרצו לפתוח את ספר הברכות, כתבו לי ואשלח קישור.'
 
 const library = Object.fromEntries(['book_bar_mitzvah', 'cover_personalised', 'book_open_spread', 'upload_screen']
     .map(key => [key, { kind: 'image', url: `https://media.test/${key}.jpg`, caption: key }]))
@@ -49,22 +51,23 @@ describe('the approved conversation', () => {
         expect([price.result.image, date.result.image]).toEqual([null, null])
     })
     it('gives the price in shekels and does not ask for the event again', () => {
-        expect(price.result.messages).toEqual(['990 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.\nהיום משלמים 190 ₪, ואת 800 ₪ הנוספים רק כשהספר מוכן ואישרתם אותו להדפסה.'])
+        expect(price.result.messages).toEqual(['990 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.\nהיום משלמים 190 ₪, ואת 800 ₪ הנוספים רק כשהספר מוכן ואישרתם אותו להדפסה.\n' + DOOR])
         expect(price.result.image).toBeNull()
     })
     it('congratulates on the event and asks the date, without the demo again', () => {
         expect(event.result.messages).toEqual(['מזל טוב! 🎉 מתי האירוע?'])
         expect(event.result.eventType).toBe('bar_mitzvah')
     })
-    it('answers the date with an offer and keeps the lead open', () => {
-        expect(date.result.messages).toEqual([`רשמתי. ${OFFER}`])
+    it('answers the date with what comes after ordering, no offer, and keeps the lead open', () => {
+        expect(date.result.messages).toEqual([`רשמתי. ${TIP}`])
+        expect(date.result.messages.join(' ')).not.toMatch(/לתשלום|190|₪/)
+        // The price was quoted earlier in this chat, so the stage stays "offer_sent".
         expect(date.result.stage).toBe('offer_sent')
         expect(date.result.customerDeferred).toBe(false)
     })
-    it('sends the payment page on a yes', () => {
-        expect(yes.decision.nextBestAction).toBe('send_payment_link')
-        expect(yes.text).toContain(SALES_LINKS.page)
-        expect(yes.text).toContain('990 ₪')
+    it('does not send the payment page on a plain yes, nothing asked for it', () => {
+        expect(yes.decision.nextBestAction).toBe('answer_then_qualify')
+        expect(yes.text).not.toContain(SALES_LINKS.page)
     })
     it('sends the demo once and no opening bundle after the first reply', () => {
         const all = [first, price, event, date, yes]

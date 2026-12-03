@@ -2,7 +2,7 @@
 // after our answer hears from us once, inside WhatsApp's 24 hours. Pure rules;
 // the sending is in leadNudge.js. The older follow-up ladder stays off.
 
-import { DEMO, SALES_LINKS } from './catalog'
+import { DEMO } from './catalog'
 import { detectSalesIntent, pricesStated } from './decisionPolicy'
 import { isTestPhone } from './leadsCore'
 
@@ -62,8 +62,7 @@ export function nudgeTexts(lead) {
         priced: [
             'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
             'אם יש שאלה על הספר, על המחיר או על ההזמנה, אני כאן.',
-            // The bot's own link: the page where the book is named, then paid.
-            `ואם נוח להתקדם, מתחילים כאן: ${SALES_LINKS.page}`,
+            // The owner, 3.12 evening: give help, no link to pay. The way to order comes when they ask.
         ].join('\n'),
         open: [
             'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
@@ -73,7 +72,7 @@ export function nudgeTexts(lead) {
     }
 }
 
-// Whoever has heard the price also gets the link that leads to payment.
+// Whoever has heard the price gets the check-in alone; whoever has not also gets the sample.
 export function nudgeMessage(lead) {
     const variant = pricesStated(lead) ? 'priced' : 'open'
     return { variant, text: nudgeTexts(lead)[variant] }

@@ -1,0 +1,88 @@
+// 3.12.2026 (evening), the owner: the bot gives value and does not push for payment.
+// The price answer states the price and ends with one soft line about opening the book;
+// the payment page and the question "לשלוח קישור לתשלום?" are not in it. Whoever asks to
+// order, how to start, or for the link gets the way to pay at once (the door).
+import { describe, expect, it } from 'vitest'
+import { buildDeterministicSalesReply, decideSalesTurn } from '@/lib/salesAgent/decisionPolicy'
+import { DEMO, SALES_LINKS } from '@/lib/salesAgent/catalog'
+
+const DOOR = 'כשתרצו לפתוח את ספר הברכות, כתבו לי ואשלח קישור.'
+const lead = (over = {}) => ({
+    isNew: false, stage: 'engaged', eventType: 'bar_mitzvah',
+    turns: [
+        { role: 'user', text: 'מעניין אותי ספר ברכות לבר מצווה' },
+        { role: 'assistant', text: `היי, מזל טוב! 🎉 הכי קל לראות: ${DEMO.link}\nמתי האירוע?` },
+    ],
+    ...over,
+})
+const answer = (over, incomingText = 'מה העלות של הספר?') => {
+    const known = lead(over)
+    const decision = decideSalesTurn({ lead: known, incomingText, todayISO: '2026-12-02' })
+    return buildDeterministicSalesReply({ parsed: {}, decision, lead: known, incomingText }) || ''
+}
+const text = reply => (Array.isArray(reply) ? reply.join('\n') : typeof reply === 'string' ? reply : (reply?.messages || []).join('\n'))
+const NO_PUSH = new RegExp(`מתחילים כאן|לשלוח קישור לתשלום|${SALES_LINKS.page.replace(/[.\/]/g, '\$&')}`)
+
+describe('the price answer', () => {
+    it('states the price, ends with one soft line, and does not push', () => {
+        const said = text(answer())
+        expect(said).toContain('990')
+        expect(said.trim().endsWith(DOOR)).toBe(true)
+        expect(said).not.toMatch(NO_PUSH)
+    })
+
+    it('puts the question about the event after the soft line when one is still open', () => {
+        const said = text(answer({ eventType: undefined, turns: [{ role: 'user', text: 'מעניין אותי' }, { role: 'assistant', text: 'היי 😊' }] }))
+        expect(said).toContain(DOOR)
+        expect(said.trim().endsWith('לאיזה אירוע זה?')).toBe(true)
+    })
+
+    it('says the soft line once in a chat', () => {
+        const turns = [...lead().turns, { role: 'user', text: 'כמה עולה' }, { role: 'assistant', text: `990 ₪ כולל משלוח.\n${DOOR}` }]
+        expect(text(answer({ turns }, 'כמה זה עולה שוב'))).not.toContain(DOOR)
+    })
+
+    it('stays plain for a lead who asked to continue later', () => {
+        const said = text(answer({ customerDeferred: true }, 'כמה עולה? נדבר בהמשך'))
+        expect(said).not.toMatch(NO_PUSH)
+        expect(said).not.toContain(DOOR)
+    })
+})
+
+describe('after the date', () => {
+    const afterDate = (type, incomingText = 'בעוד חודשיים') => {
+        const known = lead({ eventType: type, turns: [{ role: 'user', text: 'שלום' }, { role: 'assistant', text: type === 'birthday' ? 'מתי יום ההולדת?' : 'מתי האירוע?' }] })
+        const decision = decideSalesTurn({ lead: known, incomingText, todayISO: '2026-12-02' })
+        return { decision, said: text(buildDeterministicSalesReply({ parsed: {}, decision, lead: known, incomingText })) }
+    }
+    it('notes it and says what arrives after ordering, with no offer', () => {
+        const { decision, said } = afterDate('bar_mitzvah')
+        expect(decision.nextBestAction).toBe('offer_open')
+        expect(said).toBe('רשמתי. אחרי ההזמנה מקבלים במייל שלט QR להדפסה וקישור לאורחים.')
+    })
+    it('does not mention a QR sign to a birthday: nobody scans at a party', () => {
+        const { said } = afterDate('birthday')
+        expect(said).not.toContain('QR')
+        expect(said).toContain('קישור אחד')
+    })
+})
+
+describe('the door to ordering is always open', () => {
+    const reply = incomingText => {
+        const known = lead({ stage: 'offer_sent' })
+        const decision = decideSalesTurn({ lead: known, incomingText, todayISO: '2026-12-02' })
+        return { decision, said: text(buildDeterministicSalesReply({ parsed: {}, decision, lead: known, incomingText })) }
+    }
+    it.each(['איך מזמינים?', 'איך מתחילים?', 'מה עכשיו?', 'שלח לי קישור', 'אפשר לשלם עכשיו?', 'רוצה להזמין'])('"%s" gets the way to pay at once', words => {
+        const { decision, said } = reply(words)
+        expect(decision.nextBestAction).toBe('send_payment_link')
+        expect(said).toContain(SALES_LINKS.page)
+        expect(said).not.toContain('לשלוח קישור לתשלום?')
+    })
+    it('still answers a condition before the link: "רוצה להזמין אבל מתי זה מגיע?"', () => {
+        expect(reply('רוצה להזמין אבל מתי הספר מגיע?').decision.nextBestAction).toBe('answer')
+    })
+    it('does not turn "אפשר לשאול משהו על איך זה עובד?" into an order', () => {
+        expect(reply('איך זה עובד?').decision.nextBestAction).not.toBe('send_payment_link')
+    })
+})

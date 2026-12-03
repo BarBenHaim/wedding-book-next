@@ -2526,7 +2526,7 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         ['negative exit', 'לא תודה', 'closed_lost'],
         ['unverified policy', 'מה מדיניות הביטול?', 'handoff'],
         ['customer timing', 'לא עכשיו, אחזור אליכם', 'commit_later'],
-        ['package clarification', 'אני רוצה להזמין', 'engaged'],
+        ['order request', 'אני רוצה להזמין', 'ready_to_pay'],
         ['two-book scope', 'כמה יעלו שני ספרים', 'engaged'],
         ['question before checkout', 'רוצה להזמין אבל מתי הספר מגיע?', 'engaged'],
     ])('does not append an opening bundle after a first-message %s', async (_label, text, stage) => {
