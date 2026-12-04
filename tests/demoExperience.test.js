@@ -42,14 +42,15 @@ describe('the first answer to the ad button', () => {
         expect(decision.nextBestAction).toBe(lead.isNew ? 'first_touch' : 'show_workflow')
         return buildDeterministicSalesReply({ decision, lead, incomingText }).messages
     }
-    it('greets a new lead, says what the product is, links the demo and asks the date', () => {
+    it('greets a new lead, says what the product is, gives the offer and links the demo', () => {
         const [message, ...rest] = answer({ isNew: true })
         expect(rest).toEqual([])
         expect(message).toMatch(/^היי/)
         expect(message).toContain('QR')
         expect(message).toContain('כריכה קשה')
         expect(message).toContain(DEMO.link)
-        expect(message).toMatch(/מתי האירוע\?$/)
+        expect(message).toContain('690 ₪')
+        expect(message).not.toContain('?')
         expect(message.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
     })
     it('does not greet again in a running chat', () => {

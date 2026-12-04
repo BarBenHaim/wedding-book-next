@@ -648,9 +648,29 @@ function mentionsPrice(text) {
     return asksPrice(text) || /מחיר|עלות|כמה.{0,12}עולה/.test(normalizedText(text))
 }
 
+// 4.12.2026: the ad's ready-made first message already names the event ("מעניין אותי ספר ברכות לבר
+// מצווה"). Of 43 leads since 25.11, 19 wrote once and 30 wrote at most twice, and not one answered the
+// date question this reply used to end with. So a lead whose event is known gets the offer at once: the
+// price, the free first step, the example. Nothing to answer, nothing to type.
+function firstTouchOffer({ parsed, lead, incomingText }) {
+    const type = knownEvent({ parsed, lead, incomingText })
+    if (type === 'birthday') {
+        return ['היי 🙂 איזה רעיון יפה למתנה. כולם כותבים מהבית בקישור אחד, בלי מעמדים ובלי QR.',
+            `${price('printed')} ₪ כולל משלוח עד הבית: מתחילים בחינם, ומשלמים רק כשמאשרים להדפסה.`,
+            `פותחים כאן: ${FREE_START.link}`,
+            `אפשר לראות דוגמה: ${demoLinkFor(type)}`].join('\n')
+    }
+    const covered = standsWith(soldFor({ parsed, lead, incomingText })) ? 'מעמדים ומשלוח' : 'משלוח'
+    return ['היי, מזל טוב! 🎉 האורחים סורקים QR וכותבים ברכה, ואתם מקבלים ספר בכריכה קשה.',
+        `${price('printed')} ₪ כולל ${covered} עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מאושר.`,
+        `שלחו שם ותמונה ואכין כריכה לדוגמה, בחינם.`,
+        `הכי קל לראות: ${demoLinkFor(type)}`].join('\n')
+}
+
 // One message: what it is, the demo, one question.
 function firstTouchMessage({ parsed, lead, incomingText }) {
     const type = knownEvent({ parsed, lead, incomingText })
+    if (type && !mentionsPrice(incomingText)) return firstTouchOffer({ parsed, lead, incomingText })
     const about = mentionsPrice(incomingText)
         ? `הספר עולה ${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית: ${startsFree(type) ? 'מתחילים בחינם, ומשלמים רק כשהוא מוכן ואישרתם אותו להדפסה.' : `${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`}`
         : type === 'birthday' ? PRODUCT_BIRTHDAY : PRODUCT
