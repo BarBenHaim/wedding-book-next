@@ -79,7 +79,7 @@ describe('the approved conversation', () => {
 describe('other first messages', () => {
     it('greets the ad button, which names the event, with the offer and no question', () => {
         const { result, plan } = chat().say('מעניין אותי ספר ברכות לבר מצווה')
-        expect(result.messages).toEqual([`היי, מזל טוב! 🎉 האורחים סורקים QR וכותבים ברכה, ואתם מקבלים ספר בכריכה קשה.\n690 ₪ כולל מעמדים ומשלוח עד הבית: 90 ₪ היום, ו-600 ₪ רק כשהספר מאושר.\nשלחו שם ותמונה ואכין כריכה לדוגמה, בחינם.\n${SHOW}`])
+        expect(result.messages).toEqual([`היי, מזל טוב! 🎉 שלחו שם ותמונה של החוגג, ואכין בחינם כריכה לדוגמה. התמונה רק לדוגמה.\nהאורחים סורקים QR וכותבים ברכה, ואתם מקבלים ספר בכריכה קשה.\n690 ₪ כולל מעמדים ומשלוח: 90 ₪ היום, ו-600 ₪ רק כשהספר מאושר.\n${SHOW}`])
         expect(plan.mediaParts.map(part => part.key)).toEqual(['book_bar_mitzvah'])
     })
     it('answers a first price question with the price, the demo and the event question', () => {

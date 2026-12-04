@@ -661,9 +661,12 @@ function firstTouchOffer({ parsed, lead, incomingText }) {
             `אפשר לראות דוגמה: ${demoLinkFor(type)}`].join('\n')
     }
     const covered = standsWith(soldFor({ parsed, lead, incomingText })) ? 'מעמדים ומשלוח' : 'משלוח'
-    return ['היי, מזל טוב! 🎉 האורחים סורקים QR וכותבים ברכה, ואתם מקבלים ספר בכריכה קשה.',
-        `${price('printed')} ₪ כולל ${covered} עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מאושר.`,
-        `שלחו שם ותמונה ואכין כריכה לדוגמה, בחינם.`,
+    // 4.12.2026 evening, the owner: the leads who went furthest were the two who got a cover and a sign with
+    // their child's name; most others asked "how much" before they knew what they were buying. So the one ask
+    // comes first, as a statement (one question per reply): a name and a photo, for a free sample of their own.
+    return ['היי, מזל טוב! 🎉 שלחו שם ותמונה של החוגג, ואכין בחינם כריכה לדוגמה. התמונה רק לדוגמה.',
+        'האורחים סורקים QR וכותבים ברכה, ואתם מקבלים ספר בכריכה קשה.',
+        `${price('printed')} ₪ כולל ${covered}: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מאושר.`,
         `הכי קל לראות: ${demoLinkFor(type)}`].join('\n')
 }
 
