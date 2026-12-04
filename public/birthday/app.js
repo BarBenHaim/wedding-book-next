@@ -11,7 +11,7 @@
 
   /* One place for every figure on the page. */
   var CFG = {
-    total: 990, deposit: 190, balance: 800, copy: 290,
+    total: 690, deposit: 90, balance: 600, copy: 290,
     buy: 'https://weddingtales.co.il/checkout/?add-to-cart=6271&wt_dep=1',
     /* 3.12.2026: the buttons open WhatsApp, where the bot answers birthday leads with their own wording.
        Set toWhatsApp to false to put the name step and the checkout back. */
