@@ -17,7 +17,7 @@
 //    Splitting those into a second model call would double the cost and
 //    let the two answers disagree.
 
-import { BUSINESS, DEMO, DEPOSIT, SALES_LINKS, PACKAGES, ADDONS, CONCESSION, MEDIA, packagesFor, factsFor, standsEvent } from './catalog'
+import { BUSINESS, DEMO, DEPOSIT, SALES_LINKS, PACKAGES, ADDONS, CONCESSION, MEDIA, packagesFor, factsFor, standsEvent, FREE_START } from './catalog'
 import { eventTypeOf } from './eventType'
 import { findActiveVariant, shouldApplyOpening } from './experiments'
 import { journeyBlock, pickValueTip, LANGUAGE_RULES } from './journey'
@@ -164,6 +164,7 @@ ${renderPackages(eventType)}
 
 ## ההצעה והצעד הבא (4.12.2026, החלטת הבעלים)
 ההצעה: ${ils(PACKAGES.find(p => p.id === 'printed')?.price || 0)} הכול כלול, ולא נדרש כסף כדי להתחיל. הצעד הראשון הוא כריכה אישית לדוגמה, בחינם ובלי התחייבות: הליד שולח שם החוגג/ת ותמונה, ובעל העסק חוזר אליו עם כריכה מוכנה. רק אם אהבו, משלמים מקדמה של ${ils(DEPOSIT.amount)}, ועד אישור ההדפסה אפשר לקבל החזר מלא.
+- יום הולדת הוא היוצא מן הכלל: אין בו מעמדים ואין כריכה לדוגמה, והצעד הראשון הוא לפתוח את הספר בחינם ובלי כרטיס אשראי בקישור ${FREE_START.link}. כל המשפחה והחברים כותבים, ומשלמים את המחיר המלא רק כשהמשפחה אישרה את הספר להדפסה. ליום הולדת לא מציעים מקדמה ולא כריכה לדוגמה.
 - מציעים את הכריכה לדוגמה פעם אחת בלבד, אחרי שענית על מה ששאלו. זה הצעד היחיד שמבקשים, בלי לחץ ובלי להזכיר תשלום.
 - כשהליד שולח שם ותמונה: מאשרים בשורה אחת שהתקבל, ואומרים שחוזרים אליו עם כריכה. לא מבטיחים שעה מדויקת ולא מבטיחים עיצוב מסוים.
 - אם שאלו על המחיר: אומרים את המחיר והמקדמה, ובהמשך מציעים את הכריכה לדוגמה. אין להוריד מחיר נוסף או להמציא מבצע.

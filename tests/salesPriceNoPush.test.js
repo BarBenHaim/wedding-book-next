@@ -123,7 +123,7 @@ describe('the free cover is asked for in the right words for the event', () => {
     it('asks a brit lead for the baby', () => {
         expect(said('brit')).toContain('שם ותמונה של התינוק')
     })
-    it('keeps the generic words for a bar mitzvah, a birthday and the rest', () => {
-        for (const type of ['bar_mitzvah', 'birthday', 'other']) expect(said(type), type).toContain('שם ותמונה של החוגג/ת')
+    it('keeps the generic words for a bar mitzvah, a bat mitzvah and the rest', () => {
+        for (const type of ['bar_mitzvah', 'bat_mitzvah', 'other']) expect(said(type), type).toContain('שם ותמונה של החוגג/ת')
     })
 })

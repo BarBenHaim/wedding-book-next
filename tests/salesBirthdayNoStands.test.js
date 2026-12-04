@@ -18,9 +18,33 @@ describe('a birthday book comes without stands', () => {
     it('says the price without them', () => {
         const quote = reply('כמה זה עולה?')
         expect(quote).toContain('690 ₪ כולל משלוח עד הבית.')
-        expect(quote).toContain('90 ₪')
+        expect(quote).toContain('מתחילים בחינם')
+        expect(quote).not.toMatch(/מקדמה|90 ₪ היום|600/)
         expect(quote).not.toContain('מעמד')
     })
+
+    // 4.12.2026: a birthday opens free, on the start page; the cover sample is for the other events.
+    it('opens the book free for a birthday and sends the start page, not a sample cover', () => {
+        const quote = reply('כמה זה עולה?')
+        expect(quote).toContain('https://app.weddingtales.co.il/start')
+        expect(quote).toContain('משלמים רק כשהספר מוכן')
+        expect(quote).toContain('כשתרצו להזמין הדפסה, כתבו לי.')
+        expect(quote).not.toContain('כריכה לדוגמה')
+        expect(quote.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
+    })
+
+    it('says the start page once in a chat', () => {
+        const turns = [{ role: 'user', text: 'כמה זה עולה?' }, { role: 'assistant', text: 'x\nכשתרצו להזמין הדפסה, כתבו לי.' }]
+        expect(reply('כמה זה עולה שוב?', { ...BIRTHDAY, turns })).not.toContain('פותחים את הספר כאן')
+    })
+
+    it('still gives the other events the deposit and the cover sample', () => {
+        const quote = reply('כמה זה עולה?', { ...BIRTHDAY, eventType: 'bar_mitzvah' })
+        expect(quote).toContain('90 ₪')
+        expect(quote).toContain('כריכה לדוגמה')
+        expect(quote).not.toContain('app.weddingtales.co.il/start')
+    })
+
 
     it('says the first price without them, when the first message names the birthday', () => {
         const first = reply('כמה עולה ספר ליום הולדת?', { isNew: true, stage: 'new', turns: [] })

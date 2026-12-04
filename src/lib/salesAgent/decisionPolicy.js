@@ -2,7 +2,7 @@
 // move. This policy turns the current message and durable lead facts into
 // one small, testable instruction before any provider is called.
 
-import { PACKAGES, standsWith, standsEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, proofLine } from './catalog'
+import { PACKAGES, standsWith, standsEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, startsFree, proofLine } from './catalog'
 import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
 import { isCustomerDeferral, customerWillReturn, applyCustomerTiming } from './journeyMemory'
@@ -46,7 +46,10 @@ const isOrderRequest = text => ORDER_REQUEST.test(text)
 const DOOR_WHO = { wedding: 'שם ותמונה של החתן והכלה', brit: 'שם ותמונה של התינוק' }
 const doorLine = type => `אפשר לראות איך זה ייראה אצלכם: שלחו ${DOOR_WHO[type] || 'שם ותמונה של החוגג/ת'} ואכין כריכה לדוגמה, בחינם ובלי התחייבות.
 כשתרצו להזמין, כתבו לי.`
-const DOOR_ASKED = /כשתרצו\s+להזמין,\s+כתבו\s+לי/
+const DOOR_ASKED = /כשתרצו\s+להזמין(?:\s+הדפסה)?,\s+כתבו\s+לי/
+// A birthday starts free (catalog.startsFree): the book opens on the start page, nothing is paid until the
+// family approves it for print. The cover sample is for the other events.
+const freeStartDoor = () => `פותחים את הספר כאן: ${FREE_START.link}\nכשתרצו להזמין הדפסה, כתבו לי.`
 // A time, not a topic: "משנה" and "ראשון" alone are not one.
 const TIME_WORDS = /(?:^|[\s,])(?:ב|ו|ל)?(?:עוד\s+)?(?:חצי\s+שנה|שנה|שנתיים|חודשיים|חודשים|חודש|שבועיים|שבועות|שבוע|ימים|מחר|ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|קיץ|חורף|אביב|סתיו|פסח|סוכות|חנוכה|שבועות)(?=$|[\s,.!])|\d{1,2}[./]\d{1,2}/
 function asked(lead, pattern) {
@@ -590,8 +593,10 @@ const price = id => PACKAGES.find(p => p.id === id)?.price || 0
 // is ready and approved for print. Kept short on purpose: the offer is this
 // line plus an event line plus the close, and all of it has to fit one
 // 260-char bubble, or the close is what gets clipped.
-const DEPOSIT_TERMS = () => `${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה`
-const PRICE_LINE = eventType => `ספר מודפס בכריכה קשה${standsWith(eventType) ? ' ומעמדים מוכנים' : ''}, עד הבית, ${price('printed')} ₪: ${DEPOSIT_TERMS()}.`
+const DEPOSIT_TERMS = eventType => (startsFree(eventType)
+    ? 'מתחילים בחינם, ומשלמים רק כשהספר מוכן ומאושר להדפסה'
+    : `${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה`)
+const PRICE_LINE = eventType => `ספר מודפס בכריכה קשה${standsWith(eventType) ? ' ומעמדים מוכנים' : ''}, עד הבית, ${price('printed')} ₪: ${DEPOSIT_TERMS(eventType)}.`
 // What the price covers; a birthday comes without stands (catalog.standsWith).
 const COVERED = eventType => (standsWith(eventType) ? 'מעמדים מוכנים לאירוע ומשלוח' : 'משלוח')
 const soldFor = ({ parsed, lead, incomingText }) => standsEvent(lead?.eventType, eventTypeOf(incomingText), parsed?.eventType)
@@ -647,7 +652,7 @@ function mentionsPrice(text) {
 function firstTouchMessage({ parsed, lead, incomingText }) {
     const type = knownEvent({ parsed, lead, incomingText })
     const about = mentionsPrice(incomingText)
-        ? `הספר עולה ${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`
+        ? `הספר עולה ${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית: ${startsFree(type) ? 'מתחילים בחינם, ומשלמים רק כשהוא מוכן ואישרתם אותו להדפסה.' : `${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`}`
         : type === 'birthday' ? PRODUCT_BIRTHDAY : PRODUCT
     const question = !type ? 'לאיזה אירוע זה?' : dateIsKnown({ parsed, lead, incomingText }) ? '' : dateQuestion(type)
     const size = /גודל|מידות/.test(normalizedText(incomingText)) ? ' הספר בגודל 22x22 ס״מ.' : ''
@@ -666,10 +671,14 @@ function nextQuestion({ parsed, lead, incomingText }) {
 
 function quotePriceMessage({ parsed, lead, incomingText }) {
     const deferred = isCustomerDeferral(incomingText) || lead.customerDeferred === true
+    const type = knownEvent({ parsed, lead, incomingText })
+    const free = startsFree(type)
     return [
         `${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית.`,
-        `היום משלמים ${DEPOSIT.amount} ₪, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.`,
-        deferred ? 'נוכל להמשיך בזמן שמתאים לכם.' : (asked(lead, DOOR_ASKED) ? '' : doorLine(knownEvent({ parsed, lead, incomingText }))),
+        free
+            ? 'מתחילים בחינם, בלי כרטיס אשראי, ומשלמים רק כשהספר מוכן ואישרתם אותו להדפסה.'
+            : `היום משלמים ${DEPOSIT.amount} ₪, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.`,
+        deferred ? 'נוכל להמשיך בזמן שמתאים לכם.' : (asked(lead, DOOR_ASKED) ? '' : (free ? freeStartDoor() : doorLine(type))),
         deferred ? '' : nextQuestion({ parsed, lead, incomingText }),
     ].filter(Boolean).join('\n')
 }

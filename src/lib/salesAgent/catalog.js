@@ -27,6 +27,12 @@ export const SALES_LINKS = Object.freeze({
     depositCheckout: 'https://weddingtales.co.il/checkout/?add-to-cart=6271&wt_dep=1',
 })
 
+// 4.12.2026 (the owner), birthday only: the book opens free, with no card, on the app's own start page.
+// Everyone writes; payment (the 690) comes only when the family approves the book for print. A birthday has
+// no stands and nothing ships before print, so nothing is spent before then. One constant, one address.
+export const FREE_START = Object.freeze({ link: 'https://app.weddingtales.co.il/start' })
+export const startsFree = eventType => eventType === 'birthday'
+
 // The printed book is paid in two steps: a deposit today, the balance only
 // when the book is ready and the customer approved it for print. The total
 // is 690 (since 4.12.2026, was 990). Full refund until print approval. After payment everything is
@@ -155,9 +161,10 @@ export const FACTS = [
 export const packagesFor = eventType => (standsWith(eventType)
     ? PACKAGES
     : PACKAGES.map(p => ({ ...p, includes: p.includes.filter(line => !line.startsWith('מעמדים')) })))
+const FREE_START_FACT = `ליום הולדת אפשר להתחיל בחינם ובלי כרטיס אשראי: פותחים את הספר כאן ${FREE_START.link}, כל המשפחה והחברים כותבים ברכה ומוסיפים תמונה, ומשלמים ${PACKAGES[0].price} ₪ רק כשהספר מוכן והמשפחה אישרה אותו להדפסה.`
 export const factsFor = eventType => (standsWith(eventType)
     ? FACTS
-    : FACTS.map(fact => (fact === STANDS_FACT ? NO_STANDS_FACT : fact)))
+    : [...FACTS.map(fact => (fact === STANDS_FACT ? NO_STANDS_FACT : fact)), ...(startsFree(eventType) ? [FREE_START_FACT] : [])])
 
 // ── Images the agent is allowed to send ─────────────────────────────
 //
