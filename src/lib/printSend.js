@@ -126,7 +126,11 @@ export function createPrintSendHandlers(deps) {
         },
 
         // Step 2: the file is there; mail the printer a link, copy the owner.
-        async send({ objectPath, summary } = {}, { by } = {}) {
+        // mode 'mail' (default): we mail the printer from the system address, owner in copy.
+        // mode 'compose': nothing is sent. The link is made and the finished text is
+        // handed back, so the owner can send it from his own mailbox (the window opens
+        // Gmail with it filled in). Same record, same link, same rules.
+        async send({ objectPath, summary, mode } = {}, { by } = {}) {
             const match = OBJECT_PATH.exec(String(objectPath || ''))
             if (!match) throw new PrintSendError('BAD_OBJECT')
             const [, weddingId, , filename] = match
@@ -159,6 +163,9 @@ export function createPrintSendHandlers(deps) {
                 downloads: 0,
             })
             const mail = buildPrintMail({ summary, link, bytes, owner: deps.owner, now: new Date(now()) })
+            if (mode === 'compose') {
+                return { ok: true, mode: 'compose', to: SUPPLIER.email, owner: deps.owner, bytes, linkDays: LINK_DAYS, link, subject: mail.subject, text: mail.text }
+            }
             try {
                 await deps.sendMail({
                     from: deps.mailFrom,

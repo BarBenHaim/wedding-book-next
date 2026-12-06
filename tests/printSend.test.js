@@ -127,6 +127,33 @@ describe('send: the mail to the printer', () => {
     })
 })
 
+describe('send from the owner\'s own mailbox', () => {
+    it('sends nothing, but makes the link and hands back the finished message', async () => {
+        const { handlers, sent, logged, deps } = setup()
+        const out = await handlers.send({ objectPath: PATH, summary: SUMMARY, mode: 'compose' }, { by: OWNER })
+        expect(sent).toEqual([])
+        expect(out).toMatchObject({ ok: true, mode: 'compose', to: 'shay@top-album.co.il', owner: OWNER, link: 'https://app.test/api/print-download/abcdef0123456789abcdef01' })
+        expect(out.subject).toBe('קבצים להדפסה: ספר הברכות של דליה')
+        expect(out.text).toContain(out.link)
+        // the link is a real one: recorded, and it opens
+        expect(logged).toHaveLength(1)
+        expect(await handlers.download('abcdef0123456789abcdef01')).toContain('https://storage.test/get/')
+        expect(deps.signRead).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the same checks: no file, no link', async () => {
+        const { handlers, logged } = setup({ exists: false })
+        await expect(handlers.send({ objectPath: PATH, summary: SUMMARY, mode: 'compose' })).rejects.toMatchObject({ code: 'NOT_UPLOADED' })
+        expect(logged).toEqual([])
+    })
+
+    it('treats any other mode as the normal mail', async () => {
+        const { handlers, sent } = setup()
+        await handlers.send({ objectPath: PATH, summary: SUMMARY, mode: 'whatever' })
+        expect(sent).toHaveLength(1)
+    })
+})
+
 describe('download: the printer opens the link', () => {
     const ID = 'abcdef0123456789abcdef01'
 
