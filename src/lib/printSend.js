@@ -18,8 +18,13 @@ import { SUPPLIER } from '@/lib/printSpecs'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
-// Google's v4 signed addresses live 7 days at most.
-export const LINK_DAYS = 7
+// How long the printer's link works. The link in the mail is our own short
+// address (/api/print-download/<id>); each click signs a fresh Storage address
+// for a few minutes, so the link can live longer than Google's 7-day ceiling
+// and can be stopped by deleting its record.
+export const LINK_DAYS = 14
+const DOWNLOAD_ID = /^[a-f0-9]{24}$/
+const FRESH_MS = 10 * 60 * 1000
 export const MAX_ZIP_BYTES = 1024 * 1024 * 1024
 export const MIN_ZIP_BYTES = 1024
 
@@ -99,7 +104,8 @@ ${rows.map(([key, value]) => `<tr><td style="padding: 3px 0 3px 18px; color: #7a
 }
 
 // deps: fileForPath(path), signWrite(file, {contentType, expires}), signRead(file, {expires}),
-//       sendMail(message), logSend(record), randomId(), now(), mailFrom, owner
+//       sendMail(message), saveSend(id, record), readSend(id), touchSend(id, patch),
+//       randomId(), now(), mailFrom, owner, baseUrl
 export function createPrintSendHandlers(deps) {
     const now = () => deps.now()
 
@@ -132,20 +138,15 @@ export function createPrintSendHandlers(deps) {
             if (bytes < MIN_ZIP_BYTES) throw new PrintSendError('EMPTY_FILE', 409)
             if (bytes > MAX_ZIP_BYTES) throw new PrintSendError('TOO_BIG', 413)
 
-            const link = await deps.signRead(file, { expires: now() + LINK_DAYS * DAY_MS - HOUR_MS })
-            if (typeof link !== 'string' || !link.startsWith('https://')) throw new PrintSendError('SIGNING_FAILED', 500)
+            // The link is ours and short. Mail from a free Gmail address with a
+            // 700-character storage address in it is what Microsoft 365 files as junk.
+            const downloadId = deps.randomId()
+            const link = `${deps.baseUrl}/api/print-download/${downloadId}`
+            const expiresAt = new Date(now() + LINK_DAYS * DAY_MS).toISOString()
 
-            const mail = buildPrintMail({ summary, link, bytes, owner: deps.owner, now: new Date(now()) })
-            await deps.sendMail({
-                from: deps.mailFrom,
-                to: SUPPLIER.email,
-                cc: deps.owner,
-                replyTo: deps.owner,
-                subject: mail.subject,
-                text: mail.text,
-                html: mail.html,
-            })
-            await deps.logSend({
+            // The record comes first, so the link works the moment the mail lands.
+            // If the mail fails the record is closed again: a link nobody got.
+            await deps.saveSend(downloadId, {
                 weddingId,
                 objectPath,
                 filename,
@@ -154,8 +155,43 @@ export function createPrintSendHandlers(deps) {
                 supplier: SUPPLIER.id,
                 by: by || null,
                 sentAt: new Date(now()).toISOString(),
+                expiresAt,
+                downloads: 0,
             })
-            return { ok: true, to: SUPPLIER.email, cc: deps.owner, bytes, linkDays: LINK_DAYS }
+            const mail = buildPrintMail({ summary, link, bytes, owner: deps.owner, now: new Date(now()) })
+            try {
+                await deps.sendMail({
+                    from: deps.mailFrom,
+                    to: SUPPLIER.email,
+                    cc: deps.owner,
+                    replyTo: deps.owner,
+                    subject: mail.subject,
+                    text: mail.text,
+                    html: mail.html,
+                })
+            } catch (err) {
+                await deps.touchSend(downloadId, { expiresAt: new Date(0).toISOString(), failed: true }).catch(() => {})
+                throw err
+            }
+            return { ok: true, to: SUPPLIER.email, cc: deps.owner, bytes, linkDays: LINK_DAYS, link }
+        },
+
+        // The printer (or anyone holding the link) opens it: a Storage address
+        // that works for ten minutes, or null when the link is unknown or over.
+        // The id is the only key, 96 random bits, so it is never guessed.
+        async download(id) {
+            if (!DOWNLOAD_ID.test(String(id || ''))) return null
+            const record = await deps.readSend(id)
+            if (!record || !record.objectPath || !OBJECT_PATH.test(record.objectPath)) return null
+            if (!record.expiresAt || Date.parse(record.expiresAt) <= now()) return null
+            const file = deps.fileForPath(record.objectPath)
+            const [exists] = await file.exists()
+            if (!exists) return null
+            const url = await deps.signRead(file, { expires: now() + FRESH_MS })
+            if (typeof url !== 'string' || !url.startsWith('https://')) return null
+            // so the owner can see that the printer did open it
+            await deps.touchSend(id, { downloads: (Number(record.downloads) || 0) + 1, lastDownloadAt: new Date(now()).toISOString() })
+            return url
         },
     }
 }

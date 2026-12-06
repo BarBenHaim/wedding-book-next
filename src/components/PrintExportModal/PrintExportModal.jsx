@@ -34,7 +34,7 @@ import {
     BOOK_TYPES, PAGE_MIN, PAGE_STEP, SUPPLIER, maxPagesFor, printSpec, sizeLabel, sizesFor, typeById,
 } from '@/lib/printSpecs'
 import {
-    AlertTriangle, CheckCircle2, Check, Download, FileArchive, Info, Loader2, Minus, Plus, Printer, Send, X,
+    AlertTriangle, CheckCircle2, Check, Copy, Download, FileArchive, Info, Loader2, Minus, Plus, Printer, Send, X,
 } from 'lucide-react'
 import BookTypeArt, { CoverDiagram } from './BookTypeArt'
 
@@ -268,6 +268,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     const [progress, setProgress] = useState({ done: 0, total: 0, label: '' })
     const [done, setDone] = useState(false)
     const [downloaded, setDownloaded] = useState(false)
+    const [copied, setCopied] = useState(false)
     // the quick send: idle | uploading | mailing | sent | error
     const [send, setSend] = useState({ phase: 'idle', pct: 0, msg: '' })
     const [error, setError] = useState('')
@@ -604,6 +605,17 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
         setDownloaded(true)
     }
 
+    // For when the mail lands in the printer's junk folder: the same link, to paste into WhatsApp.
+    const copyLink = async () => {
+        if (!send.link) return
+        try {
+            await navigator.clipboard.writeText(send.link)
+            setCopied(true)
+        } catch {
+            window.prompt('העתק את הקישור:', send.link)
+        }
+    }
+
     // The ZIP is too big to attach (a 64-page book is about 100 MB), so it goes
     // to Storage and the printer gets a download link by e-mail, the owner a copy.
     const sendBuilt = async () => {
@@ -615,7 +627,8 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
             await putFile(prepared.uploadUrl, built.blob, prepared.contentType, fraction => setSend({ phase: 'uploading', pct: Math.round(fraction * 100), msg: '' }))
             setSend({ phase: 'mailing', pct: 100, msg: '' })
             const sent = await callPrintSend({ action: 'send', objectPath: prepared.objectPath, summary: built.summary })
-            setSend({ phase: 'sent', pct: 100, msg: '', to: sent.to, linkDays: sent.linkDays })
+            setSend({ phase: 'sent', pct: 100, msg: '', to: sent.to, linkDays: sent.linkDays, link: sent.link })
+            setCopied(false)
         } catch (err) {
             console.error('[print-send] failed', err)
             setSend({ phase: 'error', pct: 0, msg: err?.message || 'השליחה נכשלה' })
@@ -885,7 +898,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                 </p>
                                 <p className='text-[12px] leading-relaxed' style={{ color: send.phase === 'error' ? '#b32424' : '#7a6a52' }}>
                                     {send.phase === 'sent'
-                                        ? <>קישור להורדה נשלח אל <bdi dir='ltr'>{send.to}</bdi>, ועותק של המייל הגיע אליך. הקישור תקף {send.linkDays} ימים.</>
+                                        ? <>קישור להורדה נשלח אל <bdi dir='ltr'>{send.to}</bdi>, ועותק של המייל הגיע אליך. הקישור תקף {send.linkDays} ימים. אם הוא לא הגיע, בדוק שם בג'אנק, או העתק את הקישור ושלח בוואטסאפ.</>
                                         : send.phase === 'error'
                                             ? `${send.msg}. החבילה עדיין אצלך בדפדפן, אפשר לנסות שוב בלי להכין מחדש.`
                                             : sending
@@ -898,6 +911,11 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                     </div>
                                 )}
                             </div>
+                            {send.phase === 'sent' && send.link && (
+                                <button type='button' onClick={copyLink} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]' style={{ border: '1px solid #e1cd96' }}>
+                                    {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'הקישור הועתק' : 'העתק קישור'}
+                                </button>
+                            )}
                             {!sending && send.phase !== 'sent' && builtRef.current && (
                                 <button type='button' onClick={sendBuilt} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-bold text-[#fbeed0] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}>
                                     <Send size={14} /> {send.phase === 'error' ? 'נסה לשלוח שוב' : `שלח ל${SUPPLIER.name}`}

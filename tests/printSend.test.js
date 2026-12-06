@@ -11,6 +11,8 @@ const OWNER = 'owner@example.test'
 function setup({ exists = true, size = 90 * 1024 * 1024 } = {}) {
     const sent = []
     const logged = []
+    const touched = []
+    const store = new Map()
     const files = []
     const deps = {
         fileForPath: path => {
@@ -25,13 +27,16 @@ function setup({ exists = true, size = 90 * 1024 * 1024 } = {}) {
         signWrite: vi.fn(async (file, { contentType, expires }) => `https://storage.test/put/${file.path}?type=${contentType}&exp=${expires}`),
         signRead: vi.fn(async (file, { expires }) => `https://storage.test/get/${file.path}?exp=${expires}`),
         sendMail: async message => { sent.push(message) },
-        logSend: async record => { logged.push(record) },
+        saveSend: async (id, record) => { logged.push({ id, ...record }); store.set(id, record) },
+        readSend: async id => store.get(id) || null,
+        touchSend: async (id, patch) => { touched.push({ id, ...patch }); store.set(id, { ...(store.get(id) || {}), ...patch }) },
         randomId: () => 'abcdef0123456789abcdef01',
         now: () => NOW,
         mailFrom: '"Wedding Tales" <mail@example.test>',
         owner: OWNER,
+        baseUrl: 'https://app.test',
     }
-    return { handlers: createPrintSendHandlers(deps), deps, sent, logged }
+    return { handlers: createPrintSendHandlers(deps), deps, sent, logged, touched, store }
 }
 
 const PATH = 'print-sends/evt12345/abcdef0123456789abcdef01/print-Dalia-hard-20x20-64p-pages.zip'
@@ -67,16 +72,17 @@ describe('prepare: the address the browser uploads to', () => {
 })
 
 describe('send: the mail to the printer', () => {
-    it('mails the printer a 7-day link and copies the owner', async () => {
+    it('mails the printer a short link of ours and copies the owner', async () => {
         const { handlers, sent, logged, deps } = setup()
         const out = await handlers.send({ objectPath: PATH, summary: SUMMARY }, { by: OWNER })
-        expect(out).toMatchObject({ ok: true, to: 'shay@top-album.co.il', cc: OWNER, linkDays: LINK_DAYS })
+        expect(out).toMatchObject({ ok: true, to: 'shay@top-album.co.il', cc: OWNER, linkDays: LINK_DAYS, link: 'https://app.test/api/print-download/abcdef0123456789abcdef01' })
         expect(sent).toHaveLength(1)
         expect(sent[0]).toMatchObject({ to: 'shay@top-album.co.il', cc: OWNER, replyTo: OWNER })
-        expect(sent[0].text).toContain(`https://storage.test/get/${PATH}`)
-        // the link must not outlive Google's 7-day ceiling
-        expect(deps.signRead.mock.calls[0][1].expires).toBeLessThan(NOW + 7 * 24 * 60 * 60 * 1000)
-        expect(logged).toEqual([expect.objectContaining({ weddingId: 'evt12345', to: 'shay@top-album.co.il', supplier: 'top-print', by: OWNER, bytes: 90 * 1024 * 1024 })])
+        // no storage address in the mail: it is short, and it is on our domain
+        expect(sent[0].text).toContain('https://app.test/api/print-download/abcdef0123456789abcdef01')
+        expect(sent[0].text).not.toContain('storage.test')
+        expect(deps.signRead).not.toHaveBeenCalled()
+        expect(logged).toEqual([expect.objectContaining({ id: 'abcdef0123456789abcdef01', weddingId: 'evt12345', to: 'shay@top-album.co.il', supplier: 'top-print', by: OWNER, bytes: 90 * 1024 * 1024, downloads: 0, expiresAt: new Date(NOW + LINK_DAYS * 86400000).toISOString() })])
     })
 
     it('only ever writes to the printer, whatever the request holds', async () => {
@@ -110,13 +116,50 @@ describe('send: the mail to the printer', () => {
         expect(sent).toEqual([])
     })
 
-    it('does not log a send whose mail failed', async () => {
-        const { handlers, deps, logged } = setup()
+    it('closes the link again when the mail failed', async () => {
+        const { deps, touched, store } = setup()
         deps.sendMail = async () => { throw new Error('smtp down') }
         const failing = createPrintSendHandlers(deps)
         await expect(failing.send({ objectPath: PATH, summary: SUMMARY })).rejects.toThrow('smtp down')
-        expect(logged).toEqual([])
+        expect(touched).toEqual([expect.objectContaining({ failed: true })])
+        expect(await failing.download('abcdef0123456789abcdef01')).toBeNull()
+        expect(store.size).toBe(1)
+    })
+})
+
+describe('download: the printer opens the link', () => {
+    const ID = 'abcdef0123456789abcdef01'
+
+    it('signs a ten-minute storage address and counts the open', async () => {
+        const { handlers, deps, touched } = setup()
+        await handlers.send({ objectPath: PATH, summary: SUMMARY }, { by: OWNER })
+        const url = await handlers.download(ID)
+        expect(url).toBe(`https://storage.test/get/${PATH}?exp=${NOW + 10 * 60 * 1000}`)
+        expect(deps.signRead).toHaveBeenCalledTimes(1)
+        expect(touched).toEqual([expect.objectContaining({ id: ID, downloads: 1 })])
+    })
+
+    it('stops working after the link days', async () => {
+        const { handlers, deps } = setup()
+        await handlers.send({ objectPath: PATH, summary: SUMMARY })
+        deps.now = () => NOW + (LINK_DAYS * 24 + 1) * 60 * 60 * 1000
+        expect(await handlers.download(ID)).toBeNull()
+    })
+
+    it.each([['an unknown id', 'ffffffffffffffffffffffff'], ['a short id', 'abc'], ['a path', '../x'], ['nothing', undefined]])('answers nothing for %s', async (_name, id) => {
+        const { handlers, deps } = setup()
+        expect(await handlers.download(id)).toBeNull()
+        expect(deps.signRead).not.toHaveBeenCalled()
+    })
+
+    it('answers nothing when the file has gone from Storage', async () => {
+        const { handlers, deps } = setup()
+        await handlers.send({ objectPath: PATH, summary: SUMMARY })
+        const gone = setup({ exists: false })
+        await gone.deps.saveSend(ID, { objectPath: PATH, expiresAt: new Date(NOW + 1e9).toISOString() })
+        expect(await createPrintSendHandlers(gone.deps).download(ID)).toBeNull()
         expect(handlers).toBeTruthy()
+        expect(deps).toBeTruthy()
     })
 })
 

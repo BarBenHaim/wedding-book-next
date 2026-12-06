@@ -6,33 +6,18 @@
 // The print window's "send to the printer" button. The browser builds the ZIP,
 // PUTs it to the signed address `prepare` gives (the same way the sales media
 // is uploaded, so the bucket's CORS already allows it), then calls `send`,
-// which mails the printer a download link. The logic is in lib/printSend.js.
+// which mails the printer a short download link (our own address, see
+// /api/print-download). The logic is in lib/printSend.js.
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 30
 
 import { NextResponse } from 'next/server'
-import nodemailer from 'nodemailer'
-import { randomBytes } from 'node:crypto'
-import { adminAuth, adminDb, adminStorage } from '@/lib/firebaseAdmin'
-import { isSuperAdmin, PRIMARY_ADMIN_EMAIL } from '@/lib/superAdmin'
-import { createPrintSendHandlers, PrintSendError } from '@/lib/printSend'
-
-const handlers = createPrintSendHandlers({
-    fileForPath: path => adminStorage.bucket().file(path),
-    signWrite: async (file, { contentType, expires }) => (await file.getSignedUrl({ version: 'v4', action: 'write', expires, contentType }))[0],
-    signRead: async (file, { expires }) => (await file.getSignedUrl({ version: 'v4', action: 'read', expires }))[0],
-    sendMail: message => nodemailer.createTransport({
-        service: 'gmail',
-        auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASS },
-    }).sendMail(message),
-    logSend: record => adminDb.collection('printSends').add(record),
-    randomId: () => randomBytes(12).toString('hex'),
-    now: () => Date.now(),
-    mailFrom: `"Wedding Tales" <${process.env.MAIL_USER}>`,
-    owner: PRIMARY_ADMIN_EMAIL,
-})
+import { adminAuth } from '@/lib/firebaseAdmin'
+import { isSuperAdmin } from '@/lib/superAdmin'
+import { PrintSendError } from '@/lib/printSend'
+import { printSendHandlers as handlers } from '@/lib/printSendServer'
 
 const MESSAGES = {
     BAD_EVENT: 'מזהה האירוע לא תקין',
