@@ -81,6 +81,9 @@ describe('send: the mail to the printer', () => {
         // no storage address in the mail: it is short, and it is on our domain
         expect(sent[0].text).toContain('https://app.test/api/print-download/abcdef0123456789abcdef01')
         expect(sent[0].text).not.toContain('storage.test')
+        // the window can offer the same finished text to copy
+        expect(out.text).toBe(sent[0].text)
+        expect(out.subject).toBe(sent[0].subject)
         expect(deps.signRead).not.toHaveBeenCalled()
         expect(logged).toEqual([expect.objectContaining({ id: 'abcdef0123456789abcdef01', weddingId: 'evt12345', to: 'shay@top-album.co.il', supplier: 'top-print', by: OWNER, bytes: 90 * 1024 * 1024, downloads: 0, expiresAt: new Date(NOW + LINK_DAYS * 86400000).toISOString() })])
     })

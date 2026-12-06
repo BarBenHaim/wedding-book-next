@@ -180,7 +180,7 @@ export function createPrintSendHandlers(deps) {
                 await deps.touchSend(downloadId, { expiresAt: new Date(0).toISOString(), failed: true }).catch(() => {})
                 throw err
             }
-            return { ok: true, to: SUPPLIER.email, cc: deps.owner, bytes, linkDays: LINK_DAYS, link }
+            return { ok: true, to: SUPPLIER.email, cc: deps.owner, bytes, linkDays: LINK_DAYS, link, subject: mail.subject, text: mail.text }
         },
 
         // The printer (or anyone holding the link) opens it: a Storage address

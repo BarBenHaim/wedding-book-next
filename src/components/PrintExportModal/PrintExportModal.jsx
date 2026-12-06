@@ -217,7 +217,7 @@ function ReadyBanner({ verdict, checks, blessings, pageCount, startNote }) {
 function SenderToggle({ value, onChange, disabled, owner }) {
     const options = [
         { id: 'system', label: 'אוטומטי', hint: 'נשלח מהמערכת (wedtales4u@gmail.com)' },
-        { id: 'me', label: 'מהמייל שלי', hint: `נפתח ג'ימייל${owner ? ` של ${owner}` : ''}, ואתה לוחץ שליחה` },
+        { id: 'me', label: 'מהמייל שלי', hint: `הודעה מוכנה: נפתח ג'ימייל${owner ? ` של ${owner}` : ''}, או להעתקה למייל חדש` },
     ]
     return (
         <span className='inline-flex items-center gap-2 text-[12px] text-[#7a6a52]'>
@@ -300,7 +300,8 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     const [progress, setProgress] = useState({ done: 0, total: 0, label: '' })
     const [done, setDone] = useState(false)
     const [downloaded, setDownloaded] = useState(false)
-    const [copied, setCopied] = useState(false)
+    // which copy button was pressed last: 'link' | 'text' | 'subject' | ''
+    const [copied, setCopied] = useState('')
     // who sends the mail: the system's address (automatic) or the owner, from his own mailbox
     const [sendFrom, setSendFrom] = useState('system')
     // the quick send: idle | uploading | mailing | sent | error
@@ -640,13 +641,13 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     }
 
     // For when the mail lands in the printer's junk folder: the same link, to paste into WhatsApp.
-    const copyLink = async () => {
-        if (!send.link) return
+    const copyPart = async (key, value, label) => {
+        if (!value) return
         try {
-            await navigator.clipboard.writeText(send.link)
-            setCopied(true)
+            await navigator.clipboard.writeText(value)
+            setCopied(key)
         } catch {
-            window.prompt('העתק את הקישור:', send.link)
+            window.prompt(label, value)
         }
     }
 
@@ -663,12 +664,12 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
             const sent = await callPrintSend({ action: 'send', objectPath: prepared.objectPath, summary: built.summary, mode: sendFrom === 'me' ? 'compose' : 'mail' })
             if (sent.mode === 'compose') {
                 const compose = `https://mail.google.com/mail/?authuser=${encodeURIComponent(sent.owner)}&view=cm&fs=1&to=${encodeURIComponent(sent.to)}&su=${encodeURIComponent(sent.subject)}&body=${encodeURIComponent(sent.text)}`
-                setSend({ phase: 'composed', pct: 100, msg: '', to: sent.to, linkDays: sent.linkDays, link: sent.link, compose })
-                setCopied(false)
+                setSend({ phase: 'composed', pct: 100, msg: '', to: sent.to, linkDays: sent.linkDays, link: sent.link, compose, subject: sent.subject, text: sent.text })
+                setCopied('')
                 return
             }
-            setSend({ phase: 'sent', pct: 100, msg: '', to: sent.to, linkDays: sent.linkDays, link: sent.link })
-            setCopied(false)
+            setSend({ phase: 'sent', pct: 100, msg: '', to: sent.to, linkDays: sent.linkDays, link: sent.link, subject: sent.subject, text: sent.text })
+            setCopied('')
         } catch (err) {
             console.error('[print-send] failed', err)
             setSend({ phase: 'error', pct: 0, msg: err?.message || 'השליחה נכשלה' })
@@ -940,7 +941,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                 </p>
                                 <p className='text-[12px] leading-relaxed' style={{ color: send.phase === 'error' ? '#b32424' : '#7a6a52' }}>
                                     {send.phase === 'composed'
-                                        ? <>לחץ &quot;פתח בג'ימייל&quot;: ההודעה אל <bdi dir='ltr'>{send.to}</bdi> כבר כתובה, ואתה רק לוחץ שליחה. הקישור תקף {send.linkDays} ימים.</>
+                                        ? <>ההודעה אל <bdi dir='ltr'>{send.to}</bdi> מוכנה, עם הקישור בפנים. "פתח בג'ימייל" פותח אותה כתובה והיא רק מחכה ללחיצת שליחה, או "העתק הודעה" ו"העתק נושא" להדבקה במייל חדש. הקישור תקף {send.linkDays} ימים.</>
                                         : send.phase === 'sent'
                                         ? <>קישור להורדה נשלח אל <bdi dir='ltr'>{send.to}</bdi>, ועותק של המייל הגיע אליך. הקישור תקף {send.linkDays} ימים. אם הוא לא הגיע, בדוק שם בג'אנק, או העתק את הקישור ושלח בוואטסאפ.</>
                                         : send.phase === 'error'
@@ -961,9 +962,21 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                 </a>
                             )}
                             {(send.phase === 'sent' || send.phase === 'composed') && send.link && (
-                                <button type='button' onClick={copyLink} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]' style={{ border: '1px solid #e1cd96' }}>
-                                    {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'הקישור הועתק' : 'העתק קישור'}
-                                </button>
+                                <>
+                                    {send.text && (
+                                        <button type='button' onClick={() => copyPart('text', send.text, 'העתק את ההודעה:')} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]' style={{ border: '1px solid #e1cd96' }}>
+                                            {copied === 'text' ? <Check size={14} /> : <Copy size={14} />} {copied === 'text' ? 'ההודעה הועתקה' : 'העתק הודעה'}
+                                        </button>
+                                    )}
+                                    {send.subject && (
+                                        <button type='button' onClick={() => copyPart('subject', send.subject, 'העתק את הנושא:')} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]' style={{ border: '1px solid #e1cd96' }}>
+                                            {copied === 'subject' ? <Check size={14} /> : <Copy size={14} />} {copied === 'subject' ? 'הנושא הועתק' : 'העתק נושא'}
+                                        </button>
+                                    )}
+                                    <button type='button' onClick={() => copyPart('link', send.link, 'העתק את הקישור:')} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]' style={{ border: '1px solid #e1cd96' }}>
+                                        {copied === 'link' ? <Check size={14} /> : <Copy size={14} />} {copied === 'link' ? 'הקישור הועתק' : 'העתק קישור'}
+                                    </button>
+                                </>
                             )}
                             {!sending && send.phase !== 'sent' && send.phase !== 'composed' && builtRef.current && (
                                 <SenderToggle value={sendFrom} onChange={setSendFrom} />
