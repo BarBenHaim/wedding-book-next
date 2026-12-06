@@ -88,7 +88,7 @@ export function buildPrintMail({ summary, link, bytes, owner, now = new Date(), 
         ['גודל', s.size ? `${s.size} ס"מ` : ''],
         ['עמודים בספר', s.pages ? String(s.pages) : ''],
         ['עובי שדרה', s.spineMm ? `${s.spineMm} מ"מ` : ''],
-        ['הקבצים', `${s.files ? `${s.files} קבצים, ` : ''}${unit}${s.cover ? ', כולל כריכה פרושה (cover_wrap.jpg)' : ''}`],
+        ['הקבצים', `${s.files ? `${s.files} קבצי PDF, ` : ''}${unit}${s.cover ? ', כולל כריכה פרושה (cover.pdf)' : ''}`],
         ['גודל החבילה', `${mb(bytes)} MB`],
     ].filter(([, value]) => value)
     const until = expiresAt ? new Date(expiresAt) : new Date(now.getTime() + LINK_DAYS * DAY_MS)

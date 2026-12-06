@@ -247,7 +247,7 @@ describe('the mail text', () => {
 
     it('says what is in the box, in Hebrew, with the link', () => {
         expect(mail.subject).toBe('קבצים להדפסה: ספר הברכות של דליה')
-        for (const part of ['כרומו קשה', '20×20 ס"מ', '64', '10 מ"מ', '90 MB', 'cover_wrap.jpg', 'https://storage.test/get/x?a=1&b=2']) {
+        for (const part of ['כרומו קשה', '20×20 ס"מ', '64', '10 מ"מ', '90 MB', 'cover.pdf', 'https://storage.test/get/x?a=1&b=2']) {
             expect(mail.text).toContain(part)
         }
         expect(mail.html).toContain('href="https://storage.test/get/x?a=1&amp;b=2"')

@@ -3,9 +3,9 @@
 // "הכן ספר להדפסה": one window on the event screen. Pick the kind of album
 // (hard chromo, soft chromo, flat), its size and its page count, and the
 // window renders every page at the supplier's exact size and hands back one
-// ZIP: the cover as a single flat picture with the spine marked, and the
-// pages (or the spreads). The measures come from lib/printSpecs.js, copied
-// from the supplier's two sheets.
+// ZIP of PDFs: the cover as one flat page with the spine marked (cover.pdf),
+// and the pages or the spreads in one PDF, a PDF page each (interior.pdf).
+// The measures come from lib/printSpecs.js, copied from the supplier's sheets.
 //
 // The render pipeline is the one the Picabook exporter proved
 // (admin/wedding/[id]/picabook-export): a hidden stage, html2canvas, and the
@@ -29,6 +29,7 @@ import { picabookLayout } from '@/lib/picabookLayout'
 import { buildCoverWrap } from '@/lib/picabookCover'
 import { measureAspect } from '@/lib/useImageAspect'
 import { spreadsOf } from '@/lib/printSpreads'
+import { buildPdf } from '@/lib/printPdf'
 import { bookLengthOf, choosePrintDefaults, printChecks, printVerdict, readPrintPrefs, savePrintPrefs } from '@/lib/printPlan'
 import {
     BOOK_TYPES, PAGE_MIN, PAGE_STEP, SUPPLIER, maxPagesFor, printSpec, sizeLabel, sizesFor, typeById,
@@ -43,8 +44,8 @@ const GOLD_GRADIENT = 'linear-gradient(180deg, #d3b46a 0%, #b8893d 100%)'
 const SERIF = "var(--serif), 'Frank Ruhl Libre', 'Noto Serif Hebrew', serif"
 
 const UNITS = [
-    { id: 'spreads', label: 'כפולות', hint: 'שני עמודים בקובץ אחד, כמו שהספר נפתח' },
-    { id: 'pages', label: 'עמודים בודדים', hint: 'קובץ אחד לכל עמוד' },
+    { id: 'spreads', label: 'כפולות', hint: 'שני עמודי ספר בעמוד PDF אחד, כמו שהספר נפתח' },
+    { id: 'pages', label: 'עמודים בודדים', hint: 'עמוד PDF אחד לכל עמוד בספר' },
 ]
 
 const nextFrame = () => new Promise(resolve => setTimeout(resolve, 0))
@@ -54,6 +55,11 @@ function canvasBlob(canvas, quality = JPEG_QUALITY) {
     return new Promise((resolve, reject) => {
         canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('לא הצלחתי ליצור תמונה'))), 'image/jpeg', quality)
     })
+}
+
+// Pictures into one PDF file (lib/printPdf): a PDF page per picture, as large as the printed piece.
+function pdfBlob(pages, title) {
+    return new Blob(buildPdf(pages, { title }).parts, { type: 'application/pdf' })
 }
 
 // The ZIP goes to Storage by a signed address from /api/admin/print-send (same
@@ -143,7 +149,7 @@ async function guidesBlob(wrap, spec) {
     ctx.shadowBlur = 8
     ctx.fillText('קווי הדרכה בלבד, לא להדפסה', 24, 60)
     ctx.fillText(spec.spineMm ? `שדרה ${spec.spineMm} מ"מ` : 'שדרה: לא מוגדרת לעמודים האלה', 24, 116)
-    return canvasBlob(canvas, 0.85)
+    return { blob: await canvasBlob(canvas, 0.85), width: canvas.width, height: canvas.height }
 }
 
 function readmeText({ spec, title, albumName, unit, pageCount, layout, spreads, includeCover, entryCount }) {
@@ -163,14 +169,14 @@ function readmeText({ spec, title, albumName, unit, pageCount, layout, spreads, 
         `עובי שדרה: ${spec.spineMm ? `${spec.spineMm} מ"מ` : 'לא ידוע (יותר מהמקסימום של הסוג)'}`,
         '',
         includeCover
-            ? `כריכה: cover_wrap.jpg = ${cw}×${ch} ס"מ (${spec.px.cover.width}×${spec.px.cover.height} px), פנים וגב מוכנים בתמונה אחת עם שדרה במרכז. cover_front.jpg ו-cover_back.jpg הם שני הצדדים לבד. cover_guides.jpg הוא אותה כריכה עם קווי הדרכה לעיניים בלבד: תכלת = קפל על הקרטון, צהוב = גבול הפנים, אדום = השדרה.`
+            ? `כריכה: cover.pdf = עמוד אחד, ${cw}×${ch} ס"מ (${spec.px.cover.width}×${spec.px.cover.height} px), פנים וגב מוכנים בעמוד אחד עם שדרה במרכז. cover_guides.pdf הוא אותה כריכה עם קווי הדרכה לעיניים בלבד, לא להדפסה: תכלת = קפל על הקרטון, צהוב = גבול הפנים, אדום = השדרה.`
             : 'כריכה: לא נכללה.',
         spec.type.foldNote ? `קפל: ${spec.type.foldNote}.` : '',
         '',
         unit === 'spreads'
-            ? `קבצים: ${spreads.length} כפולות, ${sw}×${sh} ס"מ (${spec.px.spread.width}×${spec.px.spread.height} px). הכפולה הראשונה והאחרונה עם חצי ריק (הצד הפנימי של הכריכה).`
-            : `קבצים: ${pageCount} עמודים, ${pw}×${ph} ס"מ כולל גלישה (${spec.px.page.width}×${spec.px.page.height} px), בשם מספר העמוד.`,
-        `פורמט: JPG, ${JPEG_QUALITY * 100}% איכות, 300 DPI. הגלישה כלולה בגודל מהטבלה של הספק.`,
+            ? `פנים: interior.pdf = ${spreads.length} עמודי PDF, כל אחד כפולה, ${sw}×${sh} ס"מ (${spec.px.spread.width}×${spec.px.spread.height} px). הכפולה הראשונה והאחרונה עם חצי ריק (הצד הפנימי של הכריכה).`
+            : `פנים: interior.pdf = ${pageCount} עמודי PDF, כל אחד עמוד אחד בספר לפי הסדר, ${pw}×${ph} ס"מ כולל גלישה (${spec.px.page.width}×${spec.px.page.height} px).`,
+        `פורמט: PDF, גודל העמוד בדיוק כגודל ההדפסה, התמונות בתוכו ב-300 DPI (JPG באיכות ${JPEG_QUALITY * 100}%, בלי דחיסה נוספת). הגלישה כלולה בגודל מהטבלה של הספק.`,
         '',
         `ברכות בספר: ${entryCount} · עמודי קישוט: ${decorative.join(', ') || 'אין'} (${layout.added} נוספו להגיע למספר עמודים בקפיצות של ${PAGE_STEP})`,
         '',
@@ -488,7 +494,8 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     })()
     const albumName = title ? `ספר הברכות של ${title}` : `ספר הברכות ${weddingId}`
 
-    const fileCount = (unit === 'spreads' ? spreads.length : pageCount) + (includeCover ? 4 : 0)
+    // the PDFs in the package: cover, its guide copy, and the pages' own
+    const fileCount = includeCover ? 3 : 1
     const checks = loadState === 'ready' ? printChecks({ entries, layout, spec, typeId, sizeKey }) : []
     const verdict = printVerdict(checks)
     const canRun = loadState === 'ready' && !running && !layout.tooLong && !!spec && verdict !== 'blocked'
@@ -581,20 +588,19 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
 
             const JSZip = (await import('jszip')).default
             const zip = new JSZip()
+            const [coverW, coverH] = spec.cm.cover
 
             if (includeCover) {
                 const face = px.face
                 tick('מצלם כריכה קדמית...')
                 await show({ kind: 'cover', width: face.width, height: face.height })
                 const front = await capture(face.width, face.height)
-                zip.file('cover_front.jpg', front)
                 step++
 
                 if (cancelRef.current) throw new Error('בוטל')
                 tick('מצלם כריכה אחורית...')
                 await show({ kind: 'back', width: face.width, height: face.height })
                 const back = await capture(face.width, face.height)
-                zip.file('cover_back.jpg', back)
                 step++
 
                 tick('מחבר כריכה אחת עם שדרה...')
@@ -607,15 +613,18 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                 wrapCanvas.width = wrap.width
                 wrapCanvas.height = wrap.height
                 wrapCanvas.getContext('2d').putImageData(new ImageData(wrap.data, wrap.width, wrap.height), 0, 0)
-                zip.file('cover_wrap.jpg', await canvasBlob(wrapCanvas))
+                const wrapJpeg = await canvasBlob(wrapCanvas)
+                zip.file('cover.pdf', pdfBlob([{ data: wrapJpeg, widthPx: wrap.width, heightPx: wrap.height, widthCm: coverW, heightCm: coverH }], `${albumName} - כריכה`))
                 step++
 
                 tick('מצייר קווי הדרכה...')
                 await nextFrame()
-                zip.file('cover_guides.jpg', await guidesBlob(wrap, spec))
+                const guides = await guidesBlob(wrap, spec)
+                zip.file('cover_guides.pdf', pdfBlob([{ data: guides.blob, widthPx: guides.width, heightPx: guides.height, widthCm: coverW, heightCm: coverH }], `${albumName} - קווי הדרכה`))
                 step++
             }
 
+            const interior = []
             for (let i = 0; i < items.length; i++) {
                 if (cancelRef.current) throw new Error('בוטל')
                 if (unit === 'spreads') {
@@ -628,15 +637,19 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                         left: s.left ? layout.pages[s.left - 1] : null,
                         right: s.right ? layout.pages[s.right - 1] : null,
                     })
-                    zip.file(s.name, await capture(px.spread.width, px.spread.height))
+                    interior.push({ data: await capture(px.spread.width, px.spread.height), widthPx: px.spread.width, heightPx: px.spread.height, widthCm: spec.cm.spread[0], heightCm: spec.cm.spread[1] })
                 } else {
                     const num = String(i + 1).padStart(3, '0')
                     tick(`מצלם עמוד ${num}...`)
                     await show({ kind: 'page', width: px.page.width, height: px.page.height, entry: items[i] })
-                    zip.file(`${num}.jpg`, await capture(px.page.width, px.page.height))
+                    interior.push({ data: await capture(px.page.width, px.page.height), widthPx: px.page.width, heightPx: px.page.height, widthCm: spec.cm.page[0], heightCm: spec.cm.page[1] })
                 }
                 step++
             }
+
+            tick('בונה קובץ PDF...')
+            await nextFrame()
+            zip.file('interior.pdf', pdfBlob(interior, albumName))
 
             zip.file('README.txt', readmeText({ spec, title, albumName, unit, pageCount, layout, spreads, includeCover, entryCount: blessings }))
             zip.file('manifest.json', JSON.stringify({
@@ -650,13 +663,19 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                 rtl,
                 blessings,
                 checks: checks.map(c => c.code),
-                cover: includeCover ? ['cover_wrap.jpg', 'cover_front.jpg', 'cover_back.jpg', 'cover_guides.jpg'] : [],
-                files: unit === 'spreads'
-                    ? spreads.map(s => ({ file: s.name, pages: s.pages, left: s.left, right: s.right }))
-                    : layout.pages.map((page, i) => ({
-                        file: `${String(i + 1).padStart(3, '0')}.jpg`,
-                        kind: page._divider ? 'decorative' : page._split ? `split-${page._split}` : 'page',
-                    })),
+                format: 'pdf',
+                cover: includeCover ? { file: 'cover.pdf', guides: 'cover_guides.pdf' } : null,
+                interior: {
+                    file: 'interior.pdf',
+                    pdfPages: items.length,
+                    // PDF page n of interior.pdf is entry n here
+                    pages: unit === 'spreads'
+                        ? spreads.map(s => ({ pdfPage: s.index, label: s.label, pages: s.pages, left: s.left, right: s.right }))
+                        : layout.pages.map((page, i) => ({
+                            pdfPage: i + 1,
+                            kind: page._divider ? 'decorative' : page._split ? `split-${page._split}` : 'page',
+                        })),
+                },
             }, null, 1))
 
             tick('אורז ZIP...')
@@ -940,7 +959,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                             <dd className='font-bold text-[#2a1f10] tabular-nums'>300 DPI</dd>
                                         </div>
                                         <div className='flex justify-between gap-3 py-1.5'>
-                                            <dt className='text-[#7a6a52]'>קבצים בחבילה</dt>
+                                            <dt className='text-[#7a6a52]'>קבצי PDF</dt>
                                             <dd className='font-bold text-[#2a1f10] tabular-nums'>{fileCount}</dd>
                                         </div>
                                     </dl>
@@ -979,7 +998,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                 <Send size={16} /> {sendFrom === 'me' ? 'הכן הודעה להעתקה' : `הכן ושלח ל${SUPPLIER.name}`}
                             </button>
                             <span className='text-[12.5px] text-[#7a6a52]'>
-                                {loadState === 'ready' && spec ? `${fileCount} קבצים בחבילה אחת · השליחה אל ` : ''}
+                                {loadState === 'ready' && spec ? `${fileCount} ${fileCount === 1 ? 'קובץ PDF' : 'קבצי PDF'} בחבילה אחת · השליחה אל ` : ''}
                                 {loadState === 'ready' && spec && <bdi dir='ltr'>{SUPPLIER.email}</bdi>}
                             </span>
                             <SenderToggle value={sendFrom} onChange={setSendFrom} disabled={!canRun} />
@@ -1020,7 +1039,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                             ? `${send.msg}. החבילה עדיין אצלך בדפדפן, אפשר לנסות שוב בלי להכין מחדש.`
                                             : sending
                                                 ? 'אל תסגור את החלון עד שזה נגמר.'
-                                                : 'בתוכה README עם כל הפרטים. מומלץ לשלוח לספק את cover_wrap.jpg לאישור לפני שמזמינים.'}
+                                                : 'בתוכה README עם כל הפרטים. מומלץ לשלוח לספק את cover.pdf לאישור לפני שמזמינים.'}
                                 </p>
                                 {sending && (
                                     <div className='h-1.5 rounded-full overflow-hidden mt-2' style={{ background: '#f0e8d4' }} role='progressbar' aria-valuemin={0} aria-valuemax={100} aria-valuenow={send.pct}>
