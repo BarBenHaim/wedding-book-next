@@ -16,7 +16,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import { doc, getDoc } from 'firebase/firestore'
-import { db } from '@/lib/firebaseClient'
+import { getIdToken } from 'firebase/auth'
+import { auth, db } from '@/lib/firebaseClient'
 import { getEntries } from '@/lib/classifyMedia'
 import BookPageTemplate from '@/components/BookPageTemplate/BookPageTemplate'
 import BookCoverTemplate from '@/components/BookCoverTemplate/BookCoverTemplate'
@@ -33,7 +34,7 @@ import {
     BOOK_TYPES, PAGE_MIN, PAGE_STEP, SUPPLIER, maxPagesFor, printSpec, sizeLabel, sizesFor, typeById,
 } from '@/lib/printSpecs'
 import {
-    AlertTriangle, CheckCircle2, Check, FileArchive, Info, Loader2, Minus, Plus, Printer, X,
+    AlertTriangle, CheckCircle2, Check, Download, FileArchive, Info, Loader2, Minus, Plus, Printer, Send, X,
 } from 'lucide-react'
 import BookTypeArt, { CoverDiagram } from './BookTypeArt'
 
@@ -53,6 +54,32 @@ function canvasBlob(canvas, quality = JPEG_QUALITY) {
     return new Promise((resolve, reject) => {
         canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('לא הצלחתי ליצור תמונה'))), 'image/jpeg', quality)
     })
+}
+
+// The ZIP goes to Storage by a signed address from /api/admin/print-send (same
+// way the sales media is uploaded). XHR, because fetch cannot report progress.
+function putFile(url, blob, contentType, onProgress) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest()
+        xhr.open('PUT', url)
+        xhr.setRequestHeader('Content-Type', contentType)
+        xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total) }
+        xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`ההעלאה נכשלה (${xhr.status})`)))
+        xhr.onerror = () => reject(new Error('ההעלאה נכשלה. בדוק את החיבור לאינטרנט ונסה שוב'))
+        xhr.send(blob)
+    })
+}
+
+async function callPrintSend(payload) {
+    const token = await getIdToken(auth.currentUser)
+    const res = await fetch('/api/admin/print-send', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || `שגיאה ${res.status}`)
+    return data
 }
 
 // A captured cover turned into pixels at exactly the face's size (fill, cut the overflow evenly).
@@ -240,14 +267,19 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     const [running, setRunning] = useState(false)
     const [progress, setProgress] = useState({ done: 0, total: 0, label: '' })
     const [done, setDone] = useState(false)
+    const [downloaded, setDownloaded] = useState(false)
+    // the quick send: idle | uploading | mailing | sent | error
+    const [send, setSend] = useState({ phase: 'idle', pct: 0, msg: '' })
     const [error, setError] = useState('')
     const [stage, setStage] = useState(null)
     const [startNote, setStartNote] = useState('')
     const startedRef = useRef(false)
 
     const stageRef = useRef(null)
+    const builtRef = useRef(null)
     const cancelRef = useRef(false)
     const dialogRef = useRef(null)
+    const sending = send.phase === 'uploading' || send.phase === 'mailing'
 
     // ── load the event ────────────────────────────────────────────────
     useEffect(() => {
@@ -281,7 +313,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     useEffect(() => {
         const previous = document.activeElement
         dialogRef.current?.focus()
-        const onKey = e => { if (e.key === 'Escape' && !running) onClose() }
+        const onKey = e => { if (e.key === 'Escape' && !running && !sending) onClose() }
         window.addEventListener('keydown', onKey)
         const scroll = document.body.style.overflow
         document.body.style.overflow = 'hidden'
@@ -290,7 +322,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
             document.body.style.overflow = scroll
             previous?.focus?.()
         }
-    }, [onClose, running])
+    }, [onClose, running, sending])
 
     // ── what the book is ──────────────────────────────────────────────
     // The same resolution as the viewer and the Picabook export, so the print
@@ -357,7 +389,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     const canRun = loadState === 'ready' && !running && !layout.tooLong && !!spec && verdict !== 'blocked'
 
     const pickType = id => {
-        if (running) return
+        if (running || sending) return
         setTypeId(id)
         setUnit(typeById(id).defaultUnit)
         // keep the size if the new type makes it, else the first one it does
@@ -406,8 +438,14 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
         await wait(120)
     }
 
-    const run = async () => {
+    // mode 'download': build the ZIP and save it on this computer.
+    // mode 'send': build it, then mail the printer a link (the quick send).
+    const run = async (mode = 'download') => {
         if (!canRun) return
+        builtRef.current = null
+        setDownloaded(false)
+        setSend({ phase: 'idle', pct: 0, msg: '' })
+        let sendAfter = false
         // remember this choice for the next event
         savePrintPrefs(typeof window !== 'undefined' ? window.localStorage : null, { typeId, sizeKey, unit, keepLastPage })
         cancelRef.current = false
@@ -518,15 +556,25 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
 
             tick('אורז ZIP...')
             const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' })
-            const safe = String(title || weddingId).replace(/[^a-zA-Z0-9א-ת_-]+/g, '_')
-            const a = document.createElement('a')
-            const url = URL.createObjectURL(blob)
-            a.href = url
-            a.download = `print-${safe}-${spec.type.id}-${spec.size.w}x${spec.size.h}-${pageCount}p-${unit}.zip`
-            document.body.appendChild(a)
-            a.click()
-            a.remove()
-            setTimeout(() => URL.revokeObjectURL(url), 2000)
+            const safe = String(title || weddingId).replace(/[^a-zA-Z0-9א-ת_-]+/g, '_').slice(0, 60)
+            const filename = `print-${safe}-${spec.type.id}-${spec.size.w}x${spec.size.h}-${pageCount}p-${unit}.zip`
+            builtRef.current = {
+                blob: new Blob([blob], { type: 'application/zip' }),
+                filename,
+                summary: {
+                    title,
+                    albumName,
+                    typeLabel: kind.label,
+                    size: sizeLabel(spec.size),
+                    pages: pageCount,
+                    files: fileCount,
+                    unit,
+                    cover: includeCover,
+                    spineMm: spec.spineMm,
+                },
+            }
+            if (mode === 'send') sendAfter = true
+            else saveBuilt()
             setProgress({ done: total, total, label: 'מוכן' })
             setDone(true)
         } catch (err) {
@@ -538,6 +586,39 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
         } finally {
             setStage(null)
             setRunning(false)
+        }
+        if (sendAfter) await sendBuilt()
+    }
+
+    const saveBuilt = () => {
+        const built = builtRef.current
+        if (!built) return
+        const a = document.createElement('a')
+        const url = URL.createObjectURL(built.blob)
+        a.href = url
+        a.download = built.filename
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 2000)
+        setDownloaded(true)
+    }
+
+    // The ZIP is too big to attach (a 64-page book is about 100 MB), so it goes
+    // to Storage and the printer gets a download link by e-mail, the owner a copy.
+    const sendBuilt = async () => {
+        const built = builtRef.current
+        if (!built || sending) return
+        setSend({ phase: 'uploading', pct: 0, msg: '' })
+        try {
+            const prepared = await callPrintSend({ action: 'prepare', weddingId, filename: built.filename })
+            await putFile(prepared.uploadUrl, built.blob, prepared.contentType, fraction => setSend({ phase: 'uploading', pct: Math.round(fraction * 100), msg: '' }))
+            setSend({ phase: 'mailing', pct: 100, msg: '' })
+            const sent = await callPrintSend({ action: 'send', objectPath: prepared.objectPath, summary: built.summary })
+            setSend({ phase: 'sent', pct: 100, msg: '', to: sent.to, linkDays: sent.linkDays })
+        } catch (err) {
+            console.error('[print-send] failed', err)
+            setSend({ phase: 'error', pct: 0, msg: err?.message || 'השליחה נכשלה' })
         }
     }
 
@@ -568,7 +649,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
         <div
             className='fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6'
             style={{ background: 'rgba(14, 10, 44, 0.58)', backdropFilter: 'blur(5px)' }}
-            onMouseDown={e => { if (e.target === e.currentTarget && !running) onClose() }}
+            onMouseDown={e => { if (e.target === e.currentTarget && !running && !sending) onClose() }}
             dir='rtl'
         >
             <motion.div
@@ -600,7 +681,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                         <button
                             type='button'
                             onClick={onClose}
-                            disabled={running}
+                            disabled={running || sending}
                             aria-label='סגור'
                             className='w-9 h-9 rounded-full flex items-center justify-center text-[#fbeed0] outline-none focus-visible:ring-2 focus-visible:ring-[#f6dfa0] disabled:opacity-40'
                             style={{ background: 'rgba(255,255,255,.1)', border: '1px solid rgba(236,212,156,.4)' }}
@@ -632,7 +713,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                 <Section title='איזה ספר?'>
                                     <div className='grid grid-cols-3 gap-2.5'>
                                         {BOOK_TYPES.map(t => (
-                                            <Choice key={t.id} selected={typeId === t.id} onClick={() => pickType(t.id)} disabled={running} className='rounded-2xl p-2.5 pt-3 flex flex-col items-center'>
+                                            <Choice key={t.id} selected={typeId === t.id} onClick={() => pickType(t.id)} disabled={running || sending} className='rounded-2xl p-2.5 pt-3 flex flex-col items-center'>
                                                 <div className='w-full h-[78px]'><BookTypeArt type={t.id} /></div>
                                                 <span className='mt-2 text-[14px] font-bold text-[#2a1f10]'>{t.label}</span>
                                                 <span className='text-[11px] text-[#7a6a52] text-center leading-snug mt-0.5 min-h-[30px]'>{t.blurb}</span>
@@ -644,7 +725,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                 <Section title='איזה גודל?'>
                                     <div className='flex flex-wrap items-center gap-2'>
                                         {sizes.map(s => (
-                                            <Choice key={s.key} selected={sizeKey === s.key} onClick={() => { setSizeKey(s.key); setDone(false) }} disabled={running} className='rounded-xl pl-10 pr-4 py-2.5'>
+                                            <Choice key={s.key} selected={sizeKey === s.key} onClick={() => { setSizeKey(s.key); setDone(false) }} disabled={running || sending} className='rounded-xl pl-10 pr-4 py-2.5'>
                                                 <span dir='ltr' className='inline-block text-[15px] font-bold text-[#2a1f10] tabular-nums'>{sizeLabel(s)}</span>
                                                 <span className='text-[11.5px] text-[#7a6a52] mr-1.5'>ס&quot;מ</span>
                                             </Choice>
@@ -673,7 +754,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                     </div>
                                     {layout.endsOnSingle && layout.added > 0 && (
                                         <label className='flex items-center gap-2 cursor-pointer text-[12.5px] text-[#3d2e1a]'>
-                                            <input type='checkbox' checked={keepLastPage} onChange={e => setKeepLastPage(e.target.checked)} disabled={running} style={{ accentColor: '#aa8840' }} />
+                                            <input type='checkbox' checked={keepLastPage} onChange={e => setKeepLastPage(e.target.checked)} disabled={running || sending} style={{ accentColor: '#aa8840' }} />
                                             העמוד האחרון בספר נשאר אחרון (עמודי הקישוט נכנסים לפניו)
                                         </label>
                                     )}
@@ -682,14 +763,14 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                 <Section title='איך להכין את הקבצים?'>
                                     <div className='grid sm:grid-cols-2 gap-2.5'>
                                         {UNITS.map(u => (
-                                            <Choice key={u.id} selected={unit === u.id} onClick={() => { setUnit(u.id); setDone(false) }} disabled={running} className='rounded-xl px-4 py-3'>
+                                            <Choice key={u.id} selected={unit === u.id} onClick={() => { setUnit(u.id); setDone(false) }} disabled={running || sending} className='rounded-xl px-4 py-3'>
                                                 <span className='block text-[14px] font-bold text-[#2a1f10]'>{u.label}</span>
                                                 <span className='block text-[11.5px] text-[#7a6a52] mt-0.5'>{u.hint}</span>
                                             </Choice>
                                         ))}
                                     </div>
                                     <label className='flex items-start gap-2.5 cursor-pointer rounded-xl p-3' style={{ background: '#fff', border: '1px solid #f0e4c6' }}>
-                                        <input type='checkbox' checked={includeCover} onChange={e => setIncludeCover(e.target.checked)} disabled={running} className='mt-1' style={{ accentColor: '#aa8840' }} />
+                                        <input type='checkbox' checked={includeCover} onChange={e => setIncludeCover(e.target.checked)} disabled={running || sending} className='mt-1' style={{ accentColor: '#aa8840' }} />
                                         <span>
                                             <span className='block text-[13px] font-bold text-[#2a1f10]'>כלול כריכה מוכנה</span>
                                             <span className='block text-[11.5px] text-[#7a6a52] leading-relaxed'>תמונה אחת לכל הכריכה (פנים, שדרה וגב) עם קווי הדרכה לבדיקה, ושני הצדדים גם בנפרד.</span>
@@ -754,15 +835,26 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                         <>
                             <button
                                 type='button'
-                                onClick={run}
+                                onClick={() => run('download')}
                                 disabled={!canRun}
                                 className='inline-flex items-center justify-center gap-2 px-6 h-12 rounded-xl text-[15px] font-bold text-[#2a1f10] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2 disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-px'
                                 style={{ background: GOLD_GRADIENT, boxShadow: '0 12px 24px -12px rgba(170,136,64,.8), inset 0 1px 0 rgba(255,255,255,.4)' }}
                             >
                                 <FileArchive size={17} /> הכן קבצים להדפסה
                             </button>
+                            <button
+                                type='button'
+                                onClick={() => run('send')}
+                                disabled={!canRun}
+                                title={`הכנה ושליחת קישור להורדה אל ${SUPPLIER.email}`}
+                                className='inline-flex items-center justify-center gap-2 px-5 h-12 rounded-xl text-[14px] font-bold text-[#fbeed0] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2 disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-px'
+                                style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)', boxShadow: '0 12px 24px -14px rgba(23,16,73,.8), inset 0 1px 0 rgba(255,255,255,.15)' }}
+                            >
+                                <Send size={16} /> הכן ושלח ל{SUPPLIER.name}
+                            </button>
                             <span className='text-[12.5px] text-[#7a6a52]'>
-                                {loadState === 'ready' && spec ? `${fileCount} קבצים בחבילה אחת` : ''}
+                                {loadState === 'ready' && spec ? `${fileCount} קבצים בחבילה אחת · השליחה אל ` : ''}
+                                {loadState === 'ready' && spec && <bdi dir='ltr'>{SUPPLIER.email}</bdi>}
                             </span>
                             <button type='button' onClick={onClose} className='ms-auto px-4 h-10 rounded-lg text-[13px] text-[#7a6a52] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]'>סגור</button>
                         </>
@@ -782,13 +874,46 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                     )}
                     {done && !running && (
                         <>
-                            <CheckCircle2 size={22} className='text-[#4f7a3e]' />
+                            {send.phase === 'error' ? <AlertTriangle size={22} className='text-[#b32424]' /> : sending ? <Loader2 size={22} className='animate-spin text-[#aa8840]' /> : <CheckCircle2 size={22} className='text-[#4f7a3e]' />}
                             <div className='flex-1 min-w-[220px]'>
-                                <p className='text-[14px] font-bold text-[#2a1f10]'>החבילה ירדה למחשב</p>
-                                <p className='text-[12px] text-[#7a6a52]'>בתוכה README עם כל הפרטים. מומלץ לשלוח לספק את cover_wrap.jpg לאישור לפני שמזמינים.</p>
+                                <p className='text-[14px] font-bold text-[#2a1f10]'>
+                                    {send.phase === 'sent' ? `נשלח אל ${SUPPLIER.name}`
+                                        : send.phase === 'uploading' ? `מעלה את החבילה... ${send.pct}%`
+                                            : send.phase === 'mailing' ? 'שולח את המייל...'
+                                                : send.phase === 'error' ? 'השליחה לא הצליחה'
+                                                    : downloaded ? 'החבילה ירדה למחשב' : 'החבילה מוכנה'}
+                                </p>
+                                <p className='text-[12px] leading-relaxed' style={{ color: send.phase === 'error' ? '#b32424' : '#7a6a52' }}>
+                                    {send.phase === 'sent'
+                                        ? <>קישור להורדה נשלח אל <bdi dir='ltr'>{send.to}</bdi>, ועותק של המייל הגיע אליך. הקישור תקף {send.linkDays} ימים.</>
+                                        : send.phase === 'error'
+                                            ? `${send.msg}. החבילה עדיין אצלך בדפדפן, אפשר לנסות שוב בלי להכין מחדש.`
+                                            : sending
+                                                ? 'אל תסגור את החלון עד שזה נגמר.'
+                                                : 'בתוכה README עם כל הפרטים. מומלץ לשלוח לספק את cover_wrap.jpg לאישור לפני שמזמינים.'}
+                                </p>
+                                {sending && (
+                                    <div className='h-1.5 rounded-full overflow-hidden mt-2' style={{ background: '#f0e8d4' }} role='progressbar' aria-valuemin={0} aria-valuemax={100} aria-valuenow={send.pct}>
+                                        <div className='h-full rounded-full transition-[width] duration-300' style={{ width: `${send.pct}%`, background: 'linear-gradient(90deg, #d3b46a 0%, #aa8840 100%)' }} />
+                                    </div>
+                                )}
                             </div>
-                            <button type='button' onClick={() => setDone(false)} className='px-4 h-10 rounded-lg text-[13px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]' style={{ border: '1px solid #e1cd96' }}>הכן שוב</button>
-                            <button type='button' onClick={onClose} className='px-4 h-10 rounded-lg text-[13px] text-[#7a6a52] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]'>סגור</button>
+                            {!sending && send.phase !== 'sent' && builtRef.current && (
+                                <button type='button' onClick={sendBuilt} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-bold text-[#fbeed0] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}>
+                                    <Send size={14} /> {send.phase === 'error' ? 'נסה לשלוח שוב' : `שלח ל${SUPPLIER.name}`}
+                                </button>
+                            )}
+                            {!sending && !downloaded && builtRef.current && (
+                                <button type='button' onClick={saveBuilt} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]' style={{ border: '1px solid #e1cd96' }}>
+                                    <Download size={14} /> הורד למחשב
+                                </button>
+                            )}
+                            {!sending && (
+                                <>
+                                    <button type='button' onClick={() => setDone(false)} className='px-4 h-10 rounded-lg text-[13px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]' style={{ border: '1px solid #e1cd96' }}>הכן שוב</button>
+                                    <button type='button' onClick={onClose} className='px-4 h-10 rounded-lg text-[13px] text-[#7a6a52] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]'>סגור</button>
+                                </>
+                            )}
                         </>
                     )}
                     {error && loadState === 'ready' && (

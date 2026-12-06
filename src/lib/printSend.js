@@ -1,0 +1,161 @@
+// "Send to the printer" for the print window: the ZIP is far too big to attach
+// (a 64-page book is 100 MB, Gmail stops at 25), so the browser uploads it to
+// Storage through a short-lived signed address and the printer gets an e-mail
+// with a download link.
+//
+// This file is the logic with its dependencies passed in, so the tests run it
+// without Firebase or Gmail (same shape as salesAgent/salesVariableHandlers).
+// The route is a thin wrapper: src/app/api/admin/print-send/route.js.
+//
+// Rules that hold here, not in the screen:
+//  - only a super admin can ask (the route checks the token before anything);
+//  - the recipient is the printer's address from lib/printSpecs, never a value
+//    from the request, and the owner gets a copy of every mail;
+//  - the file must sit under print-sends/<event>/, so the route can never be
+//    pointed at another object in the bucket.
+
+import { SUPPLIER } from '@/lib/printSpecs'
+
+const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
+// Google's v4 signed addresses live 7 days at most.
+export const LINK_DAYS = 7
+export const MAX_ZIP_BYTES = 1024 * 1024 * 1024
+export const MIN_ZIP_BYTES = 1024
+
+const EVENT_ID = /^[A-Za-z0-9_-]{6,64}$/
+const FILE_NAME = /^[A-Za-z0-9א-ת._-]{1,120}\.zip$/
+const OBJECT_PATH = /^print-sends\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\/([A-Za-z0-9א-ת._-]{1,120}\.zip)$/
+
+export class PrintSendError extends Error {
+    constructor(code, status = 400) {
+        super(code)
+        this.code = code
+        this.status = status
+    }
+}
+
+const escapeHtml = value => String(value ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]))
+const mb = bytes => (bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)
+
+// What the mail says about the book. Everything is optional text from the
+// owner's own window; it only ever lands in the body, escaped.
+function cleanSummary(input = {}) {
+    const text = (value, max) => String(value ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, max)
+    const count = value => (Number.isFinite(Number(value)) && Number(value) > 0 ? Math.round(Number(value)) : null)
+    return {
+        title: text(input.title, 120),
+        albumName: text(input.albumName, 160),
+        typeLabel: text(input.typeLabel, 40),
+        size: text(input.size, 20),
+        pages: count(input.pages),
+        files: count(input.files),
+        unit: input.unit === 'spreads' ? 'spreads' : 'pages',
+        cover: input.cover !== false,
+        spineMm: count(input.spineMm),
+    }
+}
+
+export function buildPrintMail({ summary, link, bytes, owner, now = new Date() }) {
+    const s = cleanSummary(summary)
+    const unit = s.unit === 'spreads' ? 'כפולות' : 'עמודים בודדים'
+    const rows = [
+        ['ספר', s.albumName || s.title || ''],
+        ['סוג', s.typeLabel],
+        ['גודל', s.size ? `${s.size} ס"מ` : ''],
+        ['עמודים בספר', s.pages ? String(s.pages) : ''],
+        ['עובי שדרה', s.spineMm ? `${s.spineMm} מ"מ` : ''],
+        ['הקבצים', `${s.files ? `${s.files} קבצים, ` : ''}${unit}${s.cover ? ', כולל כריכה פרושה (cover_wrap.jpg)' : ''}`],
+        ['גודל החבילה', `${mb(bytes)} MB`],
+    ].filter(([, value]) => value)
+    const until = new Date(now.getTime() + LINK_DAYS * DAY_MS)
+    const untilText = until.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'Asia/Jerusalem' })
+    const subject = `קבצים להדפסה: ${s.albumName || s.title || 'ספר ברכות'}`
+
+    const text = [
+        'שלום,',
+        'מצורף קישור להורדת קבצי ספר להדפסה (חבילה אחת, ZIP). בתוכה README עם כל הפרטים.',
+        '',
+        ...rows.map(([key, value]) => `${key}: ${value}`),
+        '',
+        `להורדה: ${link}`,
+        `הקישור תקף עד ${untilText}.`,
+        '',
+        `שאלות או הערות: להשיב למייל הזה (${owner}).`,
+        'Wedding Tales',
+    ].join('\n')
+
+    const html = `<div dir="rtl" style="font-family: Arial, sans-serif; text-align: right; line-height: 1.7; color: #1f1a12">
+<p>שלום,</p>
+<p>מצורף קישור להורדת קבצי ספר להדפסה (חבילה אחת, ZIP). בתוכה README עם כל הפרטים.</p>
+<table style="border-collapse: collapse; margin: 14px 0">
+${rows.map(([key, value]) => `<tr><td style="padding: 3px 0 3px 18px; color: #7a6a52">${escapeHtml(key)}</td><td style="padding: 3px 0; font-weight: bold">${escapeHtml(value)}</td></tr>`).join('\n')}
+</table>
+<p><a href="${escapeHtml(link)}" style="display: inline-block; background: #b8893d; color: #fff; text-decoration: none; font-weight: bold; padding: 11px 24px; border-radius: 8px">הורדת הקבצים</a></p>
+<p style="font-size: 13px; color: #7a6a52">הקישור תקף עד ${escapeHtml(untilText)}. אם הוא כבר לא נפתח, אפשר להשיב למייל הזה ונשלח חדש.</p>
+<p style="font-size: 13px; color: #7a6a52">שאלות או הערות: להשיב למייל הזה. Wedding Tales</p>
+</div>`
+    return { subject, text, html }
+}
+
+// deps: fileForPath(path), signWrite(file, {contentType, expires}), signRead(file, {expires}),
+//       sendMail(message), logSend(record), randomId(), now(), mailFrom, owner
+export function createPrintSendHandlers(deps) {
+    const now = () => deps.now()
+
+    return {
+        // Step 1: an address the browser may PUT the ZIP to, for one hour.
+        async prepare({ weddingId, filename } = {}) {
+            if (!EVENT_ID.test(String(weddingId || ''))) throw new PrintSendError('BAD_EVENT')
+            const name = String(filename || '')
+            if (!FILE_NAME.test(name)) throw new PrintSendError('BAD_FILENAME')
+            const sendId = deps.randomId()
+            const objectPath = `print-sends/${weddingId}/${sendId}/${name}`
+            const uploadUrl = await deps.signWrite(deps.fileForPath(objectPath), {
+                contentType: 'application/zip',
+                expires: now() + HOUR_MS,
+            })
+            if (typeof uploadUrl !== 'string' || !uploadUrl.startsWith('https://')) throw new PrintSendError('SIGNING_FAILED', 500)
+            return { uploadUrl, objectPath, contentType: 'application/zip' }
+        },
+
+        // Step 2: the file is there; mail the printer a link, copy the owner.
+        async send({ objectPath, summary } = {}, { by } = {}) {
+            const match = OBJECT_PATH.exec(String(objectPath || ''))
+            if (!match) throw new PrintSendError('BAD_OBJECT')
+            const [, weddingId, , filename] = match
+            const file = deps.fileForPath(objectPath)
+            const [exists] = await file.exists()
+            if (!exists) throw new PrintSendError('NOT_UPLOADED', 409)
+            const [meta] = await file.getMetadata()
+            const bytes = Number(meta?.size || 0)
+            if (bytes < MIN_ZIP_BYTES) throw new PrintSendError('EMPTY_FILE', 409)
+            if (bytes > MAX_ZIP_BYTES) throw new PrintSendError('TOO_BIG', 413)
+
+            const link = await deps.signRead(file, { expires: now() + LINK_DAYS * DAY_MS - HOUR_MS })
+            if (typeof link !== 'string' || !link.startsWith('https://')) throw new PrintSendError('SIGNING_FAILED', 500)
+
+            const mail = buildPrintMail({ summary, link, bytes, owner: deps.owner, now: new Date(now()) })
+            await deps.sendMail({
+                from: deps.mailFrom,
+                to: SUPPLIER.email,
+                cc: deps.owner,
+                replyTo: deps.owner,
+                subject: mail.subject,
+                text: mail.text,
+                html: mail.html,
+            })
+            await deps.logSend({
+                weddingId,
+                objectPath,
+                filename,
+                bytes,
+                to: SUPPLIER.email,
+                supplier: SUPPLIER.id,
+                by: by || null,
+                sentAt: new Date(now()).toISOString(),
+            })
+            return { ok: true, to: SUPPLIER.email, cc: deps.owner, bytes, linkDays: LINK_DAYS }
+        },
+    }
+}

@@ -16,7 +16,9 @@
 export const PRINT_DPI = 300
 export const cmToPx = cm => Math.round((cm / 2.54) * PRINT_DPI)
 
-export const SUPPLIER = { id: 'supplier-2', name: 'הספק החדש' }
+// The printer. The sheets above are theirs. `email` is who the quick-send button
+// mails the files to: the server reads it from here, never from the request.
+export const SUPPLIER = { id: 'top-print', name: 'טופ פרינט', email: 'shay@top-album.co.il' }
 
 // Pages come in steps of 4, from 24.
 export const PAGE_STEP = 4
