@@ -29,6 +29,27 @@ function pdfText(value) {
 
 const lengthOf = data => (typeof data.byteLength === 'number' ? data.byteLength : data.size)
 
+// A JPEG's own pixel size, read from its start-of-frame marker (the first few
+// KB of a canvas JPEG). The PDF states this size for the picture, so it has to
+// be the real one, whatever the canvas was asked for. data: Uint8Array or Blob.
+export async function measureJpeg(data) {
+    const head = data instanceof Uint8Array ? data.subarray(0, 65536) : new Uint8Array(await data.slice(0, 65536).arrayBuffer())
+    if (head.length < 4 || head[0] !== 0xff || head[1] !== 0xd8) throw new Error('התמונה אינה JPG')
+    let i = 2
+    while (i + 9 < head.length) {
+        if (head[i] !== 0xff) { i++; continue }
+        const marker = head[i + 1]
+        if (marker === 0xff) { i++; continue }
+        if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) { i += 2; continue }
+        // start of frame: baseline, extended or progressive (not the 0xc4, 0xc8 and 0xcc markers)
+        if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+            return { heightPx: (head[i + 5] << 8) | head[i + 6], widthPx: (head[i + 7] << 8) | head[i + 8] }
+        }
+        i += 2 + ((head[i + 2] << 8) | head[i + 3])
+    }
+    throw new Error('לא נמצא גודל ב-JPG')
+}
+
 /**
  * @param {Array<{data: Uint8Array|Blob, widthPx: number, heightPx: number, widthCm: number, heightCm: number}>} pages
  *   one picture per PDF page; the picture fills the page

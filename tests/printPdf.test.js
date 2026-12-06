@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { buildPdf, cmToPt } from '../src/lib/printPdf'
+import { buildPdf, cmToPt, measureJpeg } from '../src/lib/printPdf'
 
 // a tiny real JPEG, 8x6 colour
 const COLOR_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAGAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD0iiiiv5yP1U//2Q==', 'base64')
 
 const join = parts => Buffer.concat(parts.map(p => Buffer.from(p)))
 const asText = parts => join(parts).toString('latin1')
+
+describe('measureJpeg', () => {
+    it('reads the real pixel size from bytes or from a Blob', async () => {
+        expect(await measureJpeg(new Uint8Array(COLOR_JPEG))).toEqual({ widthPx: 8, heightPx: 6 })
+        expect(await measureJpeg(new Blob([COLOR_JPEG], { type: 'image/jpeg' }))).toEqual({ widthPx: 8, heightPx: 6 })
+    })
+
+    it('refuses bytes that are not a JPEG', async () => {
+        await expect(measureJpeg(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]))).rejects.toThrow()
+        await expect(measureJpeg(new Blob(['hello']))).rejects.toThrow()
+    })
+})
 
 describe('cmToPt', () => {
     it('turns the printer\'s cm into PDF points (72 per inch)', () => {

@@ -29,7 +29,7 @@ import { picabookLayout } from '@/lib/picabookLayout'
 import { buildCoverWrap } from '@/lib/picabookCover'
 import { measureAspect } from '@/lib/useImageAspect'
 import { spreadsOf } from '@/lib/printSpreads'
-import { buildPdf } from '@/lib/printPdf'
+import { buildPdf, measureJpeg } from '@/lib/printPdf'
 import { bookLengthOf, choosePrintDefaults, printChecks, printVerdict, readPrintPrefs, savePrintPrefs } from '@/lib/printPlan'
 import {
     BOOK_TYPES, PAGE_MIN, PAGE_STEP, SUPPLIER, maxPagesFor, printSpec, sizeLabel, sizesFor, typeById,
@@ -58,8 +58,10 @@ function canvasBlob(canvas, quality = JPEG_QUALITY) {
 }
 
 // Pictures into one PDF file (lib/printPdf): a PDF page per picture, as large as the printed piece.
-function pdfBlob(pages, title) {
-    return new Blob(buildPdf(pages, { title }).parts, { type: 'application/pdf' })
+// The pixel size written for each picture is read from the JPEG itself.
+async function pdfBlob(pages, title) {
+    const sized = await Promise.all(pages.map(async page => ({ ...page, ...(await measureJpeg(page.data)) })))
+    return new Blob(buildPdf(sized, { title }).parts, { type: 'application/pdf' })
 }
 
 // The ZIP goes to Storage by a signed address from /api/admin/print-send (same
@@ -149,7 +151,7 @@ async function guidesBlob(wrap, spec) {
     ctx.shadowBlur = 8
     ctx.fillText('קווי הדרכה בלבד, לא להדפסה', 24, 60)
     ctx.fillText(spec.spineMm ? `שדרה ${spec.spineMm} מ"מ` : 'שדרה: לא מוגדרת לעמודים האלה', 24, 116)
-    return { blob: await canvasBlob(canvas, 0.85), width: canvas.width, height: canvas.height }
+    return canvasBlob(canvas, 0.85)
 }
 
 function readmeText({ spec, title, albumName, unit, pageCount, layout, spreads, includeCover, entryCount }) {
@@ -614,13 +616,13 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                 wrapCanvas.height = wrap.height
                 wrapCanvas.getContext('2d').putImageData(new ImageData(wrap.data, wrap.width, wrap.height), 0, 0)
                 const wrapJpeg = await canvasBlob(wrapCanvas)
-                zip.file('cover.pdf', pdfBlob([{ data: wrapJpeg, widthPx: wrap.width, heightPx: wrap.height, widthCm: coverW, heightCm: coverH }], `${albumName} - כריכה`))
+                zip.file('cover.pdf', await pdfBlob([{ data: wrapJpeg, widthCm: coverW, heightCm: coverH }], `${albumName} - כריכה`))
                 step++
 
                 tick('מצייר קווי הדרכה...')
                 await nextFrame()
                 const guides = await guidesBlob(wrap, spec)
-                zip.file('cover_guides.pdf', pdfBlob([{ data: guides.blob, widthPx: guides.width, heightPx: guides.height, widthCm: coverW, heightCm: coverH }], `${albumName} - קווי הדרכה`))
+                zip.file('cover_guides.pdf', await pdfBlob([{ data: guides, widthCm: coverW, heightCm: coverH }], `${albumName} - קווי הדרכה`))
                 step++
             }
 
@@ -637,19 +639,19 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                         left: s.left ? layout.pages[s.left - 1] : null,
                         right: s.right ? layout.pages[s.right - 1] : null,
                     })
-                    interior.push({ data: await capture(px.spread.width, px.spread.height), widthPx: px.spread.width, heightPx: px.spread.height, widthCm: spec.cm.spread[0], heightCm: spec.cm.spread[1] })
+                    interior.push({ data: await capture(px.spread.width, px.spread.height), widthCm: spec.cm.spread[0], heightCm: spec.cm.spread[1] })
                 } else {
                     const num = String(i + 1).padStart(3, '0')
                     tick(`מצלם עמוד ${num}...`)
                     await show({ kind: 'page', width: px.page.width, height: px.page.height, entry: items[i] })
-                    interior.push({ data: await capture(px.page.width, px.page.height), widthPx: px.page.width, heightPx: px.page.height, widthCm: spec.cm.page[0], heightCm: spec.cm.page[1] })
+                    interior.push({ data: await capture(px.page.width, px.page.height), widthCm: spec.cm.page[0], heightCm: spec.cm.page[1] })
                 }
                 step++
             }
 
             tick('בונה קובץ PDF...')
             await nextFrame()
-            zip.file('interior.pdf', pdfBlob(interior, albumName))
+            zip.file('interior.pdf', await pdfBlob(interior, albumName))
 
             zip.file('README.txt', readmeText({ spec, title, albumName, unit, pageCount, layout, spreads, includeCover, entryCount: blessings }))
             zip.file('manifest.json', JSON.stringify({
@@ -691,6 +693,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                     typeLabel: kind.label,
                     size: sizeLabel(spec.size),
                     pages: pageCount,
+                    format: 'pdf',
                     files: fileCount,
                     unit,
                     cover: includeCover,

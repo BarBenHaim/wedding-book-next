@@ -243,7 +243,7 @@ describe('download: the printer opens the link', () => {
 })
 
 describe('the mail text', () => {
-    const mail = buildPrintMail({ summary: SUMMARY, link: 'https://storage.test/get/x?a=1&b=2', bytes: 90 * 1024 * 1024, owner: OWNER, now: new Date(NOW) })
+    const mail = buildPrintMail({ summary: { ...SUMMARY, format: 'pdf' }, link: 'https://storage.test/get/x?a=1&b=2', bytes: 90 * 1024 * 1024, owner: OWNER, now: new Date(NOW) })
 
     it('says what is in the box, in Hebrew, with the link', () => {
         expect(mail.subject).toBe('קבצים להדפסה: ספר הברכות של דליה')
@@ -251,6 +251,18 @@ describe('the mail text', () => {
             expect(mail.text).toContain(part)
         }
         expect(mail.html).toContain('href="https://storage.test/get/x?a=1&amp;b=2"')
+    })
+
+    it('names the PDFs for a package made as PDFs', () => {
+        expect(mail.text).toContain('קבצי PDF')
+        expect(mail.text).not.toContain('cover_wrap.jpg')
+    })
+
+    it('keeps the old wording for a package of JPGs made before the PDFs', () => {
+        const old = buildPrintMail({ summary: { ...SUMMARY, files: 68 }, link: 'https://storage.test/get/x', bytes: 90 * 1024 * 1024, owner: OWNER, now: new Date(NOW) })
+        expect(old.text).toContain('68 קבצים')
+        expect(old.text).toContain('cover_wrap.jpg')
+        expect(old.text).not.toContain('PDF')
     })
 
     it('says when the link stops working', () => {
