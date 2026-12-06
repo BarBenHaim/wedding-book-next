@@ -3,7 +3,7 @@
 // fake Storage and a fake mailbox: nothing is uploaded and nothing is sent.
 import { describe, expect, it, vi } from 'vitest'
 import { SUPPLIER } from '@/lib/printSpecs'
-import { LINK_DAYS, PrintSendError, buildPrintMail, createPrintSendHandlers } from '@/lib/printSend'
+import { LINK_DAYS, PrintSendError, buildPrintMail, createPrintSendHandlers, summaryFromFilename } from '@/lib/printSend'
 
 const NOW = Date.UTC(2026, 11, 6, 9, 0, 0)
 const OWNER = 'owner@example.test'
@@ -29,6 +29,7 @@ function setup({ exists = true, size = 90 * 1024 * 1024 } = {}) {
         sendMail: async message => { sent.push(message) },
         saveSend: async (id, record) => { logged.push({ id, ...record }); store.set(id, record) },
         readSend: async id => store.get(id) || null,
+        listSends: async weddingId => [...store.entries()].filter(([, r]) => r.weddingId === weddingId).map(([id, r]) => ({ id, ...r })),
         touchSend: async (id, patch) => { touched.push({ id, ...patch }); store.set(id, { ...(store.get(id) || {}), ...patch }) },
         randomId: () => 'abcdef0123456789abcdef01',
         now: () => NOW,
@@ -154,6 +155,54 @@ describe('send from the owner\'s own mailbox', () => {
         const { handlers, sent } = setup()
         await handlers.send({ objectPath: PATH, summary: SUMMARY, mode: 'whatever' })
         expect(sent).toHaveLength(1)
+    })
+})
+
+describe('list: packages already uploaded for an event', () => {
+    const FILE = 'print-אור_ויובל-flat-20x20-40p-spreads.zip'
+    const OBJ = `print-sends/evt12345/abcdef0123456789abcdef01/${FILE}`
+    const record = extra => ({ weddingId: 'evt12345', objectPath: OBJ, filename: FILE, bytes: 50 * 1024 * 1024, sentAt: new Date(NOW - 1000).toISOString(), expiresAt: new Date(NOW + 5 * 86400000).toISOString(), downloads: 2, ...extra })
+
+    it('gives each package its short link and the finished message, even without a stored summary', async () => {
+        const { handlers, deps, store } = setup()
+        store.set('aaaaaaaaaaaaaaaaaaaaaaaa', record())
+        const { items, owner, to } = await handlers.list({ weddingId: 'evt12345' })
+        expect(owner).toBe(OWNER)
+        expect(to).toBe('shay@top-album.co.il')
+        expect(items).toHaveLength(1)
+        expect(items[0]).toMatchObject({ link: 'https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaaa', downloads: 2, title: 'ספר הברכות של אור ויובל' })
+        expect(items[0].subject).toBe('קבצים להדפסה: ספר הברכות של אור ויובל')
+        for (const part of ['שטוח', '20×20 ס"מ', '40', 'כפולות', 'https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaaa']) expect(items[0].text).toContain(part)
+        expect(deps.signRead).not.toHaveBeenCalled()
+    })
+
+    it('keeps the newest link per file and skips finished, failed and foreign records', async () => {
+        const { handlers, store } = setup()
+        store.set('aaaaaaaaaaaaaaaaaaaaaaaa', record({ sentAt: new Date(NOW - 5000).toISOString() }))
+        store.set('bbbbbbbbbbbbbbbbbbbbbbbb', record({ sentAt: new Date(NOW - 1000).toISOString() }))
+        store.set('cccccccccccccccccccccccc', record({ expiresAt: new Date(NOW - 1).toISOString() }))
+        store.set('dddddddddddddddddddddddd', record({ failed: true }))
+        store.set('eeeeeeeeeeeeeeeeeeeeeeee', record({ weddingId: 'other-event' }))
+        store.set('ffffffffffffffffffffffff', record({ objectPath: 'weddings/evt12345/x.zip' }))
+        const { items } = await handlers.list({ weddingId: 'evt12345' })
+        expect(items.map(i => i.id)).toEqual(['bbbbbbbbbbbbbbbbbbbbbbbb'])
+    })
+
+    it('says when the link stops, from the record', async () => {
+        const { handlers, store } = setup()
+        store.set('aaaaaaaaaaaaaaaaaaaaaaaa', record({ expiresAt: new Date(Date.UTC(2026, 11, 20, 9)).toISOString() }))
+        const { items } = await handlers.list({ weddingId: 'evt12345' })
+        expect(items[0].text).toContain('הקישור תקף עד 20.12.2026')
+    })
+
+    it('refuses an event id that is not one', async () => {
+        const { handlers } = setup()
+        await expect(handlers.list({ weddingId: '../x' })).rejects.toMatchObject({ code: 'BAD_EVENT' })
+    })
+
+    it('reads a package back from its file name', () => {
+        expect(summaryFromFilename(FILE)).toMatchObject({ title: 'אור ויובל', typeLabel: 'שטוח', size: '20×20', pages: 40, unit: 'spreads' })
+        expect(summaryFromFilename('weird.zip')).toEqual({})
     })
 })
 

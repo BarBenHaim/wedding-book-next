@@ -14,7 +14,7 @@
 //  - the file must sit under print-sends/<event>/, so the route can never be
 //    pointed at another object in the bucket.
 
-import { SUPPLIER } from '@/lib/printSpecs'
+import { SUPPLIER, spineMm, typeById } from '@/lib/printSpecs'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -31,6 +31,24 @@ export const MIN_ZIP_BYTES = 1024
 const EVENT_ID = /^[A-Za-z0-9_-]{6,64}$/
 const FILE_NAME = /^[A-Za-z0-9א-ת._-]{1,120}\.zip$/
 const OBJECT_PATH = /^print-sends\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\/([A-Za-z0-9א-ת._-]{1,120}\.zip)$/
+
+// What a package holds, read back from its file name, for records made before
+// the summary was stored: print-<title>-<type>-<w>x<h>-<pages>p-<unit>.zip
+export function summaryFromFilename(filename) {
+    const m = /^print-(.+)-(hard|soft|flat)-(\d+)x(\d+)-(\d+)p-(pages|spreads)\.zip$/.exec(String(filename || ''))
+    if (!m) return {}
+    const title = m[1].replace(/_/g, ' ').trim()
+    const pages = Number(m[5])
+    return {
+        title,
+        albumName: `ספר הברכות של ${title}`,
+        typeLabel: typeById(m[2])?.label || '',
+        size: `${m[3]}×${m[4]}`,
+        pages,
+        unit: m[6],
+        spineMm: spineMm(m[2], pages),
+    }
+}
 
 export class PrintSendError extends Error {
     constructor(code, status = 400) {
@@ -61,7 +79,7 @@ function cleanSummary(input = {}) {
     }
 }
 
-export function buildPrintMail({ summary, link, bytes, owner, now = new Date() }) {
+export function buildPrintMail({ summary, link, bytes, owner, now = new Date(), expiresAt = null }) {
     const s = cleanSummary(summary)
     const unit = s.unit === 'spreads' ? 'כפולות' : 'עמודים בודדים'
     const rows = [
@@ -73,7 +91,7 @@ export function buildPrintMail({ summary, link, bytes, owner, now = new Date() }
         ['הקבצים', `${s.files ? `${s.files} קבצים, ` : ''}${unit}${s.cover ? ', כולל כריכה פרושה (cover_wrap.jpg)' : ''}`],
         ['גודל החבילה', `${mb(bytes)} MB`],
     ].filter(([, value]) => value)
-    const until = new Date(now.getTime() + LINK_DAYS * DAY_MS)
+    const until = expiresAt ? new Date(expiresAt) : new Date(now.getTime() + LINK_DAYS * DAY_MS)
     const untilText = until.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'Asia/Jerusalem' })
     const subject = `קבצים להדפסה: ${s.albumName || s.title || 'ספר ברכות'}`
 
@@ -104,7 +122,7 @@ ${rows.map(([key, value]) => `<tr><td style="padding: 3px 0 3px 18px; color: #7a
 }
 
 // deps: fileForPath(path), signWrite(file, {contentType, expires}), signRead(file, {expires}),
-//       sendMail(message), saveSend(id, record), readSend(id), touchSend(id, patch),
+//       sendMail(message), saveSend(id, record), readSend(id), touchSend(id, patch), listSends(weddingId),
 //       randomId(), now(), mailFrom, owner, baseUrl
 export function createPrintSendHandlers(deps) {
     const now = () => deps.now()
@@ -161,6 +179,7 @@ export function createPrintSendHandlers(deps) {
                 sentAt: new Date(now()).toISOString(),
                 expiresAt,
                 downloads: 0,
+                summary: cleanSummary(summary),
             })
             const mail = buildPrintMail({ summary, link, bytes, owner: deps.owner, now: new Date(now()) })
             if (mode === 'compose') {
@@ -181,6 +200,39 @@ export function createPrintSendHandlers(deps) {
                 throw err
             }
             return { ok: true, to: SUPPLIER.email, cc: deps.owner, bytes, linkDays: LINK_DAYS, link, subject: mail.subject, text: mail.text }
+        },
+
+        // The packages already uploaded for this event whose link still works,
+        // newest first, one per file, each with the finished message to copy.
+        async list({ weddingId } = {}) {
+            if (!EVENT_ID.test(String(weddingId || ''))) throw new PrintSendError('BAD_EVENT')
+            const records = await deps.listSends(weddingId)
+            const live = records
+                .filter(r => r && r.id && DOWNLOAD_ID.test(r.id) && OBJECT_PATH.test(String(r.objectPath || '')) && !r.failed && r.expiresAt && Date.parse(r.expiresAt) > now())
+                .sort((a, b) => String(b.sentAt || '').localeCompare(String(a.sentAt || '')))
+            const seen = new Set()
+            const items = []
+            for (const r of live) {
+                if (seen.has(r.objectPath)) continue
+                seen.add(r.objectPath)
+                const link = `${deps.baseUrl}/api/print-download/${r.id}`
+                const summary = r.summary && Object.keys(r.summary).length ? r.summary : summaryFromFilename(r.filename)
+                const mail = buildPrintMail({ summary, link, bytes: Number(r.bytes) || 0, owner: deps.owner, expiresAt: r.expiresAt })
+                items.push({
+                    id: r.id,
+                    filename: r.filename,
+                    title: cleanSummary(summary).albumName || r.filename,
+                    sentAt: r.sentAt || null,
+                    expiresAt: r.expiresAt,
+                    downloads: Number(r.downloads) || 0,
+                    lastDownloadAt: r.lastDownloadAt || null,
+                    bytes: Number(r.bytes) || 0,
+                    link,
+                    subject: mail.subject,
+                    text: mail.text,
+                })
+            }
+            return { items, owner: deps.owner, to: SUPPLIER.email }
         },
 
         // The printer (or anyone holding the link) opens it: a Storage address

@@ -82,6 +82,12 @@ async function callPrintSend(payload) {
     return data
 }
 
+// Gmail's compose window of the owner's own account, the printer's address,
+// subject and text already in it. He only presses send.
+function composeUrl({ owner, to, subject, text }) {
+    return `https://mail.google.com/mail/?authuser=${encodeURIComponent(owner)}&view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`
+}
+
 // A captured cover turned into pixels at exactly the face's size (fill, cut the overflow evenly).
 async function faceData(blob, width, height) {
     const bitmap = await createImageBitmap(blob)
@@ -243,6 +249,59 @@ function SenderToggle({ value, onChange, disabled, owner }) {
     )
 }
 
+const SMALL_BUTTON = 'inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-[12.5px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]'
+
+function CopyButton({ value, label, doneLabel, promptLabel }) {
+    const [done, setDone] = useState(false)
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(value)
+            setDone(true)
+            setTimeout(() => setDone(false), 2500)
+        } catch {
+            window.prompt(promptLabel, value)
+        }
+    }
+    return (
+        <button type='button' onClick={copy} className={SMALL_BUTTON} style={{ border: '1px solid #e1cd96' }}>
+            {done ? <Check size={13} /> : <Copy size={13} />} {done ? doneLabel : label}
+        </button>
+    )
+}
+
+// Packages of this event that are already uploaded and still have a working
+// link: the finished message to copy (or open in Gmail), without building again.
+function SentPackages({ data }) {
+    if (!data?.items?.length) return null
+    const when = iso => (iso ? new Date(iso).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
+    return (
+        <section className='rounded-2xl px-4 py-3 space-y-3' style={{ background: '#fff', border: '1px solid #e7d6a6' }} aria-label='חבילות שכבר הועלו'>
+            <div>
+                <h3 className='text-[14px] font-bold text-[#2a1f10]'>כבר הועלו לשליחה</h3>
+                <p className='text-[11.5px] text-[#a89378]'>אפשר להעתיק את ההודעה והקישור שוב, בלי להכין את הספר מחדש.</p>
+            </div>
+            <ul className='space-y-3'>
+                {data.items.map(item => (
+                    <li key={item.id} className='space-y-1.5'>
+                        <p className='text-[13px] font-bold text-[#2a1f10]'>{item.title}</p>
+                        <p className='text-[11.5px] text-[#7a6a52]'>
+                            הועלה {when(item.sentAt)} · {(item.bytes / (1024 * 1024)).toFixed(0)} MB · {item.downloads ? `נפתח ${item.downloads} ${item.downloads === 1 ? 'פעם' : 'פעמים'}` : 'עוד לא נפתח'} · תקף עד {new Date(item.expiresAt).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}
+                        </p>
+                        <div className='flex flex-wrap gap-2'>
+                            <a href={composeUrl({ owner: data.owner, to: data.to, subject: item.subject, text: item.text })} target='_blank' rel='noopener noreferrer' className={SMALL_BUTTON} style={{ border: '1px solid #e1cd96' }}>
+                                <Send size={13} /> פתח בג&apos;ימייל
+                            </a>
+                            <CopyButton value={item.text} label='העתק הודעה' doneLabel='ההודעה הועתקה' promptLabel='העתק את ההודעה:' />
+                            <CopyButton value={item.subject} label='העתק נושא' doneLabel='הנושא הועתק' promptLabel='העתק את הנושא:' />
+                            <CopyButton value={item.link} label='העתק קישור' doneLabel='הקישור הועתק' promptLabel='העתק את הקישור:' />
+                        </div>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    )
+}
+
 function Section({ title, hint, children }) {
     return (
         <section className='space-y-2.5'>
@@ -316,6 +375,16 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     const cancelRef = useRef(false)
     const dialogRef = useRef(null)
     const sending = send.phase === 'uploading' || send.phase === 'mailing'
+    // packages of this event already uploaded (null until loaded; never blocks the window)
+    const [previous, setPrevious] = useState(null)
+    useEffect(() => {
+        if (!weddingId || preload) return undefined
+        let cancelled = false
+        callPrintSend({ action: 'list', weddingId })
+            .then(data => { if (!cancelled) setPrevious(data) })
+            .catch(() => {})
+        return () => { cancelled = true }
+    }, [weddingId, preload, send.phase])
 
     // ── load the event ────────────────────────────────────────────────
     useEffect(() => {
@@ -663,7 +732,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
             setSend({ phase: 'mailing', pct: 100, msg: '' })
             const sent = await callPrintSend({ action: 'send', objectPath: prepared.objectPath, summary: built.summary, mode: sendFrom === 'me' ? 'compose' : 'mail' })
             if (sent.mode === 'compose') {
-                const compose = `https://mail.google.com/mail/?authuser=${encodeURIComponent(sent.owner)}&view=cm&fs=1&to=${encodeURIComponent(sent.to)}&su=${encodeURIComponent(sent.subject)}&body=${encodeURIComponent(sent.text)}`
+                const compose = composeUrl(sent)
                 setSend({ phase: 'composed', pct: 100, msg: '', to: sent.to, linkDays: sent.linkDays, link: sent.link, compose, subject: sent.subject, text: sent.text })
                 setCopied('')
                 return
@@ -762,6 +831,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                         <div className='grid gap-0 md:grid-cols-[minmax(0,1fr)_320px]'>
                             {/* choices */}
                             <div className='px-6 sm:px-8 py-6 space-y-7'>
+                                <SentPackages data={previous} />
                                 <ReadyBanner verdict={verdict} checks={checks} blessings={blessings} pageCount={pageCount} startNote={startNote} />
 
                                 <Section title='איזה ספר?'>

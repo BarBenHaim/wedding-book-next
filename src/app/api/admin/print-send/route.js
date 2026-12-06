@@ -1,7 +1,8 @@
 // POST /api/admin/print-send   (super admin only)
 //
 //   { action: 'prepare', weddingId, filename }   -> { uploadUrl, objectPath, contentType }
-//   { action: 'send', objectPath, summary }      -> { ok, to, cc, bytes, linkDays }
+//   { action: 'send', objectPath, summary, mode } -> { ok, to, cc, bytes, linkDays, link, subject, text }
+//   { action: 'list', weddingId }                -> { items: [packages still linked, each with its message], owner, to }
 //
 // The print window's "send to the printer" button. The browser builds the ZIP,
 // PUTs it to the signed address `prepare` gives (the same way the sales media
@@ -49,6 +50,7 @@ export async function POST(req) {
 
     try {
         if (body?.action === 'prepare') return NextResponse.json(await handlers.prepare(body))
+        if (body?.action === 'list') return NextResponse.json(await handlers.list(body))
         if (body?.action === 'send') return NextResponse.json(await handlers.send(body, { by: decoded.email }))
         return NextResponse.json({ error: 'Bad request' }, { status: 400 })
     } catch (err) {

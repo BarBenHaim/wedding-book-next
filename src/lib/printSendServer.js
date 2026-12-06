@@ -23,6 +23,10 @@ export const printSendHandlers = createPrintSendHandlers({
         const snap = await adminDb.collection(COLLECTION).doc(id).get()
         return snap.exists ? snap.data() : null
     },
+    listSends: async weddingId => {
+        const snap = await adminDb.collection(COLLECTION).where('weddingId', '==', weddingId).limit(40).get()
+        return snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    },
     touchSend: (id, patch) => adminDb.collection(COLLECTION).doc(id).set(patch, { merge: true }),
     randomId: () => randomBytes(12).toString('hex'),
     now: () => Date.now(),
