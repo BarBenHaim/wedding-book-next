@@ -223,7 +223,7 @@ function ReadyBanner({ verdict, checks, blessings, pageCount, startNote }) {
 function SenderToggle({ value, onChange, disabled, owner }) {
     const options = [
         { id: 'system', label: 'אוטומטי', hint: 'נשלח מהמערכת (wedtales4u@gmail.com)' },
-        { id: 'me', label: 'מהמייל שלי', hint: `הודעה מוכנה: נפתח ג'ימייל${owner ? ` של ${owner}` : ''}, או להעתקה למייל חדש` },
+        { id: 'me', label: 'הודעה להעתקה', hint: `מכין הודעה עם קישור: להעתיק למייל חדש, או לפתוח בג'ימייל${owner ? ` של ${owner}` : ''}` },
     ]
     return (
         <span className='inline-flex items-center gap-2 text-[12px] text-[#7a6a52]'>
@@ -722,7 +722,9 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
 
     // The ZIP is too big to attach (a 64-page book is about 100 MB), so it goes
     // to Storage and the printer gets a download link by e-mail, the owner a copy.
-    const sendBuilt = async () => {
+    // from: 'system' mails the printer from the system address; 'me' only makes the
+    // message and link (to copy, or to open in the owner's own Gmail).
+    const sendBuilt = async (from = sendFrom) => {
         const built = builtRef.current
         if (!built || sending) return
         setSend({ phase: 'uploading', pct: 0, msg: '' })
@@ -730,7 +732,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
             const prepared = await callPrintSend({ action: 'prepare', weddingId, filename: built.filename })
             await putFile(prepared.uploadUrl, built.blob, prepared.contentType, fraction => setSend({ phase: 'uploading', pct: Math.round(fraction * 100), msg: '' }))
             setSend({ phase: 'mailing', pct: 100, msg: '' })
-            const sent = await callPrintSend({ action: 'send', objectPath: prepared.objectPath, summary: built.summary, mode: sendFrom === 'me' ? 'compose' : 'mail' })
+            const sent = await callPrintSend({ action: 'send', objectPath: prepared.objectPath, summary: built.summary, mode: from === 'me' ? 'compose' : 'mail' })
             if (sent.mode === 'compose') {
                 const compose = composeUrl(sent)
                 setSend({ phase: 'composed', pct: 100, msg: '', to: sent.to, linkDays: sent.linkDays, link: sent.link, compose, subject: sent.subject, text: sent.text })
@@ -974,7 +976,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                 className='inline-flex items-center justify-center gap-2 px-5 h-12 rounded-xl text-[14px] font-bold text-[#fbeed0] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2 disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-px'
                                 style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)', boxShadow: '0 12px 24px -14px rgba(23,16,73,.8), inset 0 1px 0 rgba(255,255,255,.15)' }}
                             >
-                                <Send size={16} /> {sendFrom === 'me' ? 'הכן הודעה מהמייל שלי' : `הכן ושלח ל${SUPPLIER.name}`}
+                                <Send size={16} /> {sendFrom === 'me' ? 'הכן הודעה להעתקה' : `הכן ושלח ל${SUPPLIER.name}`}
                             </button>
                             <span className='text-[12.5px] text-[#7a6a52]'>
                                 {loadState === 'ready' && spec ? `${fileCount} קבצים בחבילה אחת · השליחה אל ` : ''}
@@ -1011,7 +1013,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                 </p>
                                 <p className='text-[12px] leading-relaxed' style={{ color: send.phase === 'error' ? '#b32424' : '#7a6a52' }}>
                                     {send.phase === 'composed'
-                                        ? <>ההודעה אל <bdi dir='ltr'>{send.to}</bdi> מוכנה, עם הקישור בפנים. "פתח בג'ימייל" פותח אותה כתובה והיא רק מחכה ללחיצת שליחה, או "העתק הודעה" ו"העתק נושא" להדבקה במייל חדש. הקישור תקף {send.linkDays} ימים.</>
+                                        ? <>ההודעה אל <bdi dir='ltr'>{send.to}</bdi> מוכנה, עם הקישור בפנים: "העתק הודעה" ו"העתק נושא" להדבקה במייל חדש, או "פתח בג'ימייל" והיא כתובה שם ומחכה ללחיצת שליחה. הקישור תקף {send.linkDays} ימים.</>
                                         : send.phase === 'sent'
                                         ? <>קישור להורדה נשלח אל <bdi dir='ltr'>{send.to}</bdi>, ועותק של המייל הגיע אליך. הקישור תקף {send.linkDays} ימים. אם הוא לא הגיע, בדוק שם בג'אנק, או העתק את הקישור ושלח בוואטסאפ.</>
                                         : send.phase === 'error'
@@ -1049,12 +1051,14 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                 </>
                             )}
                             {!sending && send.phase !== 'sent' && send.phase !== 'composed' && builtRef.current && (
-                                <SenderToggle value={sendFrom} onChange={setSendFrom} />
-                            )}
-                            {!sending && send.phase !== 'sent' && send.phase !== 'composed' && builtRef.current && (
-                                <button type='button' onClick={sendBuilt} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-bold text-[#fbeed0] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}>
-                                    <Send size={14} /> {send.phase === 'error' ? 'נסה לשלוח שוב' : sendFrom === 'me' ? 'הכן הודעה מהמייל שלי' : `שלח ל${SUPPLIER.name}`}
-                                </button>
+                                <>
+                                    <button type='button' onClick={() => sendBuilt('me')} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-bold text-[#fbeed0] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}>
+                                        <Copy size={14} /> הכן הודעה להעתקה
+                                    </button>
+                                    <button type='button' onClick={() => sendBuilt('system')} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]' style={{ border: '1px solid #e1cd96' }}>
+                                        <Send size={14} /> {send.phase === 'error' ? 'נסה לשלוח שוב' : `שלח ל${SUPPLIER.name} מהמערכת`}
+                                    </button>
+                                </>
                             )}
                             {!sending && !downloaded && builtRef.current && (
                                 <button type='button' onClick={saveBuilt} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]' style={{ border: '1px solid #e1cd96' }}>
