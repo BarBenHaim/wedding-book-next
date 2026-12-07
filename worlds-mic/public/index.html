@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0a0a0b">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#050506">
 <meta name="description" content="מיקרופון אחד לכל העולם. כל קול מקבל דקה, לפי תור. חינם.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,56 +13,65 @@
 <title>המיקרופון של העולם</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
-<link rel="preload" href="/fonts/heebo-hebrew-800-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/karantina-hebrew-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/ibm-plex-sans-hebrew-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ibm-plex-sans-hebrew-hebrew-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/noto-serif-hebrew-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <div id="app" class="app boot">
-  <header class="top">
-    <div class="brand"><span class="logo" aria-hidden="true"></span><span>המיקרופון של העולם</span></div>
+  <div class="backdrop" aria-hidden="true"><i class="glow" id="glow"></i><i class="glow g2" id="glow2"></i></div>
+
+  <header class="top" id="top">
+    <div class="brand"><span class="mark" data-ic="mark" aria-hidden="true"></span><span>המיקרופון של העולם</span></div>
     <div class="top-actions">
-      <button class="icon-btn" id="btn-help" aria-label="מה זה המקום הזה?"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1.1.9-1.1 1.7M12 16.9v.1"/></svg></button>
-      <button class="icon-btn" id="btn-bell" aria-label="התראות והעדפות"><svg class="i" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="badge" id="bell-dot" hidden></span></button>
-      <button class="icon-btn" id="btn-me" aria-label="הפרופיל וההקלטות שלי"><span class="avatar" id="me-avatar">🎙</span></button>
+      <button class="icon-btn" id="btn-help" aria-label="מה זה המקום הזה?"><i data-ic="info"></i></button>
+      <button class="icon-btn" id="btn-bell" aria-label="התראות והעדפות"><i data-ic="bell"></i><span class="badge" id="bell-dot" hidden></span></button>
+      <button class="icon-btn me" id="btn-me" aria-label="הפרופיל וההקלטות שלי"><span class="avatar" id="me-avatar"><i data-ic="user"></i></span></button>
     </div>
   </header>
 
-  <div class="hero-line">
-    <h1>מיקרופון אחד. כל העולם מקשיב.</h1>
+  <section class="hero">
+    <h1>מיקרופון אחד.<span>כל העולם מקשיב.</span></h1>
     <p>כל קול מקבל דקה, לפי תור. חינם.</p>
-  </div>
-  <button class="qstrip" id="qstrip" aria-label="שאלת היום"><b>שאלת היום</b><span id="q-text">…</span><em id="q-count"></em></button>
+  </section>
 
   <main class="stage" id="device" aria-live="polite">
+    <div class="halo" aria-hidden="true"><img alt="" src="/art/halo.webp"></div>
     <button class="orb" id="sw" aria-pressed="false" aria-label="האזנה לשידור החי. הקישו כדי להפעיל או לכבות">
       <canvas id="ring" aria-hidden="true"></canvas>
-      <span class="orb-core">
-        <span class="onair"><i class="lamp" id="lamp"></i><span id="onair-lbl">ON AIR</span></span>
-        <span class="clock" id="clock">1:00</span>
-        <span class="orb-hint" id="sw-lbl">הקישו כדי להקשיב</span>
-      </span>
+      <span class="disc" id="disc"></span>
+      <span class="hint" id="sw-lbl"><i data-ic="play"></i><b>הקישו להקשיב</b></span>
     </button>
-    <div class="ears" id="ears" title="מקשיבים עכשיו"><svg class="i" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><b id="ears-n">0</b><span>מקשיבים</span></div>
+    <div class="onair" id="onair"><i class="lamp" id="lamp"></i><span id="onair-lbl">ON AIR</span><span class="dot" aria-hidden="true">·</span><span class="clock" id="clock">1:00</span></div>
+    <section class="display" id="display" aria-label="מי על המיקרופון">
+      <div class="who" id="who"></div>
+      <div class="quote" id="quote"></div>
+      <div class="tags" id="tags"></div>
+    </section>
+    <div class="ears" id="ears"><i data-ic="headphones"></i><b id="ears-n">0</b><span>מקשיבים</span></div>
+    <div class="reacts" id="reacts" role="group" aria-label="תגובות"></div>
     <div class="conn" id="conn" hidden><i></i>מתחברים מחדש…</div>
   </main>
 
-  <section class="display" id="display" aria-label="מי על המיקרופון">
-    <div class="who" id="who"></div>
-    <div class="quote" id="quote"></div>
-    <div class="tags" id="tags"></div>
+  <section class="queue" aria-label="התור">
+    <div class="sec-h"><h2 id="line-t">התור</h2><span id="line-n"></span></div>
+    <div class="group" id="line-track"></div>
   </section>
-  <div class="reacts" id="reacts" role="group" aria-label="תגובות"></div>
 
-  <section class="line" aria-label="התור">
-    <div class="line-h"><b id="line-t">התור</b><span id="line-n"></span></div>
-    <div class="line-track" id="line-track"></div>
-  </section>
-  <div class="cta"><button class="btn-speak" id="btn-speak"><span class="mic-ic"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3"/></svg></span><span class="tx"><b id="speak-lbl">דברו עכשיו</b><small id="speak-sub">חינם · בלי הרשמה · עד דקה</small></span></button></div>
+  <button class="qcard" id="qstrip" aria-label="שאלת היום">
+    <span class="q-k">שאלת היום</span>
+    <span class="q-t" id="q-text">…</span>
+    <span class="q-f"><em id="q-count"></em><i data-ic="chev"></i></span>
+  </button>
+
+  <div class="dock" id="dock">
+    <button class="dock-btn" id="btn-listen" aria-pressed="false" aria-label="האזנה"><i data-ic="speaker"></i></button>
+    <button class="btn-speak" id="btn-speak"><i data-ic="mic"></i><b id="speak-lbl">דברו עכשיו</b></button>
+  </div>
 </div>
 <div id="toasts"></div>
-<div id="fx" aria-hidden="true"></div>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

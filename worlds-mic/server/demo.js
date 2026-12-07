@@ -9,17 +9,17 @@ import { detectLanguage, pickTopics } from './moderation.js';
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'demo-audio');
 
 export const DEMO_SPEAKERS = [
-  { key: 'maya',  name: 'מאיה', city: 'טוקיו', emoji: '🌸', hue: 340, bio: 'עזבתי את המשרד. עוד לא הבנתי למה אני צוחקת.', title: '״מחר אני מתפטרת מהעבודה שאמא שלי חלמה שתהיה לי״', lang: 'he',
+  { key: 'maya',  name: 'מאיה', city: 'טוקיו', emoji: 'a03', hue: 340, bio: 'עזבתי את המשרד. עוד לא הבנתי למה אני צוחקת.', title: '״מחר אני מתפטרת מהעבודה שאמא שלי חלמה שתהיה לי״', lang: 'he',
     text: 'מחר אני מתפטרת מהעבודה שאמא שלי חלמה שתהיה לי. שמונה שנים ישבתי במשרד עם נוף לחניון. אני בטוקיו כבר חודשיים, יושבת בקפה קטן, ופתאום שמעתי את עצמי צוחקת. אז הנה, בקול, לכל העולם: מחר אני מתחילה את החיים שלי.' },
-  { key: 'erez',  name: 'ארז', city: 'חיפה', emoji: '⚓', hue: 210, bio: 'מדבר מעט, ובדרך כלל על כסף וזמן.', title: 'כסף לא קונה אושר. הוא קונה שעה בשבוע', lang: 'he', daily: true,
+  { key: 'erez',  name: 'ארז', city: 'חיפה', emoji: 'a04', hue: 210, bio: 'מדבר מעט, ובדרך כלל על כסף וזמן.', title: 'כסף לא קונה אושר. הוא קונה שעה בשבוע', lang: 'he', daily: true,
     text: 'האם כסף באמת קונה אושר? אני אגיד לכם מה למדתי. כשהרווחתי הכי מעט, הייתי הכי רגוע. מה שקונה אושר זה לא הכסף, זה הזמן. אני קונה שעה בשבוע שבה אף אחד לא צריך אותי, ושם אני מרגיש עשיר.' },
-  { key: 'elise', name: 'Elise', city: 'Lisbon', emoji: '🍲', hue: 28, bio: 'Cooks with her grandmother’s voicemails.', title: 'I cooked soup using only my grandmother’s voicemails', lang: 'en',
+  { key: 'elise', name: 'Elise', city: 'Lisbon', emoji: 'a01', hue: 28, bio: 'Cooks with her grandmother’s voicemails.', title: 'I cooked soup using only my grandmother’s voicemails', lang: 'en',
     text: 'Last winter I kept every voicemail my grandmother ever left me. Forty one of them. Today I cooked her soup using only her voice. She says: a little more salt, no, less. And I realized the recipe was never the point. The point was hearing someone care whether I ate. So call your grandmother. Right now.' },
-  { key: 'roger', name: 'Roger', city: 'Austin', emoji: '🚌', hue: 120, bio: 'Night bus driver. Professional nodder.', title: 'What a night bus taught me about listening', lang: 'en',
+  { key: 'roger', name: 'Roger', city: 'Austin', emoji: 'a06', hue: 120, bio: 'Night bus driver. Professional nodder.', title: 'What a night bus taught me about listening', lang: 'en',
     text: 'I drive a night bus. Six hours, same loop, and you learn that people say the truest things at three in the morning, mostly to the window. Nobody wants advice. They want someone to nod. So tonight, if someone starts talking, just nod. That is the entire secret.' },
-  { key: 'dalit', name: 'דלית', city: 'תל אביב', emoji: '🍋', hue: 52, bio: 'גננית של מרפסת.', title: 'לימון אחד, שלוש שנים של סבלנות', lang: 'he',
+  { key: 'dalit', name: 'דלית', city: 'תל אביב', emoji: 'a08', hue: 52, bio: 'גננית של מרפסת.', title: 'לימון אחד, שלוש שנים של סבלנות', lang: 'he',
     text: 'שלום, אני דלית מתל אביב, ואני רוצה לספר לכם על הלימון שגדל לי על המרפסת. קניתי שתיל בשוק, והוא לא נתן פרי שלוש שנים. כמעט עקרתי אותו. ואז, בבוקר אחד, ראיתי שם לימון אחד, עקום, ירוק, גאה. חיכיתי לו שלוש שנים והוא היה שווה כל רגע.' },
-  { key: 'noa',   name: 'נועה', city: 'ברלין', emoji: '🎹', hue: 270, bio: 'מלחינה. מקליטה את העיר.', title: 'ההצבעה החדשה של הרכבת התחתית בברלין', lang: 'he',
+  { key: 'noa',   name: 'נועה', city: 'ברלין', emoji: 'a11', hue: 270, bio: 'מלחינה. מקליטה את העיר.', title: 'ההצבעה החדשה של הרכבת התחתית בברלין', lang: 'he',
     text: 'כל בוקר בשבע וארבע דקות מגיעה רכבת אחת לתחנה שלי, והיא מצלצלת בצליל מי במול. אני מקליטה אותו כבר שנה. היום הבנתי שהעיר שלמה שרה, רק צריך להפסיק לדבר ולהקשיב.' },
 ];
 

@@ -1,4 +1,5 @@
 // shared client plumbing: session, server clock, API, SSE, tiny UI helpers
+import { I } from './icons.js';
 export const S = { token: localStorage.getItem('wm_token') || '', userId: localStorage.getItem('wm_uid') || '', snap: null, offset: 0, es: null };
 const bus = new EventTarget();
 export const on = (ev, fn) => bus.addEventListener(ev, (e) => fn(e.detail));
@@ -59,20 +60,25 @@ export function connect() {
 export function toast(html, { kind = '', ms = 3200, el } = {}) {
   const t = document.createElement('div'); t.className = 'toast ' + kind; t.setAttribute('role', 'status');
   if (el) t.append(el); else t.innerHTML = html;
-  $('#toasts').append(t); const kill = () => t.remove(); if (ms) setTimeout(kill, ms); return { el: t, kill };
+  $('#toasts').append(t); const kill = () => { t.style.transition = 'opacity .25s, transform .3s'; t.style.opacity = '0'; t.style.transform = 'translateY(-10px) scale(.96)'; setTimeout(() => t.remove(), 300); }; if (ms) setTimeout(kill, ms); return { el: t, kill };
 }
+
+// the page behind a full-screen layer must not scroll
+let locks = 0;
+export const lockScroll = () => { locks++; document.body.classList.add('locked'); };
+export const unlockScroll = () => { locks = Math.max(0, locks - 1); if (!locks) document.body.classList.remove('locked'); };
 
 // bottom sheets (stackable)
 const stack = [];
 export function sheet(title, { onClose } = {}) {
   const back = document.createElement('div'); back.className = 'sheet-back'; back.style.zIndex = 40 + stack.length * 4;
   const el = document.createElement('div'); el.className = 'sheet'; el.style.zIndex = 41 + stack.length * 4; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
-  el.innerHTML = `<div class="grab"></div><header><h2></h2><button class="x" aria-label="סגירה">✕</button></header><div class="body"></div>`;
-  $('h2', el).textContent = title; el.classList.add('fresh'); setTimeout(() => el.classList.remove('fresh'), 900); document.body.append(back, el);
-  requestAnimationFrame(() => { back.classList.add('show'); el.classList.add('show'); });
+  el.innerHTML = `<div class="grab"></div><header><span></span><h2></h2><button class="x" aria-label="סגירה">${I.close}</button></header><div class="body"></div>`;
+  $('h2', el).textContent = title; document.body.append(back, el); lockScroll();
+  requestAnimationFrame(() => requestAnimationFrame(() => { back.classList.add('show'); el.classList.add('show'); }));
   let closed = false;
   const ctl = { el, body: $('.body', el), setTitle: (t) => { $('h2', el).textContent = t; },
-    close() { if (closed) return; closed = true; stack.splice(stack.indexOf(ctl), 1); back.classList.remove('show'); el.classList.remove('show'); setTimeout(() => { back.remove(); el.remove(); }, 300); onClose?.(); } };
+    close() { if (closed) return; closed = true; unlockScroll(); stack.splice(stack.indexOf(ctl), 1); back.classList.remove('show'); el.classList.remove('show'); setTimeout(() => { back.remove(); el.remove(); }, 600); onClose?.(); } };
   dragDismiss(el, back, ctl.close);
   $('.x', el).onclick = ctl.close; back.onclick = ctl.close; stack.push(ctl); ctl.el.querySelector('.x').focus({ preventScroll: true });
   return ctl;
@@ -90,5 +96,9 @@ function dragDismiss(el, back, close) {
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
 
-export const avatarHtml = (u, cls = '') => !u ? '' : `<span class="avatar ${cls}" style="--h:${u.hue ?? 30}">${u.photo ? `<img alt="" src="/media/avatar/${u.id}?v=${S.snap?.serverNow ? Math.floor(S.snap.serverNow / 60000) : 0}">` : esc(u.emoji || '🎙')}</span>`;
+// avatars are small pieces of art ("a01".."a12" in public/avatars); old rows may still hold a plain emoji
+export const AVATARS = ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'a11', 'a12'];
+export const AVATAR_NAMES = { a01: 'שועל', a02: 'תמנון', a03: 'קקטוס', a04: 'גל', a05: 'להבה', a06: 'ינשוף', a07: 'ירח', a08: 'לימון', a09: 'עפיפון', a10: 'מצפן', a11: 'סקסופון', a12: 'מטוס נייר' };
+const isArt = (e) => /^a\d\d$/.test(e || '');
+export const avatarHtml = (u, cls = '') => !u ? '' : `<span class="avatar ${cls}" style="--h:${u.hue ?? 30}">${u.photo ? `<img alt="" src="/media/avatar/${u.id}?v=${S.snap?.serverNow ? Math.floor(S.snap.serverNow / 60000) : 0}">` : isArt(u.emoji) ? `<img alt="" src="/avatars/${u.emoji}.webp">` : esc(u.emoji || '') || `<img alt="" src="/avatars/a07.webp">`}</span>`;
 export const TEST_CARD_LABELS = { ok: ['כרטיס תקין', 'Visa •••• 4242'], declined: ['כרטיס שנדחה', 'Visa •••• 0002 · נדחה'], capture_fail: ['תקין בהצעה, נכשל בחיוב', 'Visa •••• 9995 · נכשל בחיוב'] };

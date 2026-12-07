@@ -1,5 +1,5 @@
 // service worker: app-shell cache (offline shell only; live data is never cached) + push with a deep link
-const V = 'wm-v6'; const SHELL = ['/', '/styles.css', '/app.js', '/speak.js', '/sheets.js', '/core.js', '/player.js', '/fx.js', '/manifest.webmanifest'];
+const V = 'wm-v7'; const SHELL = ['/', '/styles.css', '/app.js', '/speak.js', '/sheets.js', '/core.js', '/icons.js', '/player.js', '/fx.js', '/manifest.webmanifest', '/art/halo.webp', '/art/grille.webp', '/art/lonely.webp'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

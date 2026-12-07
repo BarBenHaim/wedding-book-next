@@ -8,7 +8,7 @@ import { TEST_CARDS } from './payments.js';
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const fail = (code, message, extra = {}) => ({ ok: false, code, message, ...extra });
-const EMOJIS = ['🎙️', '🌙', '🔥', '🌊', '🌿', '☕', '🎧', '🦊', '🪐', '🍋', '🛰️', '🧭'];
+const EMOJIS = ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'a11', 'a12'];   // avatar art ids (public/avatars/aNN.webp)
 
 const DAILY_QUESTIONS = [
   'האם כסף באמת קונה אושר?', 'מה הדבר האחרון שלמדת על עצמך?', 'איזו החלטה קטנה שינתה לך את החיים?',
