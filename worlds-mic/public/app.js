@@ -2,6 +2,8 @@ import { S, $, $$, on, api, esc, money, moneyTxt, clock, serverNow, toast, avata
 import { Player } from './player.js';
 import { openHub, openBid } from './speak.js';
 import { openProfile, openSettings, openQuestion, openResult } from './sheets.js';
+import { initTheme, openThemes, ringColors } from './theme.js';
+initTheme();
 
 const REACT = [['interested', 'מעניין אותי'], ['agree', 'אני מסכים'], ['disagree', 'אני לא מסכים'], ['more', 'רוצה לשמוע עוד']];
 const player = new Player();
@@ -19,18 +21,19 @@ const mine = { idx: null, set: new Set() };      // my reactions on the broadcas
 const cv = $('#ring'); const cx = cv.getContext('2d'); let W = 0, H = 0;
 function fit() { const r = cv.getBoundingClientRect(); const dpr = Math.min(devicePixelRatio || 1, 2); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
 new ResizeObserver(fit).observe(cv);
-const BARS = 56; const smooth = new Float32Array(BARS);
+const BARS = 56; const smooth = new Float32Array(BARS); let lvl = 0, lvlSet = -1; const rootStyle = document.documentElement.style;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function draw(t) {
   const bins = player.read(); const live = S.snap?.now.status === 'live' && dev.classList.contains('live');
-  cx.clearRect(0, 0, W, H); const mx = W / 2, my = H / 2; const r0 = (W - 56) / 2 + 7; const maxLen = 18;
+  { let sum = 0; for (let i = 0; i < BARS; i++) sum += smooth[i]; const target = live ? Math.min(1, sum / BARS * 2.6) : 0; lvl += (target - lvl) * 0.15; if (Math.abs(lvl - lvlSet) > 0.01) { lvlSet = lvl; rootStyle.setProperty('--lvl', lvl.toFixed(2)); } }
+  cx.clearRect(0, 0, W, H); const rc = ringColors(); const mx = W / 2, my = H / 2; const r0 = (W - 56) / 2 + 7; const maxLen = 18;
   for (let i = 0; i < BARS; i++) {
     const a = (i / BARS) * Math.PI * 2 - Math.PI / 2; let v;
     if (bins) { const b = Math.floor((Math.abs(i - BARS / 2) / (BARS / 2)) * 22); v = bins[b] / 255; v = Math.pow(v, 1.4); }
     else if (live && !reduce) v = 0.07 + 0.05 * (1 + Math.sin(t / 700 + i * 0.5)) / 2;     // breathing when on air but not listening
     else v = 0.03;
     smooth[i] += (v - smooth[i]) * 0.35; const len = 2 + smooth[i] * maxLen;
-    cx.strokeStyle = live ? `rgba(229,50,45,${0.35 + smooth[i] * 0.65})` : 'rgba(40,42,46,.35)'; cx.lineWidth = 2.4; cx.lineCap = 'round';
+    cx.strokeStyle = live ? `rgba(${rc.live},${0.35 + smooth[i] * 0.65})` : `rgba(${rc.idle},.35)`; cx.lineWidth = 2.4; cx.lineCap = 'round';
     cx.beginPath(); cx.moveTo(mx + Math.cos(a) * r0, my + Math.sin(a) * r0); cx.lineTo(mx + Math.cos(a) * (r0 + len), my + Math.sin(a) * (r0 + len)); cx.stroke();
   }
 }
@@ -151,7 +154,7 @@ function askRating(prev) {
 
 // ---- delegated openers ----
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-sp]'); if (b) openProfile(b.dataset.sp); });
-$('#btn-speak').onclick = () => openHub(); $('#btn-me').onclick = () => openHub(); $('#btn-bell').onclick = () => openSettings(); $('#qstrip').onclick = () => openQuestion();
+$('#btn-speak').onclick = () => openHub(); $('#btn-me').onclick = () => openHub(); $('#btn-bell').onclick = () => openSettings(); $('#btn-theme').onclick = () => openThemes(); $('#qstrip').onclick = () => openQuestion();
 
 // ---- stream events ----
 function onState(s) {

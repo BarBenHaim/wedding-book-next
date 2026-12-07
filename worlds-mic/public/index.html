@@ -10,6 +10,8 @@
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="preload" href="/fonts/heebo-hebrew-800-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/themes.css">
+<script>(function(){try{var q=new URLSearchParams(location.search).get("theme");document.documentElement.dataset.theme=q||localStorage.getItem("wm-theme")||"radio"}catch(e){}})()</script>
 </head>
 <body>
 <div id="app" class="stage-wrap">
@@ -17,6 +19,7 @@
   <div class="top">
     <div class="brand">המיקרופון של העולם <small>THE WORLD'S MIC</small></div>
     <div class="top-actions">
+      <button class="icon-btn" id="btn-theme" aria-label="סגנון האפליקציה">🎨</button>
       <button class="icon-btn" id="btn-bell" aria-label="התראות והעדפות">🔔<span class="dot" id="bell-dot" hidden></span></button>
       <button class="icon-btn" id="btn-me" aria-label="הפרופיל שלי"><span class="avatar" id="me-avatar">🎙</span></button>
     </div>
