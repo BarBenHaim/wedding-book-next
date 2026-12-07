@@ -1,0 +1,22 @@
+# Render Blueprint. In Render: New > Blueprint > pick this repo, set "Blueprint file path" to worlds-mic/render.yaml.
+services:
+  - type: web
+    name: worlds-mic
+    runtime: docker
+    rootDir: worlds-mic
+    dockerfilePath: ./Dockerfile
+    plan: starter            # a persistent disk needs a paid plan; free would sleep and lose its state
+    region: frankfurt
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: wm-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: DEMO
+        value: "1"           # sample voices + test payments. Remove for a real launch (then set STRIPE_*, ANTHROPIC_API_KEY, ADMIN_KEY).
+      - key: ADMIN_KEY
+        generateValue: true
+      - key: APP_TZ
+        value: Asia/Jerusalem

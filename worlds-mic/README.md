@@ -39,6 +39,15 @@ npm run dev          # = DEMO=1 node server/index.js  ->  http://localhost:3000
 - הצבעים והמרווחים הם משתני CSS בראש `public/styles.css`. `--lvl` (0 עד 1) נקבע מעוצמת האודיו ומזיז את ההילה ואת גודל המיקרופון.
 - כדי ליצור תמונה חדשה: `CODEX_HOME=<תיקייה מחוברת> codex exec --skip-git-repo-check -s workspace-write '$imagegen …'`.
 
+## העלאה לאוויר
+
+זה שרת Node אחד עם מצב בזיכרון (שעון משותף, מכרז, SSE) ו־SQLite, ולכן הוא צריך שרת שרץ כל הזמן ודיסק קבוע. לא מתאים ל־Vercel (פונקציות נכבות ואין מצב משותף ביניהן).
+
+- `Dockerfile` מוכן. הדיסק הקבוע ב־`/data`, בדיקת חיים ב־`/api/health`.
+- **Railway**: `railway.json` מוכן. `railway up` מהתיקייה הזאת, להוסיף Volume על `/data` ולהגדיר `DEMO=1`.
+- **Render**: `render.yaml` מוכן (Blueprint, תוכנית `starter` עם דיסק).
+- לשחרור אמיתי להוריד `DEMO=1` ולהגדיר `STRIPE_SECRET_KEY`, `ANTHROPIC_API_KEY` ו־`ADMIN_KEY`. צריך https לצורך מיקרופון והתראות בטלפון, וכל המארחים נותנים את זה.
+
 ## מה אמיתי ומה מדומה
 
 | רכיב | ברירת מחדל | איך מפעילים אמיתי |
