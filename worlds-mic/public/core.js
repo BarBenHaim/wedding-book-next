@@ -1,0 +1,75 @@
+// shared client plumbing: session, server clock, API, SSE, tiny UI helpers
+export const S = { token: localStorage.getItem('wm_token') || '', userId: localStorage.getItem('wm_uid') || '', snap: null, offset: 0, es: null };
+const bus = new EventTarget();
+export const on = (ev, fn) => bus.addEventListener(ev, (e) => fn(e.detail));
+export const emit = (ev, d) => bus.dispatchEvent(new CustomEvent(ev, { detail: d }));
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+export const serverNow = () => Date.now() + S.offset;
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const money = (cents) => `<bdi>$${Math.round(cents) / 100}</bdi>`;
+export const moneyTxt = (cents) => `$${Math.round(cents) / 100}`;
+export const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+export const clockAt = (ts) => new Date(ts).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+export async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
+  const h = { 'x-token': S.token, ...headers };
+  let payload = raw;
+  if (body !== undefined) { h['content-type'] = 'application/json'; payload = JSON.stringify(body); }
+  try {
+    const r = await fetch(path, { method, headers: h, body: payload });
+    const j = await r.json().catch(() => ({ ok: false, message: 'שגיאה' }));
+    if (r.status === 401 && j.code === 'no_session' && !path.includes('session')) { await newSession(); return api(path, { method, body, raw, headers }); }
+    return j;
+  } catch { return { ok: false, code: 'network', message: 'אין חיבור. נסו שוב בעוד רגע.' }; }
+}
+async function newSession() {
+  const r = await fetch('/api/session', { method: 'POST' }).then((x) => x.json());
+  S.token = r.token; S.userId = r.id; localStorage.setItem('wm_token', r.token); localStorage.setItem('wm_uid', r.id);
+}
+export async function ensureSession() {
+  if (!S.token) { await newSession(); return; }
+  const j = await fetch('/api/state?token=' + encodeURIComponent(S.token)).then((x) => x.json()).catch(() => null);
+  if (j && !j.me) await newSession();   // server forgot us (fresh database): start over quietly
+}
+export async function syncClock(rounds = 5) {
+  let best = null;
+  for (let i = 0; i < rounds; i++) {
+    const t0 = performance.now(); const wall0 = Date.now();
+    const j = await fetch('/api/time', { cache: 'no-store' }).then((r) => r.json()).catch(() => null); if (!j) continue;
+    const rtt = performance.now() - t0; const off = j.now - (wall0 + rtt / 2);
+    if (!best || rtt < best.rtt) best = { rtt, off };
+  }
+  if (best) S.offset = best.off;
+}
+export function connect() {
+  if (S.es) S.es.close();
+  const es = new EventSource('/api/stream?token=' + encodeURIComponent(S.token)); S.es = es;
+  for (const ev of ['state', 'bid', 'recording', 'results', 'notification']) es.addEventListener(ev, (e) => { const d = JSON.parse(e.data); if (ev === 'state') S.snap = d; emit(ev, d); });
+  es.onerror = () => emit('conn', false); es.onopen = () => emit('conn', true);
+}
+
+export function toast(html, { kind = '', ms = 3200, el } = {}) {
+  const t = document.createElement('div'); t.className = 'toast ' + kind; t.setAttribute('role', 'status');
+  if (el) t.append(el); else t.innerHTML = html;
+  $('#toasts').append(t); const kill = () => t.remove(); if (ms) setTimeout(kill, ms); return { el: t, kill };
+}
+
+// bottom sheets (stackable)
+const stack = [];
+export function sheet(title, { onClose } = {}) {
+  const back = document.createElement('div'); back.className = 'sheet-back'; back.style.zIndex = 40 + stack.length * 4;
+  const el = document.createElement('div'); el.className = 'sheet'; el.style.zIndex = 41 + stack.length * 4; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+  el.innerHTML = `<div class="grab"></div><header><h2></h2><button class="x" aria-label="סגירה">✕</button></header><div class="body"></div>`;
+  $('h2', el).textContent = title; document.body.append(back, el);
+  requestAnimationFrame(() => { back.classList.add('show'); el.classList.add('show'); });
+  let closed = false;
+  const ctl = { el, body: $('.body', el), setTitle: (t) => { $('h2', el).textContent = t; },
+    close() { if (closed) return; closed = true; stack.splice(stack.indexOf(ctl), 1); back.classList.remove('show'); el.classList.remove('show'); setTimeout(() => { back.remove(); el.remove(); }, 300); onClose?.(); } };
+  $('.x', el).onclick = ctl.close; back.onclick = ctl.close; stack.push(ctl); ctl.el.querySelector('.x').focus({ preventScroll: true });
+  return ctl;
+}
+addEventListener('keydown', (e) => { if (e.key === 'Escape') stack.at(-1)?.close(); });
+
+export const avatarHtml = (u, cls = '') => !u ? '' : `<span class="avatar ${cls}" style="--h:${u.hue ?? 30}">${u.photo ? `<img alt="" src="/media/avatar/${u.id}?v=${S.snap?.serverNow ? Math.floor(S.snap.serverNow / 60000) : 0}">` : esc(u.emoji || '🎙')}</span>`;
+export const TEST_CARD_LABELS = { ok: ['כרטיס תקין', 'Visa •••• 4242'], declined: ['כרטיס שנדחה', 'Visa •••• 0002 · נדחה'], capture_fail: ['תקין בהצעה, נכשל בחיוב', 'Visa •••• 9995 · נכשל בחיוב'] };

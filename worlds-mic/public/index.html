@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0c0e">
+<title>המיקרופון של העולם</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="preload" href="/fonts/heebo-hebrew-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="app" class="stage-wrap">
+  <div class="demo-strip" id="demo" hidden><i></i><span>מצב הדגמה · קולות לדוגמה · תשלום בדיקה בלבד</span></div>
+  <div class="top">
+    <div class="brand">המיקרופון של העולם <small>THE WORLD'S MIC</small></div>
+    <div class="top-actions">
+      <button class="icon-btn" id="btn-bell" aria-label="התראות והעדפות">🔔<span class="dot" id="bell-dot" hidden></span></button>
+      <button class="icon-btn" id="btn-me" aria-label="הפרופיל שלי"><span class="avatar" id="me-avatar">🎙</span></button>
+    </div>
+  </div>
+  <button class="qstrip" id="qstrip" aria-label="שאלת היום"><b>שאלת היום</b><span id="q-text">…</span><em id="q-count"></em></button>
+
+  <main class="device" id="device" aria-live="polite">
+    <div class="dev-top">
+      <div class="onair"><span class="lamp" id="lamp"></span><span id="onair-lbl">ON AIR</span></div>
+      <div class="ears" id="ears" title="מאזינים עכשיו">🎧&nbsp;<span id="ears-n">0</span></div>
+    </div>
+    <div class="grille-wrap" id="gw"><canvas id="ring"></canvas><div class="grille" id="grille"></div></div>
+    <section class="display" id="display">
+      <div class="who" id="who"></div>
+      <div class="quote" id="quote"></div>
+      <div class="tags" id="tags"></div>
+      <div class="meta"><span class="price-chip" id="pchip" hidden></span><span class="clock" id="clock">0:00</span></div>
+      <div class="prog"><i id="prog"></i></div>
+    </section>
+    <div class="dev-bottom">
+      <button class="sw" id="sw" aria-pressed="false" aria-label="האזנה">
+        <span class="lbl" id="sw-lbl">האזנה<small>הקישו להפעלה</small></span>
+        <span class="track"><span class="knob"></span><span class="led"></span></span>
+      </button>
+    </div>
+  </main>
+
+  <div class="reacts" id="reacts"></div>
+  <section class="next" id="next"></section>
+  <div class="record" id="record"></div>
+  <div class="cta"><button class="btn red" id="btn-speak">🎙 אני רוצה לדבר</button></div>
+</div>
+<div id="toasts"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "name": "worlds-mic",
+  "version": "0.1.0",
+  "private": true,
+  "description": "המיקרופון של העולם — The World's Mic",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "DEMO=1 node server/index.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "e2e:ui": "node scripts/ui-e2e.mjs"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@fontsource/frank-ruhl-libre": "^5.3.1",
+    "@fontsource/heebo": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "playwright-core": "^1.65.2"
+  }
+}

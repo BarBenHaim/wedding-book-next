@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>ניהול · המיקרופון של העולם</title><link rel="stylesheet" href="/styles.css">
+<style>body{overflow:auto}#adm{max-width:720px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:560px){.grid{grid-template-columns:1fr}}h1{margin:0;font-size:22px}h3{margin:0 0 6px}table{width:100%;border-collapse:collapse;font-size:13px}td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top}</style></head>
+<body><div id="adm">
+ <div class="row sp"><h1>ניהול · המיקרופון של העולם</h1><a class="btn ghost sm" href="/">למסך המאזין</a></div>
+ <div class="card row" id="keyrow"><input type="text" id="key" placeholder="מפתח ניהול" dir="ltr" style="flex:1"><button class="btn sm" id="save">כניסה</button></div>
+ <div id="err" class="err" hidden></div>
+ <div id="main" hidden>
+  <div class="grid">
+   <div class="card"><h3>באוויר עכשיו</h3><div id="now"></div><div class="row" style="margin-top:10px;flex-wrap:wrap"><label class="muted"><input type="checkbox" id="rf"> החזר כסף</label><label class="muted"><input type="checkbox" id="rb"> חסום את הדובר</label></div>
+    <button class="btn red block" id="stop" style="margin-top:8px">עצור שידור והמשך לדובר הבא</button></div>
+   <div class="card"><h3>המכרז הבא</h3><div id="next"></div><h3 style="margin-top:12px">הכנסות (בדיקה)</h3><div id="rev" class="bignum"></div><div class="small" id="modes"></div></div>
+  </div>
+  <div class="card"><h3>שאלת היום</h3><div id="q" class="muted"></div><div class="row" style="margin-top:8px"><input type="text" id="qnew" placeholder="שאלה חדשה (תיבדק בבדיקת תוכן)"><button class="btn sm" id="qset">עדכון</button></div></div>
+  <div class="card"><h3>דיווחים פתוחים</h3><table id="reports"></table></div>
+  <div class="card"><h3>הקלטות בבדיקה / נדחו</h3><table id="pending"></table></div>
+ </div></div>
+<script type="module">
+import { esc, money } from '/core.js';
+const $=(s)=>document.querySelector(s); let key=sessionStorage.getItem('adm')||''; $('#key').value=key;
+const call=async(p,body)=>{const r=await fetch('/api/admin/'+p,{method:body?'POST':'GET',headers:{'x-admin-key':key,'content-type':'application/json'},body:body?JSON.stringify(body):undefined});return r.json();};
+async function load(){ if(!key)return; const o=await call('overview'); if(!o.ok){ $('#err').hidden=false; $('#err').textContent=o.message||'שגיאה'; $('#main').hidden=true; return;} $('#err').hidden=true; $('#main').hidden=false;
+ const n=o.now; $('#now').innerHTML=n.status==='live'?`<b>${esc(n.speaker.name)}</b> ${n.speaker.city?'מ'+esc(n.speaker.city):''}<div class="muted">״${esc(n.recording.title)}״ · ${n.outcome==='sold'?'זכה ב־'+money(n.priceCents):'חינמי'}</div>`:`<span class="muted">${n.status==='empty'?'המיקרופון פנוי':'מתחלף'}</span>`;
+ const a=o.next.auction; $('#next').innerHTML=o.next.kind==='paid'?`הצעה מובילה: <b>${a.topCents!=null?money(a.topCents):'אין'}</b> · ${a.bids} הצעות`:`דקה חינמית · ${o.next.upNext?esc(o.next.upNext.name):'התור ריק'}`;
+ $('#rev').innerHTML=money(o.revenue.t); $('#modes').textContent=`תשלום: ${o.payments} · בדיקת תוכן: ${o.moderation} · ${o.revenue.n} חיובים`; $('#q').textContent=o.question.text+` (${o.question.answered} תשובות)`;
+ $('#reports').innerHTML=o.reports.length?o.reports.map(r=>`<tr><td>#${r.id} · שידור ${r.slotIdx}<br><span class="muted">${esc(r.speaker||'')} ״${esc(r.title||'')}״</span></td><td>${esc(r.reason)}</td><td><button class="btn sm ghost" data-r="${r.id}" data-s="dismissed">התעלם</button> <button class="btn sm dark" data-r="${r.id}" data-s="actioned">טופל</button></td></tr>`).join(''):'<tr><td class="muted">אין דיווחים פתוחים</td></tr>';
+ $('#pending').innerHTML=o.pending.length?o.pending.map(r=>`<tr><td>${esc(r.name)} · ״${esc(r.title)}״</td><td>${r.status==='rejected'?'<span class="err">נדחתה: '+esc(r.reason||'')+'</span>':'בבדיקה'}</td><td><button class="btn sm ghost" data-rm="${r.id}">הסר</button></td></tr>`).join(''):'<tr><td class="muted">אין</td></tr>'; }
+$('#save').onclick=()=>{key=$('#key').value.trim();sessionStorage.setItem('adm',key);load();};
+$('#stop').onclick=async()=>{ if(!confirm('לעצור את השידור הנוכחי?'))return; const r=await call('stop',{refund:$('#rf').checked,ban:$('#rb').checked}); alert(r.ok?'השידור נעצר. הדובר הבא עלה.':(r.message||'לא נעצר')); load(); };
+$('#qset').onclick=async()=>{ const r=await call('question',{text:$('#qnew').value}); alert(r.ok?'עודכן':(r.message||'לא עבר בדיקה')); load(); };
+document.addEventListener('click',async e=>{ const b=e.target.closest('[data-r]'); if(b){await call('report',{id:+b.dataset.r,status:b.dataset.s});load();} const m=e.target.closest('[data-rm]'); if(m){await call('remove-recording',{id:m.dataset.rm});load();} });
+load(); setInterval(load,2000);
+</script></body></html>
