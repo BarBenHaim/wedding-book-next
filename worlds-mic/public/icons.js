@@ -26,6 +26,7 @@ export const I = {
   disagree: s('<path d="M7.4 13V4H4.4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1zM7.4 13l3.2 6.2a1.6 1.6 0 0 0 3-.9L13 14.6h5.3a1.8 1.8 0 0 0 1.8-2.2l-1.3-6.5a2 2 0 0 0-2-1.6H7.4"/>'),
   more: s('<circle cx="12" cy="12" r="8.6"/><path d="M12 8.4v7.2M8.4 12h7.2"/>'),
   ear: s('<path d="M7.5 9.6a4.6 4.6 0 1 1 9 1.3c-.5 1.6-2.2 2.4-2.8 3.9-.6 1.5.2 3.7-2.4 3.7a3 3 0 0 1-3-2.8"/><path d="M10.6 9.8a1.6 1.6 0 0 1 3.2.2"/>'),
+  list: s('<path d="M8.4 6.6h11M8.4 12h11M8.4 17.4h11"/><circle cx="4.6" cy="6.6" r=".6" class="solid"/><circle cx="4.6" cy="12" r=".6" class="solid"/><circle cx="4.6" cy="17.4" r=".6" class="solid"/>'),
   heart: s('<path d="M12 20s-7.6-4.5-7.6-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.6 2.5C19.6 15.5 12 20 12 20z"/>'),
 };
 export const ic = (name) => I[name] || '';

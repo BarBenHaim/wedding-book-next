@@ -9,18 +9,18 @@ import { detectLanguage, pickTopics } from './moderation.js';
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'demo-audio');
 
 export const DEMO_SPEAKERS = [
-  { key: 'maya',  name: 'מאיה', city: 'טוקיו', emoji: 'a03', hue: 340, bio: 'עזבתי את המשרד. עוד לא הבנתי למה אני צוחקת.', title: '״מחר אני מתפטרת מהעבודה שאמא שלי חלמה שתהיה לי״', lang: 'he',
-    text: 'מחר אני מתפטרת מהעבודה שאמא שלי חלמה שתהיה לי. שמונה שנים ישבתי במשרד עם נוף לחניון. אני בטוקיו כבר חודשיים, יושבת בקפה קטן, ופתאום שמעתי את עצמי צוחקת. אז הנה, בקול, לכל העולם: מחר אני מתחילה את החיים שלי.' },
-  { key: 'erez',  name: 'ארז', city: 'חיפה', emoji: 'a04', hue: 210, bio: 'מדבר מעט, ובדרך כלל על כסף וזמן.', title: 'כסף לא קונה אושר. הוא קונה שעה בשבוע', lang: 'he', daily: true,
-    text: 'האם כסף באמת קונה אושר? אני אגיד לכם מה למדתי. כשהרווחתי הכי מעט, הייתי הכי רגוע. מה שקונה אושר זה לא הכסף, זה הזמן. אני קונה שעה בשבוע שבה אף אחד לא צריך אותי, ושם אני מרגיש עשיר.' },
-  { key: 'elise', name: 'Elise', city: 'Lisbon', emoji: 'a01', hue: 28, bio: 'Cooks with her grandmother’s voicemails.', title: 'I cooked soup using only my grandmother’s voicemails', lang: 'en',
+  { key: 'maya',  name: 'Maya', city: 'Tokyo', emoji: 'a03', hue: 340, bio: 'Left the office. Still laughing about it.', title: 'Tomorrow I quit the job my mother dreamed of', lang: 'en', voice: 'en-us+f3', rate: '150', pitch: '48',
+    text: 'Tomorrow I quit the job my mother dreamed of for me. Eight years in an office with a view of the parking lot. I have been in Tokyo for two months, sitting in a tiny cafe, and suddenly I heard myself laughing. So here it is, out loud, to the whole world: tomorrow, I start my life.' },
+  { key: 'erez',  name: 'Marcus', city: 'Chicago', emoji: 'a04', hue: 210, bio: 'Speaks rarely. Usually about money and time.', title: 'Money doesn’t buy happiness. It buys one hour a week', lang: 'en', daily: true, voice: 'en-us+m3', rate: '146', pitch: '26',
+    text: 'Does money really buy happiness? Here is what I learned. When I earned the least, I was the calmest. What buys happiness is not the money, it is the time. I buy one hour a week in which nobody needs me, and in that hour, I feel rich.' },
+  { key: 'elise', name: 'Elise', city: 'Lisbon', emoji: 'a01', hue: 28, bio: 'Cooks with her grandmother’s voicemails.', title: 'I cooked soup using only my grandmother’s voicemails', lang: 'en', voice: 'en-us', rate: '158', pitch: '30',
     text: 'Last winter I kept every voicemail my grandmother ever left me. Forty one of them. Today I cooked her soup using only her voice. She says: a little more salt, no, less. And I realized the recipe was never the point. The point was hearing someone care whether I ate. So call your grandmother. Right now.' },
-  { key: 'roger', name: 'Roger', city: 'Austin', emoji: 'a06', hue: 120, bio: 'Night bus driver. Professional nodder.', title: 'What a night bus taught me about listening', lang: 'en',
+  { key: 'roger', name: 'Roger', city: 'Austin', emoji: 'a06', hue: 120, bio: 'Night bus driver. Professional nodder.', title: 'What a night bus taught me about listening', lang: 'en', voice: 'en-us', rate: '158', pitch: '30',
     text: 'I drive a night bus. Six hours, same loop, and you learn that people say the truest things at three in the morning, mostly to the window. Nobody wants advice. They want someone to nod. So tonight, if someone starts talking, just nod. That is the entire secret.' },
-  { key: 'dalit', name: 'דלית', city: 'תל אביב', emoji: 'a08', hue: 52, bio: 'גננית של מרפסת.', title: 'לימון אחד, שלוש שנים של סבלנות', lang: 'he',
-    text: 'שלום, אני דלית מתל אביב, ואני רוצה לספר לכם על הלימון שגדל לי על המרפסת. קניתי שתיל בשוק, והוא לא נתן פרי שלוש שנים. כמעט עקרתי אותו. ואז, בבוקר אחד, ראיתי שם לימון אחד, עקום, ירוק, גאה. חיכיתי לו שלוש שנים והוא היה שווה כל רגע.' },
-  { key: 'noa',   name: 'נועה', city: 'ברלין', emoji: 'a11', hue: 270, bio: 'מלחינה. מקליטה את העיר.', title: 'ההצבעה החדשה של הרכבת התחתית בברלין', lang: 'he',
-    text: 'כל בוקר בשבע וארבע דקות מגיעה רכבת אחת לתחנה שלי, והיא מצלצלת בצליל מי במול. אני מקליטה אותו כבר שנה. היום הבנתי שהעיר שלמה שרה, רק צריך להפסיק לדבר ולהקשיב.' },
+  { key: 'dalit', name: 'Dalia', city: 'Tel Aviv', emoji: 'a08', hue: 52, bio: 'Balcony gardener.', title: 'One lemon, three years of patience', lang: 'en', voice: 'en-gb+f2', rate: '152', pitch: '42',
+    text: 'Hello, this is Dalia from Tel Aviv, and I want to tell you about the lemon that grew on my balcony. I bought a sapling at the market, and for three years it gave nothing. I almost pulled it out. And then, one morning, there it was: one lemon, crooked, green, proud. I waited three years for it, and it was worth every minute.' },
+  { key: 'noa',   name: 'Noa', city: 'Berlin', emoji: 'a11', hue: 270, bio: 'Composer. Records the city.', title: 'The new sound of the Berlin subway', lang: 'en', voice: 'en-gb+f4', rate: '148', pitch: '55',
+    text: 'Every morning at four minutes past seven one train arrives at my station, and it chimes a B flat. I have been recording it for a year. Today I understood that the whole city is singing. We only have to stop talking and listen.' },
 ];
 
 export function demoFile(key) { const f = join(DIR, key + '.mp3'); return existsSync(f) ? f : null; }

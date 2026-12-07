@@ -23,35 +23,35 @@ async function prepare(p, label, city, file) {
 const waitUntil = async (fn, ms = 60000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 50)); } };
 try {
   const [A, B] = await Promise.all([phone('A'), phone('B')]);
-  const first = await A.textContent('#who'); if (!/פנוי/.test(first)) throw new Error('empty microphone should say it is free: ' + first);
+  const first = await A.textContent('#who'); if (!/free/i.test(first)) throw new Error('empty microphone should say it is free: ' + first);
   await A.screenshot({ path: join(OUT, '00-empty.png') }); log('empty world says the microphone is free');
-  await prepare(A, 'אלה', 'חיפה', new URL('../demo-audio/elise.mp3', import.meta.url).pathname);
+  await prepare(A, 'Elise', 'Haifa', new URL('../demo-audio/elise.mp3', import.meta.url).pathname);
   const posA = await A.textContent('.ticket .no');
-  await prepare(B, 'בועז', 'פריז');
+  await prepare(B, 'Boaz', 'Paris');
   const posB = await B.textContent('.ticket .no'); log('line positions: A', posA.trim(), 'B', posB.trim());
   await B.screenshot({ path: join(OUT, '11-ticket-B.png') });
   await A.waitForTimeout(100);
   if (eng._queueRows().length !== 2) throw new Error('both voices should be waiting in line');
   await Promise.all([A, B].map((p) => p.click('.booth-x'))); await A.waitForTimeout(400);
-  const btn = await A.textContent('#btn-speak'); if (!/בתור/.test(btn)) throw new Error('the main button should show my place in line: ' + btn);
-  const track = await B.textContent('#line-track'); if (!track.includes('אתם')) throw new Error('the line strip should show me');
+  const btn = await A.textContent('#btn-speak'); if (!/line|next/i.test(btn)) throw new Error('the main button should show my place in line: ' + btn);
+  await B.click('#btn-line'); await B.waitForSelector('.sheet.show .vc.mine', { timeout: 5000 }); await B.screenshot({ path: join(OUT, '13-line-sheet.png') }); await B.click('.sheet.show .x'); await B.waitForTimeout(700);
   await B.screenshot({ path: join(OUT, '12-main-in-line.png') }); log('main screen shows my place in line');
   // the first speaker goes on the air at the next minute; both phones listen and must hear the same second
-  await Promise.all([A, B].map((p) => p.waitForFunction(() => document.querySelector('#who').textContent.includes('אלה'), null, { timeout: 40000 })));
-  const w = await A.textContent('#who'); if (!w.includes('אלה')) throw new Error('A should be the first on the air: ' + w);
+  await Promise.all([A, B].map((p) => p.waitForFunction(() => document.querySelector('#who').textContent.includes('Elise'), null, { timeout: 40000 })));
+  const w = await A.textContent('#who'); if (!w.includes('Elise')) throw new Error('A should be the first on the air: ' + w);
   await A.click('#sw'); await A.waitForTimeout(6000); await B.click('#sw'); await B.waitForFunction(() => window.__wm.player.position() != null, null, { timeout: 8000 });
   const read = async (p) => p.evaluate(() => ({ pos: window.__wm.player.position(), srv: (Date.now() + window.__wm.S.offset - window.__wm.S.snap.now.startsAt) / 1000 }));
   const [ra, rb] = await Promise.all([read(A), read(B)]);
   log('A position', ra.pos.toFixed(2), 'B position', rb.pos.toFixed(2), 'server says', ra.srv.toFixed(2));
   if (Math.abs(ra.pos - rb.pos) > 0.35 || Math.abs(ra.pos - ra.srv) > 0.5) throw new Error('clients are not at the same point in time');
   await Promise.all([A.screenshot({ path: join(OUT, '30-live-A.png') }), B.screenshot({ path: join(OUT, '31-live-B.png') })]);
-  const bPos = await B.textContent('#speak-lbl'); log('B button while A speaks:', bPos.trim()); if (!/הבאים/.test(bPos)) throw new Error('B should be next in line');
+  const bPos = await B.textContent('#speak-lbl'); log('B button while A speaks:', bPos.trim()); if (!/next/i.test(bPos)) throw new Error('B should be next in line');
   await B.click('[data-r=agree]'); await B.waitForSelector('.react.on'); await B.screenshot({ path: join(OUT, '32-reaction-B.png') });
   await A.waitForSelector('.sheet.show #ok', { timeout: 30000 }); const res = await A.textContent('.sheet.show .body'); log('speaker A got the end-of-broadcast card:', res.replace(/\s+/g, ' ').trim());
   await A.screenshot({ path: join(OUT, '45-results-A.png') }); await A.click('.sheet.show #ok');
-  await B.waitForFunction(() => window.__wm.S.snap.now.status === 'live' && window.__wm.S.snap.now.speaker.name === 'בועז', null, { timeout: 30000 }); log('B went on the air next');
+  await B.waitForFunction(() => window.__wm.S.snap.now.status === 'live' && window.__wm.S.snap.now.speaker.name === 'Boaz', null, { timeout: 30000 }); log('B went on the air next');
   await B.waitForTimeout(1200); await B.screenshot({ path: join(OUT, '40-B-on-air.png') });
-  await Promise.all([A.click('#btn-bell'), B.click('#btn-me')]); await A.waitForTimeout(600); await A.screenshot({ path: join(OUT, '50-settings.png') }); await B.screenshot({ path: join(OUT, '51-me-B.png') });
+  await Promise.all([A.evaluate(() => window.__settings()), B.click('#btn-me')]); await A.waitForTimeout(600); await A.screenshot({ path: join(OUT, '50-settings.png') }); await B.screenshot({ path: join(OUT, '51-me-B.png') });
   await A.click('.sheet .x'); await A.click('[data-sp]'); await A.waitForSelector('.stat'); await A.screenshot({ path: join(OUT, '60-profile.png') });
   console.log(errors.length ? 'BROWSER ERRORS:\n' + errors.join('\n') : 'no browser console errors'); console.log('UI E2E PASSED');
 } catch (e) { console.error('UI E2E FAILED:', e.message); console.error(errors.join('\n')); process.exitCode = 1; }

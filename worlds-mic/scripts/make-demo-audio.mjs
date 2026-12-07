@@ -6,13 +6,12 @@ import { DEMO_SPEAKERS } from '../server/demo.js';
 
 mkdirSync('demo-audio', { recursive: true });
 const only = process.argv.includes('--durations');
-const voices = { he: ['he', '150', '38'], en: ['en-us', '158', '30'] };
 const durations = {};
 const radio = 'highpass=f=280,lowpass=f=3300,acompressor=threshold=-24dB:ratio=6:attack=5:release=80,volume=2.4,alimiter=limit=0.9';
 for (const s of DEMO_SPEAKERS) {
   const out = `demo-audio/${s.key}.mp3`;
   if (!only || !existsSync(out)) {
-    const [v, sp, pit] = voices[s.lang];
+    const [v, sp, pit] = [s.voice || 'en-us', s.rate || '158', s.pitch || '30'];
     const wav = `demo-audio/${s.key}.wav`;
     execFileSync('espeak-ng', ['-v', v, '-s', sp, '-p', pit, '-g', '3', '-w', wav, s.text]);
     // radio chain + faint carrier hiss
