@@ -114,35 +114,34 @@ service cloud.firestore {
         && (!('orderIndex' in data) || data.orderIndex == null || data.orderIndex is int);
     }
 
-    // ─── Design studio collections — signed-in writes ──────────────
-    // These collections power the in-product design studio (preset
-    // gallery, uploaded backgrounds, the visibility/hidden-ids doc).
-    // Per the spring 2026 product decision, any signed-in user (the
-    // couple authenticated through the portal) can edit and delete
-    // freely — including system-seeded presets and curated static
-    // backgrounds. The seeder is idempotent and the visibility doc
-    // tracks soft-hides, so accidental damage is recoverable through
-    // clearVisibilityHidden() / a re-seed.
-    //
-    // If we ever want to scope this to super-admin only, add an
-    // isSuperAdmin() helper that reads request.auth.token.email and
-    // gate write here.
+    // ─── Design studio collections — super-admin writes ────────────
+    // The design library every customer's book draws from: presets,
+    // uploaded backgrounds and frames, default covers, hidden ids.
+    // Anybody can open an account, so "signed in" (the rule until
+    // 7.12.2026) let a stranger rewrite or delete it. Keep the address
+    // in step with SUPER_ADMIN_EMAILS (src/lib/superAdmin.js) and with
+    // storage.rules.
+    function isSuperAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'barbenbh@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
     match /studio_presets/{id} {
       allow read: if true;
-      allow write: if isSignedIn();
+      allow write: if isSuperAdmin();
     }
     match /studio_backgrounds/{id} {
       allow read: if true;
-      allow write: if isSignedIn();
+      allow write: if isSuperAdmin();
     }
     match /studio_config/{id} {
       allow read: if true;
-      allow write: if isSignedIn();
+      allow write: if isSuperAdmin();
     }
     // Uploaded photo-frame overlays (src/lib/studioPresets.js, uploadPhotoFrameAsset).
     match /studio_photo_frames/{id} {
       allow read: if true;
-      allow write: if isSignedIn();
+      allow write: if isSuperAdmin();
     }
 
     // ─── Default deny ───────────────────────────────────────────────

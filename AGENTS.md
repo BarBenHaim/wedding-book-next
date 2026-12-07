@@ -11,6 +11,17 @@ the ones that touch what you are about to change.
 
 ---
 
+## 7.12 — the design studio is the super-admin's only (API and both rulesets)
+
+Until now any signed-in person (anybody can open an account) could rewrite or delete
+the shared designs, through `/api/studio` or straight from the browser. Both are shut:
+the route answers 403, and `firestore.rules` / `storage.rules` pin the super-admin's
+verified e-mail for `studio_*` and `studio/**`. The rulesets were released with the
+Admin SDK. **Do not release rules from an older worktree: it reopens this.** Rulesets
+before the change: firestore `d7a6ddac-69e2-4c69-a914-de796a5cf7fb`, storage
+`2b139f89-18b4-45ee-b107-7fc90db2e1bc`. A second super-admin must be added to the two
+rules files as well as to `SUPER_ADMIN_EMAILS`.
+
 ## 1.12 — birthdays: a gift written from home, no stands
 
 Lord wants a second audience: someone organising a birthday gift. Everyone writes

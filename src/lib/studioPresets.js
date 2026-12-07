@@ -34,8 +34,8 @@ import { applyPresetClean } from './bookDesignSchema'
 // uses the Admin SDK and bypasses Firestore rules entirely. That way
 // the studio works after a normal Vercel deploy — no
 // `firebase deploy --only firestore:rules` step required, no CLI
-// auth lapses, no rules friction. The server still gates on a valid
-// Firebase ID token (the `Authorization: Bearer ...` header below).
+// auth lapses, no rules friction. The server accepts the super-admin's
+// Firebase ID token only (the `Authorization: Bearer ...` header below).
 async function callStudioApi(op, payload = {}) {
     const auth = getAuth(firebaseApp)
     const user = auth.currentUser

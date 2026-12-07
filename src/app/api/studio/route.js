@@ -20,16 +20,17 @@
 //   an uploaded background.
 //
 // Auth:
-//   Caller sends `Authorization: Bearer <Firebase ID token>`. We
-//   verify with adminAuth.verifyIdToken and only proceed if the token
-//   resolves to a signed-in user. The studio is a global asset
-//   library for all couples — per the spring 2026 product decision,
-//   any signed-in user has full edit/delete rights. To restrict to
-//   super-admins, swap the signed-in check below for `isSuperAdmin`.
+//   Caller sends `Authorization: Bearer <Firebase ID token>`. Only the
+//   super-admin may proceed. The studio is the design library every
+//   customer's book draws from, and anybody can open an account, so
+//   "signed in" (the rule until 7.12.2026) let a stranger rewrite or
+//   delete it. firestore.rules and storage.rules hold the same line for
+//   the writes the browser makes directly.
 
 import { NextResponse } from 'next/server'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminAuth, adminDb, adminStorage } from '@/lib/firebaseAdmin'
+import { isSuperAdmin } from '@/lib/superAdmin'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -52,6 +53,7 @@ async function authenticate(req) {
 export async function POST(req) {
     const auth = await authenticate(req)
     if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status })
+    if (!isSuperAdmin(auth.email)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     let body
     try {

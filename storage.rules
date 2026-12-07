@@ -23,14 +23,16 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
-    // Studio backgrounds uploaded via the design studio (super-admin /
-    // signed-in user uploads through the picker). Reads are public so
-    // every wedding's book can render them. Writes require auth.
-    // Studio artwork: backgrounds, default covers, photo frames. Signed-in only, as before.
+    // Studio artwork: backgrounds, default covers, photo frames, guest
+    // page backgrounds. Reads are public so every book can render them.
+    // Writes are the super-admin's only: anybody can open an account.
+    // Keep the address in step with firestore.rules.
     match /studio/{allPaths=**} {
       allow read: if true;
       allow create, update, delete:
         if request.auth != null
+        && request.auth.token.email == 'barbenbh@gmail.com'
+        && request.auth.token.email_verified == true
         && (request.resource == null
             || (request.resource.size < 8 * 1024 * 1024
                 && request.resource.contentType.matches('image/.*')));
