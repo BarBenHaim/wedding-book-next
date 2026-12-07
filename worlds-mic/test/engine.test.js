@@ -246,3 +246,25 @@ test('notifications: followers, topic subscribers and daily-question subscribers
   assert.equal(engine.snapshot(Qs).now.recording.question, dq.text); assert.equal(engine.snapshot(Qs).question.answered, 1);
   assert.equal(env.db.prepare('SELECT notified FROM question_subs WHERE user_id=?').get(Qs).notified, 1);
 });
+
+test('queue-only mode (freeEvery 1): approved voices get in line by themselves, in order, and each takes one minute', async () => {
+  const env = make({ freeEvery: 1 }); const { engine } = env;
+  const A = await env.speaker('אלה'); const B = await env.speaker('בועז');
+  assert.equal(engine.queueInfo(A.id).position, 1); assert.equal(engine.queueInfo(B.id).position, 2);       // joined without any extra tap, first come first served
+  const list = engine.snapshot(B.id).queue; assert.equal(list.total, 2); assert.equal(list.items[1].mine, true); assert.equal(list.items[0].name, 'אלה');
+  assert.ok(list.items[0].etaMs && list.items[1].etaMs > list.items[0].etaMs);
+  await env.advance(0);                                                                                    // the minute that is running settles: first in line takes it
+  assert.equal(engine.snapshot().now.speaker.id, A.id); assert.equal(engine.snapshot().now.priceCents, 0);
+  await env.advanceTo(env.slotStart(env.engine.idxAt() + 1) + 100);
+  assert.equal(engine.snapshot().now.speaker.id, B.id);
+  assert.equal(engine.snapshot().queue.total, 0);
+  await env.advanceTo(env.slotStart(env.engine.idxAt() + 1) + 100); assert.equal(engine.snapshot().now.status, 'empty');   // nobody waiting: the mic is free
+  assert.equal(env.db.prepare('SELECT COUNT(*) n FROM charges').get().n, 0);
+});
+
+test('queue-only mode: real people go before demo voices, whenever they arrive', async () => {
+  const env = make({ freeEvery: 1 }); const { engine, db } = env;
+  const D = await env.speaker('דמו'); db.prepare('UPDATE users SET is_demo=1 WHERE id=?').run(D.id);
+  const R = await env.speaker('אמיתי'); env.clock.t += 5000;
+  assert.equal(engine.queueInfo(R.id).position, 1); assert.equal(engine.queueInfo(D.id).position, 2);
+});

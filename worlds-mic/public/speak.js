@@ -1,208 +1,196 @@
-// The speaker side: profile, recording, review status, card, bid, free queue
-import { S, $, $$, on, api, esc, money, moneyTxt, clock, serverNow, toast, sheet, TEST_CARD_LABELS, clockAt } from './core.js';
+// The speaker side: a full-screen "booth" (record -> review -> in line -> your place), and a small "me" sheet (profile + recordings)
+import { S, $, $$, on, api, esc, clock, serverNow, toast, sheet, clockAt } from './core.js';
 
-const STAGES = [['upload', 'הועלתה'], ['transcribing', 'תמלול'], ['checking', 'בדיקת תוכן'], ['matching', 'התאמה לכותרת']];
 const EMOJIS = ['🎙', '🦊', '🐙', '🌵', '🌊', '🔥', '🦉', '🌙', '🍋', '🪁', '🧭', '🎷'];
-let hub = null; let view = 'list'; const flow = { kind: 'personal', title: '', hint: '', blob: null, mime: '', durMs: 0, url: '' };
-
-export function openHub(opts = {}) {
-  if (hub) return; view = S.snap?.me?.hasProfile ? 'list' : 'profile'; if (opts.daily) { view = 'new'; flow.kind = 'daily'; }
-  hub = sheet('המיקרופון שלי', { onClose: () => { hub = null; stopRecorder(true); } }); render();
-}
-on('state', () => { if (hub && view === 'list') render(); });
-on('recording', () => { if (hub && view === 'list') render(); });
+const IDEAS = ['ברכה לעולם', 'סיפור קצר מהשבוע', 'עצה שהייתי רוצה לקבל', 'שאלה לכל העולם', 'תודה למישהו', 'בדיחה', 'משהו שלמדתי', 'שיר או זמזום'];
+const STAGES = [['upload', 'הועלתה'], ['transcribing', 'תמלול'], ['checking', 'בדיקת תוכן'], ['matching', 'התאמה']];
+const flow = { kind: 'personal', title: '', blob: null, mime: '', durMs: 0, url: '', recId: null, hint: '' };
+let booth = null; let rec = null;    // rec = { mr, stream, ctx, an, timer, t0 }
 const me = () => S.snap?.me;
-const setView = (v) => { view = v; render(); };
+const etaLine = (ms) => { if (!ms) return ''; const d = ms - serverNow(); if (d <= 1500) return 'עכשיו!'; if (d < 75000) return 'בעוד פחות מדקה'; return `בעוד כ־${Math.round(d / 60000)} דקות · בערך ב־${clockAt(ms).slice(0, 5)}`; };
 
-function render() {
-  if (!hub) return;
-  ({ list: viewList, profile: viewProfile, new: viewNew, record: viewRecord })[view]();
+function stopRecorder(abort) {
+  if (!rec) return; clearInterval(rec.timer); try { if (rec.mr.state !== 'inactive') { if (abort) rec.mr.onstop = null; rec.mr.stop(); } } catch { /* already stopped */ }
+  rec.stream?.getTracks().forEach((t) => t.stop()); try { rec.ctx?.close(); } catch { /* closed */ } rec = null;
 }
+export function closeBooth() { booth?.close(); }
 
-// ---------- profile ----------
-function viewProfile() {
-  const m = me() || {}; let emoji = m.emoji || EMOJIS[0];
-  hub.setTitle(m.hasProfile ? 'הפרופיל שלי' : 'איך נקרא לכם בשידור?');
-  hub.body.innerHTML = `<div class="sec"><p class="muted" style="margin:0">הפרופיל מוצג למאזינים כשאתם על המיקרופון, אפשר לשנות בכל רגע.</p>
-    <label class="f">שם<input type="text" id="pf-name" maxlength="30" value="${esc(m.name || '')}" autocomplete="off"></label>
+export function openBooth({ daily = false, view = null } = {}) {
+  if (booth) return;
+  if (view !== 'status') Object.assign(flow, { kind: daily ? 'daily' : 'personal', title: '', blob: null, recId: null, hint: '' });
+  const el = document.createElement('div'); el.className = 'booth'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'הקלטה');
+  el.innerHTML = '<button class="booth-x" aria-label="סגירה">✕</button><div class="booth-in" id="bin"></div>';
+  document.body.append(el); requestAnimationFrame(() => el.classList.add('show'));
+  let raf = 0; let step = ''; let sig = '';
+  const key = (e) => { if (e.key === 'Escape') close(); };
+  const close = () => { cancelAnimationFrame(raf); stopRecorder(true); if (flow.url && !flow.recId) { try { URL.revokeObjectURL(flow.url); } catch { /* gone */ } } el.classList.remove('show'); document.removeEventListener('keydown', key); setTimeout(() => el.remove(), 350); booth = null; };
+  booth = { el, close, refresh: () => { if (step === 'status') renderStatus(true); } };
+  document.addEventListener('keydown', key); $('.booth-x', el).onclick = close;
+  const box = $('#bin', el);
+  const go = (s) => { step = s; sig = ''; ({ rec: renderRec, review: renderReview, status: renderStatus })[s](); };
+
+  // ---------- 1. record ----------
+  function renderRec() {
+    cancelAnimationFrame(raf); const max = S.snap.config.maxRecordingMs; const q = S.snap.question; const isDaily = flow.kind === 'daily';
+    box.innerHTML = `<div class="booth-kicker">${isDaily ? 'שאלת היום' : 'הקלטה חדשה'}</div>
+      <h2 class="booth-h ${isDaily ? 'q' : ''}" id="bh">${isDaily ? esc(q.text) : 'מה תרצו להגיד לעולם?'}</h2>
+      ${isDaily ? '' : `<div class="ideas" id="ideas" role="group" aria-label="רעיונות לנושא">${IDEAS.map((t) => `<button type="button" class="chip ${flow.title === t ? 'on' : ''}" data-i="${esc(t)}" aria-pressed="${flow.title === t}">${esc(t)}</button>`).join('')}</div>`}
+      <div class="rec-wrap"><canvas id="rcv" aria-hidden="true"></canvas><button class="rec-btn" id="rbtn" aria-label="התחלת הקלטה"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3"/></svg><span class="stop"></span></button></div>
+      <div class="rec-time" aria-live="off"><b id="rt">0:00</b><span>/ ${clock(max)}</span></div>
+      <p class="rec-hint" id="rhint">הקישו על המיקרופון, דברו עד דקה, והקישו שוב לסיום. אין צורך בהרשמה.</p>
+      <div class="err" id="re" hidden role="alert"></div>
+      <label class="link-btn">או העלו קובץ שמע<input id="file" type="file" accept="audio/*" hidden></label>`;
+    const err = (m) => { const e = $('#re', box); e.hidden = false; e.textContent = m; };
+    $('#ideas', box)?.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; flow.title = flow.title === b.dataset.i ? '' : b.dataset.i; $$('#ideas .chip', box).forEach((x) => { const on_ = x.dataset.i === flow.title; x.classList.toggle('on', on_); x.setAttribute('aria-pressed', on_); }); $('#bh', box).textContent = flow.title ? `על מה? ${flow.title}` : 'מה תרצו להגיד לעולם?'; });
+    const file = $('#file', box);
+    file.onchange = () => { const f = file.files[0]; if (!f) return; const url = URL.createObjectURL(f); const a = new Audio(url);
+      a.onloadedmetadata = () => { const ms = Math.round(a.duration * 1000); if (!(ms > 0)) return err('לא הצלחנו לקרוא את הקובץ.'); if (ms > max + 500) return err(`הקובץ ארוך מדי. עד ${Math.round(max / 1000)} שניות.`); Object.assign(flow, { blob: f, mime: f.type || 'audio/mpeg', durMs: Math.min(ms, max), url }); go('review'); };
+      a.onerror = () => err('הקובץ לא נראה כמו הקלטה.'); };
+    const btn = $('#rbtn', box); const cvs = $('#rcv', box); const g = cvs.getContext('2d'); let Wc = 0;
+    const fitc = () => { const r = cvs.getBoundingClientRect(); const dpr = Math.min(devicePixelRatio || 1, 2); Wc = r.width; cvs.width = r.width * dpr; cvs.height = r.height * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); }; fitc();
+    const buf = new Uint8Array(128); const lv = new Float32Array(64);
+    const paint = (t) => {
+      raf = requestAnimationFrame(paint); if (!Wc) return; g.clearRect(0, 0, Wc, Wc); const c = Wc / 2; let level = 0;
+      if (rec) { rec.an.getByteTimeDomainData(buf); let p = 0; for (const v of buf) p = Math.max(p, Math.abs(v - 128)); level = Math.min(1, p / 70); }
+      for (let i = 0; i < 64; i++) {
+        const a = (i / 64) * Math.PI * 2; const tgt = rec ? Math.min(1, level * (0.55 + 0.45 * Math.sin(i * 1.7 + t / 140)) + 0.08) : 0.05 + 0.04 * Math.sin(i * 0.6 + t / 700); lv[i] += (tgt - lv[i]) * 0.3;
+        const r1 = Wc * 0.31, r2 = r1 + Wc * 0.17 * lv[i] + 3; g.strokeStyle = rec ? `hsla(350,100%,${62 + lv[i] * 20}%,${0.45 + lv[i] * 0.55})` : 'rgba(255,255,255,.22)'; g.lineWidth = 3.2; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1); g.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2); g.stroke();
+      }
+    };
+    raf = requestAnimationFrame(paint);
+    const toggle = async () => {
+      if (rec) { rec.mr.stop(); return; }
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return err('הדפדפן הזה לא מקליט ישירות. השתמשו ב״העלו קובץ שמע״ (בטלפון זה פותח את מקליט הקול).');
+      let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
+      catch (e) { return err(e.name === 'NotAllowedError' ? 'המיקרופון חסום. אשרו גישה בהגדרות הדפדפן, או העלו קובץ שמע.' : location.protocol === 'http:' && location.hostname !== 'localhost' ? 'הקלטה בטלפון עובדת רק בכתובת מאובטחת (https).' : 'לא מצאנו מיקרופון במכשיר.'); }
+      const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => window.MediaRecorder?.isTypeSupported?.(m)) || '';
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : {}); const chunks = []; mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(); const an = ctx.createAnalyser(); an.fftSize = 256; ctx.createMediaStreamSource(stream).connect(an);
+      const t0 = performance.now();
+      mr.onstop = () => { const ms = Math.round(performance.now() - t0); const type = (mr.mimeType || mime || 'audio/webm').split(';')[0]; const blob = new Blob(chunks, { type }); stopRecorder(true);
+        if (ms < 1500) { btn.classList.remove('on'); btn.setAttribute('aria-label', 'התחלת הקלטה'); $('#rhint', box).textContent = 'ההקלטה קצרה מדי. נסו שוב.'; return; }
+        Object.assign(flow, { blob, mime: type, durMs: Math.min(ms, max), url: URL.createObjectURL(blob) }); navigator.vibrate?.(20); go('review'); };
+      mr.start(250); btn.classList.add('on'); btn.setAttribute('aria-label', 'עצירה ושמירה'); navigator.vibrate?.(15);
+      rec = { mr, stream, ctx, an, t0, timer: setInterval(() => { const el_ = performance.now() - t0; $('#rt', box).textContent = clock(el_).replace(/^/, ''); if (el_ >= max - 100 && mr.state === 'recording') mr.stop(); }, 200) };
+      $('#rhint', box).textContent = 'מקליטים… הקישו שוב כשתסיימו.'; $('#re', box).hidden = true;
+    };
+    btn.onclick = toggle;
+  }
+
+  // ---------- 2. review + name ----------
+  function renderReview() {
+    cancelAnimationFrame(raf); const m = me() || {}; const need = !m.hasProfile; let emoji = m.emoji || EMOJIS[0];
+    box.innerHTML = `<div class="booth-kicker">עוד רגע בתור</div><h2 class="booth-h">שמעו איך זה נשמע</h2>
+      <audio controls src="${flow.url}" aria-label="ההקלטה שלכם"></audio>
+      <div class="muted">${Math.round(flow.durMs / 1000)} שניות · אפשר להקליט מחדש כמה פעמים שרוצים</div>
+      ${flow.kind === 'daily' ? `<div class="hint" style="width:100%">עונים על שאלת היום: ${esc(S.snap.question.text)}</div>` : `<label class="f" style="width:100%;text-align:start">על מה זה? (לא חובה)<input type="text" id="title" maxlength="80" value="${esc(flow.title)}" placeholder="למשל: ברכה לעולם"></label>`}
+      ${need ? `<div class="card" style="width:100%;text-align:start"><div class="name-row"><label class="f">איך נקרא לכם?<input type="text" id="pf-name" maxlength="30" autocomplete="off" placeholder="שם או כינוי"></label>
+        <label class="f">עיר (לא חובה)<input type="text" id="pf-city" maxlength="40" placeholder="טוקיו"></label></div><div class="emojis" id="pf-em">${EMOJIS.map((e) => `<button type="button" data-e="${e}" class="${e === emoji ? 'on' : ''}" aria-label="אווטאר ${e}">${e}</button>`).join('')}</div></div>`
+        : `<div class="as">יעלו בשם <b>${esc(m.name)}</b>${m.city ? ` · ${esc(m.city)}` : ''}</div>`}
+      <div class="err" id="re" hidden role="alert"></div>
+      <button class="btn-speak" id="send"><span class="tx"><b>הכניסו אותי לתור</b><small>בדיקה קצרה ואז אתם בתור</small></span></button>
+      <button class="btn ghost" id="again">🔁 הקלטה מחדש</button>`;
+    const err = (t) => { const e = $('#re', box); e.hidden = false; e.textContent = t; e.scrollIntoView({ block: 'nearest' }); };
+    $('#pf-em', box)?.addEventListener('click', (e) => { const b = e.target.closest('[data-e]'); if (!b) return; emoji = b.dataset.e; $$('#pf-em button', box).forEach((x) => x.classList.toggle('on', x === b)); });
+    $('#again', box).onclick = () => { URL.revokeObjectURL(flow.url); flow.blob = null; go('rec'); };
+    $('#send', box).onclick = async () => {
+      const b = $('#send', box); const name = need ? $('#pf-name', box).value.trim() : m.name;
+      if (need && name.length < 2) { err('איך נקרא לכם? כתבו שם או כינוי.'); $('#pf-name', box).focus(); return; }
+      b.disabled = true; $('b', b).textContent = 'שולחים…';
+      if (need) { const r = await api('/api/me', { method: 'PUT', body: { name, city: $('#pf-city', box).value, bio: '', emoji } }); if (!r.ok) { b.disabled = false; $('b', b).textContent = 'הכניסו אותי לתור'; return err(r.message || 'לא הצלחנו לשמור את השם'); } S.snap.me = { ...S.snap.me, ...r.state, hasProfile: true }; }
+      let title = ($('#title', box)?.value || flow.title || '').trim(); if (flow.kind === 'daily') title = S.snap.question.text.slice(0, 85); if (title.length < 3) title = `הקול של ${name}`;
+      const qs = new URLSearchParams({ title, kind: flow.kind, durationMs: flow.durMs, hint: flow.hint || '' }); if (flow.kind === 'daily') qs.set('questionId', S.snap.question.id);
+      const r = await api('/api/recordings?' + qs, { method: 'POST', raw: flow.blob, headers: { 'content-type': flow.mime } });
+      if (!r.ok) { b.disabled = false; $('b', b).textContent = 'הכניסו אותי לתור'; return err(r.message || 'השליחה נכשלה. נסו שוב.'); }
+      flow.recId = r.id; flow.blob = null; navigator.vibrate?.([20, 40, 20]); go('status');
+    };
+  }
+
+  // ---------- 3. status: checking -> in line -> your place ----------
+  function renderStatus(fromState = false) {
+    cancelAnimationFrame(raf); const m = me() || {}; const q = m.queue; const recs = m.recordings || [];
+    const mineRec = (flow.recId && recs.find((r) => r.id === flow.recId)) || recs.find((r) => r.status === 'pending') || null;
+    let html, s2;
+    if (mineRec?.status === 'rejected') { s2 = 'rej' + mineRec.id; html = `<div class="booth-kicker">לא עברה בדיקה</div><h2 class="booth-h">ההקלטה לא אושרה</h2><div class="err" style="width:100%">${esc(mineRec.reason || 'ההקלטה לא עברה בדיקת תוכן.')}</div><p class="rec-hint">אפשר להקליט מחדש. אנחנו שומרים על מקום נעים לכולם.</p><button class="btn-speak" id="again"><span class="tx"><b>הקלטה חדשה</b></span></button>`; }
+    else if (mineRec?.status === 'pending') {
+      const idx = Math.max(0, STAGES.findIndex((x) => x[0] === mineRec.stage)); s2 = 'pend' + idx;
+      html = `<div class="booth-kicker">נשלח</div><h2 class="booth-h">בודקים את ההקלטה…</h2><div class="stages" role="status">${STAGES.map(([, l], i) => `<span style="display:flex;gap:6px;align-items:center"><i class="${i < idx ? 'done' : i === idx ? 'cur' : ''}"></i>${l}</span>`).join('')}</div><p class="rec-hint">בדרך כלל זה לוקח כמה שניות. אפשר להישאר כאן או לסגור: אנחנו שומרים לכם מקום.</p>`;
+    } else if (q?.position) {
+      s2 = 'q' + q.position + (q.etaMs ? Math.floor(q.etaMs / 20000) : '');
+      html = `<div class="booth-kicker">${q.position === 1 ? 'אתם הבאים!' : 'אתם בתור'}</div><div class="ticket"><div class="lbl">המקום שלכם בתור</div><div class="no" aria-label="מקום ${q.position}">${q.position}</div><div class="eta">${esc(etaLine(q.etaMs))}</div><div class="lbl">מתוך ${q.total} · ״${esc(q.title)}״</div></div>
+        <p class="rec-hint">כשמגיע התור, ההקלטה שלכם עולה לכל העולם. אפשר לסגור ולחזור, אנחנו נעדכן.</p>
+        <button class="btn-speak sm" id="close2"><span class="tx"><b>הקשיבו בינתיים</b></span></button>
+        <div class="row"><button class="btn dark sm" id="notify">🔔 הודיעו לי כשמגיע התור</button><button class="btn dark sm" id="share">↗ הזמינו חברים להקשיב</button></div>
+        <div class="row"><button class="btn ghost sm" id="more">＋ הקלטה נוספת</button><button class="btn ghost sm" id="leave">יציאה מהתור</button></div>`;
+    } else if (flow.recId) { s2 = 'done'; html = `<div class="booth-kicker">שודר</div><h2 class="booth-h">הקול שלכם כבר שודר 🎉</h2><p class="rec-hint">רוצים עוד סבב? הקלטה חדשה נכנסת לסוף התור.</p><button class="btn-speak" id="again"><span class="tx"><b>הקלטה חדשה</b></span></button>`; }
+    else { go('rec'); return; }
+    if (fromState && s2 === sig) return; sig = s2; box.innerHTML = html;
+    const again = $('#again', box); if (again) again.onclick = () => { flow.recId = null; flow.title = ''; go('rec'); };
+    $('#close2', box)?.addEventListener('click', () => { close(); window.__listen?.(true); });
+    $('#more', box)?.addEventListener('click', () => { flow.recId = null; flow.title = ''; go('rec'); });
+    $('#leave', box)?.addEventListener('click', async () => { await api('/api/queue', { method: 'DELETE' }); toast('יצאתם מהתור. ההקלטה שמורה אצלכם.', { ms: 2200 }); });
+    $('#notify', box)?.addEventListener('click', () => window.__settings?.());
+    $('#share', box)?.addEventListener('click', async () => { const data = { title: 'המיקרופון של העולם', text: 'מיקרופון אחד, כל העולם מקשיב. יש לי תור על המיקרופון, בואו להקשיב!', url: location.origin }; try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(location.origin); toast('הקישור הועתק ✓', { kind: 'good', ms: 1800 }); } catch { toast(esc(location.origin)); } });
+  }
+  go(view === 'status' ? 'status' : 'rec');
+}
+on('state', () => { if (!booth) return; booth.refresh(); const n = S.snap.now; if (n.status === 'live' && n.speaker?.id === S.userId) setTimeout(closeBooth, 600); });
+on('recording', () => booth?.refresh());
+on('queue', () => booth?.refresh());
+
+// ---------- the "me" sheet: profile + my recordings ----------
+let sh = null; let view = 'list';
+export function openMe() {
+  if (sh) return; view = me()?.hasProfile ? 'list' : 'profile';
+  sh = sheet('אני', { onClose: () => { sh = null; } }); drawMe();
+}
+on('state', () => { if (sh && view === 'list') drawMe(); });
+function drawMe() { if (view === 'profile') return profile(); list(); }
+
+function profile() {
+  const m = me() || {}; let emoji = m.emoji || EMOJIS[0]; sh.setTitle(m.hasProfile ? 'הפרופיל שלי' : 'איך נקרא לכם בשידור?');
+  sh.body.innerHTML = `<label class="f">שם<input type="text" id="pf-name" maxlength="30" value="${esc(m.name || '')}" autocomplete="off"></label>
     <label class="f">עיר או מדינה<input type="text" id="pf-city" maxlength="40" value="${esc(m.city || '')}" placeholder="למשל: טוקיו"></label>
     <label class="f">כמה מילים עליכם<textarea id="pf-bio" maxlength="160" rows="2">${esc(m.bio || '')}</textarea></label>
-    <div class="sec"><h3>אווטאר</h3><div class="emojis" id="pf-em">${EMOJIS.map((e) => `<button type="button" data-e="${e}" class="${e === emoji ? 'on' : ''}">${e}</button>`).join('')}</div>
+    <div class="sec"><h3>אווטאר</h3><div class="emojis" id="pf-em">${EMOJIS.map((e) => `<button type="button" data-e="${e}" class="${e === emoji ? 'on' : ''}" aria-label="אווטאר ${e}">${e}</button>`).join('')}</div>
     <label class="btn ghost sm" style="width:fit-content">📷 או תמונה<input type="file" id="pf-photo" accept="image/jpeg,image/png,image/webp" hidden></label></div>
-    <div class="err" id="pf-err" hidden></div>
-    <button class="btn block" id="pf-save">שמירה</button></div>`;
-  $('#pf-em', hub.body).onclick = (e) => { const b = e.target.closest('[data-e]'); if (!b) return; emoji = b.dataset.e; $$('#pf-em button', hub.body).forEach((x) => x.classList.toggle('on', x === b)); };
-  $('#pf-photo', hub.body).onchange = async (e) => {
-    const f = e.target.files[0]; if (!f) return; const small = await shrink(f, 256);
-    const r = await api('/api/me/avatar', { method: 'POST', raw: small, headers: { 'content-type': small.type } }); toast(r.ok ? 'התמונה נשמרה' : esc(r.message || 'לא נשמר'), { kind: r.ok ? 'good' : 'bad', ms: 1800 });
-  };
-  $('#pf-save', hub.body).onclick = async () => {
-    const r = await api('/api/me', { method: 'PUT', body: { name: $('#pf-name', hub.body).value, city: $('#pf-city', hub.body).value, bio: $('#pf-bio', hub.body).value, emoji } });
-    if (!r.ok) { const e = $('#pf-err', hub.body); e.hidden = false; e.textContent = r.message; return; }
-    S.snap.me = { ...S.snap.me, ...r.state, hasProfile: true }; setView(flow.kind === 'daily' && !flow.title ? 'new' : 'list');
+    <div class="err" id="pf-err" hidden></div><button class="btn block" id="pf-save">שמירה</button>`;
+  $('#pf-em', sh.body).onclick = (e) => { const b = e.target.closest('[data-e]'); if (!b) return; emoji = b.dataset.e; $$('#pf-em button', sh.body).forEach((x) => x.classList.toggle('on', x === b)); };
+  $('#pf-photo', sh.body).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const small = await shrink(f, 256); const r = await api('/api/me/avatar', { method: 'POST', raw: small, headers: { 'content-type': small.type } }); toast(r.ok ? 'התמונה נשמרה' : esc(r.message || 'לא נשמר'), { kind: r.ok ? 'good' : 'bad', ms: 1800 }); };
+  $('#pf-save', sh.body).onclick = async () => {
+    const r = await api('/api/me', { method: 'PUT', body: { name: $('#pf-name', sh.body).value, city: $('#pf-city', sh.body).value, bio: $('#pf-bio', sh.body).value, emoji } });
+    if (!r.ok) { const e = $('#pf-err', sh.body); e.hidden = false; e.textContent = r.message; return; }
+    S.snap.me = { ...S.snap.me, ...r.state, hasProfile: true }; view = 'list'; drawMe();
   };
 }
 async function shrink(file, px) {
   const bmp = await createImageBitmap(file); const k = Math.min(1, px / Math.max(bmp.width, bmp.height)); const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
 }
-
-// ---------- my mic (hub list) ----------
-function viewList() {
-  const m = me(); const s = S.snap; const a = s.next.auction; const q = m.queue;
-  hub.setTitle('המיקרופון שלי');
+function list() {
+  const m = me(); const q = m.queue; const recs = m.recordings || []; sh.setTitle(m.name ? `${m.name}${m.city ? ' · ' + m.city : ''}` : 'אני');
   const parts = [];
-  if (q?.position) parts.push(`<div class="card"><div class="row sp"><div><b>בתור החינמי · מקום ${q.position} מתוך ${q.total}</b><div class="muted">״${esc(q.title)}״${q.etaMs ? ` · הדקה החינמית הבאה שלכם ב־<bdi>${clockAt(q.etaMs)}</bdi>` : ''}</div></div><button class="btn ghost sm" id="q-leave">יציאה מהתור</button></div></div>`);
-  if (a?.myBid) parts.push(`<div class="card ${a.leading ? '' : ''}"><b>${a.leading ? `אתם מובילים ב־${money(a.myBid.cents)}` : `ההצעה שלכם ${money(a.myBid.cents)} נעקפה`}</b><div class="muted">המכרז נסגר בעוד <span id="hub-t" class="mono"></span>. החיוב רק אם תנצחו.</div></div>`);
-  const recs = m.recordings;
-  parts.push(`<div class="sec"><h3>ההקלטות שלי</h3><div class="list">${recs.length ? recs.map(recCard).join('') : `<div class="card empty-state">עוד אין הקלטות. הקליטו עד דקה, נבדוק אותה, ואז תוכלו להציע או להצטרף לתור החינמי.</div>`}</div></div>`);
-  parts.push(`<button class="btn block" id="new-rec">＋ הקלטה חדשה</button>`);
-  parts.push(`<div class="sec"><h3>תשלום</h3><div class="card row sp"><div>${m.card ? `<b>${esc(m.card.label)}</b><div class="muted">חיוב רק על דקה שנקנתה</div>` : '<b>אין אמצעי תשלום</b><div class="muted">צריך רק כדי להציע</div>'}</div><button class="btn ghost sm" id="card-btn">${m.card ? 'החלפה' : 'הוספה'}</button></div></div>`);
+  if (q?.position) parts.push(`<div class="card"><div class="row sp"><div><b>אתם בתור · מקום ${q.position} מתוך ${q.total}</b><div class="muted">״${esc(q.title)}״ · ${esc(etaLine(q.etaMs))}</div></div><button class="btn ghost sm" id="q-leave">יציאה</button></div></div>`);
+  parts.push(`<button class="btn block" id="new-rec">🎙 הקלטה חדשה</button>`);
+  parts.push(`<div class="sec"><h3>ההקלטות שלי</h3><div class="list">${recs.length ? recs.map(recCard).join('') : '<div class="card empty-state">עוד אין הקלטות. הקליטו עד דקה ותהיו בתור.</div>'}</div></div>`);
   parts.push(`<button class="btn ghost block" id="edit-prof">עריכת פרופיל</button>`);
-  hub.body.innerHTML = parts.join('');
-  const t = $('#hub-t', hub.body); if (t) { const tick = () => { if (!document.contains(t)) return; t.textContent = clock(a.closesAt - serverNow()); setTimeout(tick, 500); }; tick(); }
-  $('#new-rec', hub.body).onclick = () => { flow.kind = 'personal'; flow.title = ''; flow.blob = null; setView('new'); };
-  $('#edit-prof', hub.body).onclick = () => setView('profile'); $('#card-btn', hub.body).onclick = () => openCard();
-  $('#q-leave', hub.body)?.addEventListener('click', async () => { await api('/api/queue', { method: 'DELETE' }); toast('יצאתם מהתור', { ms: 1500 }); });
-  hub.body.onclick = async (e) => {
-    const b = e.target.closest('[data-act]'); if (!b) return; const id = b.dataset.id; const act = b.dataset.act;
-    if (act === 'bid') { openBid(id); return; }
-    if (act === 'queue') { const r = await api('/api/queue', { method: 'POST', body: { recordingId: id } }); toast(r.ok ? `בתור החינמי · מקום ${r.position}${r.etaMs ? ` · ב־${clockAt(r.etaMs)}` : ''}` : esc(r.message), { kind: r.ok ? 'good' : 'bad', ms: 3600 }); }
-    if (act === 'del') { await api('/api/recordings/' + id, { method: 'DELETE' }); }
-    if (act === 'retitle') { const card = b.closest('.item'); const t = $('.rt', card); t.hidden = !t.hidden; if (!t.hidden) $('input', t).focus(); }
-    if (act === 'retitle-go') { const card = b.closest('.item'); const v = $('input', card).value; const r = await api('/api/recordings/' + id, { method: 'PATCH', body: { title: v } }); if (!r.ok) toast(esc(r.message), { kind: 'bad' }); }
-    if (act === 'rerecord') { flow.kind = 'personal'; flow.title = ''; await api('/api/recordings/' + id, { method: 'DELETE' }); setView('new'); }
+  sh.body.innerHTML = parts.join('');
+  $('#new-rec', sh.body).onclick = () => { sh.close(); openBooth(); };
+  $('#edit-prof', sh.body).onclick = () => { view = 'profile'; drawMe(); };
+  $('#q-leave', sh.body)?.addEventListener('click', async () => { await api('/api/queue', { method: 'DELETE' }); toast('יצאתם מהתור', { ms: 1500 }); });
+  sh.body.onclick = async (e) => {
+    const b = e.target.closest('[data-act]'); if (!b) return; const id = b.dataset.id;
+    if (b.dataset.act === 'queue') { const r = await api('/api/queue', { method: 'POST', body: { recordingId: id } }); toast(r.ok ? `בתור · מקום ${r.position}` : esc(r.message), { kind: r.ok ? 'good' : 'bad', ms: 2200 }); }
+    if (b.dataset.act === 'del') await api('/api/recordings/' + id, { method: 'DELETE' });
   };
 }
 function recCard(r) {
   const idx = r.status === 'pending' ? Math.max(0, STAGES.findIndex((x) => x[0] === r.stage)) : 4;
-  const steps = r.status === 'pending' ? `<div class="steps">${STAGES.map((_, i) => `<i class="${i < idx ? 'done' : i === idx ? 'cur' : ''}"></i>`).join('')}</div><div class="muted">${STAGES[idx][1]}… ההקלטה בבדיקה ולא ניתן לתזמן אותה עד שנגמרת.</div>` : '';
-  const head = `<div class="row sp"><h4>״${esc(r.title)}״</h4><span class="small mono">${Math.round(r.durationMs / 1000)}s</span></div>`;
-  const st = { pending: `<span class="status pending"><i class="spin"></i>בבדיקה</span>`, approved: `<span class="status approved">✓ אושרה${r.unverified ? ' (בלי תמלול)' : ''}</span>`, rejected: `<span class="status rejected">✕ לא אושרה</span>` }[r.status];
-  const nextPaid = S.snap.next.kind === 'paid';
-  let body = '';
-  if (r.status === 'approved') body = `<div class="chips">${r.topics.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>
-    <div class="row"><button class="btn red sm" data-act="bid" data-id="${r.id}" ${nextPaid ? '' : 'disabled title="הדקה הבאה חינמית, אין עליה מכרז"'}>הצע על הדקה הבאה</button><button class="btn dark sm" data-act="queue" data-id="${r.id}">לתור החינמי</button></div>
-    <div class="row"><button class="btn ghost sm" data-act="retitle" data-id="${r.id}">עריכת כותרת</button><button class="btn ghost sm" data-act="del" data-id="${r.id}">מחיקה</button></div>`;
-  if (r.status === 'rejected') body = `<div class="err">${esc(r.reason || 'ההקלטה לא עברה בדיקה')}</div><div class="row"><button class="btn dark sm" data-act="retitle" data-id="${r.id}">ערכו כותרת ובדקו שוב</button><button class="btn dark sm" data-act="rerecord" data-id="${r.id}">הקליטו מחדש</button><button class="btn ghost sm" data-act="del" data-id="${r.id}">מחיקה</button></div>`;
-  const edit = `<div class="rt" hidden><div class="row"><input type="text" maxlength="80" value="${esc(r.title)}"><button class="btn sm" data-act="retitle-go" data-id="${r.id}">בדיקה מחדש</button></div></div>`;
-  return `<div class="item"><div class="row sp">${st}</div>${head}${steps}${body}${edit}</div>`;
-}
-
-// ---------- new recording: topic + title ----------
-function viewNew() {
-  const q = S.snap.question; hub.setTitle('הקלטה חדשה');
-  hub.body.innerHTML = `<div class="sec"><div class="seg" id="kind"><button data-k="personal" class="${flow.kind === 'personal' ? 'on' : ''}">נושא אישי</button><button data-k="daily" class="${flow.kind === 'daily' ? 'on' : ''}">שאלת היום</button></div>
-    <div class="card" id="qcard" ${flow.kind === 'daily' ? '' : 'hidden'}><div class="small">שאלת היום</div><div style="font-family:var(--f-quote);font-size:19px;line-height:1.25;margin-top:4px">${esc(q.text)}</div><div class="small" style="margin-top:6px">התשובה שלכם תסומן על המסך ותגיע למי שביקש לדעת.</div></div>
-    <label class="f">כותרת קצרה, מה תגידו ב־60 השניות האלה?<input type="text" id="title" maxlength="80" value="${esc(flow.title)}" placeholder="למשל: למה אני עוזבת את העבודה"><span class="count" id="tc">0/80</span></label>
-    <div class="err" id="ne" hidden></div><button class="btn block" id="go">המשך להקלטה</button></div>`;
-  $('#kind', hub.body).onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; flow.kind = b.dataset.k; $$('#kind button', hub.body).forEach((x) => x.classList.toggle('on', x === b)); $('#qcard', hub.body).hidden = flow.kind !== 'daily'; };
-  const ti = $('#title', hub.body); const cnt = () => ($('#tc', hub.body).textContent = ti.value.length + '/80'); ti.oninput = cnt; cnt();
-  $('#go', hub.body).onclick = () => { const t = ti.value.trim(); if (t.length < 3) { const e = $('#ne', hub.body); e.hidden = false; e.textContent = 'כתבו כותרת של כמה מילים'; return; } flow.title = t; setView('record'); };
-}
-
-// ---------- record ----------
-let rec = null;   // { mr, stream, chunks, t0, timer, ctx }
-function pickMime() { return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => window.MediaRecorder?.isTypeSupported?.(m)) || ''; }
-function stopRecorder(abort) {
-  if (!rec) return; clearInterval(rec.timer); try { if (rec.mr.state !== 'inactive') { if (abort) rec.mr.onstop = null; rec.mr.stop(); } } catch {} rec.stream?.getTracks().forEach((t) => t.stop()); try { rec.ctx?.close(); } catch {} rec = null;
-}
-function viewRecord() {
-  const max = S.snap.config.maxRecordingMs; const demo = S.snap.config.demo;
-  hub.setTitle('הקלטה'); const has = !!flow.blob;
-  hub.body.innerHTML = `<div class="sec"><div class="card"><div class="small">${flow.kind === 'daily' ? 'עונים על שאלת היום' : 'נושא אישי'}</div><div style="font-family:var(--f-quote);font-size:19px;margin-top:2px">״${esc(flow.title)}״</div></div>
-    ${has ? `<audio controls src="${flow.url}"></audio><div class="muted">נשמע טוב? אפשר להקליט מחדש כמה פעמים שרוצים לפני השליחה. אורך: ${Math.round(flow.durMs / 1000)} שניות.</div>
-      <div class="row"><button class="btn dark" id="again" style="flex:1">🔁 הקלטה מחדש</button><button class="btn red" id="send" style="flex:1">שליחה לבדיקה</button></div>`
-    : `<div class="rec-big" id="rbtn" role="button" tabindex="0" aria-label="התחלת הקלטה"><i></i></div><div class="bignum mono" id="rt" style="text-align:center">0:00</div><div class="meter"><i id="rm"></i></div>
-       <div class="muted" id="rhint" style="text-align:center">הקישו להתחלה. עד ${Math.round(max / 1000)} שניות. הקישו שוב כדי לעצור.</div>
-       <label class="btn ghost sm" style="width:fit-content;margin:0 auto">📁 העלאת קובץ שמע<input id="file" type="file" accept="audio/*" hidden></label>`}
-    ${demo && !has ? `<div class="hint">מצב הדגמה: אין זיהוי דיבור אמיתי. כתבו כאן במה עסקה ההקלטה כדי שהבדיקה תוכל להשוות לכותרת (אפשר להשאיר ריק, או לכתוב <bdi>[reject]</bdi> בכותרת כדי לראות הקלטה נדחית).<textarea id="hint" rows="2" maxlength="300" style="margin-top:6px">${esc(flow.hint)}</textarea></div>` : ''}
-    <div class="err" id="re" hidden></div><button class="btn ghost block" id="back">חזרה</button></div>`;
-  const err = (m) => { const e = $('#re', hub.body); e.hidden = false; e.textContent = m; };
-  $('#back', hub.body).onclick = () => { stopRecorder(true); setView('new'); };
-  const hint = $('#hint', hub.body); if (hint) hint.oninput = () => (flow.hint = hint.value);
-  if (has) {
-    $('#again', hub.body).onclick = () => { URL.revokeObjectURL(flow.url); flow.blob = null; render(); };
-    $('#send', hub.body).onclick = upload; return;
-  }
-  const file = $('#file', hub.body);
-  file.onchange = () => { const f = file.files[0]; if (!f) return; const url = URL.createObjectURL(f); const a = new Audio(url); a.onloadedmetadata = () => { const ms = Math.round(a.duration * 1000); if (!(ms > 0)) return err('לא הצלחנו לקרוא את הקובץ'); if (ms > max + 500) return err(`הקובץ ארוך מדי: עד ${Math.round(max / 1000)} שניות`); Object.assign(flow, { blob: f, mime: f.type || 'audio/mp4', durMs: ms, url }); render(); }; a.onerror = () => err('הקובץ לא נראה כמו שמע'); };
-  const btn = $('#rbtn', hub.body);
-  const toggle = async () => {
-    if (rec) { rec.mr.stop(); return; }
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return err('הדפדפן הזה לא מקליט ישירות. השתמשו ב״העלאת קובץ שמע״ (בטלפון זה פותח את מקליט הקול).');
-    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
-    catch (e) { return err(e.name === 'NotAllowedError' ? 'המיקרופון חסום. אשרו גישה בהגדרות הדפדפן, או העלו קובץ שמע.' : location.protocol === 'http:' && location.hostname !== 'localhost' ? 'הקלטה בטלפון דורשת חיבור מאובטח (https). ראו README, או העלו קובץ שמע.' : 'לא נמצא מיקרופון.'); }
-    const mime = pickMime(); const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : {}); const chunks = []; mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    const ctx = new (window.AudioContext || window.webkitAudioContext)(); const an = ctx.createAnalyser(); an.fftSize = 256; ctx.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize);
-    const t0 = performance.now(); let stopped = false;
-    mr.onstop = () => { stopped = true; const ms = Math.round(performance.now() - t0); const type = (mr.mimeType || mime || 'audio/webm').split(';')[0]; const blob = new Blob(chunks, { type }); stopRecorder(true); if (ms < 1500) { err('ההקלטה קצרה מדי. נסו שוב.'); return render(); } Object.assign(flow, { blob, mime: type, durMs: Math.min(ms, max), url: URL.createObjectURL(blob) }); render(); };
-    mr.start(250); btn.classList.add('on'); btn.setAttribute('aria-label', 'עצירה');
-    rec = { mr, stream, ctx, timer: setInterval(() => { const el = performance.now() - t0; $('#rt', hub.body).textContent = clock(el).replace(/^/, ''); an.getByteTimeDomainData(buf); let p = 0; for (const v of buf) p = Math.max(p, Math.abs(v - 128)); $('#rm', hub.body).style.width = Math.min(100, p * 1.6) + '%'; if (el >= max && !stopped) mr.stop(); }, 100) };
-    $('#rhint', hub.body).textContent = 'מקליטים… הקישו כדי לעצור';
-  };
-  btn.onclick = toggle; btn.onkeydown = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle());
-}
-async function upload() {
-  const b = $('#send', hub.body); b.disabled = true; b.textContent = 'שולחים…';
-  const qs = new URLSearchParams({ title: flow.title, kind: flow.kind, durationMs: flow.durMs, hint: flow.hint || '' }); if (flow.kind === 'daily') qs.set('questionId', S.snap.question.id);
-  const r = await api('/api/recordings?' + qs, { method: 'POST', raw: flow.blob, headers: { 'content-type': flow.mime } });
-  if (!r.ok) { b.disabled = false; b.textContent = 'שליחה לבדיקה'; const e = $('#re', hub.body); e.hidden = false; e.textContent = r.message || 'השליחה נכשלה'; return; }
-  URL.revokeObjectURL(flow.url); flow.blob = null; flow.hint = ''; flow.kind = 'personal'; toast('נשלח לבדיקה. ההקלטה נשמרת גם אם לא תזכו בדקה.', { kind: 'good', ms: 2600 }); setView('list');
-}
-
-// ---------- card ----------
-export function openCard(after) {
-  const sh = sheet('אמצעי תשלום'); const cfg = S.snap.config;
-  if (cfg.payments === 'stripe') return stripeCard(sh, after);
-  sh.body.innerHTML = `<div class="hint">סביבת בדיקה: אף כרטיס אמיתי לא מחויב. בחרו כרטיס בדיקה כדי לראות איך המערכת מתנהגת.</div>
-    <div class="cards-pick">${Object.entries(TEST_CARD_LABELS).map(([k, [l, d]]) => `<button data-c="${k}"><span>${l}<br><small>${d}</small></span><span>‹</span></button>`).join('')}</div>`;
-  sh.body.onclick = async (e) => { const b = e.target.closest('[data-c]'); if (!b) return; const r = await api('/api/card', { method: 'POST', body: { preset: b.dataset.c } }); if (r.ok) { S.snap.me.card = r.card; toast('הכרטיס נשמר: ' + esc(r.card.label), { kind: 'good', ms: 1800 }); sh.close(); after?.(); } else toast(esc(r.message), { kind: 'bad' }); };
-}
-async function stripeCard(sh, after) {
-  sh.body.innerHTML = `<div class="muted">הכרטיס נשמר ב־Stripe. אנחנו שומרים רק את ארבע הספרות האחרונות, והחיוב קורה רק אם זכיתם בדקה.</div><div id="stripe-el"></div><div class="err" id="se" hidden></div><button class="btn block" id="ss">שמירת כרטיס</button>`;
-  const setup = await api('/api/card/setup', { method: 'POST', body: {} }); if (!setup.ok) { sh.body.innerHTML = `<div class="err">${esc(setup.message || 'לא ניתן להתחיל')}</div>`; return; }
-  if (!window.Stripe) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://js.stripe.com/v3/'; s.onload = res; s.onerror = rej; document.head.append(s); });
-  const stripe = window.Stripe(S.snap.config.stripeKey); const card = stripe.elements().create('card', { hidePostalCode: true }); card.mount('#stripe-el');
-  $('#ss', sh.body).onclick = async () => { const r = await stripe.confirmCardSetup(setup.clientSecret, { payment_method: { card } }); if (r.error) { const e = $('#se', sh.body); e.hidden = false; e.textContent = r.error.message; return; }
-    const c = await api('/api/card/confirm', { method: 'POST', body: { setupIntentId: r.setupIntent.id } }); if (c.ok) { S.snap.me.card = c.card || { label: 'כרטיס' }; sh.close(); after?.(); } else { const e = $('#se', sh.body); e.hidden = false; e.textContent = c.message || 'לא אושר'; } };
-}
-
-// ---------- bid ----------
-let bidSheet = null, bidPaint = null, bidBusy = false;
-on('state', () => { if (!bidSheet) return; if (S.snap.next.kind !== 'paid') return bidSheet.close(); if (!bidBusy) bidPaint?.(); });
-export function openBid(preferId) {
-  const s = S.snap; if (s.next.kind !== 'paid') return toast('הדקה הבאה חינמית, אין עליה מכרז. אפשר להצטרף לתור.', { ms: 3000 });
-  if (!s.me?.hasProfile) return openHub();
-  const ready = s.me.recordings.filter((r) => r.status === 'approved'); const pending = s.me.recordings.some((r) => r.status === 'pending');
-  if (!ready.length) { toast(pending ? 'ההקלטה עדיין בבדיקה. אפשר להציע ברגע שהיא מאושרת.' : 'כדי להציע צריך הקלטה מאושרת.', { ms: 3600 }); return openHub(); }
-  if (!s.me.card) return openCard(() => openBid(preferId));
-  if (bidSheet) return; bidSheet = sheet('הצעה למיקרופון הבא', { onClose: () => { bidSheet = null; bidPaint = null; } });
-  let recId = preferId && ready.some((r) => r.id === preferId) ? preferId : ready[0].id; let amt = 0; let busy = false;
-  const setBusy = (v) => { busy = v; bidBusy = v; };
-  const paint = () => {
-    const sn = S.snap; const a = sn.next.auction; if (!a) { bidSheet?.close(); return; }
-    const minAmt = a.minNextCents; if (!amt || amt < minAmt) amt = minAmt;
-    const my = a.myBid; const left = a.closesAt - serverNow();
-    bidSheet.body.innerHTML = `<div class="card" style="text-align:center"><div class="small">${a.topCents != null ? 'ההצעה המובילה כרגע' : 'עדיין אין הצעות · פתיחה ב־$1'}</div><div class="bignum">${a.topCents != null ? money(a.topCents) : money(a.startPriceCents)}</div>
-        <div class="muted">${a.leading ? '<b class="good-t">אתם מובילים</b>' : my?.status === 'outbid' ? '<b style="color:var(--amber)">ההצעה שלכם נעקפה</b>' : ''} המכרז נסגר בעוד <b class="mono" id="bl">${clock(left)}</b></div></div>
-      ${ready.length > 1 ? `<div class="sec"><h3>איזו הקלטה?</h3><div class="cards-pick">${ready.map((r) => `<button data-r="${r.id}" style="${r.id === recId ? 'border-color:var(--cream)' : ''}"><span>״${esc(r.title)}״</span><small>${Math.round(r.durationMs / 1000)}s</small></button>`).join('')}</div></div>` : `<div class="muted" style="text-align:center">ההקלטה: ״${esc(ready[0].title)}״</div>`}
-      <div class="stepper"><button id="dn" aria-label="פחות">−</button><div class="bignum" id="amt">${money(amt)}</div><button id="up" aria-label="יותר">+</button></div>
-      <div class="muted" style="text-align:center">תשלמו ${money(amt)} אם זו תהיה ההצעה הגבוהה בסגירה. אם לא, כלום, והבקשה משתחררת. כל הצעה עולה בדולר שלם.</div>
-      <div class="err" id="be" hidden></div><button class="btn red block" id="place" ${busy ? 'disabled' : ''}>${busy ? 'מאשרים…' : `הצע ${money(amt)}`}</button>
-      <div class="small" style="text-align:center">${esc(sn.me.card.label)} · <button id="chcard" style="text-decoration:underline">החלפה</button></div>`;
-    $('#dn', bidSheet.body).onclick = () => { amt = Math.max(minAmt, amt - sn.config.minIncrementCents); paint(); };
-    $('#up', bidSheet.body).onclick = () => { amt += sn.config.minIncrementCents; paint(); };
-    $('#chcard', bidSheet.body).onclick = () => openCard();
-    $$('[data-r]', bidSheet.body).forEach((b) => (b.onclick = () => { recId = b.dataset.r; paint(); }));
-    $('#place', bidSheet.body).onclick = async () => {
-      setBusy(true); paint(); const r = await api('/api/bid', { method: 'POST', body: { recordingId: recId, amountCents: amt } }); setBusy(false);
-      if (r.ok) { toast(`ההצעה ${money(r.amountCents)} התקבלה. אתם מובילים.`, { kind: 'good', ms: 2600 }); bidSheet?.close(); return; }
-      paint(); const e = $('#be', bidSheet.body); e.hidden = false; e.textContent = r.message || 'ההצעה לא התקבלה';
-      if (r.code === 'too_low' || r.code === 'outbid_now') { amt = 0; }
-      if (r.code === 'need_card' || r.code === 'card_declined') openCard();
-    };
-  };
-  bidPaint = paint; paint();
-  const tk = setInterval(() => { if (!bidSheet) { clearInterval(tk); return; } const bl = $('#bl', bidSheet.body); if (bl) bl.textContent = clock(S.snap.next.auction?.closesAt - serverNow()); }, 500);
+  const st = { pending: '<span class="status pending"><i class="spin"></i>בבדיקה</span>', approved: `<span class="status approved">✓ אושרה</span>`, rejected: '<span class="status rejected">✕ לא אושרה</span>' }[r.status];
+  const steps = r.status === 'pending' ? `<div class="steps">${STAGES.map((_, i) => `<i class="${i < idx ? 'done' : i === idx ? 'cur' : ''}"></i>`).join('')}</div>` : '';
+  const inLine = me()?.queue?.recordingId === r.id;
+  const body = r.status === 'approved' ? `<div class="row">${inLine ? '<span class="status approved">בתור</span>' : `<button class="btn sm" data-act="queue" data-id="${r.id}">הכניסו לתור</button>`}<button class="btn ghost sm" data-act="del" data-id="${r.id}">מחיקה</button></div>`
+    : r.status === 'rejected' ? `<div class="err">${esc(r.reason || 'ההקלטה לא עברה בדיקה')}</div><button class="btn ghost sm" data-act="del" data-id="${r.id}">מחיקה</button>` : '';
+  return `<div class="item"><div class="row sp">${st}<span class="small mono">${Math.round(r.durationMs / 1000)}s</span></div><h4>״${esc(r.title)}״</h4>${steps}${body}</div>`;
 }

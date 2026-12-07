@@ -10,7 +10,7 @@ export function loadConfig(overrides = {}) {
     demo,
     // --- schedule ---
     slotMs: int(env.SLOT_SECONDS, 60) * 1000,        // one speaker slot
-    freeEvery: int(env.FREE_EVERY, 5),               // every Nth slot is free (0 = never)
+    freeEvery: int(env.FREE_EVERY, 1),               // every Nth slot is free; 1 = every minute is a free, queue-only turn (no money); 0 = never
     // --- auction ---
     startPriceCents: int(env.START_PRICE_CENTS, 100),    // auction opens at $1
     minIncrementCents: int(env.MIN_INCREMENT_CENTS, 100),// whole-dollar raises

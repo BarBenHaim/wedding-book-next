@@ -45,7 +45,7 @@ export async function syncClock(rounds = 5) {
 export function connect() {
   if (S.es) S.es.close();
   const es = new EventSource('/api/stream?token=' + encodeURIComponent(S.token)); S.es = es;
-  for (const ev of ['state', 'bid', 'recording', 'results', 'notification']) es.addEventListener(ev, (e) => { const d = JSON.parse(e.data); if (ev === 'state') S.snap = d; emit(ev, d); });
+  for (const ev of ['state', 'bid', 'recording', 'results', 'notification', 'queue']) es.addEventListener(ev, (e) => { const d = JSON.parse(e.data); if (ev === 'state') S.snap = d; emit(ev, d); });
   es.onerror = () => emit('conn', false); es.onopen = () => emit('conn', true);
 }
 

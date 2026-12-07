@@ -113,6 +113,7 @@ export class Engine {
       const cur = this.recording(id); if (!cur || cur.status !== 'pending') return;   // removed meanwhile
       this.db.prepare(`UPDATE recordings SET status=?, stage='', transcript=?, language=?, topics_json=?, reject_reason=?, moderation_json=? WHERE id=?`)
         .run(res.ok ? 'approved' : 'rejected', res.transcript || '', res.language || 'und', JSON.stringify(res.topics || []), res.ok ? null : res.reason, JSON.stringify({ unverified: !!res.unverified, error: res.error || null, retryable: !!res.retryable }), id);
+      if (res.ok && this.cfg.freeEvery === 1) this._autoQueue(rec.user_id, id);   // queue-only mode: an approved voice gets in line by itself
       this.toUser(rec.user_id, 'recording', { id, status: res.ok ? 'approved' : 'rejected' }); this.touch();
     });
   }
@@ -173,10 +174,19 @@ export class Engine {
     this.db.prepare('INSERT INTO free_queue(user_id,recording_id,joined_ms) VALUES(?,?,?)').run(userId, recordingId, this.now());
     this.touch(); return { ok: true, ...this.queueInfo(userId) };
   }
+  _autoQueue(userId, recordingId) {
+    const u = this.user(userId); if (!u?.name || u.banned) return;
+    if (this.db.prepare("SELECT 1 FROM free_queue WHERE user_id=? AND status='waiting'").get(userId)) return;
+    this.db.prepare('INSERT INTO free_queue(user_id,recording_id,joined_ms) VALUES(?,?,?)').run(userId, recordingId, this.now()); this.toUser(userId, 'queue', this.queueInfo(userId));
+  }
   leaveFreeQueue(userId) { this.db.prepare("UPDATE free_queue SET status='left' WHERE user_id=? AND status='waiting'").run(userId); this.touch(); return { ok: true }; }
-  _queueRows() {
-    return this.db.prepare(`SELECT q.*, r.title, r.status rstatus FROM free_queue q JOIN recordings r ON r.id=q.recording_id
-      WHERE q.status='waiting' AND (r.status='approved') ORDER BY q.joined_ms, q.id`).all();
+  _queueRows() {   // real people first (in order of arrival); demo voices only fill the gaps
+    return this.db.prepare(`SELECT q.*, r.title, r.status rstatus FROM free_queue q JOIN recordings r ON r.id=q.recording_id JOIN users u ON u.id=q.user_id
+      WHERE q.status='waiting' AND (r.status='approved') ORDER BY u.is_demo, q.joined_ms, q.id`).all();
+  }
+  queueList(userId, limit = 14) {
+    const rows = this._queueRows(); const c = this.idxAt(); const from = this.slot(c) ? c + 1 : c; const frees = this.nextFreeSlotsFrom(from, rows.length);
+    return { total: rows.length, items: rows.slice(0, limit).map((q, i) => { const u = this.user(q.user_id); return { ...this.publicUser(u), title: q.title, mine: q.user_id === userId, demo: !!u.is_demo, etaMs: frees[i] === undefined ? null : this.slotStart(frees[i]) }; }) };
   }
   nextFreeSlotsFrom(idx, n) { const out = []; for (let i = idx; out.length < n && i < idx + this.cfg.freeEvery * (n + 2); i++) if (this.slotKind(i) === 'free') out.push(i); return out; }
   queueInfo(userId) {
@@ -491,8 +501,8 @@ export class Engine {
     }
     const dq = this.dailyQuestion();
     const snap = {
-      serverNow: now, config: { slotMs: this.S, freeEvery: this.cfg.freeEvery, demo: this.cfg.demo, payments: this.payments.kind, moderation: this.moderation.kind, minIncrementCents: this.cfg.minIncrementCents, startPriceCents: this.cfg.startPriceCents, maxRecordingMs: this.cfg.maxRecordingMs, stripeKey: this.cfg.stripePublishableKey || null },
-      now: nowView, next, record: this.recordHolder(),
+      serverNow: now, config: { slotMs: this.S, freeEvery: this.cfg.freeEvery, free: this.cfg.freeEvery === 1, demo: this.cfg.demo, payments: this.payments.kind, moderation: this.moderation.kind, minIncrementCents: this.cfg.minIncrementCents, startPriceCents: this.cfg.startPriceCents, maxRecordingMs: this.cfg.maxRecordingMs, stripeKey: this.cfg.stripePublishableKey || null },
+      now: nowView, next, record: this.recordHolder(), queue: this.queueList(userId),
       question: { id: dq.id, text: dq.text, answered: this.db.prepare("SELECT COUNT(*) n FROM slots s JOIN recordings r ON r.id=s.recording_id WHERE r.question_id=?").get(dq.id).n,
         subscribed: userId ? !!this.db.prepare('SELECT 1 FROM question_subs WHERE user_id=? AND question_id=?').get(userId, dq.id) : false },
       topics: TOPICS,

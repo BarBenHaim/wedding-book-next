@@ -1,8 +1,8 @@
 import { S, $, $$, api, esc, money, toast, sheet, avatarHtml, clockAt } from './core.js';
-import { openHub } from './speak.js';
+import { openBooth } from './speak.js';
 
+const kindWord = (o) => (o === 'sold' ? 'דקה שנקנתה' : 'תור חינמי');
 const RL = { interested: 'מעניין אותי', agree: 'אני מסכים', disagree: 'אני לא מסכים', more: 'רוצה לשמוע עוד' };
-const kindWord = (o) => (o === 'sold' ? 'דקה שנקנתה' : 'דקה חינמית');
 
 export async function openProfile(id) {
   const sh = sheet('פרופיל'); sh.body.innerHTML = '<div class="empty-state">טוענים…</div>';
@@ -15,7 +15,7 @@ export async function openProfile(id) {
       <div class="stat"><div><b>${p.followers}</b><span>עוקבים</span></div><div><b>${p.listens}</b><span>האזנות</span></div><div><b>${p.rating ?? '–'}</b><span>דירוג${p.ratings ? ` (${p.ratings})` : ''}</span></div><div><b>${p.wins}</b><span>זכיות</span></div></div>
       ${p.topics.length ? `<div class="chips">${p.topics.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
       ${mineP ? '' : `<button class="btn ${p.following ? 'dark' : ''} block" id="fol">${p.following ? '✓ עוקבים · הקישו להסרה' : 'מעקב: הודיעו לי כשהוא על המיקרופון'}</button>`}
-      <div class="sec"><h3>שידורים אחרונים</h3><div class="list">${p.recent.length ? p.recent.map((r) => `<div class="item"><h4>״${esc(r.title)}״</h4><div class="muted">${r.outcome === 'sold' ? `זכה ב־${money(r.priceCents)}` : 'דקה חינמית'} · <bdi>${clockAt(r.at)}</bdi></div></div>`).join('') : '<div class="card empty-state">עוד לא שודר.</div>'}</div></div>`;
+      <div class="sec"><h3>שידורים אחרונים</h3><div class="list">${p.recent.length ? p.recent.map((r) => `<div class="item"><h4>״${esc(r.title)}״</h4><div class="muted">${r.outcome === 'sold' ? `זכה ב־${money(r.priceCents)}` : 'שודר בתור'} · <bdi>${clockAt(r.at)}</bdi></div></div>`).join('') : '<div class="card empty-state">עוד לא שודר.</div>'}</div></div>`;
     $('#fol', sh.body)?.addEventListener('click', async () => {
       const r = await api('/api/follow', { method: 'POST', body: { speakerId: p.id, on: !p.following } }); if (!r.ok) return toast(esc(r.message), { kind: 'bad' });
       p.following = !p.following; p.followers += p.following ? 1 : -1; draw(p); toast(p.following ? `עוקבים אחרי ${esc(p.name)}` : 'הוסר מעקב', { ms: 1500 });
@@ -30,9 +30,9 @@ export function openQuestion() {
     const q = S.snap.question;
     sh.body.innerHTML = `<div style="font-family:var(--f-quote);font-size:26px;line-height:1.2;font-weight:500">${esc(q.text)}</div>
       <div class="muted">${q.answered ? `${q.answered} כבר ענו בשידור החי.` : 'עוד אף אחד לא ענה. אפשר להיות הראשונים.'} התשובות מסומנות על המסך.</div>
-      <button class="btn red block" id="ans">🎙 אני רוצה לענות</button>
+      <button class="btn block" id="ans">🎙 אני רוצה לענות</button>
       <button class="btn ${q.subscribed ? 'dark' : 'ghost'} block" id="sub">${q.subscribed ? '✓ נודיע לכם כשמישהו עונה' : '🔔 הודיעו לי כשמישהו עונה על זה'}</button>`;
-    $('#ans', sh.body).onclick = () => { sh.close(); openHub({ daily: true }); };
+    $('#ans', sh.body).onclick = () => { sh.close(); openBooth({ daily: true }); };
     $('#sub', sh.body).onclick = async () => { const r = await api('/api/question/subscribe', { method: 'POST', body: { on: !q.subscribed } }); if (!r.ok) return toast(esc(r.message), { kind: 'bad' }); q.subscribed = !q.subscribed; draw(); };
   };
   draw();
@@ -76,4 +76,28 @@ export function openResult(r) {
     <div class="chips">${Object.entries(RL).map(([k, l]) => `<span class="chip">${l} · ${rc[k] || 0}</span>`).join('')}</div>
     <button class="btn block" id="ok">מעולה</button>`;
   $('#ok', sh.body).onclick = sh.close;
+}
+
+// the first thing a newcomer sees: what this place is, in three lines
+export function openIntro({ first = false } = {}) {
+  if (document.querySelector('.intro')) return;
+  const el = document.createElement('div'); el.className = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'מה זה המיקרופון של העולם');
+  el.innerHTML = `<button class="booth-x" aria-label="סגירה">✕</button><div class="booth-in">
+    <div class="booth-kicker">ברוכים הבאים</div>
+    <h2 class="booth-h">מיקרופון אחד.<br>כל העולם מקשיב.</h2>
+    <ol class="steps3">
+      <li><span class="n">1</span><div><b>מקליטים עד דקה</b><span>כל מה שבא לכם: ברכה, סיפור, שאלה, שיר.</span></div></li>
+      <li><span class="n">2</span><div><b>נכנסים לתור</b><span>קול אחד על המיקרופון בכל רגע. התור הוגן וחינם.</span></div></li>
+      <li><span class="n">3</span><div><b>והעולם שומע</b><span>כשמגיע התור שלכם, ההקלטה עולה לכולם, ואתם רואים מי מקשיב.</span></div></li>
+    </ol>
+    <button class="btn-speak" id="in-listen"><span class="tx"><b>קודם אקשיב</b><small>שומעים את מי שעכשיו על המיקרופון</small></span></button>
+    <button class="btn ghost" id="in-speak">אני רוצה לדבר</button>
+  </div>`;
+  document.body.append(el); requestAnimationFrame(() => el.classList.add('show'));
+  const close = () => { localStorage.setItem('wm_intro', '1'); el.classList.remove('show'); setTimeout(() => el.remove(), 350); document.removeEventListener('keydown', esc_); };
+  const esc_ = (e) => { if (e.key === 'Escape') close(); }; document.addEventListener('keydown', esc_);
+  $('.booth-x', el).onclick = close;
+  $('#in-listen', el).onclick = () => { close(); window.__listen?.(true); };
+  $('#in-speak', el).onclick = () => { close(); openBooth(); };
+  $('#in-listen', el).focus({ preventScroll: true });
 }
