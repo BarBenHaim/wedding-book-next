@@ -17,12 +17,12 @@
 :root{
   --bg:#000; --glass:rgba(255,255,255,.075); --glass-2:rgba(255,255,255,.12); --line:rgba(255,255,255,.13);
   --text:#fff; --text-2:rgba(255,255,255,.74); --text-3:rgba(255,255,255,.46);
-  --accent:#ff375f; --accent-2:#ff6a3d; --accent-rgb:255,55,95; --green:#30d158; --amber:#ffd60a; --blue:#0a84ff;
-  --grad:linear-gradient(135deg,#ff375f,#ff6a3d);
-  --f-ui:Heebo,system-ui,-apple-system,'Segoe UI',sans-serif; --f-quote:Heebo,system-ui,sans-serif; --f-mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  --accent:#e3c88f; --accent-2:#b98f4a; --accent-rgb:227,200,143; --rec:#e5384f; --green:#30d158; --amber:#ffd60a; --blue:#0a84ff;
+  --grad:linear-gradient(135deg,#f1dcae,#c9a15a);
+  --f-ui:Heebo,system-ui,-apple-system,'Segoe UI',sans-serif; --f-quote:'Frank Ruhl Libre',Heebo,serif; --f-mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
   --ease:cubic-bezier(.2,.8,.2,1); --lvl:0;
   /* legacy names still used by sheets and the admin page */
-  --ink:#000; --ink-2:#1c1c1f; --ink-3:#2a2a2e; --cream:#fff; --cream-2:var(--text-2); --cream-3:var(--text-3); --on-cream:#000; --red:var(--accent); --red-hot:#ff6a3d;
+  --ink:#000; --ink-2:#1c1c1f; --ink-3:#2a2a2e; --cream:#fff; --cream-2:var(--text-2); --cream-3:var(--text-3); --on-cream:#000; --red:var(--accent); --red-hot:#b98f4a;
   --r-lg:32px; --r-md:20px; --r-sm:12px;
 }
 @property --aura-h{syntax:'<number>';inherits:true;initial-value:350}
@@ -285,3 +285,128 @@ audio{width:100%;height:40px}
 .fx-p{position:absolute;will-change:transform,opacity;filter:drop-shadow(0 4px 8px rgba(0,0,0,.4))}
 .fx-confetti{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:80}
 @media (prefers-reduced-motion:reduce){.top,.qstrip,.device,.next,.record,.cta{animation:none}.hero{transform:none!important}}
+
+
+/* ============ luxury · minimal ============
+   Black, one metal (champagne gold), hairlines instead of boxes, a serif for the voice's words. */
+:root{--gold:#e3c88f;--gold-d:#b98f4a;--hair:rgba(227,200,143,.22)}
+#app{gap:6px;padding-inline:20px}
+.demo-strip{order:99;margin:0;padding:2px 0 0;background:none;color:var(--text-3);font-size:10px;font-weight:500;letter-spacing:.06em}
+.demo-strip i{display:none}
+/* header: a wordmark and two quiet icons */
+.top{height:44px}
+.brand{font:700 14px/1 'Frank Ruhl Libre',var(--f-ui);letter-spacing:.14em;color:var(--gold);text-transform:none}
+.top-actions{gap:2px}
+.icon-btn{width:40px;height:40px;background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--text-2)}
+.icon-btn:active{background:rgba(255,255,255,.06)}
+.icon-btn .dot{background:var(--gold);color:#1a1407;top:3px;inset-inline-end:3px;box-shadow:0 0 0 2px #000}
+.avatar{background:none;border:1px solid var(--hair);width:28px;height:28px;font-size:14px}
+.icon-btn svg.i{stroke-width:1.5;width:21px;height:21px}
+/* the daily question: one hairline of text */
+.qstrip{height:26px;padding:0;background:none;border:0;border-radius:0;font-size:12px;color:var(--text-3);justify-content:center;gap:6px;width:auto;align-self:center;max-width:100%}
+.qstrip b{color:var(--gold);font-weight:500;letter-spacing:.04em}
+.qstrip b::before{display:none}
+.qstrip b::after{content:' ·';color:var(--text-3)}
+.qstrip span{flex:0 1 auto}
+.qstrip em{display:none}
+/* the stage: no card, no frame, just the room */
+.device{border-radius:0;box-shadow:none;background:transparent;padding:4px 0 6px;gap:10px}
+.device::after{height:62%;background:linear-gradient(180deg,transparent,rgba(0,0,0,.78) 46%,#000 90%)}
+.aura{opacity:.5;background:radial-gradient(44% 30% at 50% 26%,hsl(40 80% 58% / calc(.10 + var(--lvl) * .34)),transparent 70%)}
+.hero{height:86%;margin-top:0;opacity:.5;filter:brightness(.7) saturate(.8)}
+.live .hero{opacity:1;filter:none}
+.hero-wrap{animation-duration:11s}
+.hero-wrap::before,.hero-wrap::after{border-color:rgba(227,200,143,.7)}
+.idle .hero-wrap::before,.idle .hero-wrap::after{border-color:rgba(227,200,143,.28)}
+/* on air: a lamp and a word, nothing around them */
+.dev-top{height:24px;padding-inline:2px}
+.onair,.ears{height:auto;padding:0;border:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;box-shadow:none!important}
+.onair{font:600 10px/1 var(--f-ui);letter-spacing:.26em;color:var(--text-3)}
+.live .onair{background:none;color:var(--gold);box-shadow:none}
+.lamp{width:6px;height:6px}
+.live .lamp{background:var(--rec);box-shadow:0 0 10px var(--rec)}
+.ears{font:500 12px/1 var(--f-ui);gap:6px;color:var(--text-2)}
+.ears svg.i{width:15px;height:15px;stroke-width:1.6;color:var(--text-3)}
+#ring{height:26px}
+/* the caption: serif, calm */
+.display{padding-inline-end:0;gap:10px;align-items:center;text-align:center}
+.who{justify-content:center}
+.who .mini{width:30px;height:30px;font-size:16px;box-shadow:0 0 0 1px var(--hair)}
+.who button{font:700 14px/1 var(--f-ui);letter-spacing:.02em;color:var(--text-2);gap:9px;text-align:center}
+.who .city{color:var(--text-3);font-size:.9em}
+.quote{font-family:var(--f-quote);font-weight:500;font-size:clamp(21px,3.7dvh,28px);line-height:1.28;letter-spacing:0;text-align:center;-webkit-line-clamp:3;color:#fff}
+.quote.q-empty{font-size:16px;color:var(--text-3)}
+.tags{justify-content:center;max-height:20px}
+.tag{font-size:12px;font-weight:500;color:var(--text-3);letter-spacing:.02em}
+.tag::before{opacity:.5}
+.tag:nth-child(n+3){display:none}
+.tag.daily{color:var(--gold)}
+.meta{justify-content:center;gap:14px}
+.price-chip{background:none;border:0;padding:0;color:var(--gold);font-weight:600;font-size:12px;letter-spacing:.04em}
+.price-chip.free{background:none;border:0;color:var(--text-2)}
+.price-chip::before{content:'';width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.6}
+.clock{margin-inline-start:0;font:500 13px/1 var(--f-mono);color:var(--text-3)}
+.closing .clock{color:var(--gold)}
+.prog{inset-inline:0;bottom:0;height:1px;background:rgba(255,255,255,.1)}
+.prog i{background:var(--gold);height:1px}
+.closing .prog i{background:var(--gold);box-shadow:0 0 10px rgba(227,200,143,.9)}
+/* reactions: four hairline icons in a row */
+.reacts{position:static;flex:none;flex-direction:row;justify-content:center;align-items:flex-start;gap:6px;z-index:3}
+.react{width:56px;gap:2px}
+.react i{width:44px;height:44px;font-size:19px;background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;filter:grayscale(1) brightness(1.5);opacity:.62;transition:opacity .2s,filter .25s,transform .2s var(--ease)}
+.react:not(:disabled):hover i{opacity:.9}
+.react.on i{background:none;box-shadow:none;filter:none;opacity:1;transform:scale(1.12)}
+.react b{font:500 10.5px/1 var(--f-mono);color:var(--text-3);min-height:10px;text-shadow:none}
+.react.on b{color:var(--gold)}
+.react.share i{background:none;filter:none;opacity:.62;color:#fff}
+.react.share svg.i{width:19px;height:19px;stroke-width:1.5}
+/* listen: a hairline pill */
+.sw{height:46px;padding:0 20px;border-radius:23px;background:none;color:var(--gold);box-shadow:inset 0 0 0 1px var(--hair);transition:background .3s,box-shadow .3s,color .3s,transform .12s}
+.sw:hover{box-shadow:inset 0 0 0 1px rgba(227,200,143,.5)}
+.sw .lbl{font-weight:600;font-size:14.5px;letter-spacing:.04em}
+.sw .lbl small{font-weight:400;font-size:11px;color:var(--text-3);opacity:1;letter-spacing:0}
+.track{width:44px;height:26px;border-radius:13px;background:none;box-shadow:inset 0 0 0 1px var(--hair)}
+.knob{top:4px;inset-inline-start:4px;width:18px;height:18px;background:var(--gold)}
+.sw[aria-pressed=true]{background:rgba(227,200,143,.08);color:var(--gold);box-shadow:inset 0 0 0 1px rgba(227,200,143,.55);-webkit-backdrop-filter:none;backdrop-filter:none}
+.sw[aria-pressed=true] .track{background:rgba(227,200,143,.18)}
+.sw[aria-pressed=true] .knob{inset-inline-start:22px;background:var(--gold)}
+/* the next microphone: a line above, no box */
+.next{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-top:1px solid rgba(255,255,255,.08);border-radius:0;padding:12px 0 4px;gap:14px}
+.next .k{font:500 10.5px/1 var(--f-ui);letter-spacing:.14em;color:var(--text-3)}
+.next .v{font:600 18px/1.1 var(--f-quote);letter-spacing:0}
+.next .v small{font-family:var(--f-ui);font-size:12px;color:var(--text-3)}
+.next .note{color:var(--text-3)}
+.next.lead{border-color:rgba(48,209,88,.5);box-shadow:none}
+.next.lose{border-color:rgba(227,200,143,.5);box-shadow:none}
+.next.urgent{border-color:rgba(227,200,143,.8);animation:none}
+.next.urgent .k em{color:var(--gold)}
+/* buttons: gold for the one thing, outline for the rest */
+.btn{background:var(--gold);color:#1a1407;font-weight:700;letter-spacing:.01em}
+.btn.red{background:linear-gradient(135deg,#f1dcae,#c9a15a);color:#1a1407;box-shadow:0 6px 26px rgba(201,161,90,.25)}
+.btn.ghost{background:none;color:var(--gold);border:1px solid var(--hair)}
+.btn.dark{background:rgba(255,255,255,.08);color:#fff}
+.btn.sm{height:36px}
+.record{color:var(--text-3);font-size:11.5px}
+.cta .btn{height:52px;border-radius:26px;font-size:16px}
+/* sheets and misc pick up the same metal */
+.sheet{background:rgba(14,14,15,.92)}
+.sheet header h2{font-family:var(--f-quote);font-weight:500;font-size:24px;letter-spacing:0}
+.seg button.on,.chip.on{background:var(--gold);color:#1a1407;border-color:var(--gold)}
+.emojis button.on{border-color:var(--gold)}
+.rec-big{background:var(--rec);box-shadow:0 0 0 5px rgba(255,255,255,.08),0 12px 36px rgba(229,56,79,.4)}
+@keyframes recpulse{50%{box-shadow:0 0 0 5px rgba(255,255,255,.08),0 0 0 14px rgba(229,56,79,.28),0 12px 36px rgba(229,56,79,.5)}}
+.meter i{background:linear-gradient(90deg,var(--gold-d),var(--gold))}
+.hint{background:rgba(227,200,143,.08);border-color:rgba(227,200,143,.25);color:var(--gold)}
+.tag.daily,.status.pending,.record .trophy{color:var(--gold)}
+@media (max-height:760px){.react{width:50px}.react i{width:40px;height:40px;font-size:18px}.sw{height:44px}}
+@media (max-height:700px){.reacts{gap:2px}.react i{height:36px}.cta .btn{height:48px}.next{padding-top:8px}}
+
+.react i{color:#fff;font-size:0}
+.react i svg.i{width:21px;height:21px;stroke-width:1.5}
+.react.on i{color:var(--gold)}
+.react i{filter:none;opacity:.55}
+.react.on i{filter:none;opacity:1}
+.hero{height:70%;margin-top:1%}
+.hero-wrap::before,.hero-wrap::after{top:24%}
+.next{border-top:0;padding-top:6px}
+.record{gap:6px;font-size:11px;color:var(--text-3);letter-spacing:.02em;min-height:0}.record b{color:var(--text-2);font-weight:500}.record .trophy{font-size:10px}

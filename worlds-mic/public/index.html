@@ -20,7 +20,7 @@
 <div id="app" class="stage-wrap boot">
   <div class="demo-strip" id="demo" hidden><i></i><span>מצב הדגמה · קולות לדוגמה · תשלום בדיקה בלבד</span></div>
   <div class="top">
-    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24"><path d="M12 3v18M7 8v8M17 8v8M2.5 11v2M21.5 11v2"/></svg></span>המיקרופון של העולם</div>
+    <div class="brand">המיקרופון של העולם</div>
     <div class="top-actions">
       <button class="icon-btn" id="btn-bell" aria-label="התראות והעדפות"><svg class="i" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="dot" id="bell-dot" hidden></span></button>
       <button class="icon-btn" id="btn-me" aria-label="הפרופיל שלי"><span class="avatar" id="me-avatar">🎙</span></button>
@@ -30,11 +30,11 @@
 
   <main class="device" id="device" aria-live="polite">
     <div class="aura"></div>
-    <div class="hero-wrap" id="hero-wrap"><img class="hero pending" id="hero" src="/hero-mic.webp" alt="" width="1024" height="1536" decoding="async"></div>
+    <div class="hero-wrap" id="hero-wrap"><img class="hero pending" id="hero" src="/hero-mic.webp" alt="" width="900" height="1350" decoding="async"></div>
     <div class="conn" id="conn" hidden><i></i>מתחברים מחדש…</div>
     <div class="dev-top">
       <div class="onair"><span class="lamp" id="lamp"></span><span id="onair-lbl">ON AIR</span></div>
-      <div class="ears" id="ears" title="מאזינים עכשיו">🎧&nbsp;<span id="ears-n">0</span></div>
+      <div class="ears" id="ears" title="מאזינים עכשיו"><svg class="i" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><span id="ears-n">0</span></div>
     </div>
     <canvas id="ring"></canvas>
     <section class="display" id="display">
@@ -43,13 +43,13 @@
       <div class="tags" id="tags"></div>
       <div class="meta"><span class="price-chip" id="pchip" hidden></span><span class="clock" id="clock">0:00</span></div>
     </section>
+    <div class="reacts" id="reacts"></div>
     <div class="dev-bottom">
       <button class="sw" id="sw" aria-pressed="false" aria-label="האזנה">
         <span class="lbl" id="sw-lbl">האזנה<small>הקישו להפעלה</small></span>
         <span class="track"><span class="knob"></span></span>
       </button>
     </div>
-    <div class="reacts" id="reacts"></div>
     <div class="prog"><i id="prog"></i></div>
   </main>
 

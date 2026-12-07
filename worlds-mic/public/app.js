@@ -26,7 +26,7 @@ function draw(t) {
     else if (live && !reduce) v = 0.1 + 0.1 * (1 + Math.sin(t / 650 + i * 0.55)) / 2;     // breathing when on air but not listening
     else v = 0.02;
     smooth[i] += (v - smooth[i]) * 0.35; const h = Math.max(bw, smooth[i] * (H - 2)); const x = W - gap * (i + 0.5);
-    cx.fillStyle = live ? `rgba(255,255,255,${0.35 + smooth[i] * 0.65})` : 'rgba(255,255,255,.16)';
+    cx.fillStyle = live ? `rgba(236,208,150,${0.3 + smooth[i] * 0.7})` : 'rgba(236,208,150,.14)';
     cx.beginPath(); cx.roundRect(x - bw / 2, mid - h / 2, bw, h, bw / 2); cx.fill();
   }
 }
@@ -98,14 +98,20 @@ function renderReacts(n) {
   const box = $('#reacts'); const live = n.status === 'live'; const idx = n.idx;
   if (mine.idx !== idx) { mine.idx = idx; mine.set = new Set(n.myReactions || []); }
   const cnt = n.reactions || {};
-  if (!box.children.length) box.innerHTML = REACT.map(([k, l, ic]) => `<button class="react" data-r="${k}" aria-label="${l}" title="${l}"><i>${ic}</i><b></b></button>`).join('') + `<button class="react share" data-share aria-label="שיתוף" title="שיתוף"><i><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"/></svg></i></button>`;
+  if (!box.children.length) box.innerHTML = REACT.map(([k, l, ic]) => `<button class="react" data-r="${k}" aria-label="${l}" title="${l}"><i>${RICON[k]}</i><b></b></button>`).join('') + `<button class="react share" data-share aria-label="שיתוף" title="שיתוף"><i><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"/></svg></i></button>`;
   for (const b of box.children) {
     const k = b.dataset.r; if (!k) continue; b.disabled = !live; b.classList.toggle('on', mine.set.has(k)); b.setAttribute('aria-pressed', mine.set.has(k));
-    const nb = b.querySelector('b'); const c = cnt[k] || 0; const was = nb.textContent === '' ? null : Number(nb.textContent);
-    if (was !== c) { nb.textContent = c; if (was !== null) { bump(nb); if (c > was && was !== null && lastCnt.idx === idx && Date.now() - (recentMine[k] || 0) > 2500) { const r = b.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + 22, [REACT.find((x) => x[0] === k)[2]], 2, { spread: 26, rise: 100 }); } } }
+    const nb = b.querySelector('b'); const c = cnt[k] || 0; const was = nb.dataset.n === undefined ? null : Number(nb.dataset.n);
+    if (was !== c) { nb.dataset.n = c; nb.textContent = c || ''; if (was !== null) { bump(nb); if (c > was && was !== null && lastCnt.idx === idx && Date.now() - (recentMine[k] || 0) > 2500) { const r = b.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + 22, [REACT.find((x) => x[0] === k)[2]], 2, { spread: 26, rise: 100 }); } } }
   }
   lastCnt.idx = idx;
 }
+const RICON = {
+  interested: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9zM18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>',
+  agree: '<svg class="i" viewBox="0 0 24 24"><path d="M7.5 11v9H4.5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM7.5 11l3.2-6.2a1.6 1.6 0 0 1 3 .9L13 9.5h5.3a1.8 1.8 0 0 1 1.8 2.2l-1.3 6.5a2 2 0 0 1-2 1.6H7.5"/></svg>',
+  disagree: '<svg class="i" viewBox="0 0 24 24"><path d="M7.5 13V4H4.5a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1zM7.5 13l3.2 6.2a1.6 1.6 0 0 0 3-.9L13 14.5h5.3a1.8 1.8 0 0 0 1.8-2.2l-1.3-6.5a2 2 0 0 0-2-1.6H7.5"/></svg>',
+  more: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/></svg>',
+};
 const lastCnt = { idx: null }; const recentMine = {};
 async function share() {
   const n = shown.snap?.now || S.snap.now; const url = location.origin + '/?slot=' + n.idx; const text = n.status === 'live' ? `${n.speaker.name}: ״${n.recording.title}״` : 'המיקרופון של העולם'; haptic(8);
@@ -157,7 +163,7 @@ $('#next').addEventListener('click', (e) => { if (e.target.closest('#bid-btn')) 
 
 function renderRecord(s) {
   const r = s.record, el = $('#record');
-  el.innerHTML = r ? `<span class="trophy">★</span><span>שיא כל הזמנים</span><button data-sp="${esc(r.userId)}"><b>${esc(r.name)}</b></button><span>שילם ${money(r.cents)}</span>` : `<span>המיקרופון עוד לא נמכר. מי שיציע ראשון בונה את השיא.</span>`;
+  el.innerHTML = r ? `<span class="trophy">★</span><span>שיא כל הזמנים</span><button data-sp="${esc(r.userId)}"><b>${esc(r.name)}</b></button><span>שילם ${money(r.cents)}</span>` : ''; el.hidden = !r;
 }
 function renderTop(s) {
   $('#demo').hidden = !s.config.demo; $('#q-text').textContent = s.question.text; $('#q-count').textContent = s.question.answered ? `${s.question.answered} תשובות` : '';
