@@ -1,10 +1,10 @@
-// Real-browser run of the main scenario with two separate phones (Chromium, fake microphone). Slots are 20s; screenshots land in $OUT.
+// Real-browser run of the main scenario with two separate phones (Chromium, fake microphone). Slots are 30s; screenshots land in $OUT.
 import { chromium } from 'playwright-core';
 import { createApp } from '../server/app.js';
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os'; import { join } from 'node:path';
 const OUT = process.env.OUT || join(tmpdir(), 'wm-shots'); mkdirSync(OUT, { recursive: true });
-const app = await createApp({ slotMs: 20000, freeEvery: 1, port: 0, dataDir: mkdtempSync(join(tmpdir(), 'wm-ui-')), demo: false, mockModerationMs: 900, mockAuthDelayMs: 100, settleGraceMs: 500 }, { notifier: null });
+const app = await createApp({ slotMs: 30000, freeEvery: 1, port: 0, dataDir: mkdtempSync(join(tmpdir(), 'wm-ui-')), demo: false, mockModerationMs: 900, mockAuthDelayMs: 100, settleGraceMs: 500 }, { notifier: null });
 const eng = app.engine; const log = (...a) => console.log('•', ...a);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const errors = [];
@@ -26,9 +26,11 @@ try {
   const first = await A.textContent('#who'); if (!/פנוי/.test(first)) throw new Error('empty microphone should say it is free: ' + first);
   await A.screenshot({ path: join(OUT, '00-empty.png') }); log('empty world says the microphone is free');
   await prepare(A, 'אלה', 'חיפה', new URL('../demo-audio/elise.mp3', import.meta.url).pathname);
+  const posA = await A.textContent('.ticket .no');
   await prepare(B, 'בועז', 'פריז');
-  const posA = await A.textContent('.ticket .no'); const posB = await B.textContent('.ticket .no'); log('line positions: A', posA.trim(), 'B', posB.trim());
-  await A.screenshot({ path: join(OUT, '10-ticket-A.png') }); await B.screenshot({ path: join(OUT, '11-ticket-B.png') });
+  const posB = await B.textContent('.ticket .no'); log('line positions: A', posA.trim(), 'B', posB.trim());
+  await B.screenshot({ path: join(OUT, '11-ticket-B.png') });
+  await A.waitForTimeout(100);
   if (eng._queueRows().length !== 2) throw new Error('both voices should be waiting in line');
   await Promise.all([A, B].map((p) => p.click('.booth-x'))); await A.waitForTimeout(400);
   const btn = await A.textContent('#btn-speak'); if (!/בתור/.test(btn)) throw new Error('the main button should show my place in line: ' + btn);

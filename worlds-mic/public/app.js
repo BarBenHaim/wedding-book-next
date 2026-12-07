@@ -21,9 +21,9 @@ const IDLE_HUE = 335;
 const hueLerp = (a, b, k) => { let d = ((b - a + 540) % 360) - 180; return (a + d * k + 360) % 360; };
 const N = 90;
 const LAYERS = [
-  { k: [3, 5, 2], s: [0.7, -0.5, 0.9], a: 0.5, w: 0.0, l: 58 },
-  { k: [2, 4, 6], s: [-0.6, 0.8, 0.4], a: 0.55, w: 40, l: 56 },
-  { k: [4, 3, 7], s: [0.5, 0.9, -0.7], a: 0.5, w: -44, l: 62 },
+  { k: [3, 5, 2], s: [0.7, -0.5, 0.9] },
+  { k: [2, 4, 6], s: [-0.6, 0.8, 0.4] },
+  { k: [4, 3, 7], s: [0.5, 0.9, -0.7] },
 ];
 function drawOrb(t) {
   const s = S.snap; const n = shown.snap?.now || s?.now; const live = !!n && n.status === 'live' && stage.classList.contains('live'); orb.live = live;
@@ -36,41 +36,36 @@ function drawOrb(t) {
   orb.hue = hueLerp(orb.hue, orb.hueT, 0.045); orb.scale += (orb.scaleT - orb.scale) * 0.12; orb.shock = Math.min(1, orb.shock + 0.018);
   if (Math.abs(((orb.hue - Number(rootStyle.getPropertyValue('--h') || 0) + 540) % 360) - 180) > 0.4) rootStyle.setProperty('--h', orb.hue.toFixed(1));
   cx.clearRect(0, 0, W, W); if (!W) return;
-  const c = W / 2; const R = W * 0.5; const tt = reduce ? 0 : t / 1000; const sat = live ? 100 : 55;
-  // 60 ticks: elapsed seconds light up
+  const c = W / 2; const R = W * 0.5; const tt = reduce ? 0 : t / 1000;
+  // 60 hairline ticks: elapsed seconds light up
   let lit = 0; if (n && n.status === 'live') { lit = Math.min(60, Math.max(0, ((serverNow() - n.startsAt) / (n.endsAt - n.startsAt)) * 60)); }
-  orb.lit += (lit - orb.lit) * 0.2;
+  orb.lit += (lit - orb.lit) * 0.2; const tone = (l, al) => `hsla(${orb.hue},34%,${l}%,${al})`;
   for (let i = 0; i < 60; i++) {
     const a = -Math.PI / 2 - (i / 60) * Math.PI * 2; const on = i < orb.lit; const head = Math.abs(i - orb.lit) < 1;
-    const r1 = R * 0.9, r2 = R * (head ? 0.99 : on ? 0.955 : 0.94);
-    cx.strokeStyle = on ? `hsla(${orb.hue},100%,72%,${head ? 1 : 0.85})` : 'rgba(255,255,255,.16)'; cx.lineWidth = head ? 3 : 2; cx.lineCap = 'round';
+    const r1 = R * 0.92, r2 = R * (head ? 0.99 : 0.955);
+    cx.strokeStyle = on ? tone(88, head ? 1 : 0.8) : 'rgba(255,255,255,.12)'; cx.lineWidth = head ? 2.2 : 1.3; cx.lineCap = 'round';
     cx.beginPath(); cx.moveTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1); cx.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2); cx.stroke();
   }
-  // the plasma
-  const r0 = R * 0.62 * orb.scale; cx.globalCompositeOperation = 'lighter';
-  for (const L of LAYERS) {
+  // the voice: a soft glow and three breathing hairlines
+  const r0 = R * 0.6 * orb.scale; const dim = live ? 1 : 0.45;
+  const gl = cx.createRadialGradient(c, c, 0, c, c, r0 * 1.55); gl.addColorStop(0, tone(90, (0.07 + orb.lvl * 0.3) * dim)); gl.addColorStop(1, 'transparent'); cx.fillStyle = gl; cx.fillRect(0, 0, W, W);
+  LAYERS.forEach((L, li) => {
     cx.beginPath();
     for (let i = 0; i <= N; i++) {
       const a = (i / N) * Math.PI * 2; const b = orb.smooth[Math.floor((Math.abs(i - N / 2) / (N / 2)) * 40)] || 0;
-      const wob = 0.035 * Math.sin(a * L.k[0] + tt * L.s[0]) + 0.03 * Math.sin(a * L.k[1] + tt * L.s[1] + 1.3) + 0.022 * Math.sin(a * L.k[2] + tt * L.s[2] + 2.1);
-      const r = r0 * (1 + wob * (0.6 + orb.lvl * 3.2) + b * 0.34 * (live ? 1 : 0));
+      const wob = 0.03 * Math.sin(a * L.k[0] + tt * L.s[0]) + 0.026 * Math.sin(a * L.k[1] + tt * L.s[1] + 1.3) + 0.018 * Math.sin(a * L.k[2] + tt * L.s[2] + 2.1);
+      const r = r0 * (1 + li * 0.018 + wob * (0.5 + orb.lvl * 3) + b * 0.26 * (live ? 1 : 0));
       const x = c + Math.cos(a) * r, y = c + Math.sin(a) * r; i ? cx.lineTo(x, y) : cx.moveTo(x, y);
     }
-    cx.closePath(); const h = (orb.hue + L.w + 360) % 360;
-    const g = cx.createRadialGradient(c - r0 * 0.25, c - r0 * 0.3, r0 * 0.1, c, c, r0 * (1.15 + orb.lvl * 0.3));
-    g.addColorStop(0, `hsla(${h},${sat}%,${L.l + 16}%,${L.a + 0.2})`); g.addColorStop(0.6, `hsla(${h},${sat}%,${L.l}%,${L.a * 0.8})`); g.addColorStop(1, `hsla(${h},${sat}%,${L.l - 10}%,0)`);
-    cx.fillStyle = g; cx.fill();
-  }
-  cx.globalCompositeOperation = 'source-over';
-  const gl = cx.createRadialGradient(c, c, r0 * 0.2, c, c, r0 * 1.7); gl.addColorStop(0, `hsla(${orb.hue},100%,60%,${0.1 + orb.lvl * 0.35})`); gl.addColorStop(1, 'transparent'); cx.fillStyle = gl; cx.fillRect(0, 0, W, W);
-  // listeners orbit as small lights: you are never listening alone
+    cx.closePath(); cx.strokeStyle = tone(92, [0.9, 0.45, 0.22][li] * dim); cx.lineWidth = [1.6, 1.1, 1][li]; cx.stroke();
+  });
+  // the people listening: small lights on an outer orbit
   const dots = Math.min(orb.listeners, 40); const golden = 2.399963;
   for (let i = 0; i < dots; i++) {
-    const a = i * golden + tt * (0.12 + (i % 5) * 0.025); const rr = R * (0.72 + 0.11 * ((i * 7) % 5) / 4); const tw = 0.55 + 0.45 * Math.sin(tt * 2 + i);
-    cx.fillStyle = `hsla(${(orb.hue + (i % 7) * 12) % 360},100%,82%,${0.35 + tw * 0.55})`; cx.beginPath(); cx.arc(c + Math.cos(a) * rr, c + Math.sin(a) * rr, 2 + (i % 3) * 0.7, 0, 7); cx.fill();
+    const a = i * golden + tt * (0.1 + (i % 5) * 0.02); const rr = R * (0.74 + 0.08 * ((i * 7) % 5) / 4);
+    cx.fillStyle = tone(92, 0.4 + 0.4 * Math.sin(tt * 2 + i) ** 2); cx.beginPath(); cx.arc(c + Math.cos(a) * rr, c + Math.sin(a) * rr, 1.7, 0, 7); cx.fill();
   }
-  // shockwave when the microphone changes hands
-  if (orb.shock < 1) { cx.strokeStyle = `hsla(${orb.hue},100%,75%,${(1 - orb.shock) * 0.8})`; cx.lineWidth = 3 * (1 - orb.shock) + 1; cx.beginPath(); cx.arc(c, c, r0 + (R * 0.95 - r0) * orb.shock, 0, 7); cx.stroke(); }
+  if (orb.shock < 1) { cx.strokeStyle = tone(92, (1 - orb.shock) * 0.7); cx.lineWidth = 1.5; cx.beginPath(); cx.arc(c, c, r0 + (R * 0.95 - r0) * orb.shock, 0, 7); cx.stroke(); }
 }
 
 // ======== per-frame ========
@@ -238,8 +233,9 @@ function deepLink(url) {
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'deeplink') deepLink(e.data.url); });
 
 // ======== boot ========
+setTimeout(() => $('#app').classList.remove('boot'), 2500);
 (async function boot() {
-  await syncClock(); await ensureSession(); connect(); setInterval(syncClock, 60000);
+  await Promise.race([syncClock(2), new Promise((r) => setTimeout(r, 2500))]); await ensureSession(); connect(); setInterval(syncClock, 60000);
   await new Promise((r) => { if (S.snap) r(S.snap); else on('state', (s) => r(s)); });
   setTimeout(() => $('#app').classList.remove('boot'), 60);
   deepLink(location.search ? location.href : '/');

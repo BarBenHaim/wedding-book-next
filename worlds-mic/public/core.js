@@ -47,6 +47,13 @@ export function connect() {
   const es = new EventSource('/api/stream?token=' + encodeURIComponent(S.token)); S.es = es;
   for (const ev of ['state', 'bid', 'recording', 'results', 'notification', 'queue']) es.addEventListener(ev, (e) => { const d = JSON.parse(e.data); if (ev === 'state') S.snap = d; emit(ev, d); });
   es.onerror = () => emit('conn', false); es.onopen = () => emit('conn', true);
+  // some hosts buffer or cut event streams: if nothing arrived for a while, ask for the state directly
+  S.lastState = Date.now(); es.addEventListener('state', () => { S.lastState = Date.now(); });
+  if (!S.poller) S.poller = setInterval(async () => {
+    if (Date.now() - S.lastState < 6000) return;
+    const j = await fetch('/api/state?token=' + encodeURIComponent(S.token), { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+    if (j?.now) { S.snap = j; S.lastState = Date.now(); emit('state', j); }
+  }, 2500);
 }
 
 export function toast(html, { kind = '', ms = 3200, el } = {}) {

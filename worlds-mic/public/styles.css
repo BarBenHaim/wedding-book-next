@@ -223,3 +223,64 @@ textarea{resize:none} input[type=text]:focus,textarea:focus{border-color:var(--a
 @media (prefers-reduced-motion:reduce){ *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important} .aurora i{animation:none} }
 
 .booth .card .f+.f{margin-top:2px} .name-row{display:grid;grid-template-columns:1.2fr 1fr;gap:8px} .name-row input{min-height:46px}
+
+/* ============ Premium minimal: near-black, warm paper-white, hairlines, one serif. The speaker's hue is only a whisper. ============ */
+:root{
+  --bg:#0a0a0b; --text:#f3efe8; --text-2:rgba(243,239,232,.76); --text-3:rgba(243,239,232,.58);
+  --glass:transparent; --glass-2:rgba(255,255,255,.06); --line:rgba(255,255,255,.11);
+  --a:hsl(var(--h) 34% 84%); --a2:var(--a); --a-soft:rgba(255,255,255,.07); --a-glow:hsl(var(--h) 34% 84% / .25);
+  --grad:#f3efe8; --on-a:#0a0a0b; --rec:#e8606f; --f-quote:'Frank Ruhl Libre',Heebo,serif;
+}
+.aurora,.grain{display:none}
+.app{gap:6px}
+.logo{background:none;border:1.5px solid var(--text);box-shadow:none;width:20px;height:20px} .logo::after{inset:4px;background:var(--text)}
+.brand{font-weight:600;font-size:14px;letter-spacing:.04em}
+.icon-btn{background:none;border:0;backdrop-filter:none;width:42px;height:42px;color:var(--text-2)} .icon-btn:hover{background:var(--glass-2)}
+.icon-btn .avatar{width:30px;height:30px;font-size:15px}
+.badge{background:var(--text);color:var(--bg)}
+.hero-line{padding:6px 2px 0} .hero-line h1{font-family:var(--f-quote);font-weight:500;font-size:20px;line-height:1.2;letter-spacing:0;white-space:normal;color:var(--text)} .hero-line h1 em{background:none;color:inherit;-webkit-text-fill-color:currentColor}
+.hero-line p{font-size:13px;color:var(--text-3);margin:2px 0 0}
+.qstrip{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:6px 2px;min-height:36px;font-size:13px} .qstrip b{color:var(--text-2);font-weight:600}
+.ears{background:none;border:0;backdrop-filter:none;color:var(--text-3);padding:4px 2px;font-size:12px}
+.conn{background:none;border-color:var(--line);color:var(--text-2)}
+.lamp{width:7px;height:7px} .onair{font-size:11px;font-weight:600;letter-spacing:.22em;color:var(--text-3);text-shadow:none}
+.clock{font-family:var(--f-quote);font-weight:500;font-size:clamp(52px,17vw,76px);letter-spacing:-.01em;text-shadow:none}
+.stage.closing .clock{color:var(--text);animation:blink 1s ease-in-out infinite}
+.orb-hint{background:none;border:1px solid var(--line);backdrop-filter:none;font-weight:500;font-size:12.5px;padding:6px 14px;color:var(--text-2)}
+.orb[aria-pressed=true] .orb-hint{background:none;border-color:var(--text-3);color:var(--text)}
+.who button,.who>span{background:none;border:0;font-weight:600;font-size:15px;padding:2px 4px;gap:10px;color:var(--text-2)} .who .city{color:var(--text-3);font-size:14px}
+.avatar{border:0;background:radial-gradient(circle at 30% 25%,hsl(var(--h) 22% 62%),hsl(var(--h) 18% 30%))}
+.quote{font-weight:500;font-size:clamp(23px,6.6vw,29px);line-height:1.2}
+.tag{border:0;padding:0 2px;color:var(--text-3);font-size:12px} .tag+.tag::before{content:"·";margin-inline-end:8px} .tag.daily,.tag.demo{color:var(--text-2);border:0}
+.react{width:40px;height:40px;border-color:transparent;color:var(--text-2);background:none} .react:hover{background:var(--glass-2)} .react .i{width:20px;height:20px;stroke-width:1.5}
+.react.on{background:var(--glass-2);border-color:var(--text-3);color:var(--text)} .react b{background:var(--text);color:var(--bg)}
+.line-h{font-size:12px;letter-spacing:.04em} .line-h b{font-size:13px;font-weight:600;color:var(--text-2)}
+.vc{background:none;border-color:var(--line);backdrop-filter:none;border-radius:16px;min-width:140px}
+.vc.first{border-color:var(--text-3);background:none} .vc.first small{color:var(--text-2)}
+.vc.mine{background:var(--text);color:var(--bg);border-color:var(--text)} .vc.mine small{color:var(--bg)}
+.vc.join{border-style:solid;color:var(--text-2)}
+.btn-speak{min-height:58px;background:var(--text);color:var(--bg);box-shadow:none;border-radius:99px;gap:10px}
+.btn-speak::before{display:none} .btn-speak b{font-size:17px;font-weight:700;letter-spacing:.01em} .btn-speak small{font-size:12px;font-weight:500;opacity:.62}
+.btn-speak .mic-ic{width:24px;height:24px} .btn-speak .mic-ic .i{stroke-width:1.8}
+.btn{background:var(--text);color:var(--bg);font-weight:700} .btn.dark{background:var(--glass-2);color:var(--text);border-color:var(--line)} .btn.ghost{background:none}
+.card,.item,.stat div{background:none;border-color:var(--line)}
+input[type=text],textarea{background:none;border-color:var(--line);border-radius:14px} input[type=text]:focus,textarea:focus{border-color:var(--text-2)}
+.chip{background:none;border-color:var(--line)} .chip.on{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600}
+.seg{background:none} .seg button.on{background:var(--text);color:var(--bg)}
+.emojis button{background:none} .emojis button.on{border-color:var(--text-2);background:var(--glass-2)}
+.hint{background:none;border-color:var(--line)} .steps i.cur,.stages i.cur{background:var(--text)} .steps i.done,.stages i.done{background:var(--text-2)}
+.status{border-color:var(--line)} .status.approved{color:var(--text)} 
+.sheet{background:#111113;box-shadow:0 -20px 60px rgba(0,0,0,.6)} .sheet-back{background:rgba(0,0,0,.6)} .sheet .x{background:none}
+.toast{background:#18181b;border-color:var(--line);font-weight:500} .toast.good,.toast.bad{border-color:var(--line)}
+.booth,.intro{background:#0a0a0b;backdrop-filter:none}
+.booth-x{background:none;border-color:var(--line)}
+.booth-kicker{color:var(--text-3);font-weight:600;font-size:12px;letter-spacing:.2em}
+.booth-h{font-family:var(--f-quote);font-weight:500;font-size:clamp(30px,8.6vw,38px);line-height:1.12} .booth-h.q{font-size:clamp(24px,7vw,30px)}
+.rec-btn{background:var(--text);color:var(--bg);box-shadow:0 0 0 1px var(--line),0 0 0 10px rgba(255,255,255,.04)} .rec-btn .i{stroke-width:1.7}
+.rec-btn.on{background:var(--rec);color:#fff;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 1px var(--line),0 0 0 22px rgba(232,96,111,.12)}}
+.rec-time{font-family:var(--f-quote);font-weight:500}
+.ticket{background:none;border-color:var(--line);backdrop-filter:none} .ticket .no{font-family:var(--f-quote);font-weight:500;background:none;color:var(--text);-webkit-text-fill-color:currentColor}
+.steps3 li{background:none} .steps3 .n{background:none;border:1px solid var(--text-3);color:var(--text);font-family:var(--f-quote);font-weight:500}
+.booth audio{filter:invert(.9) grayscale(1)}
+@media (max-height:700px){ .hero-line p{display:none} }
