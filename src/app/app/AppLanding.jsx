@@ -69,10 +69,9 @@ const SHOTS = [
 const BOOKS = [
     { src: '/imgs/portfolio/wedding/cover.webp', label: 'שקד & דור · חתונה' },
     { src: '/imgs/portfolio/bar-mitzvah/cover.webp', label: 'נועם · בר מצווה' },
-    { src: '/imgs/portfolio/birthday/cover.webp', label: 'ג׳רי · יום הולדת 90' },
 ]
 
-// TODO: swap the two placeholder quotes for real reviews once the App
+// TODO: swap the placeholder quote (אורי) for a real review once the App
 // Store listing starts collecting them. The first one is real (שקד).
 const QUOTES = [
     {
@@ -84,11 +83,6 @@ const QUOTES = [
         text: 'הקמתי את הספר בזמן שחיכיתי בתור. שלחתי קישור אחד לקבוצה — ותוך שעה היו לי ארבעים ברכות.',
         by: 'אורי',
         role: 'בר מצווה לנועם',
-    },
-    {
-        text: 'סבתא בת 87 הצליחה לכתוב ברכה לבד מהטלפון. זה אומר הכול על כמה שזה פשוט.',
-        by: 'מיכל',
-        role: 'יום הולדת 90 לג׳רי',
     },
 ]
 
@@ -1245,7 +1239,7 @@ export default function AppLanding() {
                 }
                 @media (min-width: 760px) {
                     .wtapp .wtQuoteRow {
-                        grid-template-columns: repeat(3, 1fr);
+                        grid-template-columns: repeat(2, 1fr);
                     }
                 }
                 .wtapp .wtQuoteRow blockquote {

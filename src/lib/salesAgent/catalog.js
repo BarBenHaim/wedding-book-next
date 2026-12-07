@@ -226,13 +226,13 @@ export const MEDIA = {
         when: 'חתונה, מבט מבפנים',
     },
     book_birthday: {
-        url: `${ORIGIN}/imgs/portfolio/birthday/cover.jpg`,
-        caption: 'ספר ברכות מיום הולדת',
+        url: `${ORIGIN}/imgs/sample/birthday-cover.jpg`,
+        caption: 'ספר לדוגמה ליום הולדת',
         when: 'יום הולדת, מבט מבחוץ',
     },
     pages_birthday: {
-        url: `${ORIGIN}/imgs/portfolio/birthday/spread-1.jpg`,
-        caption: 'עמודים מתוך ספר של יום הולדת',
+        url: `${ORIGIN}/imgs/sample/birthday-pages.jpg`,
+        caption: 'עמודים מספר לדוגמה ליום הולדת',
         when: 'יום הולדת, מבט מבפנים',
     },
 }

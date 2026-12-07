@@ -66,7 +66,6 @@ const ACCENTS = {
 const PORTFOLIO = [
     { src: '/imgs/portfolio/bar-mitzvah/cover.webp', alt: 'הספר של נועם — בר מצווה' },
     { src: '/imgs/portfolio/wedding/cover.webp', alt: 'הספר של שקד ודור — חתונה' },
-    { src: '/imgs/portfolio/birthday/cover.webp', alt: 'הספר של ג׳רי — יום הולדת 90' },
 ]
 
 function prettyDate(iso) {
@@ -287,9 +286,8 @@ function CoversFan() {
                     box-shadow: 0 16px 30px -14px rgba(60, 44, 20, 0.5);
                     animation: fanIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both, fanFloat 5s ease-in-out infinite;
                 }
-                .f0 { left: 4px; transform: rotate(-9deg); animation-delay: 0.05s, 0.8s; }
-                .f1 { left: 96px; top: 2px; z-index: 2; transform: rotate(0deg) scale(1.08); animation-delay: 0.15s, 0s; }
-                .f2 { left: 188px; transform: rotate(9deg); animation-delay: 0.25s, 1.6s; }
+                .f0 { left: 52px; transform: rotate(-7deg); animation-delay: 0.05s, 0.8s; }
+                .f1 { left: 140px; z-index: 2; transform: rotate(7deg); animation-delay: 0.15s, 0s; }
                 .fanCaption {
                     position: absolute; bottom: -6px; left: 0; right: 0; text-align: center;
                     font-size: 11.5px; color: #8a6f45; font-weight: 600;
@@ -786,7 +784,7 @@ export default function StartWizard() {
                                         <input
                                             value={data.celebrantName}
                                             onChange={e => setData(d => ({ ...d, celebrantName: e.target.value }))}
-                                            placeholder={data.eventType === 'birthday' ? 'ג׳רי' : 'נועם'}
+                                            placeholder={data.eventType === 'birthday' ? 'רות' : 'נועם'}
                                             autoFocus
                                             maxLength={40}
                                         />

@@ -2828,3 +2828,11 @@ state.
   not checked.
 - Watch the first real leads for the duplicate bubble in the root handoff: this
   fix also releases reply media and the closing text.
+
+## 7.12.2026 — one customer book retired from everything shown
+
+Owner decision: the 90th birthday book under `public/imgs/portfolio/birthday/` is no
+longer shown or named anywhere (bot, /start, /app, social photos, sales site).
+Birthday pictures in the bot are the fictional sample in `public/imgs/sample/`.
+The old files stay in `public/` so links already sent keep working.
+`tests/noRetiredBookInPublic.test.js` guards it.

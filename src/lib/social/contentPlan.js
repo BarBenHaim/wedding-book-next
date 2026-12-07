@@ -69,11 +69,6 @@ export const PHOTOS = {
         spreads: [1, 2].map(n => `${ORIGIN}/imgs/portfolio/wedding/spread-${n}.jpg`),
         label: 'חתונה',
     },
-    birthday: {
-        cover: `${ORIGIN}/imgs/portfolio/birthday/cover.jpg`,
-        spreads: [1, 2].map(n => `${ORIGIN}/imgs/portfolio/birthday/spread-${n}.jpg`),
-        label: 'יום הולדת',
-    },
 }
 
 export const EVENT_TYPES = Object.keys(PHOTOS)
