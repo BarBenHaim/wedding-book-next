@@ -61,15 +61,27 @@ export function sheet(title, { onClose } = {}) {
   const back = document.createElement('div'); back.className = 'sheet-back'; back.style.zIndex = 40 + stack.length * 4;
   const el = document.createElement('div'); el.className = 'sheet'; el.style.zIndex = 41 + stack.length * 4; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
   el.innerHTML = `<div class="grab"></div><header><h2></h2><button class="x" aria-label="סגירה">✕</button></header><div class="body"></div>`;
-  $('h2', el).textContent = title; document.body.append(back, el);
+  $('h2', el).textContent = title; el.classList.add('fresh'); setTimeout(() => el.classList.remove('fresh'), 900); document.body.append(back, el);
   requestAnimationFrame(() => { back.classList.add('show'); el.classList.add('show'); });
   let closed = false;
   const ctl = { el, body: $('.body', el), setTitle: (t) => { $('h2', el).textContent = t; },
     close() { if (closed) return; closed = true; stack.splice(stack.indexOf(ctl), 1); back.classList.remove('show'); el.classList.remove('show'); setTimeout(() => { back.remove(); el.remove(); }, 300); onClose?.(); } };
+  dragDismiss(el, back, ctl.close);
   $('.x', el).onclick = ctl.close; back.onclick = ctl.close; stack.push(ctl); ctl.el.querySelector('.x').focus({ preventScroll: true });
   return ctl;
 }
 addEventListener('keydown', (e) => { if (e.key === 'Escape') stack.at(-1)?.close(); });
+function dragDismiss(el, back, close) {
+  let y0 = null, dy = 0, t0 = 0;
+  el.addEventListener('pointerdown', (e) => { if (!e.target.closest('.grab,header') || e.target.closest('.x')) return; y0 = e.clientY; dy = 0; t0 = performance.now(); el.style.transition = 'none'; try { el.setPointerCapture(e.pointerId); } catch { /* ok */ } });
+  el.addEventListener('pointermove', (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); el.style.transform = `translateY(${dy}px)`; back.style.opacity = String(Math.max(0, 1 - dy / 420)); });
+  const end = () => {
+    if (y0 == null) return; const v = dy / Math.max(1, performance.now() - t0); y0 = null; el.style.transition = '';
+    const dismiss = dy > 120 || v > 0.6; if (dismiss) close();
+    requestAnimationFrame(() => { el.style.transform = ''; back.style.opacity = ''; });
+  };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+}
 
 export const avatarHtml = (u, cls = '') => !u ? '' : `<span class="avatar ${cls}" style="--h:${u.hue ?? 30}">${u.photo ? `<img alt="" src="/media/avatar/${u.id}?v=${S.snap?.serverNow ? Math.floor(S.snap.serverNow / 60000) : 0}">` : esc(u.emoji || '🎙')}</span>`;
 export const TEST_CARD_LABELS = { ok: ['כרטיס תקין', 'Visa •••• 4242'], declined: ['כרטיס שנדחה', 'Visa •••• 0002 · נדחה'], capture_fail: ['תקין בהצעה, נכשל בחיוב', 'Visa •••• 9995 · נכשל בחיוב'] };

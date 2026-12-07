@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="המיקרופון">
 <title>המיקרופון של העולם</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png">
@@ -13,7 +17,7 @@
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<div id="app" class="stage-wrap">
+<div id="app" class="stage-wrap boot">
   <div class="demo-strip" id="demo" hidden><i></i><span>מצב הדגמה · קולות לדוגמה · תשלום בדיקה בלבד</span></div>
   <div class="top">
     <div class="brand"><span class="logo"><svg viewBox="0 0 24 24"><path d="M12 3v18M7 8v8M17 8v8M2.5 11v2M21.5 11v2"/></svg></span>המיקרופון של העולם</div>
@@ -26,15 +30,16 @@
 
   <main class="device" id="device" aria-live="polite">
     <div class="aura"></div>
-    <div class="hero-wrap"><img class="hero" src="/hero-mic.webp" alt="" width="1024" height="1536" decoding="async"></div>
+    <div class="hero-wrap" id="hero-wrap"><img class="hero pending" id="hero" src="/hero-mic.webp" alt="" width="1024" height="1536" decoding="async"></div>
+    <div class="conn" id="conn" hidden><i></i>מתחברים מחדש…</div>
     <div class="dev-top">
       <div class="onair"><span class="lamp" id="lamp"></span><span id="onair-lbl">ON AIR</span></div>
       <div class="ears" id="ears" title="מאזינים עכשיו">🎧&nbsp;<span id="ears-n">0</span></div>
     </div>
     <canvas id="ring"></canvas>
     <section class="display" id="display">
-      <div class="who" id="who"></div>
-      <div class="quote" id="quote"></div>
+      <div class="who" id="who"><span class="sk" style="width:150px;height:34px;border-radius:17px"></span></div>
+      <div class="quote" id="quote"><span class="sk" style="width:92%;height:22px"></span><span class="sk" style="width:64%;height:22px;margin-top:8px"></span></div>
       <div class="tags" id="tags"></div>
       <div class="meta"><span class="price-chip" id="pchip" hidden></span><span class="clock" id="clock">0:00</span></div>
     </section>
@@ -53,6 +58,7 @@
   <div class="cta"><button class="btn red" id="btn-speak">🎙 אני רוצה לדבר</button></div>
 </div>
 <div id="toasts"></div>
+<div id="fx" aria-hidden="true"></div>
 <script type="module" src="/app.js"></script>
 </body>
 </html>
