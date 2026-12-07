@@ -2,39 +2,30 @@ import { S, $, $$, on, api, esc, money, moneyTxt, clock, serverNow, toast, avata
 import { Player } from './player.js';
 import { openHub, openBid } from './speak.js';
 import { openProfile, openSettings, openQuestion, openResult } from './sheets.js';
-import { initTheme, openThemes, ringColors } from './theme.js';
-initTheme();
 
-const REACT = [['interested', 'מעניין אותי'], ['agree', 'אני מסכים'], ['disagree', 'אני לא מסכים'], ['more', 'רוצה לשמוע עוד']];
+const REACT = [['interested', 'מעניין אותי', '✨'], ['agree', 'אני מסכים', '👍'], ['disagree', 'אני לא מסכים', '👎'], ['more', 'רוצה לשמוע עוד', '➕']];
 const player = new Player();
 const dev = $('#device'); let shown = { key: '', idx: null, snap: null }; let handoffT = null; let lastListened = null;
 const mine = { idx: null, set: new Set() };      // my reactions on the broadcast that is on screen
-
-// ---- grille (procedural mic mesh) ----
-(function buildGrille() {
-  const rows = []; const R = 50; const step = 5.6;
-  for (let y = -R; y <= R; y += step * 0.866) { const k = Math.round(y / (step * 0.866)); for (let x = -R + (k % 2 ? step / 2 : 0); x <= R; x += step) if (Math.hypot(x, y) < R - 4.5) rows.push(`<circle class="cell" cx="${(x + 50).toFixed(1)}" cy="${(y + 50).toFixed(1)}" r="1.55"/>`); }
-  $('#grille').innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="hole"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#9a9da2"/></radialGradient></defs><g fill="url(#hole)">${rows.join('')}</g></svg>`;
-})();
 
 // ---- wave ring ----
 const cv = $('#ring'); const cx = cv.getContext('2d'); let W = 0, H = 0;
 function fit() { const r = cv.getBoundingClientRect(); const dpr = Math.min(devicePixelRatio || 1, 2); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
 new ResizeObserver(fit).observe(cv);
-const BARS = 56; const smooth = new Float32Array(BARS); let lvl = 0, lvlSet = -1; const rootStyle = document.documentElement.style;
+const BARS = 44; const smooth = new Float32Array(BARS); let lvl = 0, lvlSet = -1; const rootStyle = document.documentElement.style;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function draw(t) {
   const bins = player.read(); const live = S.snap?.now.status === 'live' && dev.classList.contains('live');
   { let sum = 0; for (let i = 0; i < BARS; i++) sum += smooth[i]; const target = live ? Math.min(1, sum / BARS * 2.6) : 0; lvl += (target - lvl) * 0.15; if (Math.abs(lvl - lvlSet) > 0.01) { lvlSet = lvl; rootStyle.setProperty('--lvl', lvl.toFixed(2)); } }
-  cx.clearRect(0, 0, W, H); const rc = ringColors(); const mx = W / 2, my = H / 2; const r0 = (W - 56) / 2 + 7; const maxLen = 18;
+  cx.clearRect(0, 0, W, H); if (!W) return; const mid = H / 2; const gap = W / BARS; const bw = Math.max(2.5, gap * 0.46);
   for (let i = 0; i < BARS; i++) {
-    const a = (i / BARS) * Math.PI * 2 - Math.PI / 2; let v;
-    if (bins) { const b = Math.floor((Math.abs(i - BARS / 2) / (BARS / 2)) * 22); v = bins[b] / 255; v = Math.pow(v, 1.4); }
-    else if (live && !reduce) v = 0.07 + 0.05 * (1 + Math.sin(t / 700 + i * 0.5)) / 2;     // breathing when on air but not listening
-    else v = 0.03;
-    smooth[i] += (v - smooth[i]) * 0.35; const len = 2 + smooth[i] * maxLen;
-    cx.strokeStyle = live ? `rgba(${rc.live},${0.35 + smooth[i] * 0.65})` : `rgba(${rc.idle},.35)`; cx.lineWidth = 2.4; cx.lineCap = 'round';
-    cx.beginPath(); cx.moveTo(mx + Math.cos(a) * r0, my + Math.sin(a) * r0); cx.lineTo(mx + Math.cos(a) * (r0 + len), my + Math.sin(a) * (r0 + len)); cx.stroke();
+    let v;
+    if (bins) { const b = Math.floor((Math.abs(i - BARS / 2) / (BARS / 2)) * 22); v = Math.pow(bins[b] / 255, 1.35); }
+    else if (live && !reduce) v = 0.1 + 0.1 * (1 + Math.sin(t / 650 + i * 0.55)) / 2;     // breathing when on air but not listening
+    else v = 0.02;
+    smooth[i] += (v - smooth[i]) * 0.35; const h = Math.max(bw, smooth[i] * (H - 2)); const x = W - gap * (i + 0.5);
+    cx.fillStyle = live ? `rgba(255,255,255,${0.35 + smooth[i] * 0.65})` : 'rgba(255,255,255,.16)';
+    cx.beginPath(); cx.roundRect(x - bw / 2, mid - h / 2, bw, h, bw / 2); cx.fill();
   }
 }
 
@@ -88,7 +79,7 @@ function renderReacts(n) {
   const box = $('#reacts'); const live = n.status === 'live'; const idx = n.idx;
   if (mine.idx !== idx) { mine.idx = idx; mine.set = new Set(n.myReactions || []); }
   const cnt = n.reactions || {};
-  if (!box.children.length) box.innerHTML = REACT.map(([k, l]) => `<button class="react" data-r="${k}"><span>${l}</span><b></b></button>`).join('');
+  if (!box.children.length) box.innerHTML = REACT.map(([k, l, ic]) => `<button class="react" data-r="${k}" aria-label="${l}" title="${l}"><i>${ic}</i><b></b></button>`).join('');
   for (const b of box.children) { const k = b.dataset.r; b.disabled = !live; b.classList.toggle('on', mine.set.has(k)); b.querySelector('b').textContent = cnt[k] || 0; b.setAttribute('aria-pressed', mine.set.has(k)); }
 }
 $('#reacts').addEventListener('click', async (e) => {
@@ -154,7 +145,7 @@ function askRating(prev) {
 
 // ---- delegated openers ----
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-sp]'); if (b) openProfile(b.dataset.sp); });
-$('#btn-speak').onclick = () => openHub(); $('#btn-me').onclick = () => openHub(); $('#btn-bell').onclick = () => openSettings(); $('#btn-theme').onclick = () => openThemes(); $('#qstrip').onclick = () => openQuestion();
+$('#btn-speak').onclick = () => openHub(); $('#btn-me').onclick = () => openHub(); $('#btn-bell').onclick = () => openSettings(); $('#qstrip').onclick = () => openQuestion();
 
 // ---- stream events ----
 function onState(s) {
