@@ -1,0 +1,282 @@
+/* /start: layers (StartScene.jsx) under glass. Every class is prefixed wtg- so nothing leaks. */
+
+.wtg {
+    --ease: cubic-bezier(.32, .72, 0, 1);
+    --spring: cubic-bezier(.34, 1.45, .5, 1);
+    --move: .95s;
+    --ink: #1c160d;
+    /* clip, not hidden: a hidden box still scrolls when a field takes focus, and the whole screen slid sideways */
+    position: fixed; inset: 0; z-index: 1; overflow: hidden; overflow: clip;
+    background: #3d5784; color: #fff; color-scheme: light;
+    font-family: var(--font), Heebo, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+}
+@supports (animation-timing-function: linear(0, 1)) {
+    .wtg { --spring: linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017 19.4%, 1.077 22.8%, 1.101 26.7%, 1.083 32%, 1.004 45%, .99 53%, 1.001 71%, 1); }
+}
+.wtg *, .wtg *::before, .wtg *::after { box-sizing: border-box; }
+.wtg ::selection { background: #ffd98a; color: var(--ink); }
+.wtg h1, .wtg p, .wtg ul { margin: 0; padding: 0; }
+.wtg ul { list-style: none; }
+.wtg button { font: inherit; cursor: pointer; }
+.wtg a { text-decoration: none; }
+.wtg :is(a, button):focus-visible, .wtg label:focus-within.wtg-mini { outline: 3px solid #ffd98a; outline-offset: 3px; }
+
+/* ── the picture ─────────────────────────────────────────────── */
+.wtg-scene { position: absolute; top: 0; left: 0; width: 100%; opacity: 0; transition: opacity .7s; user-select: none; }
+.wtg-scene.is-ready { opacity: 1; }
+.wtg .wtg-photo { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; pointer-events: none; transition: transform var(--move) var(--ease); }
+.wtg-wall { position: absolute; inset: 0; pointer-events: none; transition: clip-path var(--move) var(--ease); }
+
+.wtg-word {
+    position: absolute; top: 0; left: 0; width: max-content; transform-origin: 50% 0; pointer-events: none;
+    font-size: 200px; font-weight: 900; line-height: 1; white-space: pre; letter-spacing: -.01em; color: #fffaf2;
+    margin-left: 0; translate: calc(var(--px, 0) * -26px) 0;
+    transition: transform var(--move) var(--ease), opacity .5s, translate .8s var(--ease);
+}
+.wtg-word.is-ghost { opacity: .45; }
+.wtg-word span { display: inline-block; animation: wtg-rise .75s var(--spring) backwards; }
+@keyframes wtg-rise { from { opacity: 0; transform: translateY(46%) scale(.9); } }
+
+.wtg-bookwrap {
+    position: absolute; top: 0; left: 0; width: 400px; height: 400px; perspective: 1500px; transform-origin: 50% 100%;
+    translate: calc(var(--px, 0) * 14px) 0;
+    transition: transform var(--move) var(--ease), opacity .5s, translate .6s var(--ease);
+}
+.wtg-shadow { position: absolute; left: -9%; right: -9%; bottom: -12px; height: 32px; border-radius: 50%; background: rgba(40, 22, 6, .6); filter: blur(13px); transition: right 1.4s var(--ease) .45s; }
+.is-open .wtg-shadow { right: -104%; }
+.wtg-book {
+    --turn: 17deg;
+    position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% 100%;
+    transform: rotateY(calc(var(--turn) - var(--px, 0) * 14deg));
+    transition: transform 1s var(--ease);
+}
+.is-choose .wtg-book { animation: wtg-sway 9s ease-in-out infinite alternate; }
+@keyframes wtg-sway { to { transform: rotateY(calc(var(--turn) + 7deg - var(--px, 0) * 14deg)); } }
+.is-open .wtg-book { --turn: 0deg; }
+.wtg-face { position: absolute; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.wtg-face.top { left: 4px; right: 4px; top: -9px; height: 26px; transform: rotateX(90deg); background: repeating-linear-gradient(0deg, #fbf7ee 0 3px, #d9cfbb 3px 5px); }
+.wtg-face.edge { top: 7px; bottom: 5px; left: -11px; width: 26px; transform: rotateY(-90deg); background: repeating-linear-gradient(90deg, #fbf7ee 0 3px, #d5cbb6 3px 5px); }
+.wtg-face.spine { top: 0; bottom: 0; right: -13px; width: 26px; transform: rotateY(90deg); background: #cdb88e; }
+.wtg-face.page {
+    inset: 4px 2px 4px 8px; transform: translateZ(11px); background-color: #fbf5e8; background-size: cover; background-position: center;
+    display: grid; place-items: center; text-align: center; color: #6b5330; box-shadow: inset -26px 0 30px -22px rgba(70, 45, 10, .35);
+}
+.wtg-face.page p { font-size: 32px; font-weight: 500; line-height: 1.45; opacity: 0; transition: opacity .6s; }
+.is-open .wtg-face.page p { opacity: 1; transition-delay: 1.7s; }
+.wtg-cover {
+    position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 100% 50%;
+    transform: translateZ(13px) rotateY(0deg);
+    transition: transform 1.5s cubic-bezier(.65, 0, .2, 1) .45s;
+}
+/* the spine of a Hebrew book is on the right, so the cover swings out to the right */
+.is-open .wtg-cover { transform: translateZ(13px) rotateY(160deg); }
+.wtg-face.front { inset: 0; border-radius: 5px 3px 3px 5px; overflow: hidden; background: #f4ead6; }
+.wtg .wtg-face.front img.art { width: 100%; height: 100%; object-fit: cover; display: block; animation: wtg-fade .7s var(--ease); }
+.wtg .wtg-face.front div.art { animation: wtg-fade .7s var(--ease); }
+@keyframes wtg-fade { from { opacity: 0; } }
+.wtg-face.front::after { content: ''; position: absolute; inset: 0; background: linear-gradient(270deg, rgba(60, 35, 5, .24), rgba(60, 35, 5, 0) 5%); box-shadow: inset 0 0 0 1px rgba(90, 60, 20, .18); }
+.wtg-face .sheen { position: absolute; inset: 0; z-index: 1; background: linear-gradient(115deg, rgba(255, 255, 255, 0) 32%, rgba(255, 255, 255, .22) 46%, rgba(255, 255, 255, 0) 60%); background-size: 260% 100%; background-position: 55% 0; pointer-events: none; }
+.is-busy .sheen { animation: wtg-sheen 1.2s linear infinite; }
+@keyframes wtg-sheen { from { background-position: 140% 0; } to { background-position: -40% 0; } }
+.wtg-face.inside { inset: 0; transform: rotateY(180deg); border-radius: 3px 5px 5px 3px; background: linear-gradient(90deg, #efe3ca, #f8f0dd 30%, #f4ead4); display: grid; place-items: center; text-align: center; color: #6b5330; padding: 30px; }
+.wtg-face.inside p { font-size: 56px; font-weight: 900; line-height: 1.15; overflow-wrap: anywhere; }
+.wtg-face.inside small { display: block; font-size: 22px; font-weight: 500; margin-bottom: 10px; }
+
+.wtg-spread { position: absolute; top: 0; left: 0; aspect-ratio: 2 / 1; perspective: 1500px; translate: calc(var(--px, 0) * 24px) 0; transition: transform var(--move) var(--ease), width var(--move) var(--ease), opacity .45s, translate .5s var(--ease), visibility 0s; }
+.wtg-spread.is-away { opacity: 0; visibility: hidden; pointer-events: none; transition: transform var(--move) var(--ease), opacity .3s, visibility 0s .3s; }
+.wtg .wtg-paper { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; transform: rotateX(13deg); transform-style: preserve-3d; box-shadow: 0 26px 34px -10px rgba(35, 18, 4, .6), 0 4px 8px rgba(35, 18, 4, .35); transition: transform .5s var(--spring); }
+.wtg .wtg-paper:hover { transform: rotateX(6deg) translateY(-6px); }
+.wtg .wtg-paper:active { transform: rotateX(10deg) scale(.98); }
+.wtg-half { position: absolute; top: 0; bottom: 0; width: 50%; background-size: 200% 100%; }
+.wtg-half.r { right: 0; background-position: right center; }
+.wtg-half.l { left: 0; background-position: left center; }
+.wtg-flip { position: absolute; top: 0; bottom: 0; left: 0; width: 50%; transform-style: preserve-3d; transform-origin: 100% 50%; }
+.wtg-flip .wtg-half { left: 0; width: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.wtg-flip .wtg-half.back { transform: rotateY(180deg); }
+.wtg-paper::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, transparent 46%, rgba(80, 50, 15, .16) 50%, rgba(255, 255, 255, .18) 50.6%, transparent 55%); }
+
+.wtg-sample { position: absolute; left: 50%; top: -9px; translate: -50% 0; padding: 3px 11px; border-radius: 999px; background: rgba(44, 30, 16, .78); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); font-size: 11.5px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+
+/* ── what stands over the picture ────────────────────────────── */
+.wtg-scroll { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding-top: 82px; pointer-events: none; }
+.wtg-scroll > * { pointer-events: auto; flex: 0 0 auto; }
+.wtg-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; padding: max(18px, env(safe-area-inset-top)) 22px 0; }
+.wtg .wtg-logo img { height: 32px; width: auto; display: block; filter: brightness(0) invert(1) drop-shadow(0 1px 8px rgba(10, 25, 60, .45)); }
+.wtg .wtg-pill {
+    display: inline-flex; align-items: center; min-height: 40px; padding: 0 18px; border: 0; border-radius: 999px; color: #fff; font-size: 14px; font-weight: 700;
+    background: rgba(30, 45, 80, .3); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -1px 1px rgba(255, 255, 255, .16), 0 10px 24px -14px rgba(10, 20, 50, .6);
+    transition: transform .4s var(--spring), background .25s;
+}
+.wtg .wtg-pill:hover { background: rgba(30, 45, 80, .46); }
+.wtg .wtg-pill:active { transform: scale(.94); }
+
+.wtg-glass {
+    position: relative; isolation: isolate; border-radius: 30px;
+    background: linear-gradient(160deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .04) 40%, rgba(255, 255, 255, .09)), rgba(44, 30, 16, .54);
+    backdrop-filter: blur(28px) saturate(1.7); -webkit-backdrop-filter: blur(28px) saturate(1.7);
+    box-shadow: inset 0 0 28px rgba(255, 255, 255, .07), 0 30px 60px -28px rgba(24, 12, 0, .65);
+}
+/* the bright rim that catches the light at two corners */
+.wtg-glass::before {
+    content: ''; position: absolute; inset: 0; padding: 1.2px; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(135deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, .12) 26%, rgba(255, 255, 255, .06) 68%, rgba(255, 255, 255, .55));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.wtg-glass::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: radial-gradient(240px circle at var(--mx, 80%) var(--my, -20%), rgba(255, 255, 255, .17), transparent 62%); }
+
+.wtg-choose, .wtg-panel { margin: auto 24px 24px; animation: wtg-sheet .8s var(--spring) backwards; }
+@keyframes wtg-sheet { from { opacity: 0; transform: translateY(44px) scale(.95); } }
+.wtg-choose { width: 360px; padding: 22px 20px 18px; }
+.wtg-panel { width: 404px; padding: 18px 20px 18px; display: flex; flex-direction: column; gap: 12px; }
+.wtg-glass h1 { font-size: 23px; font-weight: 900; line-height: 1.25; letter-spacing: -.01em; }
+.wtg-lead { display: none; }
+
+.wtg-types { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 14px; }
+.wtg .wtg-type {
+    display: flex; align-items: center; gap: 9px; min-height: 60px; padding: 8px 12px; border: 0; border-radius: 20px;
+    color: #fff; font-size: 15px; font-weight: 700; text-align: right;
+    background: rgba(255, 255, 255, .13); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3);
+    transition: transform .45s var(--spring), background .25s, color .25s;
+}
+.wtg .wtg-type img { width: 38px; height: 38px; object-fit: contain; transition: transform .45s var(--spring); }
+.wtg .wtg-type i { font-style: normal; font-size: 26px; }
+.wtg .wtg-type:hover, .wtg .wtg-type:focus-visible, .wtg .wtg-type.sel { background: #fff; color: var(--ink); transform: translateY(-2px); }
+.wtg .wtg-type:hover img { transform: scale(1.14) rotate(-6deg); }
+.wtg .wtg-type:active { transform: scale(.95); }
+.wtg-trust { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-top: 14px; font-size: 12.5px; font-weight: 500; color: rgba(255, 255, 255, .9); }
+.wtg-trust li::before { content: '✓ '; color: #ffd98a; }
+.wtg-note { font-size: 12.5px; text-align: center; color: rgba(255, 255, 255, .82); line-height: 1.55; }
+.wtg-choose .wtg-note { margin-top: 8px; }
+.wtg .wtg-note a { color: #ffe2a8; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.wtg-headline { position: absolute; left: 30px; bottom: 36px; width: 320px; font-size: 30px; font-weight: 900; line-height: 1.22; text-shadow: 0 2px 18px rgba(30, 15, 0, .75); animation: wtg-sheet .8s var(--ease) .15s backwards; }
+.wtg-headline small { display: block; margin-top: 10px; font-size: 15px; font-weight: 500; line-height: 1.6; }
+
+/* the four kinds, with a drop of glass that stretches from one to the next */
+.wtg-segment { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px; border-radius: 999px; background: rgba(0, 0, 0, .24); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .25); }
+.wtg-drop { position: absolute; top: 4px; bottom: 4px; right: 4px; width: calc((100% - 8px) / 4); transform: translateX(calc(var(--i) * -100%)); transition: transform .6s var(--spring); }
+.wtg-drop b { position: absolute; inset: 0; border-radius: 999px; background: #fff; box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .4); animation: wtg-stretch .5s var(--ease); }
+@keyframes wtg-stretch { 40% { transform: scale(1.32, .84); } }
+.wtg .wtg-segment button { position: relative; min-height: 36px; padding: 0 2px; border: 0; border-radius: 999px; background: none; color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; transition: color .3s; }
+.wtg .wtg-segment button[aria-checked='true'] { color: var(--ink); }
+
+.wtg-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.wtg-field > span { font-size: 13px; font-weight: 700; }
+.wtg-field i { font-style: normal; font-weight: 400; color: rgba(255, 255, 255, .78); }
+.wtg-field em { font-style: normal; font-size: 13px; font-weight: 700; color: #ffd0c4; animation: wtg-shake .45s; }
+@keyframes wtg-shake { 20%, 60% { transform: translateX(4px); } 40%, 80% { transform: translateX(-4px); } }
+.wtg .wtg-field input {
+    width: 100%; min-width: 0; height: 50px; padding: 0 16px; border: 2px solid transparent; border-radius: 16px; outline: none;
+    background: rgba(255, 255, 255, .93); color: var(--ink); caret-color: #8a5a12; font: 500 17px var(--font), Heebo, sans-serif;
+    transition: background .2s, box-shadow .35s var(--spring);
+}
+.wtg .wtg-field input::placeholder { color: #8d8272; }
+.wtg .wtg-field input:focus { background: #fff; box-shadow: 0 0 0 4px rgba(255, 217, 138, .65); }
+.wtg .wtg-field input[aria-invalid='true'] { border-color: #e0553c; }
+.wtg-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wtg-pw { position: relative; }
+.wtg .wtg-pw input { padding-right: 68px; }
+.wtg .wtg-pw button { position: absolute; right: 8px; top: 50%; translate: 0 -50%; min-height: 34px; padding: 0 10px; border: 0; background: none; color: #6b5330; font-size: 12.5px; font-weight: 700; }
+
+.wtg-photoRow { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 18px; background: rgba(255, 255, 255, .11); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+@keyframes wtg-pop { from { transform: scale(.5); } }
+.wtg-photoRow .txt { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.4; color: rgba(255, 255, 255, .85); }
+.wtg-photoRow .txt b { display: block; font-size: 13.5px; color: #fff; }
+.wtg-looks { display: flex; gap: 7px; flex: 0 0 auto; }
+.wtg .wtg-looks button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 9px; background: center / cover; opacity: .62; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); transition: transform .45s var(--spring), opacity .3s, box-shadow .3s; }
+.wtg .wtg-looks button[aria-checked='true'] { opacity: 1; box-shadow: 0 0 0 2.5px #ffd98a, 0 6px 14px -6px rgba(0, 0, 0, .6); transform: translateY(-1px); }
+.wtg .wtg-looks button:active { transform: scale(.92); }
+.wtg .wtg-looks button:disabled { opacity: .3; cursor: default; }
+.wtg .wtg-mini { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .94); color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: transform .4s var(--spring), background .3s; }
+.wtg .wtg-mini:active { transform: scale(.93); }
+.wtg .wtg-mini.is-done { background: #c9f0d4; }
+.wtg .wtg-file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+.wtg .wtg-link { align-self: center; padding: 4px 6px; border: 0; background: none; color: #ffe2a8; font-size: 13px; font-weight: 700; text-align: center; }
+.wtg-box { display: flex; flex-direction: column; gap: 6px; padding: 11px 14px; border-radius: 16px; background: rgba(255, 255, 255, .13); font-size: 13.5px; line-height: 1.55; }
+.wtg-box.is-error { background: rgba(140, 28, 16, .72); animation: wtg-shake .45s; }
+.wtg-mine .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wtg-mine .row div { display: flex; flex-direction: column; min-width: 0; }
+.wtg-mine .row span { font-size: 12px; color: rgba(255, 255, 255, .78); }
+
+.wtg .wtg-cta {
+    position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 54px; padding: 0 20px; border: 0; border-radius: 999px;
+    background: #fff; color: var(--ink); font-size: 17px; font-weight: 800; text-align: center;
+    box-shadow: 0 16px 30px -16px rgba(20, 10, 0, .75), inset 0 -2px 0 rgba(0, 0, 0, .07);
+    transition: transform .45s var(--spring);
+}
+.wtg .wtg-cta::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 35%, rgba(255, 206, 110, .45) 50%, transparent 65%); transform: translateX(110%); }
+.wtg .wtg-cta:hover { transform: translateY(-2px); }
+.wtg .wtg-cta:hover::after { transform: translateX(-110%); transition: transform .8s var(--ease); }
+.wtg .wtg-cta:active { transform: scale(.965); }
+.wtg .wtg-cta:disabled { cursor: default; transform: none; opacity: .85; }
+.wtg .wtg-cta[aria-busy='true']::after { animation: wtg-busy 1.1s linear infinite; }
+@keyframes wtg-busy { from { transform: translateX(110%); } to { transform: translateX(-110%); } }
+.wtg .wtg-cta.is-wa { background: #17803f; color: #fff; }
+.wtg .wtg-ghost { display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 10px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #fff; font-size: 14px; font-weight: 700; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); transition: transform .45s var(--spring), background .25s; }
+.wtg .wtg-ghost:hover { background: rgba(255, 255, 255, .24); transform: translateY(-2px); }
+.wtg .wtg-ghost:active { transform: scale(.96); }
+
+.wtg-panel.is-leaving { animation: wtg-leave .42s var(--ease) forwards; pointer-events: none; }
+@keyframes wtg-leave { to { opacity: 0; transform: translateY(56px) scale(.95); } }
+.wtg-done { animation-delay: .75s; text-align: center; }
+.wtg-sub { font-size: 14px; line-height: 1.6; color: rgba(255, 255, 255, .9); }
+.wtg-linkRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px 9px 12px; border-radius: 18px; background: rgba(255, 255, 255, .11); text-align: right; }
+.wtg-linkRow div { display: flex; flex-direction: column; min-width: 0; }
+.wtg-linkRow b { font-size: 13px; }
+.wtg-linkRow span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-size: 12px; color: rgba(255, 255, 255, .78); }
+
+/* between a phone and a wide screen the headline moves into the card */
+@media (max-width: 1199px) {
+    .wtg-headline { display: none; }
+    .wtg-lead { display: block; margin-bottom: 8px; font-size: 13.5px; font-weight: 500; color: rgba(255, 255, 255, .92); }
+}
+
+/* ── phone ───────────────────────────────────────────────────── */
+@media (max-width: 899px) {
+    .wtg-scroll { padding-top: 0; align-items: center; }
+    .wtg-top { padding-left: 14px; padding-right: 14px; }
+    .wtg .wtg-logo img { height: 26px; }
+    .wtg-choose, .wtg-panel { width: calc(100% - 20px); max-width: 460px; margin-left: 10px; margin-right: 10px; margin-bottom: max(10px, env(safe-area-inset-bottom)); }
+    .wtg-choose { padding: 15px 14px 13px; }
+    .wtg-choose h1 { font-size: 19px; text-align: center; }
+    .wtg-lead { text-align: center; margin-bottom: 4px; }
+    .wtg-types { margin-top: 10px; gap: 8px; }
+    .wtg .wtg-type { min-height: 52px; }
+    .wtg .wtg-type img { width: 32px; height: 32px; }
+    .wtg-trust { margin-top: 10px; font-size: 12px; }
+    .wtg-choose .wtg-note { margin-top: 4px; font-size: 12px; }
+    .wtg-panel { margin-top: calc(var(--ledge, 300px) + 14px); padding: 14px 14px 16px; transition: margin-top .6s var(--ease); }
+    .wtg-panel h1 { font-size: 20px; }
+    /* they fold away rather than vanish while the name is typed */
+    .wtg-panel > .wtg-segment, .wtg-panel > h1 { max-height: 48px; overflow: hidden; transition: max-height .45s var(--ease), margin .45s var(--ease), padding .45s var(--ease), opacity .25s; }
+    .is-typing .wtg-panel > .wtg-segment, .is-typing .wtg-panel > h1 { max-height: 0; margin-bottom: -12px; padding-top: 0; padding-bottom: 0; opacity: 0; visibility: hidden; }
+}
+@media (max-width: 899px) and (max-height: 700px) {
+    .wtg-trust, .wtg-lead { display: none; }
+}
+@media (max-width: 899px) and (max-height: 759px) {
+    .wtg-panel { gap: 8px; padding-top: 10px; }
+    .wtg-panel > h1 { display: none; }
+    .wtg .wtg-panel > .wtg-segment button { min-height: 32px; }
+    .wtg .wtg-field input { height: 44px; }
+    .wtg-field > span { font-size: 12px; }
+    .wtg-photoRow { padding: 5px 8px; }
+    .wtg .wtg-looks button { width: 36px; height: 36px; }
+    .wtg .wtg-cta { min-height: 48px; }
+}
+@media (min-width: 900px) and (max-height: 760px) {
+    .wtg-panel { gap: 9px; margin-bottom: 14px; }
+    .wtg-panel h1 { font-size: 20px; }
+    .wtg .wtg-field input { height: 44px; }
+    .wtg .wtg-cta { min-height: 48px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wtg *, .wtg *::before, .wtg *::after { animation: none !important; transition: none !important; }
+    .wtg-done { animation-delay: 0s; }
+}
+@media (prefers-reduced-transparency: reduce) {
+    .wtg-glass, .wtg .wtg-pill { background: #3a2a18; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

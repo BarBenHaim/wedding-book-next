@@ -758,7 +758,7 @@ function PhotoApp({ eventType, designVariant, recipients, formCopy, guestDesign,
     // retry + offline detection. Guests see "thanks!" in <1s regardless of
     // how spotty the venue's reception is.
     async function onSubmit(e) {
-        e.preventDefault()
+        e?.preventDefault?.()
         // A photo is optional. The blessing is the thing the book is
         // made of; the picture is a bonus. Everything downstream already
         // handles a photo-less entry - uploadQueuedEntry() skips the
@@ -1148,7 +1148,7 @@ function PhotoApp({ eventType, designVariant, recipients, formCopy, guestDesign,
                 who={who}
                 formCopy={formCopy}
                 bookDoc={bookDoc}
-                twinsPicker={renderTwinPicker({ accent: '#52247f', text: '#ffeec2' })}
+                twinsPicker={renderTwinPicker({ accent: '#2c1e10', text: '#ffffff' })}
                 extra={<MySubmissions weddingId={weddingId} locale={locale} />}
                 hasGreeting={Boolean(initialName)}
                 name={name}

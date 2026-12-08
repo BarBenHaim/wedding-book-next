@@ -18,6 +18,7 @@ import { db } from '../../../../lib/firebaseClient'
 import { defaultGuestDesign } from '@/lib/guestSignature'
 import { isBookVariant } from '@/lib/bookWrite'
 import gold from './thanks-gold.module.css'
+import { heeboDisplay } from '@/app/fonts'
 import { listUnsent } from '../../../../lib/offlineQueue'
 import { flushQueue } from '../../../../lib/uploadEntry'
 import { NextIntlClientProvider, useTranslations, useLocale } from 'next-intl'
@@ -305,7 +306,7 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
 
     return (
         <div
-            className={`min-h-[calc(100vh-4rem)] flex items-start justify-center px-4 py-8 font-sans relative overflow-hidden${golden ? ` ${gold.root} ${verified || status === 'done' ? gold.arrived : ''}` : ''}`}
+            className={`min-h-[calc(100vh-4rem)] flex items-start justify-center px-4 py-8 font-sans relative overflow-hidden${golden ? ` ${heeboDisplay.className} ${gold.root} ${verified || status === 'done' ? gold.arrived : ''}` : ''}`}
             style={
                 signature
                     ? {

@@ -5,6 +5,15 @@ import { resolveTextureUrl } from '@/lib/resolveAsset'
 import { buildTitle, normalizeEventType } from '@/lib/eventTypes'
 import { normalizeLocale } from '@/i18n/locales'
 import { fallbackCoverTexture } from '@/lib/defaultCovers'
+import { ISLAND, islandBaseline, nameLines, nameRoom, nameSize } from '@/lib/namedCover'
+import { frankRuhl, suezOne } from '@/app/fonts'
+
+// A cover that carries the person's name (lib/namedCover.js). Solid colours only: the print
+// exports go through html2canvas, which cannot draw lettering filled with a gradient.
+const NAME_LOOKS = {
+    classic: { font: frankRuhl, weight: 700, shadow: em => `0 ${em * 0.02}px 0 rgba(255,250,235,0.9)` },
+    island: { font: suezOne, weight: 400, shadow: em => `0 ${em * 0.04}px ${em * 0.14}px rgba(10,30,45,0.45)` },
+}
 
 // Default cover content when the user hasn't uploaded an image and
 // hasn't typed coverTitle/coverSubtitle. Prevents the "blank cream
@@ -133,6 +142,23 @@ export default function BookCoverTemplate({ wedding, styleSettings: savedStyle, 
     const textPositionStyle = getTextPositionStyle(textPosition)
     const alignItems = inferAlignItems(textPosition, styleSettings.coverTextAlign)
 
+    // The name sizes itself by its length, so a name edited in the designer still fits. Its own
+    // place ('name') holds until the owner picks one of the nine anchors.
+    const nameStyle = effectiveTitle && NAME_LOOKS[styleSettings.coverNameStyle] ? styleSettings.coverNameStyle : null
+    const look = nameStyle ? NAME_LOOKS[nameStyle] : null
+    const namePercent = nameStyle
+        ? nameSize(effectiveTitle, nameStyle, styleSettings.coverNameMax, styleSettings.coverNameRoom) * ((styleSettings.coverFontSizePercent || 3) / 3)
+        : 0
+    const titleSize = nameStyle ? (namePercent / 100) * scaledWidth : coverFontSize
+    let namePlace = null
+    if (nameStyle && textPosition === 'name') {
+        namePlace = nameStyle === 'island'
+            // the box ends a descender below the baseline, so the baseline lands where the tree starts
+            ? { position: 'absolute', left: 0, right: 0, bottom: `${100 - islandBaseline(effectiveTitle) - 0.22 * namePercent * (scaledWidth / scaledHeight)}%` }
+            : { position: 'absolute', left: 0, right: 0, top: `${styleSettings.coverTextY || 55}%`, transform: 'translateY(-50%)' }
+    }
+    const islandInFront = nameStyle === 'island' && styleSettings.coverTexture === ISLAND.texture && !styleSettings.coverImage
+
     // 🧩 רקע / טקסטורה
     // Resolve legacy /_next/static/media/tex*.<hash>.png URLs to the stable
     // /textures/*.png paths so covers saved before the stable-URL refactor
@@ -192,7 +218,8 @@ export default function BookCoverTemplate({ wedding, styleSettings: savedStyle, 
                     crossOrigin='anonymous'
                     className='absolute'
                     style={
-                        fillImage
+                        // a photo placed under a printed name stays there in print too
+                        fillImage && !(nameStyle && styleSettings.coverImageFit === 'inset')
                             ? {
                                   // Full-bleed: fill the whole cover, positioned by the
                                   // owner's focal point. objectFit:cover already fills,
@@ -238,7 +265,7 @@ export default function BookCoverTemplate({ wedding, styleSettings: savedStyle, 
             {(effectiveTitle || effectiveSubtitle) && (
                 <div
                     style={{
-                        ...textPositionStyle,
+                        ...(namePlace || textPositionStyle),
                         zIndex: 10,
                         display: 'flex',
                         flexDirection: 'column',
@@ -246,20 +273,29 @@ export default function BookCoverTemplate({ wedding, styleSettings: savedStyle, 
                         background: styleSettings.coverTextBg || 'transparent',
                         padding: styleSettings.coverTextBg ? '0.5em 1em' : 0,
                         borderRadius: styleSettings.coverTextBg ? '8px' : 0,
-                        maxWidth: ((styleSettings.textMaxWidth || 80) / 100) * scaledWidth,
+                        maxWidth: nameStyle ? scaledWidth : ((styleSettings.textMaxWidth || 80) / 100) * scaledWidth,
                     }}
                 >
                     {effectiveTitle && (
                         <h1
-                            className={styleSettings.fontClass}
+                            className={look ? look.font.className : styleSettings.fontClass}
                             style={{
                                 color: styleSettings.coverTextColor || styleSettings.fontColor || '#000',
-                                fontSize: `${coverFontSize}px`,
+                                fontSize: `${titleSize}px`,
                                 margin: 0,
-                                textShadow:
-                                    styleSettings.coverTextBg || styleSettings.backgroundColor !== '#ffffff'
+                                textShadow: look
+                                    ? look.shadow(titleSize)
+                                    : styleSettings.coverTextBg || styleSettings.backgroundColor !== '#ffffff'
                                         ? 'none'
                                         : '0 0 8px rgba(0,0,0,0.3)',
+                                ...(look && {
+                                    fontWeight: look.weight,
+                                    lineHeight: 1,
+                                    textAlign: 'center',
+                                    ...(nameLines(effectiveTitle) === 1
+                                        ? { whiteSpace: 'nowrap' }
+                                        : { maxWidth: (nameRoom(nameStyle, styleSettings.coverNameRoom) / 100) * scaledWidth }),
+                                }),
                             }}
                         >
                             {effectiveTitle}
@@ -283,6 +319,16 @@ export default function BookCoverTemplate({ wedding, styleSettings: savedStyle, 
                         </h2>
                     )}
                 </div>
+            )}
+
+            {/* the island again, over the name. Painted the way the background is, so the two line
+                up on a page of any shape; html2canvas ignores object-fit and would stretch an <img>. */}
+            {islandInFront && (
+                <div
+                    data-island-front
+                    className='absolute inset-0 pointer-events-none'
+                    style={{ zIndex: 11, backgroundImage: `url(${ISLAND.front})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
+                />
             )}
 
             {/* שכבת overlay אם בעתיד תוסיף אפקט נוסף */}

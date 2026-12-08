@@ -1,8 +1,11 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_COVER_KEYS, defaultCoverKey, defaultCoverUrl, coverIsUndressed, fallbackCoverTexture } from '@/lib/defaultCovers'
 import { EVENT_TYPE_ORDER } from '@/lib/eventTypes'
+
+// next/font only runs under Next
+vi.mock('@/app/fonts', () => ({ frankRuhl: { className: 'frank' }, suezOne: { className: 'suez' } }))
 
 describe('default covers: every event type has one', () => {
     it('has a finished file for every key', () => {

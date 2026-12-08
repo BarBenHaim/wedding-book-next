@@ -1,0 +1,10 @@
+.scene { position: absolute; inset: 0; overflow: hidden; overflow: clip; background: #3d5784; pointer-events: none; user-select: none; }
+.photo { position: absolute; top: 0; left: 0; max-width: none; }
+.wall { position: absolute; inset: 0; }
+.word {
+    position: absolute; top: 0; left: 0; width: max-content; transform-origin: 50% 0; white-space: pre;
+    font-size: 200px; font-weight: 900; line-height: 1; letter-spacing: -.01em; color: #fffaf2;
+}
+.moves .photo, .moves .word { transition: transform .7s cubic-bezier(.32, .72, 0, 1), width .7s cubic-bezier(.32, .72, 0, 1), height .7s cubic-bezier(.32, .72, 0, 1), opacity .4s; }
+.moves .wall { transition: clip-path .7s cubic-bezier(.32, .72, 0, 1); }
+@media (prefers-reduced-motion: reduce) { .moves .photo, .moves .word, .moves .wall { transition: none; } }

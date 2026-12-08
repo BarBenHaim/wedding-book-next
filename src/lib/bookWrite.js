@@ -1,7 +1,7 @@
 // The "straight into the book" blessing page: the guest fills the page of the
 // book itself. Pure rules, so they are testable. An event gets it only by
-// asking for it (designVariant, or ?dv= for a one-off look); a new birthday
-// order asks for it when the event is created.
+// asking for it (designVariant, or ?dv= for a one-off look); every new event
+// asks for it when it is created.
 
 export const BOOK_VARIANT = 'book'
 
@@ -9,11 +9,12 @@ export function isBookVariant(eventType, designVariant) {
     return designVariant === BOOK_VARIANT && eventType !== 'poker'
 }
 
-// What a new paid event adds for its guest page. The birthday book (1.12.2026) is
-// written from home through a link, so its guest writes straight into the page.
-// A look picked later in the studio clears the variant.
+// What a new event adds for its guest page, however it was opened (an order, the
+// free start page, the app, the admin): the guest writes straight into the page of
+// the book (Bar, 8.12.2026). A poker table keeps its own felt, events that already
+// exist are untouched, and a look picked later in the studio clears the variant.
 export function newEventVariant(eventType) {
-    return eventType === 'birthday' ? { designVariant: BOOK_VARIANT } : {}
+    return eventType === 'poker' ? {} : { designVariant: BOOK_VARIANT }
 }
 
 export function filledParts({ text, name, photoUrl }) {
@@ -34,6 +35,13 @@ export function sendState({ text, submitting }) {
     if (submitting) return { disabled: true, label: 'submitting' }
     if (!(text || '').trim()) return { disabled: true, label: 'bookSendWrite' }
     return { disabled: false, label: 'bookSend' }
+}
+
+// What a tap on the send button does: back to the empty text, to the missing
+// required photo, or send.
+export function sendTap({ text, missingPhoto }) {
+    if (!(text || '').trim()) return 'text'
+    return missingPhoto ? 'photo' : 'send'
 }
 
 export function charactersLeft(text, max) {

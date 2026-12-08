@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOOK_VARIANT, charactersLeft, filledParts, isBookVariant, nextToFill, previewEntry, sendState, thanksPreviewParam } from '@/lib/bookWrite'
+import { BOOK_VARIANT, charactersLeft, filledParts, isBookVariant, newEventVariant, nextToFill, previewEntry, sendState, sendTap, thanksPreviewParam } from '@/lib/bookWrite'
 import he from '@/i18n/messages/he.json'
 import en from '@/i18n/messages/en.json'
 import es from '@/i18n/messages/es.json'
@@ -54,10 +54,29 @@ describe('writing straight onto the page of the book', () => {
 
     it('has every word of the page in all four languages', () => {
         const keys = ['bookTitle', 'bookTitleFor', 'bookHint', 'bookToolText', 'bookToolPhoto', 'bookToolName', 'bookAsk', 'bookAskFor', 'bookPhotoHeading', 'bookNameHeading',
-            'bookDone', 'bookClose', 'bookSend', 'bookSendWrite', 'bookCharsLeft', 'bookEmptyPage', 'bookTextPlaceholder', 'bookNamePlaceholder', 'bookStarters']
+            'bookDone', 'bookClose', 'bookSend', 'bookSendWrite', 'bookCharsLeft', 'bookEmptyPage', 'bookTextPlaceholder', 'bookNamePlaceholder', 'bookStarters',
+            'bookNext', 'bookNextPhoto', 'bookSkipPhoto', 'bookCropHint', 'bookPhotoIn']
         for (const [lang, messages] of Object.entries({ he, en, es, it: it_ })) {
             for (const key of keys) expect(messages.photo[key], `${lang} ${key}`).toBeTruthy()
             expect(messages.photo.bookStarters.split('|').length, lang).toBeGreaterThanOrEqual(3)
         }
+    })
+})
+
+describe('a tap on the send button', () => {
+    it('sends only a written blessing that has its required photo', () => {
+        expect(sendTap({ text: '  ', missingPhoto: false })).toBe('text')
+        expect(sendTap({ text: 'מזל טוב', missingPhoto: true })).toBe('photo')
+        expect(sendTap({ text: 'מזל טוב', missingPhoto: false })).toBe('send')
+    })
+})
+
+describe('the guest page of a new event', () => {
+    it.each(['wedding', 'bar_mitzvah', 'bat_mitzvah', 'birthday', 'twins_bar_mitzvah', 'brit', undefined])('is the page of the book (%s)', eventType => {
+        expect(newEventVariant(eventType)).toEqual({ designVariant: BOOK_VARIANT })
+    })
+
+    it('stays the felt table for poker', () => {
+        expect(newEventVariant('poker')).toEqual({})
     })
 })

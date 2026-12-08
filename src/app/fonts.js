@@ -8,6 +8,7 @@ import {
     David_Libre,
     Heebo,
     Assistant,
+    Suez_One,
 } from 'next/font/google'
 
 import { Great_Vibes, Cinzel_Decorative, Parisienne, Cormorant_Garamond, Playfair_Display_SC } from 'next/font/google'
@@ -35,6 +36,9 @@ export const frankRuhl = Frank_Ruhl_Libre({ subsets: ['hebrew'], weight: ['400',
 export const secular = Secular_One({ subsets: ['hebrew'], weight: '400' })
 export const davidLibre = David_Libre({ subsets: ['hebrew'], weight: ['400', '700'] })
 export const heebo = Heebo({ subsets: ['hebrew'], weight: ['400', '700'] })
+
+// The name on the island cover (lib/namedCover.js)
+export const suezOne = Suez_One({ subsets: ['hebrew', 'latin'], weight: '400' })
 
 // פונטים דקורטיביים (לאנגלית בלבד, לשימוש בכותרות/preview)
 export const greatVibes = Great_Vibes({ subsets: ['latin'], weight: '400' })
@@ -77,3 +81,6 @@ export const playpenSansHebrew = localFont({
     variable: '--font-playpen-hebrew',
     display: 'swap',
 })
+
+// The giant word on /start (needs the heavy weight and Latin for foreign names).
+export const heeboDisplay = Heebo({ subsets: ['hebrew', 'latin'] })

@@ -11,6 +11,29 @@ the ones that touch what you are about to change.
 
 ---
 
+## 8.12 — the glass look, and every new event writes straight into the book
+
+The owner liked the flowing glass style (evening sky, Jerusalem stone wall, the name in
+giant letters, frosted controls) and asked for it on the blessing page, the book design
+and the book viewing. This replaces the 27.11 golden look ON THESE SCREENS ONLY: `/start`,
+the "book" guest page and its thank-you, the digital book, `/viewer`, `/portal` and the
+cover studio. Do not "restore" the golden look there. The admin, `/my`, manage, the classic
+portal and the phone menu drawer are still golden.
+
+- Shared pieces: `components/GlassStage/` (backdrop, `useGlassStage`, `glass-chrome.css`
+  for the header over a screen marked `data-glass-room`), `lib/glassGeometry.js`
+  (`stageWord` is the giant name; do not use `lookNames` for it, it is Hebrew only).
+- Only the surroundings changed. Page, cover and print renderers are untouched; no colour
+  variable or font set here is read by them.
+- The guest page changes only for `designVariant: 'book'` (or `?dv=book`). The digital
+  book, viewer and portal change for every event.
+- Owner's call 8.12 ("כן, תעלה"): every NEW event gets that guest page (`newEventVariant`:
+  orders, `/start` and the app, admin-created; not poker). Existing events were not touched.
+  A look picked in the studio clears the variant.
+- `BookWrite` hands the page's `onSubmit` the tap's event (`sendTap`). A first version
+  called it with nothing and send did nothing; try a send on an offline server
+  (fake Firebase project, never the real one) after changing that screen.
+
 ## 8.12 — every lead is offered the free book (not a sample cover)
 
 The owner's call: whoever writes gets the free `/start` link, and the printed book is

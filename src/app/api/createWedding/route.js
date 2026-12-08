@@ -243,7 +243,7 @@ export async function POST(req) {
                     // The house look of the blessing page for a new event (the owner's own
                     // choice in the design studio replaces it; existing events are untouched).
                     ...(details.fields.eventType ? { guestDesign: signatureDesign(details.fields.eventType) } : {}),
-                    // A birthday opens on the page where the guest writes straight into the book.
+                    // The guest writes straight into the page of the book (lib/bookWrite).
                     ...newEventVariant(details.fields.eventType),
                     // The book itself starts dressed for its occasion (lib/autoDesign.js), so the
                     // owner's first look is a finished design rather than the plain default.

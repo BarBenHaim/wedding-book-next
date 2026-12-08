@@ -49,6 +49,10 @@ import { getMessages } from '@/i18n/getMessages'
 import { normalizeLocale } from '@/i18n/locales'
 import BookLoader from '@/components/BookLoader/BookLoader'
 import hall from './book-hall.module.css'
+import GlassBackdrop from '@/components/GlassStage/GlassBackdrop'
+import useGlassStage from '@/components/GlassStage/useGlassStage'
+import { stageWord } from '@/lib/glassGeometry'
+import { heeboDisplay } from '@/app/fonts'
 
 export default function DigitalEditionPage() {
     const { weddingId, token } = useParams()
@@ -298,6 +302,7 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
     const flipRef = useRef(null)
     // The box that moves a closed book to the middle.
     const placeRef = useRef(null)
+    const [stageRef, stage] = useGlassStage()
     const [page, setPage] = useState(null) // flipbook page index — set by onInit/onFlip
     // Skip the landing/welcome screen — the user opted to drop the
     // "you've reached the digital book of…" intro and jump straight
@@ -645,7 +650,7 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
         return (
             <div
                 className='min-h-screen flex items-center justify-center px-6 text-center relative overflow-hidden'
-                style={{ background: 'radial-gradient(ellipse at 50% 30%, var(--wt-primary-solid) 0%, var(--wt-night) 78%)' }}
+                style={{ background: "#3d5784 url('/start-assets/glass/tall.webp') center bottom / cover no-repeat" }}
             >
                 {/* Background romantic image — heavy blur for atmosphere.
                     Mobile uses ebookmobilebg.png (portrait-tuned); desktop
@@ -654,11 +659,7 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
                     aria-hidden
                     className='absolute inset-0 pointer-events-none'
                     style={{
-                        backgroundImage: 'var(--wt-art)',
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center bottom',
-                        opacity: 0.3,
-                        filter: 'blur(3px)',
+                        background: 'linear-gradient(180deg, rgba(14, 24, 50, .55), rgba(30, 18, 6, .72))',
                     }}
                 />
                 {/* Slow-floating gold particles for premium ambiance */}
@@ -798,11 +799,12 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
     // ─── Flipbook view ─────────────────────────────────────────────
     return (
         <div
+            ref={stageRef}
             className={`h-[100dvh] flex flex-col relative overflow-hidden ${hall.page}`}
         >
             {/* h-[100dvh] with overflow hidden locks the screen to what the
                 phone actually shows, so a page turn never scrolls it. */}
-            <div aria-hidden className={hall.sky} />
+            <GlassBackdrop {...stage} head={24} word={stageWord(wedding, wedding?.locale)} className={heeboDisplay.className} />
             {/* Top brand nav was here — fully removed per the
                 spring 2026 user request. The book + bottom nav +
                 preset strip is the whole experience now; chrome at
@@ -868,26 +870,6 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
             </div>
             )}
 
-            {/* Soft cream particles on the page bg */}
-            <div aria-hidden className='absolute inset-0 pointer-events-none'>
-                {[...Array(8)].map((_, i) => (
-                    <span
-                        key={i}
-                        className='absolute rounded-full'
-                        style={{
-                            width: 1.5,
-                            height: 1.5,
-                            background: '#fff3d4',
-                            opacity: 0.5,
-                            top: `${(i * 47) % 100}%`,
-                            left: `${(i * 71) % 100}%`,
-                            animation: `bookfloat ${10 + (i % 4)}s ease-in-out infinite`,
-                            animationDelay: `${i * 0.7}s`,
-                        }}
-                    />
-                ))}
-            </div>
-
             {/* Flipbook + side navigation arrows. The arrows are
                 absolutely positioned next to the book so they hug
                 the spine on either side at any viewport. */}
@@ -899,7 +881,7 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
                 FrontCover (last child) as its opening view. */}
             <div dir='rtl' className='flex-1 flex items-center justify-center relative z-10 px-0 pt-[108px] sm:pt-[100px]'>
                 {entries.length > 0 ? (
-                    <div ref={placeRef} style={{ transform: placeFor(page ?? startIndex), transition: 'transform .55s cubic-bezier(.25,.8,.25,1)' }}>
+                    <div ref={placeRef} data-glass-stand style={{ transform: placeFor(page ?? startIndex), transition: 'transform .55s cubic-bezier(.25,.8,.25,1)' }}>
                     <div className='relative animate-[bookOpen_500ms_cubic-bezier(0.2,0.8,0.2,1)_both]'>
                         {/* A box-shadow, not a drop-shadow filter, which would
                             repaint on every frame of a page turn. */}
@@ -1048,9 +1030,8 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
                     </svg>
                     <span
                         style={{
-                            color: '#fff3d4',
+                            color: '#fff',
                             fontSize: '13px',
-                            fontFamily: "'David Libre', 'Frank Ruhl Libre', 'Times New Roman', serif",
                             letterSpacing: '0.12em',
                         }}
                     >
@@ -1115,10 +1096,6 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
                 @keyframes bookOpen {
                     from { opacity: 0; transform: scale(0.94) translateY(20px); }
                     to { opacity: 1; transform: scale(1) translateY(0); }
-                }
-                @keyframes bookfloat {
-                    0%, 100% { transform: translateY(0); }
-                    50% { transform: translateY(-15px); }
                 }
                 @keyframes fadeUp {
                     from { opacity: 0; transform: translate(-50%, 10px); }

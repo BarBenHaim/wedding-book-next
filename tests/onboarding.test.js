@@ -12,6 +12,8 @@ import {
     PRINT_PRICE,
     printRequestLink,
     isPrintRequest,
+    coverWithPhoto,
+    COVER_PHOTO,
 } from '../src/lib/onboarding'
 import { PACKAGES } from '../src/lib/salesAgent/catalog'
 import { autoBookDesign } from '../src/lib/autoDesign'
@@ -112,7 +114,7 @@ describe('a free book is born looking finished', () => {
         expect(doc.guestDesign).toEqual(signatureDesign(eventType))
         expect(doc.noPhotoCrop).toBe(true)
         expect(doc.coverDesign).toBeUndefined() // the finished default cover stays
-        expect(doc.designVariant).toBeUndefined() // the straight-into-the-book guest page is still untried
+        expect(doc.designVariant).toBe('book') // every new event writes straight into the book
     })
 })
 
@@ -169,5 +171,22 @@ describe('plan model', () => {
         expect(isFreePlan({})).toBe(false)
         expect(isFreePlan({ plan: 'basic' })).toBe(false)
         expect(isFreePlan(null)).toBe(false)
+    })
+})
+
+describe('coverWithPhoto', () => {
+    const photoUrl = 'https://example.com/p.png'
+    it('keeps the event type cover art behind the photo', () => {
+        const cover = coverWithPhoto(undefined, { eventType: 'birthday', photoUrl })
+        expect(cover.coverTexture).toBe('/covers/birthday.webp')
+        expect(cover.coverImage).toBe(photoUrl)
+        expect(cover).toMatchObject(COVER_PHOTO)
+    })
+    it('does not replace the studio cover or a design the client sent', () => {
+        expect(coverWithPhoto({ coverTexture: 'studio.jpg' }, { eventType: 'wedding', photoUrl }).coverTexture).toBe('studio.jpg')
+        expect(coverWithPhoto({ texture: 't.png' }, { eventType: 'wedding', photoUrl, ownDesign: true }).coverTexture).toBeUndefined()
+    })
+    it('never leaves an undefined value for Firestore', () => {
+        expect(Object.values(coverWithPhoto({}, { eventType: 'bar_mitzvah', photoUrl, ownDesign: true }))).not.toContain(undefined)
     })
 })

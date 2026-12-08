@@ -1,74 +1,68 @@
-/* The room the book is designed in: a Jerusalem evening over parchment, gold
-   and navy controls. Only the surroundings are styled here. Nothing in this file
-   may reach the book's pages, so no font or colour is set on an element that
-   contains them. */
+/* The room the book is designed in: the same evening sky and Jerusalem wall as the guest's
+   page, with glass controls. Only the surroundings are styled here. Nothing in this file
+   may reach the book's pages, so no font or colour is set on an element that contains them. */
 
-.room { background: #f3e2bd url('/admin-theme/parchment.webp') repeat; }
+.room {
+    --wt-ink: #1c160d;
+    --wt-accent: #8a6420;
+    --wt-primary-solid: #2c1e10;
+    --wt-primary: linear-gradient(180deg, #46331c, #241708);
+    background: #f4ede0;
+}
 
-/* the stage */
+/* the stage: the layers are GlassBackdrop */
 .stage { isolation: isolate; }
-.stage::before {
-    content: ''; position: absolute; inset: 0 0 auto 0; height: 62%; z-index: -1; pointer-events: none;
-    background: var(--wt-art) center bottom / cover no-repeat;
-    -webkit-mask-image: linear-gradient(180deg, #000 58%, transparent);
-    mask-image: linear-gradient(180deg, #000 58%, transparent);
-}
-.title { display: none; }
-@media (min-width: 1024px) and (min-height: 700px) {
-    .title { position: absolute; top: 2px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
-    .title b {
-        font-family: var(--serif), 'Noto Serif Hebrew', 'Frank Ruhl Libre', serif; font-size: 32px; font-weight: 800; line-height: 1.15; color: #fff3d4;
-        text-shadow: 0 1px 0 #8a6530, 0 2px 0 #5c421b, 0 5px 12px rgba(8, 3, 35, .95);
-    }
-    .title i { width: 170px; height: 20px; margin-top: -2px; background: url('/admin-theme/divider.webp') center / contain no-repeat; }
-}
-/* The book rests on the table; a closed book stands in the middle of it. */
+.backdrop { z-index: -1; }
+/* The book rests on the wall; a closed book stands in the middle of it. */
 .book { transition: transform .55s cubic-bezier(.25, .8, .25, 1); }
-@media (min-width: 1024px) { .book :global(.stf__block) { filter: drop-shadow(0 18px 22px rgba(46, 24, 8, .38)); } }
+@media (min-width: 1024px) { .book :global(.stf__block) { filter: drop-shadow(0 18px 22px rgba(40, 22, 6, .55)); } }
 
 .stage .arrow {
-    display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; cursor: pointer;
-    color: var(--wt-ink); border: 2px solid #d9b265; background: radial-gradient(circle at 50% 30%, #fffaf0, #f0dcae);
-    box-shadow: 0 0 0 1px #86621f, inset 0 0 0 2px #fff8e6, 0 6px 14px -4px rgba(45, 22, 8, .45);
+    display: inline-flex; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 50%; cursor: pointer;
+    color: #1c160d; border: 1px solid rgba(255, 255, 255, .75); background: rgba(255, 253, 248, .86);
+    box-shadow: inset 0 1px 0 #fff, 0 10px 22px -10px rgba(24, 12, 0, .7);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
     transition: transform .16s ease;
 }
 .stage .arrow:hover { transform: translateY(-2px); }
-.stage .arrow:active { transform: translateY(1px); }
+.stage .arrow:active { transform: scale(.94); }
 
 .print, .aside .print {
-    font-family: var(--serif), 'Noto Serif Hebrew', 'Frank Ruhl Libre', serif;
+    font-family: var(--serif), sans-serif;
     display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 52px; padding: 0 34px; cursor: pointer;
-    color: #fff3d8; font-size: 18px; font-weight: 800; border: 2px solid #d9b265; border-radius: 15px;
-    background: var(--wt-primary);
-    box-shadow: 0 0 0 1px #86621f, inset 0 0 0 1px rgba(255, 229, 170, .3), 0 10px 20px -6px rgba(30, 16, 66, .5);
+    color: #1c160d; font-size: 18px; font-weight: 800; border: 0; border-radius: 30px;
+    background: linear-gradient(180deg, #fff, #f6ead4);
+    box-shadow: inset 0 1px 0 #fff, 0 14px 28px -12px rgba(24, 12, 0, .75);
     transition: filter .16s ease, transform .16s ease;
 }
-/* a site-wide rule gives spans the body face, so the label asks for the serif back */
+/* a site-wide rule gives spans the body face, so the label asks for this one back */
 .print span { font-family: inherit; font-size: 17px; font-weight: 800; letter-spacing: 0; }
-.print svg { color: #f4d99c; }
-.print:hover { filter: brightness(1.14); transform: translateY(-1px); }
+.print svg { color: #8a6420; }
+.print:hover { filter: brightness(1.04); transform: translateY(-1px); }
 .print:disabled { opacity: .55; cursor: not-allowed; }
-.stage a:focus-visible, .stage button:focus-visible, .switch button:focus-visible, .strip button:focus-visible { outline: 3px solid #ffb938; outline-offset: 2px; }
+.stage a:focus-visible, .stage button:focus-visible, .switch button:focus-visible, .strip button:focus-visible { outline: 3px solid #ffd98a; outline-offset: 3px; }
 
 /* the design panel beside the book */
-.aside { position: relative; isolation: isolate; padding: 14px 12px 12px; background: #f6e8c9 url('/admin-theme/parchment.webp') repeat; border-left: 3px solid #cfa355; box-shadow: inset 5px 0 0 rgba(255, 244, 216, .55); }
+.aside { position: relative; isolation: isolate; padding: 14px 12px 12px; background: linear-gradient(180deg, #fffdf8, #f4ede0); border-left: 1px solid #fff; box-shadow: -18px 0 40px -24px rgba(24, 12, 0, .45); }
 .aside .blank {
-    font-family: var(--serif), 'Noto Serif Hebrew', 'Frank Ruhl Libre', serif;
-    width: 100%; margin-top: 10px; padding: 9px 12px; cursor: pointer; color: var(--wt-ink); font-size: 14px; font-weight: 800;
-    border: 2px solid #c9a460; border-radius: 12px; background: linear-gradient(180deg, #fffaf0, #f4e4c4);
+    font-family: var(--serif), sans-serif;
+    width: 100%; margin-top: 10px; padding: 10px 12px; cursor: pointer; color: #1c160d; font-size: 14px; font-weight: 800;
+    border: 1px solid rgba(60, 40, 15, .16); border-radius: 30px; background: #fff;
 }
 .aside .blank:disabled { opacity: .5; }
 
 /* phone: the book / cover switch and the strip of styles */
-.switch { background: var(--wt-bar); border-bottom: 2px solid #cfa355; }
+.switch { background: #2c1e10; }
+.switch > div { padding: 4px; border-radius: 30px; background: rgba(0, 0, 0, .3); }
 .switch button {
-    font-family: var(--serif), 'Noto Serif Hebrew', 'Frank Ruhl Libre', serif;
-    flex: 1; padding: 7px 0; cursor: pointer; font-size: 15px; font-weight: 800; color: #fbf0d8; border: 2px solid transparent; border-radius: 11px;
+    font-family: var(--serif), sans-serif;
+    flex: 1; padding: 8px 0; cursor: pointer; font-size: 14px; font-weight: 700; color: rgba(255, 255, 255, .84); border-radius: 30px;
+    transition: background-color .3s, color .3s;
 }
-.switch button[aria-selected='true'] { color: var(--wt-ink); border-color: #d9b265; background: linear-gradient(180deg, #fff6e0, #efd9ac); }
-.strip { background: #f6e8c9 url('/admin-theme/parchment.webp') repeat; border-bottom: 2px solid #cfa355; }
-.strip button { box-shadow: 0 0 0 1px #c9a460, 0 3px 8px -3px rgba(60, 35, 10, .35); }
-.strip button[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--wt-primary-solid), 0 0 0 5px #d9b265; }
-.cover { border-top: 3px solid #cfa355; background: #f6e8c9 url('/admin-theme/parchment.webp') repeat; }
+.switch button[aria-selected='true'] { color: #1c160d; background: #fff; box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .5); }
+.strip { background: #fbf6ec; }
+.strip button { box-shadow: 0 0 0 1px rgba(60, 40, 15, .16), 0 4px 10px -5px rgba(24, 12, 0, .4); }
+.strip button[aria-pressed='true'] { box-shadow: 0 0 0 3px #2c1e10; }
+.cover { background: #fbf6ec; box-shadow: 0 -14px 30px -18px rgba(24, 12, 0, .5); }
 
-@media (prefers-reduced-motion: reduce) { .book, .stage .arrow, .print { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .book, .stage .arrow, .print, .switch button { transition: none; } }

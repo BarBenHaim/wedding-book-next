@@ -35,9 +35,13 @@ import { normalizeLocale } from '@/i18n/locales'
 import BookLoader from '@/components/BookLoader/BookLoader'
 import useBookPageDownload from '@/components/BookPageDownload/useBookPageDownload'
 import BookPageDownloadButton from '@/components/BookPageDownload/BookPageDownloadButton'
-import { jerusalemSerif } from '@/app/admin/ui/font'
+import { heeboDisplay } from '@/app/fonts'
+import GlassBackdrop from '@/components/GlassStage/GlassBackdrop'
+import useGlassStage from '@/components/GlassStage/useGlassStage'
+import { stageWord } from '@/lib/glassGeometry'
 import room from './book-room.module.css'
 import './book-room.css'
+import '@/components/GlassStage/glass-chrome.css'
 
 // --- הגדרות דפוס (LULU COMPLIANT) ---
 //
@@ -301,6 +305,7 @@ function BookViewerInner({ onLocaleDiscovered }) {
     // A closed book fills one page of a two-page spread, so it is moved to the
     // middle. Moved through the DOM, so turning a page never re-renders the book.
     const bookBoxRef = useRef(null)
+    const [stageRef, stage] = useGlassStage()
     // The page last turned to, with the book it was turned in.
     const turned = useRef({ book: '', page: 0 })
     const bookKey = `${viewerSize}-${isMobile}-${displayPages.length}`
@@ -862,7 +867,8 @@ function BookViewerInner({ onLocaleDiscovered }) {
                 // Mobile uses flex-col (preset strip on top, book below);
                 // desktop keeps the original side-by-side rail layout.
                 className={`relative flex flex-col lg:flex-row h-[calc(100dvh-64px)] overflow-hidden font-sans ${room.room}`}
-                style={{ '--serif': jerusalemSerif.style.fontFamily }}
+                style={{ '--serif': heeboDisplay.style.fontFamily }}
+                data-glass-room
             >
                 {/* MOBILE — top preset strip. Horizontal scroll of mini
                     book-page previews, ~64 px tall. Replaces the
@@ -943,6 +949,7 @@ function BookViewerInner({ onLocaleDiscovered }) {
 
                 {pageDownload.captureStage}
                 <main
+                    ref={stageRef}
                     // Centered on both axes: mobile (preset strip
                     // above + book below) and desktop (book filling
                     // the remaining width to the right of the rail).
@@ -951,10 +958,7 @@ function BookViewerInner({ onLocaleDiscovered }) {
                     // remains without overflowing the parent.
                     className={`relative z-10 flex-1 flex flex-col items-center justify-center p-4 min-h-0 overflow-hidden ${room.stage}`}
                 >
-                    <div className={room.title} aria-hidden='true'>
-                        <b>{getMessages(locale).header.designBook}</b>
-                        <i />
-                    </div>
+                    <GlassBackdrop {...stage} head={8} word={stageWord(weddingDoc, locale)} className={`${heeboDisplay.className} ${room.backdrop}`} />
                     {/* Here and not in the side panel: a phone has no side
                         panel, and a change that was not saved must be seen. */}
                     {saveStatus === 'error' && (
@@ -964,6 +968,7 @@ function BookViewerInner({ onLocaleDiscovered }) {
                     )}
                     <div
                         ref={attachBook}
+                        data-glass-stand
                         className={`relative shrink-0 ${room.book}`}
                         style={{
                             width: mode === 'book' && !isMobile ? viewerSize * 2 : viewerSize,

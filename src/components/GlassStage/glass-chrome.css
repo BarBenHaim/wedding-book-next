@@ -1,0 +1,16 @@
+/* The house header over a screen in the glass look (mark the screen data-glass-room):
+   dark glass brown instead of the navy bar with its gold edge. */
+
+body:has([data-glass-room]) header.wt-house-header { background: #2c1e10; border-bottom: 0; box-shadow: 0 8px 22px -12px rgba(24, 12, 0, .7); }
+body:has([data-glass-room]) header.wt-house-header nav > div button { color: #fff; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .28); }
+body:has([data-glass-room]) header.wt-house-header nav > div button.bg-gradient-to-r { color: #1c160d; background: #fff; border-color: #fff; }
+body:has([data-glass-room]) header.wt-house-header nav > div > button span { background-color: #fff; }
+
+/* the cover-and-sign studio: the sky and the wall at the head, in place of parchment */
+div.wt-look[data-glass-room] { background: #f4ede0; }
+div.wt-look[data-glass-room]::before {
+    height: clamp(190px, 26vw, 330px); background: #4a77b8 url('/start-assets/glass/wide.webp') center 40% / cover no-repeat;
+    -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent); mask-image: linear-gradient(180deg, #000 72%, transparent);
+}
+div.wt-look[data-glass-room] h1 { font-family: inherit; }
+div.wt-look[data-glass-room] h1::after { content: none; }

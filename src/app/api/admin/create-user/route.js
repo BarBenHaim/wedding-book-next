@@ -7,6 +7,7 @@ import { adminDb, adminAuth } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
 import { generateSlug } from '@/lib/generateSlug'
 import { isSuperAdmin } from '@/lib/superAdmin'
+import { newEventVariant } from '@/lib/bookWrite'
 
 export async function POST(req) {
     try {
@@ -62,6 +63,7 @@ export async function POST(req) {
             ownerEmail: cleanEmail,
             createdAt: FieldValue.serverTimestamp(),
             slug,
+            ...newEventVariant(),
             ...(brideName?.trim() && { brideName: brideName.trim() }),
             ...(groomName?.trim() && { groomName: groomName.trim() }),
             ...(weddingDate && { weddingDate }),

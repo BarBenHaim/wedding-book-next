@@ -60,9 +60,9 @@ describe('the event a paid order opens', () => {
         expect(wedding.guestDesign).toBeTruthy()
     })
 
-    it.each(['bar', 'bat', 'wedding'])('leaves a %s order on the page it had', async event => {
+    it.each(['bar', 'bat', 'wedding'])('opens a %s order on the same page', async event => {
         const wedding = await order(event)
 
-        expect(wedding).not.toHaveProperty('designVariant')
+        expect(wedding.designVariant).toBe('book')
     })
 })

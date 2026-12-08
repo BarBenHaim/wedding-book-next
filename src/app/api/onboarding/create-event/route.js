@@ -28,8 +28,9 @@ import { adminDb as db, adminAuth, adminStorage } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
 import { generateSlug } from '@/lib/generateSlug'
 import { isSuperAdmin } from '@/lib/superAdmin'
-import { validateNewEvent, buildWeddingDoc, eventDisplayTitle, FREE_EVENT_LIMIT, MAX_EVENTS_PER_USER, isFreePlan } from '@/lib/onboarding'
+import { validateNewEvent, buildWeddingDoc, eventDisplayTitle, FREE_EVENT_LIMIT, MAX_EVENTS_PER_USER, isFreePlan, coverWithPhoto } from '@/lib/onboarding'
 import { applyPresetClean } from '@/lib/bookDesignSchema'
+import { startCover } from '@/lib/namedCover'
 
 const MAX_DESIGN_BYTES = 8000
 
@@ -163,6 +164,12 @@ export async function POST(req) {
             console.warn('[onboarding] default cover lookup failed (non-fatal):', dcErr?.message || dcErr)
         }
 
+        // ── 4a-name. The start page asks for a cover with the name on it
+        //        (lib/namedCover.startCover says when).
+        const startChoice = { coverStyle: body.coverStyle, value: check.value, ownDesign: !!design }
+        const named = startCover(doc.coverDesign, startChoice)
+        if (named) doc.coverDesign = named
+
         // ── 4a. Wizard cover photo → Storage → coverDesign.coverImage.
         //        The PNG carries its own alpha fade (baked client-side),
         //        so it blends into ANY cover background — screen, PDF and
@@ -179,18 +186,10 @@ export async function POST(req) {
                     metadata: { metadata: { firebaseStorageDownloadTokens: downloadToken } },
                 })
                 const coverUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${downloadToken}`
-                // Compose like a designed cover: photo big in the middle,
-                // slightly below center; title block moves to the top so
-                // it never sits on the face. All knobs the owner can
-                // still fine-tune later in the cover designer.
-                doc.coverDesign = {
-                    ...(doc.coverDesign || {}),
-                    coverImage: coverUrl,
-                    coverImageX: 50,
-                    coverImageY: 56,
-                    coverImageScale: 115,
-                    coverTextPosition: 'tc',
-                }
+                // Photo under the cover's title (lib/onboarding.COVER_PHOTO); the owner
+                // can still fine-tune it later in the cover designer.
+                doc.coverDesign = startCover(doc.coverDesign, { ...startChoice, photoUrl: coverUrl })
+                    || coverWithPhoto(doc.coverDesign, { eventType: check.value.eventType, photoUrl: coverUrl, ownDesign: !!design })
             } catch (coverErr) {
                 console.warn('[onboarding] cover photo upload failed (non-fatal):', coverErr?.message || coverErr)
             }

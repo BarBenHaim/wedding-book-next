@@ -805,15 +805,16 @@ function EventTypeEditor({ wedding, onSave }) {
                         onChange={e => set('designVariant', e.target.value === 'classic' ? '' : e.target.value)}
                         className='w-full px-3 py-2.5 rounded-xl border border-[#ead9b3] text-sm text-[#3d3225] outline-none focus:border-[#AA8840] focus:ring-2 focus:ring-[#AA8840]/10 transition-all bg-white'
                     >
-                        <option value='classic'>רגע אחד — עיצוב פרחוני עדכני (ברירת מחדל)</option>
+                        <option value='classic'>רגע אחד — העיצוב הפרחוני</option>
                         {draft.eventType === 'wedding' && (
                             <option value='romantic'>סגנון ישן — &quot;מי משאיר לנו ברכה?&quot;</option>
                         )}
+                        <option value='book'>ישר לספר — האורח כותב על העמוד עצמו (ברירת המחדל באירוע חדש)</option>
                         <option value='night'>ערב — זכוכית מוארת, אורות ונוף לילי</option>
                         <option value='dawn'>בוקר — זכוכית על רקע הכותל באור יום</option>
                     </select>
                     <p className='text-[10px] text-[#a89378] mt-1 leading-relaxed'>
-                        משפיע רק על עמוד יצירת הברכה לאורחים. <b>ברירת המחדל</b> היא העיצוב הפרחוני העדכני. &quot;ערב&quot; ו&quot;בוקר&quot; הם לוח הזכוכית — נוף לילי או הכותל באור יום. שניהם זמינים לכל סוג אירוע.
+                        משפיע רק על עמוד יצירת הברכה לאורחים. אירוע חדש נפתח על <b>״ישר לספר״</b>. &quot;ערב&quot; ו&quot;בוקר&quot; הם לוח הזכוכית — נוף לילי או הכותל באור יום. שניהם זמינים לכל סוג אירוע.
                         <br />
                         <b>לתצוגה מקדימה בלי לשמור:</b> פתחו את עמוד הברכה של האירוע והוסיפו לכתובת <code>?dv=night</code> או <code>?dv=dawn</code>.
                         {(draft.designVariant === 'night' || draft.designVariant === 'dawn') && (

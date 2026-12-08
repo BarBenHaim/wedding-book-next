@@ -6,7 +6,9 @@
 // future types remain super-admin territory (/admin creates them).
 
 import { autoBookDesign } from './autoDesign'
+import { defaultCoverUrl } from './defaultCovers'
 import { signatureDesign } from './guestSignature'
+import { newEventVariant } from '@/lib/bookWrite'
 
 export const PUBLIC_EVENT_TYPES = ['wedding', 'bar_mitzvah', 'bat_mitzvah', 'birthday']
 
@@ -117,6 +119,20 @@ export function validateNewEvent(input) {
     return { ok: Object.keys(errors).length === 0, errors, value }
 }
 
+// Where a photo given on the start page sits on the cover: in the lower half, under the title
+// the cover art carries. The start page draws its preview from the same numbers.
+export const COVER_PHOTO = Object.freeze({ coverImageX: 50, coverImageY: 80, coverImageScale: 48 })
+
+// The cover of a new book that came with a photo. A photo by itself counts as a dressed cover
+// (lib/defaultCovers) and would drop the art, leaving a face on white, so where nothing else set
+// a cover background the built-in art of the event type is named. A design the client sent is
+// left as it is.
+export function coverWithPhoto(cover, { eventType, photoUrl, ownDesign = false }) {
+    const current = cover || {}
+    const art = ownDesign || current.coverTexture ? {} : { coverTexture: defaultCoverUrl(eventType) }
+    return { ...current, ...art, coverImage: photoUrl, ...COVER_PHOTO, coverTextPosition: 'tc' }
+}
+
 // Owner-facing display title — mirrors how the guest page composes it.
 export function eventDisplayTitle(value) {
     if (!value) return 'הספר שלכם'
@@ -149,6 +165,7 @@ export function buildWeddingDoc(value, owner = {}, via = 'self_serve') {
         // ask for a design. A client that does send one (the mobile app) replaces bookDesign.
         bookDesign: autoBookDesign(value.eventType),
         guestDesign: signatureDesign(value.eventType),
+        ...newEventVariant(value.eventType),
         noPhotoCrop: true,
     }
     if (value.eventType === 'wedding') {

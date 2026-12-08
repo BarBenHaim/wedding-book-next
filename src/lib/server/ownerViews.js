@@ -6,7 +6,10 @@ function pick(data, keys) {
 
 const COVER_FIELDS = ['coverImage', 'coverTexture', 'texture']
 // what the look studio needs to know about the cover: whether one of ours is on it, and what was on it before
-const LOOK_COVER_FIELDS = [...COVER_FIELDS, 'coverFrame', 'coverTitle', 'coverSubtitle', 'coverAuto']
+// where the picture sits is part of that: undoing a picked look puts back what is listed here
+const LOOK_COVER_FIELDS = [...COVER_FIELDS, 'coverFrame', 'coverTitle', 'coverSubtitle', 'coverAuto', 'coverImageX', 'coverImageY', 'coverImageScale']
+// what it takes to draw a cover that carries the name (lib/namedCover)
+const NAMED_COVER_FIELDS = ['coverNameStyle', 'coverNameMax', 'coverNameRoom', 'coverTextY', 'coverTextPosition', 'coverTextColor', 'coverFontSizePercent', 'coverImageFit', 'coverOverlay']
 
 export function ownerWeddingView(wedding) {
     return {
@@ -18,7 +21,7 @@ export function ownerWeddingView(wedding) {
             'celebrantName2', 'celebrantName2He', 'weddingDate', 'ownerName', 'ownerNameHe', 'posterArt', 'posterLook', 'coverDesignBefore', 'lookRenders']),
         // An owner-only response, never the public guest metadata endpoint.
         digitalTokens: typeof wedding.digitalTokens?.[0] === 'string' ? [wedding.digitalTokens[0]] : [],
-        coverDesign: pick(wedding.coverDesign, LOOK_COVER_FIELDS),
+        coverDesign: pick(wedding.coverDesign, [...LOOK_COVER_FIELDS, ...NAMED_COVER_FIELDS]),
         book: { designSettings: pick(wedding.book?.designSettings, COVER_FIELDS) },
     }
 }

@@ -11,8 +11,11 @@
 // Inside the mobile app's WebView the password stays, because the native sign-in needs it.
 // The book is dressed by the server side (lib/onboarding.buildWeddingDoc), so no design step.
 // After it opens, the first thing offered is writing the first blessing.
+//
+// The look is layers (StartScene.jsx) under glass (start-glass.css): the name typed in the form
+// is the giant word behind the book, and the book on screen opens when the real one does.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -27,35 +30,25 @@ import {
 } from 'firebase/auth'
 import { auth, db } from '@/lib/firebaseClient'
 import { setExpiryWeek } from '@/lib/sessionExpiry'
-import { collection, getDocs, query, where } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
 import { PUBLIC_EVENT_TYPES, EVENT_TYPE_META, validateNewEvent, eventDisplayTitle, throwawayPassword, PRINT_PRICE, printRequestLink } from '@/lib/onboarding'
 import { logEvent } from '@/lib/logEvent'
-import { frankRuhl } from '@/app/fonts'
+import { heeboDisplay } from '@/app/fonts'
 import { EVENT_PNG_ICON } from './EventTypeIcons'
 import { bakeCoverPhoto } from '@/lib/coverPhotoBake'
-import { jerusalemSerif } from '@/app/admin/ui/font'
-import './start-hall.css'
+import { COVER_STYLES, ISLAND, coverName, namedCover } from '@/lib/namedCover'
+import { defaultCoverUrl } from '@/lib/defaultCovers'
+import { AUTO_DESIGNS, autoDesignKeyFor } from '@/lib/autoDesign'
+import StartScene, { WIDE_FROM } from './StartScene'
+import './start-glass.css'
 
 const AUTO_THEME = { wedding: 'gold', birthday: 'pink', bar_mitzvah: 'blue', bat_mitzvah: 'blue' }
-const STEP_LABELS = ['סוג האירוע', 'פותחים']
-const DEFAULT_COVER = { backgroundColor: '#f7f1e3', texture: '/textures/tex9.png' }
 // Paste a Grow/Meshulam/PayPlus payment-page URL to turn the upsell
 // into self-serve checkout; empty = WhatsApp conversation.
 const PAY_LINK_BASIS = ''
-
-// Wizard-wide accent per event type — flows into every control.
-const ACCENTS = {
-    wedding: { a: '#6e2d5c', b: '#9a4a82', soft: 'rgba(110, 45, 92, 0.14)' },
-    bar_mitzvah: { a: '#2c2473', b: '#4a3ea0', soft: 'rgba(44, 36, 115, 0.14)' },
-    bat_mitzvah: { a: '#7b3c99', b: '#a45cc0', soft: 'rgba(123, 60, 153, 0.14)' },
-    birthday: { a: '#17636d', b: '#2c8a96', soft: 'rgba(23, 99, 109, 0.14)' },
-}
-
-// Real books from the portfolio (same assets as the landing page).
-const PORTFOLIO = [
-    { src: '/imgs/portfolio/bar-mitzvah/cover.webp', alt: 'הספר של נועם — בר מצווה' },
-    { src: '/imgs/portfolio/wedding/cover.webp', alt: 'הספר של שקד ודור — חתונה' },
-]
+// What stands behind the book until a name is typed.
+const GHOST_NAME = { wedding: 'שקד & דור', bar_mitzvah: 'נועם', bat_mitzvah: 'תמר', birthday: 'רות' }
+const COVER_STYLE_LABEL = { classic: 'קלאסית', island: 'האי הצף' }
 
 function prettyDate(iso) {
     if (!iso) return ''
@@ -76,166 +69,13 @@ function weddingTitle(w) {
     return (w.celebrantNameHe || w.celebrantName || '').trim() || 'האירוע שלי'
 }
 
-// ── Live book preview ────────────────────────────────────────────────
-function BookPreview({ data }) {
-    const v = DEFAULT_COVER
-    const title = eventDisplayTitle(data)
-    const meta = data.eventType ? EVENT_TYPE_META[data.eventType] : null
-    const titleFont = v.nameFontClass || v.fontClass || frankRuhl.className
-
-    return (
-        <div className='bp'>
-            <div className='bpBook'>
-                <div className='bpCover' style={{ background: v.backgroundColor || '#f7f1e3' }}>
-                    {v.texture ? <img src={v.texture} alt='' className='bpTex' /> : null}
-                    {data.coverPhoto ? <img src={data.coverPhoto} alt='' className='bpPhoto' /> : null}
-                    <div className='bpFrame' />
-                    <div className='bpInner'>
-                        <span className='bpKicker'>{meta ? meta.label : 'האירוע שלכם'}</span>
-                        <h3 className={`bpTitle ${titleFont}`}>{title}</h3>
-                        <span className='bpRule' />
-                        <span className='bpSub'>ספר הברכות</span>
-                        {data.weddingDate ? <span className='bpDate'>{prettyDate(data.weddingDate)}</span> : null}
-                    </div>
-                    <div className='bpShine' />
-                </div>
-                <div className='bpSpine' />
-                <div className='bpPages' />
-            </div>
-            <div className='bpShadow' />
-            <style jsx>{`
-                .bp { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-                .bpBook {
-                    position: relative; width: 244px; aspect-ratio: 1 / 1;
-                    transform: perspective(1100px) rotateY(13deg) rotateX(3deg);
-                    transform-style: preserve-3d;
-                    animation: bpFloat 5.5s ease-in-out infinite, bpIn 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-                }
-                .bpCover {
-                    position: absolute; inset: 0; border-radius: 14px 5px 5px 14px; overflow: hidden;
-                    box-shadow: 0 24px 48px -18px rgba(48, 34, 12, 0.45), 0 4px 14px rgba(48, 34, 12, 0.18);
-                }
-                .bpTex { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.55; }
-                .bpPhoto {
-                    position: absolute; top: 56%; left: 50%;
-                    transform: translate(-50%, -50%);
-                    width: 88%; height: 88%; object-fit: contain;
-                    z-index: 1; pointer-events: none;
-                }
-                .bpFrame {
-                    position: absolute; inset: 10px; border: 1px solid var(--acc, rgba(170, 136, 64, 0.55));
-                    opacity: 0.65; border-radius: 9px; pointer-events: none;
-                }
-                .bpInner {
-                    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
-                    justify-content: center; text-align: center; padding: 22px 16px; gap: 8px;
-                }
-                .bpKicker { font-size: 10px; letter-spacing: 0.28em; color: rgba(90, 70, 35, 0.75); font-weight: 600; }
-                .bpTitle { margin: 0; font-size: 24px; line-height: 1.25; color: #332612; font-weight: 700; word-break: break-word; }
-                .bpRule { width: 44px; height: 1px; background: linear-gradient(90deg, transparent, var(--acc, #aa8840), transparent); }
-                .bpSub { font-size: 12px; color: rgba(90, 70, 35, 0.85); letter-spacing: 0.12em; }
-                .bpDate { font-size: 11px; color: rgba(90, 70, 35, 0.6); margin-top: 2px; }
-                .bpShine {
-                    position: absolute; inset: 0; pointer-events: none;
-                    background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.35) 46%, transparent 60%);
-                    transform: translateX(-120%); animation: bpSweep 0.9s ease 0.15s forwards;
-                }
-                .bpSpine {
-                    position: absolute; top: 1.5%; bottom: 1.5%; right: -7px; width: 8px;
-                    background: linear-gradient(180deg, #c8b088, #9c7c46); border-radius: 3px 0 0 3px;
-                    transform: translateZ(-6px);
-                }
-                .bpPages {
-                    position: absolute; top: 2.5%; bottom: 2.5%; left: -6px; width: 7px; border-radius: 2px;
-                    background: repeating-linear-gradient(180deg, #fffdf6 0 2px, #e8ddc4 2px 3px);
-                }
-                .bpShadow {
-                    width: 200px; height: 16px; border-radius: 50%;
-                    background: radial-gradient(closest-side, rgba(48, 34, 12, 0.22), transparent);
-                }
-                @keyframes bpFloat { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
-                @keyframes bpIn { from { opacity: 0; scale: 0.94; } to { opacity: 1; scale: 1; } }
-                @keyframes bpSweep { to { transform: translateX(120%); } }
-            `}</style>
-        </div>
-    )
-}
-
-// ── Real covers, fanned like a hand of treasures ─────────────────────
-function CoversFan() {
-    return (
-        <div className='fan' aria-hidden='true'>
-            {PORTFOLIO.map((p, i) => (
-                <img key={p.src} src={p.src} alt={p.alt} loading='lazy' className={`fanImg f${i}`} />
-            ))}
-            <span className='fanCaption'>ספרים אמיתיים שנפתחו אצלנו 💛</span>
-            <style jsx>{`
-                .fan { position: relative; width: 288px; height: 140px; margin: 2px auto 0; }
-                .fanImg {
-                    position: absolute; top: 12px; width: 96px; aspect-ratio: 1 / 1; object-fit: cover;
-                    border-radius: 9px; border: 3px solid #fff;
-                    box-shadow: 0 16px 30px -14px rgba(60, 44, 20, 0.5);
-                    animation: fanIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both, fanFloat 5s ease-in-out infinite;
-                }
-                .f0 { left: 52px; transform: rotate(-7deg); animation-delay: 0.05s, 0.8s; }
-                .f1 { left: 140px; z-index: 2; transform: rotate(7deg); animation-delay: 0.15s, 0s; }
-                .fanCaption {
-                    position: absolute; bottom: -6px; left: 0; right: 0; text-align: center;
-                    font-size: 11.5px; color: #8a6f45; font-weight: 600;
-                }
-                @keyframes fanIn { from { opacity: 0; transform: translateY(18px) rotate(0deg) scale(0.9); } }
-                @keyframes fanFloat { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
-            `}</style>
-        </div>
-    )
-}
-
-// ── Confetti (CSS only, fired on success) ────────────────────────────
-function Confetti() {
-    const bits = useMemo(() => {
-        const palette = ['#c9a44e', '#e2c377', '#f4d9a8', '#e9a3b0', '#ffffff', '#b8893d']
-        return Array.from({ length: 64 }, (_, i) => ({
-            left: Math.random() * 100,
-            delay: Math.random() * 1.1,
-            dur: 2.7 + Math.random() * 2,
-            size: 6 + Math.random() * 7,
-            color: palette[i % palette.length],
-            tilt: Math.floor(Math.random() * 360),
-            round: i % 3 === 0,
-        }))
-    }, [])
-    return (
-        <div className='cf' aria-hidden='true'>
-            {bits.map((b, i) => (
-                <i
-                    key={i}
-                    style={{
-                        left: `${b.left}%`,
-                        width: b.size,
-                        height: b.round ? b.size : b.size * 0.45,
-                        background: b.color,
-                        borderRadius: b.round ? '50%' : 1,
-                        transform: `rotate(${b.tilt}deg)`,
-                        animationDelay: `${b.delay}s`,
-                        animationDuration: `${b.dur}s`,
-                    }}
-                />
-            ))}
-            <style jsx>{`
-                .cf { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 60; }
-                .cf i { position: absolute; top: -18px; display: block; opacity: 0.95; animation-name: cfFall; animation-timing-function: linear; animation-fill-mode: forwards; }
-                @keyframes cfFall { to { transform: translateY(108vh) rotate(680deg); opacity: 0.85; } }
-            `}</style>
-        </div>
-    )
-}
-
 export default function StartWizard() {
     const router = useRouter()
     const [step, setStep] = useState(0)
     const [data, setData] = useState({
         eventType: null, brideName: '', groomName: '', celebrantName: '', age: '', weddingDate: '', themeColor: null,
         coverPhoto: '', // baked (alpha-faded) data-URL PNG — see lib/coverPhotoBake.js
+        coverStyle: 'classic', // lib/namedCover.js
     })
     const [account, setAccount] = useState({ mode: 'signup', name: '', email: '', password: '', show: false })
     const [user, setUser] = useState(null)
@@ -246,7 +86,6 @@ export default function StartWizard() {
     const [fieldErrs, setFieldErrs] = useState({})
     const [created, setCreated] = useState(null)
     const [copied, setCopied] = useState('')
-    const [maxStep, setMaxStep] = useState(0)
     const [linkSent, setLinkSent] = useState('') // the address an enter link went to
     const [myEvents, setMyEvents] = useState(null)
     // Inside the mobile app's WebView (/onboard) the web portal is the
@@ -299,7 +138,6 @@ export default function StartWizard() {
     }
     const stepRef = useRef(null)
 
-    useEffect(() => { setMaxStep(m => Math.max(m, step)) }, [step])
     // A correction is being typed: the old complaint about it goes.
     useEffect(() => { setFieldErrs({}) }, [data.celebrantName, data.brideName, data.groomName])
 
@@ -319,12 +157,11 @@ export default function StartWizard() {
     const mountedRef = useRef(false)
     useEffect(() => {
         if (!mountedRef.current) { mountedRef.current = true; return }
-        try { window.scrollTo({ top: 0, behavior: 'smooth' }) } catch {}
+        try { stepRef.current?.scrollTo({ top: 0, behavior: 'smooth' }) } catch {}
     }, [step])
 
     const themeId = data.themeColor || AUTO_THEME[data.eventType] || 'gold'
     const meta = data.eventType ? EVENT_TYPE_META[data.eventType] : null
-    const accent = ACCENTS[data.eventType] || ACCENTS.bar_mitzvah
     const bothNames = data.eventType === 'wedding' && data.brideName.trim() && data.groomName.trim()
 
     function pickType(t) {
@@ -444,6 +281,7 @@ export default function StartWizard() {
                 body: JSON.stringify({
                     ...payload,
                     coverPhoto: data.coverPhoto || undefined,
+                    coverStyle: data.coverStyle,
                 }),
             })
             const json = await res.json().catch(() => ({}))
@@ -485,7 +323,8 @@ export default function StartWizard() {
         setErr('')
         try {
             const baked = await bakeCoverPhoto(f)
-            setData(d => ({ ...d, coverPhoto: baked }))
+            // the island has no spot for a photo: with one, the cover is the classic
+            setData(d => ({ ...d, coverPhoto: baked, coverStyle: 'classic' }))
         } catch {
             setErr('לא הצלחנו לעבד את התמונה — נסו תמונה אחרת')
         } finally {
@@ -501,792 +340,394 @@ export default function StartWizard() {
         } catch {}
     }
 
-    const showPreview = step === 1
+    // ── The picture ───────────────────────────────────────────────
+    // The cover this event will really get: the studio's cover for its type when one is set
+    // (api/onboarding/create-event applies the same), otherwise the built-in art.
+    const [studioCovers, setStudioCovers] = useState({})
+    const [brokenCover, setBrokenCover] = useState({})
+    useEffect(() => {
+        getDoc(doc(db, 'studio_config', 'default_covers'))
+            .then(s => { if (s.exists()) setStudioCovers(s.data() || {}) })
+            .catch(() => {})
+    }, [])
+
+    // On the first screen the book shows the covers one after another, until one is pointed at.
+    const [peek, setPeek] = useState(null)
+    const [turn, setTurn] = useState(1)
+    useEffect(() => {
+        if (step !== 0 || peek || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        const t = setInterval(() => setTurn(n => (n + 1) % PUBLIC_EVENT_TYPES.length), 3200)
+        return () => clearInterval(t)
+    }, [step, peek])
+
+    // On a phone the keyboard takes half the screen, so the picture folds up while a name is typed.
+    const [typing, setTyping] = useState(false)
+    const pressed = useRef(false)
+    useEffect(() => {
+        const down = () => { pressed.current = true }
+        const up = () => { pressed.current = false }
+        window.addEventListener('pointerdown', down, true)
+        window.addEventListener('pointerup', up)
+        window.addEventListener('pointercancel', up)
+        return () => {
+            window.removeEventListener('pointerdown', down, true)
+            window.removeEventListener('pointerup', up)
+            window.removeEventListener('pointercancel', up)
+        }
+    }, [])
+    // Unfold only after the finger is up: unfolding under it moves the button away before the tap counts.
+    const unfold = () => setTimeout(() => { if (!document.activeElement?.dataset?.name) setTyping(false) }, 120)
+    const nameFocus = {
+        'data-name': true,
+        onFocus: () => {
+            if (window.innerWidth >= WIDE_FROM) return
+            setTyping(true)
+            stepRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+        },
+        onBlur: () => {
+            if (!pressed.current) return unfold()
+            const after = () => {
+                window.removeEventListener('pointerup', after)
+                window.removeEventListener('pointercancel', after)
+                unfold()
+            }
+            window.addEventListener('pointerup', after)
+            window.addEventListener('pointercancel', after)
+        },
+    }
+    // Focus the name on a computer only; on a phone it would open the keyboard over the picture.
+    const nameRef = useRef(null)
+    useEffect(() => {
+        if (step === 1 && matchMedia('(pointer: fine)').matches) nameRef.current?.focus({ preventScroll: true })
+    }, [step])
+
+    const shownType = step === 0 ? (peek || data.eventType || PUBLIC_EVENT_TYPES[turn]) : data.eventType
+    const studio = studioCovers[shownType]?.url
+    const cover = {
+        url: studio && !brokenCover[studio] ? studio : defaultCoverUrl(shownType),
+        alt: `כריכת ספר הברכות: ${EVENT_TYPE_META[shownType]?.label || ''}`,
+        onError: () => { if (studio) setBrokenCover(b => ({ ...b, [studio]: true })) },
+    }
+    // From the second screen on, the book wears the cover the server will write for it.
+    const shownStyle = data.coverPhoto ? 'classic' : data.coverStyle
+    const design = step === 0 ? null : namedCover({ eventType: data.eventType, style: shownStyle, name: coverName(data), photoUrl: data.coverPhoto })
+    const names = data.eventType === 'wedding'
+        ? [data.brideName.trim(), data.groomName.trim()].filter(Boolean).join(' & ')
+        : data.celebrantName.trim()
+    const word = step === 0 ? 'ברכות' : names || GHOST_NAME[data.eventType] || 'ברכות'
+    const mode = step === 0 ? 'choose' : step === 4 ? 'open' : 'fill'
+
+    const onGeometry = g => {
+        const el = stepRef.current
+        if (el) el.style.setProperty('--ledge', `${g.ledge}px`)
+    }
+    // a soft light follows the finger or the mouse across the glass
+    const glow = e => {
+        const r = e.currentTarget.getBoundingClientRect()
+        e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`)
+        e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`)
+    }
+
+    const [formGone, setFormGone] = useState(false)
+    useEffect(() => {
+        if (step !== 4) return setFormGone(false)
+        const t = setTimeout(() => setFormGone(true), 420)
+        return () => clearTimeout(t)
+    }, [step])
+
     const askPassword = inApp || account.mode === 'login'
     const doneTitle = created ? eventDisplayTitle({ ...data, eventType: data.eventType }) : ''
+    const typeIndex = Math.max(0, PUBLIC_EVENT_TYPES.indexOf(data.eventType))
 
     return (
-        <div className='wiz' dir='rtl' style={{ '--acc': accent.a, '--accB': accent.b, '--accSoft': accent.soft, '--serif': jerusalemSerif.style.fontFamily }}>
-            {/* The mobile bg_app.png / Container_BG.png stationery photo,
-                copied to public/start-assets/. Fixed-attachment so it stays
-                put while the wizard scrolls, low-opacity veil above to keep
-                text legible. Matches the mobile create screen 1:1. */}
-            <div className='pageBg' aria-hidden='true' />
-            <div className='pageVeil' aria-hidden='true' />
-            <div className='orb orbA' /><div className='orb orbB' />
-            <i className='spark s1' /><i className='spark s2' /><i className='spark s3' /><i className='spark s4' /><i className='spark s5' />
+        <div className={`wtg step-${step} ${typing ? 'is-typing' : ''}`} dir='rtl' style={{ '--font': heeboDisplay.style.fontFamily }}>
+            <StartScene
+                mode={mode}
+                typing={typing}
+                word={word}
+                ghost={step === 1 && !names}
+                cover={cover}
+                design={design}
+                pageArt={AUTO_DESIGNS[autoDesignKeyFor(shownType)].backgroundUrl}
+                busy={busy}
+                openName={doneTitle}
+                onGeometry={onGeometry}
+            />
 
-            <header className='top'>
-                {/* Mobile parity: no logo on step 0, only shown for the inner
-                    steps. Matches the mobile create/index.tsx top bar rule. */}
-                {step > 0 && (
-                    <Link href='https://weddingtales.co.il' className='logoLink' aria-label='Wedding Tales'>
-                        <img src='/logo-wt.png' alt='Wedding Tales' className='logo' />
+            <div className='wtg-scroll' ref={stepRef}>
+                <header className='wtg-top'>
+                    <Link href='https://weddingtales.co.il' className='wtg-logo' aria-label='Wedding Tales'>
+                        <img src='/brand/logo.svg' alt='Wedding Tales' />
                     </Link>
-                )}
-                {step < 4 && (
-                    <div className='steps' aria-label='התקדמות'>
-                        {STEP_LABELS.map((l, i) => (
-                            <button
-                                type='button'
-                                key={l}
-                                className={`stepDot ${i === step ? 'cur' : ''} ${i < step ? 'done' : ''}`}
-                                disabled={i > maxStep}
-                                onClick={() => { if (i <= maxStep) { setErr(''); setStep(i) } }}
-                                aria-label={`שלב ${i + 1}: ${l}`}
-                            >
-                                <span className='dot'>{i < step ? '✓' : i + 1}</span>
-                                <span className='dotLabel'>{l}</span>
-                            </button>
-                        ))}
-                    </div>
-                )}
-                {step > 0 && step < 4 && (
-                    <button className='back' onClick={() => { setErr(''); setStep(s => s - 1) }}>→ חזרה</button>
-                )}
-            </header>
-
-            <main className={`body ${showPreview ? 'withSide' : 'noSide'}`} ref={stepRef}>
-                {showPreview && (
-                    <aside className='previewCol'>
-                        <BookPreview data={data} />
-                        <p className='previewHint'>הספר נבנה תוך כדי שכותבים</p>
-                    </aside>
-                )}
-
-                <section className='formCol' key={step}>
-                    {step === 0 && (
-                        <div className='hero'>
-                            {/* Eyebrow row — gold hairlines flanking the tagline, ported
-                                verbatim from the mobile create/index.tsx design. */}
-                            <div className='eyebrowRow'>
-                                <span className='eyebrowLine' />
-                                <span className='eyebrowText'>Wedding Tales — ספרי ברכות מאירועים אמיתיים</span>
-                                <span className='eyebrowLine' />
-                            </div>
-                            <p className='ornament'>— ✦ —</p>
-
-                            <h1 className='h1 heroH1'>
-                                <span className='h1LineA'>האורחים כותבים.</span>
-                                <span className='h1LineB'>אתם מקבלים ספר.</span>
-                            </h1>
-                            <p className='sub sub0'>עמוד ברכות לאורחים, ספר דיגיטלי חי — והכול מוכן בדקה אחת, בחינם.</p>
-                            <p className='sub0Ask'>איזה אירוע חוגגים?</p>
-
-                            <div className='typeGrid'>
-                                {PUBLIC_EVENT_TYPES.map((t, i) => {
-                                    const iconUrl = EVENT_PNG_ICON[t]
-                                    return (
-                                        <button
-                                            key={t}
-                                            className={`typeCard ${data.eventType === t ? 'sel' : ''}`}
-                                            style={{ animationDelay: `${0.08 + i * 0.07}s`, '--tA': ACCENTS[t].a, '--tB': ACCENTS[t].b }}
-                                            onClick={() => pickType(t)}
-                                        >
-                                            {/* Container_BG.png — the mobile stationery card art */}
-                                            <span className='typeCardBg' aria-hidden='true' />
-                                            <span className='typeMedal'>
-                                                {iconUrl
-                                                    ? <img src={iconUrl} alt='' className='typeIconPng' />
-                                                    : EVENT_TYPE_META[t].emoji}
-                                            </span>
-                                            <span className='typeLabel'>{EVENT_TYPE_META[t].label}</span>
-                                            <span className='typeBlurb'>{EVENT_TYPE_META[t].blurb}</span>
-                                        </button>
-                                    )
-                                })}
-                            </div>
-
-                            <CoversFan />
-
-                            {/* Trust row — 3 checkmark items with gold verticals between,
-                                same layout as the mobile hero. */}
-                            <div className='trustRow' aria-label='מה מקבלים'>
-                                {['אירוע ראשון במתנה', 'בלי כרטיסי אשראי', 'מוכן תוך דקה'].map((label, i) => (
-                                    <span key={label} className='trustGroup'>
-                                        {i > 0 && <span className='trustDivider' aria-hidden='true' />}
-                                        <span className='trustItem'>
-                                            <svg viewBox='0 0 24 24' width='14' height='14' fill='none' stroke='currentColor' strokeWidth='2' aria-hidden='true'>
-                                                <circle cx='12' cy='12' r='9' opacity='0.35' />
-                                                <path d='M8 12.5l3 3 5-6' strokeLinecap='round' strokeLinejoin='round' />
-                                            </svg>
-                                            <span>{label}</span>
-                                        </span>
-                                    </span>
-                                ))}
-                            </div>
-
-                            <Link href='/login' className='loginPill' aria-label='כניסה לחשבון'>
-                                כניסה לחשבון  ‹
-                            </Link>
-                        </div>
+                    {step === 1 ? (
+                        <button type='button' className='wtg-pill' onClick={() => { setErr(''); setStep(0) }}>→ חזרה</button>
+                    ) : (
+                        <Link href='/login' className='wtg-pill'>כניסה לחשבון</Link>
                     )}
+                </header>
 
-                    {step === 1 && meta && (
-                        <form className='card' onSubmit={submit} noValidate>
-                            <h1 className='h1'>{meta.emoji} למי הספר?</h1>
-
-                            {data.eventType === 'wedding' ? (
-                                <div className='row2'>
-                                    <label className='field'>
-                                        <span>שם הכלה</span>
-                                        <input
-                                            value={data.brideName}
-                                            onChange={e => setData(d => ({ ...d, brideName: e.target.value }))}
-                                            placeholder='שקד'
-                                            autoFocus
-                                            maxLength={40}
-                                        />
-                                        {fieldErrs.brideName && <em>{fieldErrs.brideName}</em>}
-                                    </label>
-                                    <span className={`amp ${bothNames ? 'ampOn' : ''}`}>&</span>
-                                    <label className='field'>
-                                        <span>שם החתן</span>
-                                        <input
-                                            value={data.groomName}
-                                            onChange={e => setData(d => ({ ...d, groomName: e.target.value }))}
-                                            placeholder='דור'
-                                            maxLength={40}
-                                        />
-                                        {fieldErrs.groomName && <em>{fieldErrs.groomName}</em>}
-                                    </label>
-                                </div>
-                            ) : (
-                                <div className='row2'>
-                                    <label className='field grow'>
-                                        <span>{data.eventType === 'birthday' ? 'שם בעל/ת השמחה' : 'שם החוגג/ת'}</span>
-                                        <input
-                                            value={data.celebrantName}
-                                            onChange={e => setData(d => ({ ...d, celebrantName: e.target.value }))}
-                                            placeholder={data.eventType === 'birthday' ? 'רות' : 'נועם'}
-                                            autoFocus
-                                            maxLength={40}
-                                        />
-                                        {fieldErrs.celebrantName && <em>{fieldErrs.celebrantName}</em>}
-                                    </label>
-                                </div>
-                            )}
-
-                            <label className='field'>
-                                <span>תמונה לכריכה <b className='opt'>(לא חובה — תשתלב במרכז הכריכה)</b></span>
-                                <div className='coverUp'>
-                                    {data.coverPhoto ? (
-                                        <>
-                                            <span className='coverThumb' style={{ backgroundImage: `url(${data.coverPhoto})` }} aria-hidden='true' />
-                                            <span className='coverTxt'>מהמם! התמונה תשתלב בפייד עדין — רואים בתצוגה 🙂</span>
-                                            <button type='button' className='coverBtn' onClick={() => setData(d => ({ ...d, coverPhoto: '' }))}>
-                                                הסרה
-                                            </button>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <span className='coverTxt'>
-                                                {coverBusy ? 'משלבים את התמונה…' : 'תמונה של החוגגים — נשלב אותה במרכז הכריכה'}
-                                            </span>
-                                            <label className='coverBtn'>
-                                                {coverBusy ? 'רגע…' : 'בחירת תמונה'}
-                                                <input type='file' accept='image/*' onChange={onCoverFile} hidden disabled={coverBusy} />
-                                            </label>
-                                        </>
-                                    )}
-                                </div>
-                            </label>
-
-                            {authReady && user ? (
-                                <div className='meBox'>
-                                    <p>מחוברים בתור <b dir='ltr'>{user.email}</b></p>
-                                    <button type='button' className='linkBtn' onClick={() => signOut(auth).then(() => setUser(null)).catch(() => {})}>
-                                        להשתמש בחשבון אחר
-                                    </button>
-                                </div>
-                            ) : (
-                                <>
-                                    <label className='field'>
-                                        <span>אימייל <b className='opt'>(לשם נשלח את הספר)</b></span>
-                                        <input
-                                            type='email'
-                                            dir='ltr'
-                                            value={account.email}
-                                            onChange={e => setAccount(a => ({ ...a, email: e.target.value }))}
-                                            placeholder='name@example.com'
-                                            autoComplete='email'
-                                        />
-                                    </label>
-                                    {askPassword && (
-                                        <label className='field'>
-                                            <span>סיסמה</span>
-                                            <div className='pwWrap'>
-                                                <input
-                                                    type={account.show ? 'text' : 'password'}
-                                                    dir='ltr'
-                                                    value={account.password}
-                                                    onChange={e => setAccount(a => ({ ...a, password: e.target.value }))}
-                                                    placeholder={account.mode === 'signup' ? 'לפחות 6 תווים' : '••••••••'}
-                                                    autoComplete={account.mode === 'signup' ? 'new-password' : 'current-password'}
-                                                />
-                                                <button type='button' className='pwEye' onClick={() => setAccount(a => ({ ...a, show: !a.show }))}>
-                                                    {account.show ? '🙈' : '👁️'}
-                                                </button>
-                                            </div>
-                                        </label>
-                                    )}
+                {step === 0 && (
+                    <>
+                        <p className='wtg-headline'>
+                            האורחים כותבים.<br />אתם מקבלים ספר.
+                            <small>עמוד ברכות לאורחים, ספר דיגיטלי חי, והכול מוכן בדקה אחת, בחינם.</small>
+                        </p>
+                        <section className='wtg-glass wtg-choose' onPointerMove={glow} aria-labelledby='wtg-ask'>
+                            <p className='wtg-lead'>האורחים כותבים. אתם מקבלים ספר.</p>
+                            <h1 id='wtg-ask'>איזה אירוע חוגגים?</h1>
+                            <div className='wtg-types' onPointerLeave={() => setPeek(null)}>
+                                {PUBLIC_EVENT_TYPES.map(t => (
                                     <button
                                         type='button'
-                                        className='linkBtn'
-                                        onClick={() => { setErr(''); setLinkSent(''); setAccount(a => ({ ...a, mode: a.mode === 'signup' ? 'login' : 'signup' })) }}
+                                        key={t}
+                                        className={`wtg-type ${data.eventType === t ? 'sel' : ''}`}
+                                        onClick={() => pickType(t)}
+                                        onPointerEnter={e => { if (e.pointerType === 'mouse') setPeek(t) }}
+                                        onFocus={() => setPeek(t)}
                                     >
-                                        {account.mode === 'signup' ? 'כבר יש לכם סיסמה? התחברו' : 'פתיחה חדשה, בלי סיסמה'}
+                                        {EVENT_PNG_ICON[t]
+                                            ? <img src={EVENT_PNG_ICON[t]} alt='' />
+                                            : <i>{EVENT_TYPE_META[t].emoji}</i>}
+                                        <span>{EVENT_TYPE_META[t].label}</span>
                                     </button>
-                                </>
-                            )}
-
-                            {err && <div className='errBox'>{err}</div>}
-                            {linkSent && (
-                                <div className='meBox' role='status'>
-                                    <p>כבר יש חשבון עם <b dir='ltr'>{linkSent}</b>. שלחנו לשם קישור כניסה, לוחצים עליו ונכנסים.</p>
-                                </div>
-                            )}
-
-                            {Array.isArray(myEvents) && myEvents.length > 0 && (
-                                <div className='mineBox'>
-                                    <b className='mineTitle'>האירועים שכבר בחשבון שלכם</b>
-                                    {myEvents.map(w => (
-                                        <div className='mineRow' key={w.id}>
-                                            <div className='mineInfo'>
-                                                <b>{weddingTitle(w)}</b>
-                                                <span>{EVENT_TYPE_META[w.eventType]?.label || 'אירוע'}{w.weddingDate ? ` · ${prettyDate(typeof w.weddingDate === 'string' ? w.weddingDate : '')}` : ''}</span>
-                                            </div>
-                                            {!inApp && <a className='mineGo' href={`/wedding/${w.id}/portal`}>כניסה ←</a>}
-                                        </div>
-                                    ))}
-                                    {inApp ? (
-                                        <button type='button' className='cta' onClick={notifyApp}>
-                                            ממשיכים באפליקציה — האירועים שם ←
-                                        </button>
-                                    ) : (
-                                        <Link className='mineAll' href='/my'>לניהול כל האירועים שלי</Link>
-                                    )}
-                                </div>
-                            )}
-
-                            <button className='cta big' type='submit' disabled={busy || coverBusy}>
-                                {busy ? 'פותחים את הספר…' : 'פותחים את הספר בחינם 🎉'}
-                            </button>
-                            <p className='trust'>✓ חינם&nbsp;&nbsp;·&nbsp;&nbsp;✓ בלי כרטיס אשראי</p>
-                        </form>
-                    )}
-
-                    {step === 4 && created && (
-                        <div className='card doneCard'>
-                            <Confetti />
-                            <h1 className='h1'>🎉 הספר של {doneTitle} פתוח</h1>
-                            <p className='sub'>כותבים עכשיו את הברכה הראשונה ורואים איך נראה עמוד. אחר כך שולחים לכולם.</p>
-
-                            <a
-                                className='cta big firstBlessing'
-                                href={created.links?.guest}
-                                target='_blank'
-                                rel='noopener noreferrer'
-                            >
-                                ✍️ כתבו את הברכה הראשונה
-                            </a>
-
-                            <a
-                                className='waBig'
-                                href={`https://wa.me/?text=${encodeURIComponent('כותבים ברכה לספר של ' + doneTitle + '? 💛 ' + (created.links?.guest || ''))}`}
-                                target='_blank'
-                                rel='noopener noreferrer'
-                                onClick={() => logEvent(created.weddingId, 'link_shared')}
-                            >
-                                שולחים לכולם בוואטסאפ 💬
-                            </a>
-
-                            <div className='linkRow'>
-                                <div>
-                                    <b>🔗 הקישור לאורחים</b>
-                                    <span dir='ltr'>{created.links?.guest}</span>
-                                </div>
-                                <button onClick={() => copy('guest', created.links?.guest)}>{copied === 'guest' ? 'הועתק ✓' : 'העתקה'}</button>
+                                ))}
                             </div>
+                            <ul className='wtg-trust' aria-label='מה מקבלים'>
+                                <li>אירוע ראשון במתנה</li>
+                                <li>בלי כרטיסי אשראי</li>
+                                <li>מוכן תוך דקה</li>
+                            </ul>
+                            <p className='wtg-note'>ספר מודפס בכריכה קשה: {PRINT_PRICE} ₪, רק אם תרצו</p>
+                        </section>
+                    </>
+                )}
 
-                            {inApp ? (
-                                <button className='cta big' onClick={notifyApp}>
-                                    ממשיכים באפליקציה ←
+                {(step === 1 || (step === 4 && !formGone)) && meta && (
+                    <form className={`wtg-glass wtg-panel ${step === 4 ? 'is-leaving' : ''}`} onSubmit={submit} onPointerMove={glow} noValidate>
+                        <div className='wtg-segment' role='radiogroup' aria-label='סוג האירוע'>
+                            <span className='wtg-drop' style={{ '--i': typeIndex }} aria-hidden='true'><b key={typeIndex} /></span>
+                            {PUBLIC_EVENT_TYPES.map(t => (
+                                <button
+                                    type='button'
+                                    role='radio'
+                                    aria-checked={data.eventType === t}
+                                    key={t}
+                                    onClick={() => { setData(d => ({ ...d, eventType: t })); setFieldErrs({}) }}
+                                >
+                                    {EVENT_TYPE_META[t].label}
                                 </button>
-                            ) : (
-                                <>
-                                    <div className='rowBtns'>
-                                        <a className='ghost half' href={created.links?.book} target='_blank' rel='noopener noreferrer'>
-                                            📖 הציצו בספר
-                                        </a>
-                                        <button className='cta half' onClick={() => router.push(`/wedding/${created.weddingId}/portal`)}>
-                                            לניהול האירוע ←
-                                        </button>
-                                    </div>
-                                    <Link className='myLink' href='/my'>לכל האירועים שלי</Link>
-                                </>
-                            )}
-
-                            <p className='quietUp'>
-                                רוצים אותו מודפס, בכריכה קשה עד הבית? {PRINT_PRICE} ₪.{' '}
-                                <a href={PAY_LINK_BASIS || printRequestLink(doneTitle)} target='_blank' rel='noopener noreferrer'>דברו איתנו</a>
-                            </p>
+                            ))}
                         </div>
-                    )}
-                </section>
-            </main>
 
-            <style jsx>{`
-                .firstBlessing { display: block; text-align: center; text-decoration: none; margin-bottom: 10px; }
-                .wiz {
-                    height: 100dvh; position: relative; overflow: hidden;
-                    display: flex; flex-direction: column;
-                    background:
-                        radial-gradient(900px 500px at 85% -80px, var(--accSoft), transparent 60%),
-                        radial-gradient(700px 420px at -60px 105%, rgba(201, 164, 78, 0.1), transparent 60%),
-                        linear-gradient(180deg, #fdfaf2 0%, #faf5e9 55%, #f6efdf 100%);
-                    color: #241c10;
-                    font-family: var(--font-assistant), 'Assistant', 'Heebo', system-ui, sans-serif;
-                    transition: background 0.6s ease;
-                }
-                /* bg_app.png — the mobile Page1 stationery photo, fixed
-                   underneath everything. The veil above softens it to
-                   the same warmth the mobile app renders on top of the
-                   ImageBackground. */
-                .pageBg {
-                    position: fixed; inset: 0; z-index: 0; pointer-events: none;
-                    background: #fdfaf2 url('/start-assets/bg_app.jpg') center/cover no-repeat;
-                    opacity: 0.9;
-                }
-                .pageVeil {
-                    position: fixed; inset: 0; z-index: 0; pointer-events: none;
-                    background: linear-gradient(180deg, rgba(253,250,242,0.35) 0%, rgba(253,250,242,0.5) 60%, rgba(246,239,223,0.65) 100%);
-                }
-                .monoWrap { display: inline-flex; align-items: center; justify-content: center; margin-inline-end: 6px; }
-                .logoLink { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
-                .orb { position: absolute; border-radius: 50%; filter: blur(70px); pointer-events: none; transition: background 0.6s ease; }
-                .orbA { width: 340px; height: 340px; background: var(--accSoft); top: -120px; inset-inline-start: -80px; }
-                .orbB { width: 420px; height: 420px; background: rgba(233, 163, 176, 0.1); bottom: -180px; inset-inline-end: -120px; }
-                .spark { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--accB); opacity: 0.4; pointer-events: none; animation: sparkFloat 7s ease-in-out infinite; }
-                .s1 { top: 18%; inset-inline-start: 8%; animation-delay: 0s; }
-                .s2 { top: 32%; inset-inline-end: 12%; animation-delay: 1.4s; width: 4px; height: 4px; }
-                .s3 { top: 64%; inset-inline-start: 16%; animation-delay: 2.8s; width: 3px; height: 3px; }
-                .s4 { top: 76%; inset-inline-end: 22%; animation-delay: 2s; }
-                .s5 { top: 48%; inset-inline-start: 46%; animation-delay: 3.6s; width: 3px; height: 3px; }
-                @keyframes sparkFloat { 0%, 100% { translate: 0 0; opacity: 0.25; } 50% { translate: 0 -16px; opacity: 0.55; } }
+                        <h1>למי הספר?</h1>
 
-                .top {
-                    position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center;
-                    gap: 14px; padding: 22px 18px 6px;
-                }
-                .logo { height: 44px; width: auto; }
-                .back {
-                    position: absolute; inset-inline-start: 18px; top: 26px; background: none; border: 0;
-                    color: #8a6f45; font-size: 14px; cursor: pointer; padding: 8px; border-radius: 10px;
-                    transition: background 0.15s ease;
-                }
-                .back:hover { background: rgba(201, 164, 78, 0.12); }
-                .steps { position: relative; display: flex; gap: 22px; padding: 8px 4px 4px; }
-                .stepDot {
-                    position: relative;
-                    display: flex; flex-direction: column; align-items: center; gap: 6px; width: 74px;
-                    background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit;
-                }
-                .stepDot:disabled { cursor: default; }
-                /* connector between each pair of dots — sits UNDER the circles */
-                .stepDot + .stepDot::before,
-                .stepDot + .stepDot::after {
-                    content: ''; position: absolute; top: 17px; inset-inline-end: calc(50% + 17px);
-                    width: 62px; height: 3px; border-radius: 3px;
-                }
-                .stepDot + .stepDot::before { background: rgba(170, 136, 64, 0.18); }
-                .stepDot + .stepDot::after {
-                    background: linear-gradient(90deg, var(--accB), var(--acc));
-                    transform: scaleX(0); transform-origin: 100% 50%;
-                    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-                }
-                .stepDot.cur + .stepDot::after { transform: scaleX(0); }
-                .stepDot.cur::after, .stepDot.done::after { transform: scaleX(1); }
-                .dot {
-                    position: relative; z-index: 2;
-                    width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
-                    font-size: 15px; font-weight: 800; line-height: 1; color: #8a6f45;
-                    background: #fff; border: 2px solid rgba(170, 136, 64, 0.35);
-                    box-shadow: 0 3px 8px -4px rgba(60, 44, 20, 0.3);
-                    transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-                }
-                .stepDot:not(:disabled):hover .dot { transform: scale(1.06); border-color: var(--acc); }
-                .stepDot.cur .dot { background: linear-gradient(180deg, var(--accB), var(--acc)); color: #fff; border-color: transparent; box-shadow: 0 8px 18px -7px var(--acc); transform: scale(1.1); }
-                .stepDot.done .dot { background: var(--accSoft); color: var(--acc); border-color: transparent; }
-                .stepDot:disabled .dot { opacity: 0.55; box-shadow: none; }
-                .dotLabel { position: relative; z-index: 2; font-size: 11.5px; color: #8a6f45; font-weight: 600; white-space: nowrap; }
-                .stepDot.cur .dotLabel { color: #5c451f; font-weight: 800; }
-                .stepDot:disabled .dotLabel { opacity: 0.55; }
+                        {data.eventType === 'wedding' ? (
+                            <div className='wtg-two'>
+                                <label className='wtg-field'>
+                                    <span>שם הכלה</span>
+                                    <input
+                                        ref={nameRef}
+                                        {...nameFocus}
+                                        value={data.brideName}
+                                        onChange={e => setData(d => ({ ...d, brideName: e.target.value }))}
+                                        placeholder='שקד'
+                                        maxLength={40}
+                                        aria-invalid={!!fieldErrs.brideName}
+                                    />
+                                    {fieldErrs.brideName && <em role='alert'>{fieldErrs.brideName}</em>}
+                                </label>
+                                <label className='wtg-field'>
+                                    <span>שם החתן</span>
+                                    <input
+                                        {...nameFocus}
+                                        value={data.groomName}
+                                        onChange={e => setData(d => ({ ...d, groomName: e.target.value }))}
+                                        placeholder='דור'
+                                        maxLength={40}
+                                        aria-invalid={!!fieldErrs.groomName}
+                                    />
+                                    {fieldErrs.groomName && <em role='alert'>{fieldErrs.groomName}</em>}
+                                </label>
+                            </div>
+                        ) : (
+                            <label className='wtg-field'>
+                                <span>{data.eventType === 'birthday' ? 'שם בעל/ת השמחה' : 'שם החוגג/ת'}</span>
+                                <input
+                                    ref={nameRef}
+                                    {...nameFocus}
+                                    value={data.celebrantName}
+                                    onChange={e => setData(d => ({ ...d, celebrantName: e.target.value }))}
+                                    placeholder={data.eventType === 'birthday' ? 'רות' : 'נועם'}
+                                    maxLength={40}
+                                    aria-invalid={!!fieldErrs.celebrantName}
+                                />
+                                {fieldErrs.celebrantName && <em role='alert'>{fieldErrs.celebrantName}</em>}
+                            </label>
+                        )}
 
-                .body {
-                    position: relative; z-index: 2; display: grid; grid-template-columns: 1fr;
-                    gap: 10px; max-width: 1040px; margin: 0 auto; padding: 6px 18px 12px;
-                    flex: 1 1 auto; min-height: 0; width: 100%; box-sizing: border-box;
-                    overflow-y: auto;
-                }
-                /* Keep the wizard column laid out even when it flexes short. */
-                .formCol { min-height: 0; }
-                .previewCol { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 8px; }
-                .previewHint { font-size: 12.5px; color: #8a6f45; margin: 0; }
-                .formCol { animation: stepIn 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
-                @keyframes stepIn { from { opacity: 0; transform: translateY(18px) scale(0.99); } to { opacity: 1; transform: none; } }
+                        <div className='wtg-photoRow'>
+                            <div className='wtg-looks' role='radiogroup' aria-label='עיצוב הכריכה'>
+                                {COVER_STYLES.map(s => (
+                                    <button
+                                        type='button'
+                                        role='radio'
+                                        key={s}
+                                        aria-label={COVER_STYLE_LABEL[s]}
+                                        aria-checked={shownStyle === s}
+                                        disabled={s === 'island' && !!data.coverPhoto}
+                                        style={{ backgroundImage: `url(${s === 'island' ? ISLAND.texture : `/covers/named/${data.eventType}.webp`})` }}
+                                        onClick={() => setData(d => ({ ...d, coverStyle: s }))}
+                                    />
+                                ))}
+                            </div>
+                            <span className='txt'>
+                                <b>הכריכה</b>
+                                {coverBusy ? 'משלבים את התמונה…' : data.coverPhoto ? 'קלאסית, עם תמונה' : COVER_STYLE_LABEL[shownStyle]}
+                            </span>
+                            {data.coverPhoto ? (
+                                <button type='button' className='wtg-mini' onClick={() => setData(d => ({ ...d, coverPhoto: '' }))}>הסרת תמונה</button>
+                            ) : (
+                                <label className='wtg-mini'>
+                                    {coverBusy ? 'רגע…' : 'הוספת תמונה'}
+                                    <input type='file' accept='image/*' onChange={onCoverFile} className='wtg-file' disabled={coverBusy} />
+                                </label>
+                            )}
+                        </div>
 
-                @media (min-width: 920px) {
-                    .body.withSide { grid-template-columns: 1fr 380px; gap: 40px; padding-top: 26px; align-items: start; }
-                    .body.noSide { max-width: 760px; padding-top: 18px; }
-                    .previewCol { order: 2; position: sticky; top: 96px; }
-                    .formCol { order: 1; }
-                }
-                /* On a phone the form is the point: the cover stays a small preview above it. */
-                @media (max-width: 919px) {
-                    .previewCol { padding-top: 0; }
-                    .previewCol :global(.bpBook) { width: 124px; }
-                    .previewCol :global(.bpShadow) { width: 100px; height: 10px; }
-                    .previewCol :global(.bpInner) { gap: 4px; padding: 10px 8px; }
-                    .previewCol :global(.bpTitle) { font-size: 17px; }
-                    .previewCol :global(.bpKicker), .previewCol :global(.bpDate), .previewHint { display: none; }
-                }
+                        {/* signing up signs them in half way through: the form must not change under them */}
+                        {authReady && user && !((busy || step === 4) && account.email) ? (
+                            <div className='wtg-box'>
+                                <p>מחוברים בתור <b dir='ltr'>{user.email}</b></p>
+                                <button type='button' className='wtg-link' onClick={() => signOut(auth).then(() => setUser(null)).catch(() => {})}>
+                                    להשתמש בחשבון אחר
+                                </button>
+                            </div>
+                        ) : (
+                            <>
+                                <label className='wtg-field'>
+                                    <span>אימייל <i>(לשם נשלח את הספר)</i></span>
+                                    <input
+                                        type='email'
+                                        dir='ltr'
+                                        value={account.email}
+                                        onChange={e => setAccount(a => ({ ...a, email: e.target.value }))}
+                                        placeholder='name@example.com'
+                                        autoComplete='email'
+                                    />
+                                </label>
+                                {askPassword && (
+                                    <label className='wtg-field'>
+                                        <span>סיסמה</span>
+                                        <div className='wtg-pw'>
+                                            <input
+                                                type={account.show ? 'text' : 'password'}
+                                                dir='ltr'
+                                                value={account.password}
+                                                onChange={e => setAccount(a => ({ ...a, password: e.target.value }))}
+                                                placeholder={account.mode === 'signup' ? 'לפחות 6 תווים' : '••••••••'}
+                                                autoComplete={account.mode === 'signup' ? 'new-password' : 'current-password'}
+                                            />
+                                            <button type='button' onClick={() => setAccount(a => ({ ...a, show: !a.show }))}>
+                                                {account.show ? 'הסתרה' : 'הצגה'}
+                                            </button>
+                                        </div>
+                                    </label>
+                                )}
+                            </>
+                        )}
 
-                .card {
-                    background: rgba(255, 255, 255, 0.84); backdrop-filter: blur(12px);
-                    border: 1px solid rgba(201, 164, 78, 0.25); border-radius: 24px;
-                    padding: 26px 22px 24px; box-shadow: 0 24px 60px -34px rgba(60, 44, 20, 0.4);
-                    display: flex; flex-direction: column; gap: 16px;
-                    position: relative;
-                }
-                .card > * { animation: riseIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
-                .card > *:nth-child(1) { animation-delay: 0.03s; }
-                .card > *:nth-child(2) { animation-delay: 0.08s; }
-                .card > *:nth-child(3) { animation-delay: 0.13s; }
-                .card > *:nth-child(4) { animation-delay: 0.18s; }
-                .card > *:nth-child(5) { animation-delay: 0.23s; }
-                .card > *:nth-child(6) { animation-delay: 0.28s; }
-                .card > *:nth-child(7) { animation-delay: 0.33s; }
-                .card > *:nth-child(8) { animation-delay: 0.38s; }
-                @keyframes riseIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+                        {err && <div className='wtg-box is-error' role='alert'>{err}</div>}
+                        {linkSent && (
+                            <div className='wtg-box' role='status'>
+                                <p>כבר יש חשבון עם <b dir='ltr'>{linkSent}</b>. שלחנו לשם קישור כניסה, לוחצים עליו ונכנסים.</p>
+                            </div>
+                        )}
 
-                /* Step 0 hero — no card wrapper, sits directly on the
-                   bg_app photo, matching the mobile create screen where
-                   hero0 is a flex column on the ImageBackground. Tight
-                   spacing so the whole flow fits on one mobile screen
-                   like the mobile app does. */
-                .hero {
-                    text-align: center;
-                    display: flex; flex-direction: column; align-items: stretch;
-                    gap: 10px; padding: 0 4px;
-                    background: transparent; border: 0; box-shadow: none;
-                    animation: none;
-                }
-                .hero > * { animation: none; }
-                .hero :global(.fan) { margin-top: -6px; height: 118px; }
-                .hero :global(.fan .fanImg) { width: 78px; }
+                        {Array.isArray(myEvents) && myEvents.length > 0 && (
+                            <div className='wtg-box wtg-mine'>
+                                <b>האירועים שכבר בחשבון שלכם</b>
+                                {myEvents.map(w => (
+                                    <div className='row' key={w.id}>
+                                        <div>
+                                            <b>{weddingTitle(w)}</b>
+                                            <span>{EVENT_TYPE_META[w.eventType]?.label || 'אירוע'}{w.weddingDate ? ` · ${prettyDate(typeof w.weddingDate === 'string' ? w.weddingDate : '')}` : ''}</span>
+                                        </div>
+                                        {!inApp && <a className='wtg-mini' href={`/wedding/${w.id}/portal`}>כניסה ←</a>}
+                                    </div>
+                                ))}
+                                {inApp ? (
+                                    <button type='button' className='wtg-cta' onClick={notifyApp}>
+                                        ממשיכים באפליקציה, האירועים שם ←
+                                    </button>
+                                ) : (
+                                    <Link className='wtg-link' href='/my'>לניהול כל האירועים שלי</Link>
+                                )}
+                            </div>
+                        )}
 
-                /* Short-viewport progressive shrink so the wizard always
-                   fits within one screen — matches the "no vertical scroll"
-                   look of the mobile create flow. Rules stack from tallest
-                   to shortest so the tighter rule wins. */
-                @media (max-height: 820px) {
-                    .hero { gap: 8px; }
-                    .heroH1 { gap: 2px; }
-                    .heroH1 .h1LineA, .heroH1 .h1LineB { font-size: clamp(22px, 4.2vw, 28px); line-height: 1.2; }
-                    .sub0 { font-size: 13.5px; margin-top: 4px; }
-                    .typeMedal { width: 66px; height: 66px; }
-                    .typeCard { padding: 12px 8px 10px; gap: 4px; }
-                    .typeLabel { font-size: 14.5px; }
-                    .typeBlurb { font-size: 11px; }
-                    .hero :global(.fan) { height: 100px; }
-                    .hero :global(.fan .fanImg) { width: 68px; }
-                    .loginPill { padding: 12px 22px; font-size: 14.5px; }
-                }
-                @media (max-height: 720px) {
-                    .eyebrowRow, .ornament { display: none; }
-                    .heroH1 .h1LineA, .heroH1 .h1LineB { font-size: clamp(20px, 3.6vw, 24px); }
-                    .typeMedal { width: 54px; height: 54px; }
-                    .typeCard { padding: 10px 6px 8px; }
-                    .typeBlurb { display: none; }
-                    .hero :global(.fan) { height: 82px; margin-top: -10px; }
-                    .hero :global(.fan .fanImg) { width: 58px; }
-                    .fanCaption, .hero :global(.fanCaption) { font-size: 10px; }
-                    .top { padding: 12px 18px 4px; }
-                }
-                @media (max-height: 640px) {
-                    .hero :global(.fan) { display: none; }
-                    .sub0Ask { display: none; }
-                }
-                .overline { margin: 0; font-size: 11.5px; letter-spacing: 0.16em; color: var(--acc); font-weight: 700; }
-                .h1 { margin: 0; font-size: clamp(23px, 4.8vw, 32px); font-weight: 800; letter-spacing: -0.01em; line-height: 1.3; }
-                .hero .h1 em {
-                    font-style: normal;
-                    background: linear-gradient(92deg, var(--acc), var(--accB) 55%, var(--acc));
-                    -webkit-background-clip: text; background-clip: text; color: transparent;
-                }
-                .sub { margin: -6px 0 2px; font-size: 14.5px; line-height: 1.7; color: #6d5a3d; }
+                        <button className='wtg-cta' type='submit' disabled={busy || coverBusy} aria-busy={busy}>
+                            {busy || step === 4 ? 'פותחים את הספר…' : 'פותחים את הספר בחינם'}
+                        </button>
+                        {!(authReady && user) && (
+                            <button
+                                type='button'
+                                className='wtg-link'
+                                onClick={() => { setErr(''); setLinkSent(''); setAccount(a => ({ ...a, mode: a.mode === 'signup' ? 'login' : 'signup' })) }}
+                            >
+                                {account.mode === 'signup' ? 'כבר יש לכם סיסמה? התחברו' : 'פתיחה חדשה, בלי סיסמה'}
+                            </button>
+                        )}
+                        <p className='wtg-note'>חינם · בלי כרטיס אשראי</p>
+                    </form>
+                )}
 
-                /* Hero (Step 0) — mobile create/index.tsx design port. */
-                .eyebrowRow { display: flex; align-items: center; justify-content: center; gap: 10px; margin: -4px 0 0; }
-                .eyebrowLine { width: 26px; height: 1px; background: rgba(170, 136, 64, 0.55); }
-                .eyebrowText { font-size: 11.5px; font-weight: 600; color: #8a6f45; letter-spacing: 0.01em; }
-                .ornament { margin: 4px 0 6px; font-size: 10px; color: #b8893d; letter-spacing: 0.16em; text-align: center; }
-                .heroH1 { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
-                .heroH1 .h1LineA { color: #3b2a14; }
-                .heroH1 .h1LineB {
-                    background: linear-gradient(92deg, var(--acc), var(--accB) 55%, var(--acc));
-                    -webkit-background-clip: text; background-clip: text; color: transparent;
-                }
-                .sub0 { margin: 6px auto 0; max-width: 440px; padding-inline: 6px; }
-                .sub0Ask { margin: 2px 0 0; font-size: 13.5px; font-weight: 700; color: #5f4f33; }
+                {step === 4 && created && formGone && (
+                    <section className='wtg-glass wtg-panel wtg-done' onPointerMove={glow}>
+                        <h1>הספר של {doneTitle} פתוח</h1>
+                        <p className='wtg-sub'>כותבים עכשיו את הברכה הראשונה ורואים איך נראה עמוד. אחר כך שולחים לכולם.</p>
 
-                /* Trust row — 3 checkmark items separated by gold verticals. */
-                .trustRow { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; color: #5f4f33; }
-                .trustGroup { display: inline-flex; align-items: center; gap: 10px; }
-                .trustItem { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
-                .trustItem svg { color: var(--acc); flex-shrink: 0; }
-                .trustDivider { width: 1px; height: 14px; background: rgba(170, 136, 64, 0.35); }
+                        <a className='wtg-cta' href={created.links?.guest} target='_blank' rel='noopener noreferrer'>
+                            כתבו את הברכה הראשונה
+                        </a>
+                        <a
+                            className='wtg-cta is-wa'
+                            href={`https://wa.me/?text=${encodeURIComponent('כותבים ברכה לספר של ' + doneTitle + '? 💛 ' + (created.links?.guest || ''))}`}
+                            target='_blank'
+                            rel='noopener noreferrer'
+                            onClick={() => logEvent(created.weddingId, 'link_shared')}
+                        >
+                            שולחים לכולם בוואטסאפ
+                        </a>
 
-                /* Gradient pill "כניסה לחשבון" — the mobile loginCta. */
-                .loginPill {
-                    align-self: center; margin-top: 4px; padding: 14px 26px; border-radius: 999px;
-                    background: linear-gradient(180deg, var(--accB), var(--acc));
-                    color: #fff; font-weight: 700; font-size: 15.5px; letter-spacing: 0.2px;
-                    text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.55);
-                    box-shadow: 0 12px 28px -12px var(--acc), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-                    transition: transform 0.15s ease, box-shadow 0.2s ease;
-                }
-                .loginPill:hover { transform: translateY(-2px); box-shadow: 0 16px 32px -12px var(--acc), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
-                .loginPill:active { transform: scale(0.97); }
+                        <div className='wtg-linkRow'>
+                            <div>
+                                <b>הקישור לאורחים</b>
+                                <span dir='ltr'>{created.links?.guest}</span>
+                            </div>
+                            <button type='button' className={`wtg-mini ${copied === 'guest' ? 'is-done' : ''}`} onClick={() => copy('guest', created.links?.guest)}>
+                                {copied === 'guest' ? 'הועתק ✓' : 'העתקה'}
+                            </button>
+                        </div>
 
-                .typeGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-                @media (min-width: 640px) { .typeGrid { grid-template-columns: repeat(4, 1fr); } }
-                .typeCard {
-                    display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center;
-                    padding: 18px 10px 14px; border-radius: 18px; cursor: pointer;
-                    background: #fff; border: 1.5px solid rgba(201, 164, 78, 0.22);
-                    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease;
-                    animation: riseIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
-                }
-                .typeCard:hover { transform: translateY(-4px) rotate(-0.5deg); box-shadow: 0 16px 32px -18px rgba(60, 44, 20, 0.45); border-color: var(--tA); }
-                .typeCard:active { transform: scale(0.97); }
-                .typeCard.sel { border-color: var(--tA); background: linear-gradient(180deg, #fffdf6, #fbf3e2); transform: translateY(-4px) scale(1.03); box-shadow: 0 18px 34px -18px var(--tA); }
-                .typeMedal {
-                    width: 82px; height: 82px; display: grid; place-items: center;
-                    transition: transform 0.2s ease;
-                    position: relative; z-index: 1;
-                }
-                .typeIconPng {
-                    width: 100%; height: 100%; object-fit: contain;
-                    filter: drop-shadow(0 6px 12px rgba(184, 137, 61, 0.35));
-                }
-                /* Container_BG.png — the mobile stationery card art, sits
-                   behind each tile's content as a texture layer. */
-                .typeCardBg {
-                    position: absolute; inset: 0; z-index: 0; border-radius: 18px;
-                    background: url('/start-assets/Container_BG.png') center/100% 100% no-repeat;
-                    opacity: 0.85; pointer-events: none;
-                }
-                .typeLabel, .typeBlurb { position: relative; z-index: 1; }
-                .typeCard { position: relative; overflow: hidden; }
+                        {inApp ? (
+                            <button type='button' className='wtg-cta' onClick={notifyApp}>ממשיכים באפליקציה ←</button>
+                        ) : (
+                            <>
+                                <div className='wtg-two'>
+                                    <a className='wtg-ghost' href={created.links?.book} target='_blank' rel='noopener noreferrer'>הציצו בספר</a>
+                                    <button type='button' className='wtg-ghost' onClick={() => router.push(`/wedding/${created.weddingId}/portal`)}>לניהול האירוע ←</button>
+                                </div>
+                                <Link className='wtg-link' href='/my'>לכל האירועים שלי</Link>
+                            </>
+                        )}
 
-                /* Fan stage — the OpenBook illustration sits behind the covers
-                   fan, exactly like the mobile Page1 layout. */
-                .fanStage {
-                    position: relative;
-                    display: flex; flex-direction: column; align-items: center; justify-content: center;
-                    padding: 12px 0 4px;
-                }
-                .openBook {
-                    position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
-                    opacity: 0.85; pointer-events: none; z-index: 0;
-                }
-                .fanStage :global(.fan) { position: relative; z-index: 1; }
-                .typeCard:hover .typeMedal { transform: scale(1.08) rotate(6deg); }
-                .typeCard.sel .typeMedal { animation: medalPop 0.4s cubic-bezier(0.22, 1.6, 0.36, 1); }
-                @keyframes medalPop { 50% { transform: scale(1.22); } }
-                .typeLabel { font-size: 15.5px; font-weight: 800; }
-                .typeBlurb { font-size: 11.5px; color: #8a6f45; line-height: 1.5; }
-                .loginLine { margin: 0; text-align: center; font-size: 13px; color: #8a6f45; }
-                .loginLine :global(a) { color: var(--acc); font-weight: 700; }
-
-                .row2 { display: flex; gap: 10px; align-items: flex-start; }
-                .amp { font-size: 22px; color: var(--acc); font-weight: 700; padding-top: 34px; transition: transform 0.2s ease; }
-                .amp.ampOn { animation: ampPop 0.5s cubic-bezier(0.22, 1.6, 0.36, 1); }
-                @keyframes ampPop { 40% { transform: scale(1.5) rotate(8deg); } }
-                .field { display: flex; flex-direction: column; gap: 6px; flex: 1; }
-                .field.grow { flex: 2; }
-                .ageField { max-width: 130px; }
-                .field > span { font-size: 13.5px; font-weight: 700; color: #4c3b21; }
-                .opt { font-weight: 400; color: #9a8665; }
-                .field input {
-                    box-sizing: border-box; max-width: 100%; min-width: 0;
-                    border: 1.5px solid rgba(170, 136, 64, 0.28); background: #fff; border-radius: 13px;
-                    padding: 12px 14px; font-size: 16px; color: #241c10; outline: none; width: 100%;
-                    transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-                    font-family: inherit;
-                }
-                .field input:focus { border-color: var(--acc); box-shadow: 0 0 0 4px var(--accSoft); transform: translateY(-1px); }
-                .field em { font-style: normal; font-size: 12px; color: #a02c2c; animation: errShake 0.4s ease; }
-                .field input[type='date'] {
-                    appearance: none; -webkit-appearance: none; display: block;
-                    width: 100%; max-width: 100%; min-width: 0; min-height: 49px;
-                    direction: ltr; text-align: right; font-size: 15px;
-                }
-                .field input[type='date']::-webkit-date-and-time-value { text-align: right; }
-
-                .presetGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
-                .skel {
-                    aspect-ratio: 3 / 4.4; border-radius: 15px;
-                    background: linear-gradient(100deg, #f3ead6 40%, #faf5e9 50%, #f3ead6 60%);
-                    background-size: 220% 100%;
-                    animation: shimmer 1.3s ease-in-out infinite;
-                }
-                @keyframes shimmer { from { background-position: 130% 0; } to { background-position: -30% 0; } }
-                .presetCard {
-                    position: relative;
-                    display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 8px 10px;
-                    background: #fff; border: 1.5px solid rgba(201, 164, 78, 0.2); border-radius: 15px; cursor: pointer;
-                    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.16s ease;
-                }
-                .presetCard:hover { transform: translateY(-4px); box-shadow: 0 14px 28px -16px rgba(60, 44, 20, 0.45); }
-                .presetCard:active { transform: scale(0.97); }
-                .presetCard.sel { border-color: var(--acc); box-shadow: 0 14px 30px -14px var(--acc); transform: translateY(-4px); }
-                .pBadge {
-                    position: absolute; top: -8px; inset-inline-start: -8px; z-index: 2;
-                    width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
-                    background: linear-gradient(180deg, var(--accB), var(--acc)); color: #fff; font-weight: 800; font-size: 13px;
-                    box-shadow: 0 6px 12px -5px var(--acc);
-                    animation: badgePop 0.35s cubic-bezier(0.22, 1.6, 0.36, 1);
-                }
-                @keyframes badgePop { from { transform: scale(0); } }
-                .pSwatch {
-                    position: relative; width: 100%; aspect-ratio: 3/3.6; border-radius: 10px; overflow: hidden;
-                    display: grid; place-items: center; border: 1px solid rgba(60, 44, 20, 0.1);
-                }
-                .pSwatch img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.55; }
-                .pSwatch b { position: relative; font-size: 30px; color: #332612; font-weight: 700; }
-                .pName { font-size: 12.5px; font-weight: 700; color: #4c3b21; }
-                .pTag { font-size: 10.5px; color: #9a8665; }
-
-                .meBox { background: #fffdf6; border: 1px solid rgba(201, 164, 78, 0.3); border-radius: 14px; padding: 14px 16px; font-size: 14.5px; }
-                .meBox p { margin: 0 0 6px; }
-                .linkBtn { background: none; border: 0; color: var(--acc); font-weight: 700; font-size: 13.5px; cursor: pointer; padding: 2px 0; text-align: right; font-family: inherit; }
-                .pwWrap { position: relative; }
-                .pwWrap input { padding-inline-end: 44px; }
-                .pwEye { position: absolute; inset-inline-end: 8px; top: 50%; transform: translateY(-50%); background: none; border: 0; font-size: 17px; cursor: pointer; }
-
-                .errBox {
-                    background: rgba(196, 59, 59, 0.08); border: 1px solid rgba(196, 59, 59, 0.25);
-                    color: #8f2626; border-radius: 12px; padding: 11px 14px; font-size: 13.5px; line-height: 1.6;
-                    animation: errShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
-                }
-                @keyframes errShake {
-                    10%, 90% { transform: translateX(-1px); }
-                    20%, 80% { transform: translateX(2px); }
-                    30%, 50%, 70% { transform: translateX(-3px); }
-                    40%, 60% { transform: translateX(3px); }
-                }
-
-                .mineBox {
-                    background: #fffdf6; border: 1px solid rgba(201, 164, 78, 0.35); border-radius: 16px;
-                    padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; text-align: right;
-                    animation: riseIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
-                }
-                .mineTitle { font-size: 13.5px; color: #4c3b21; }
-                .mineRow {
-                    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-                    background: #fff; border: 1px solid rgba(201, 164, 78, 0.22); border-radius: 12px; padding: 10px 13px;
-                }
-                .mineInfo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-                .mineInfo b { font-size: 14.5px; color: #241c10; }
-                .mineInfo span { font-size: 11.5px; color: #9a8665; }
-                .mineGo {
-                    flex-shrink: 0; text-decoration: none; font-size: 13px; font-weight: 800; color: #fff;
-                    background: linear-gradient(180deg, var(--accB), var(--acc)); padding: 8px 14px; border-radius: 10px;
-                    box-shadow: 0 8px 16px -8px var(--acc); transition: transform 0.14s ease;
-                }
-                .mineGo:hover { transform: translateY(-1px); }
-                .mineAll { text-align: center; font-size: 12.5px; color: var(--acc); font-weight: 700; }
-
-                .cta {
-                    position: relative; overflow: hidden;
-                    margin-top: 4px; border: 0; cursor: pointer; border-radius: 15px; padding: 14px 20px;
-                    font-size: 16px; font-weight: 800; color: #fff; font-family: inherit;
-                    background: linear-gradient(180deg, var(--accB), var(--acc));
-                    box-shadow: 0 14px 28px -12px var(--acc), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-                    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, filter 0.16s ease;
-                }
-                .cta::after {
-                    content: ''; position: absolute; inset: 0;
-                    background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.4) 50%, transparent 68%);
-                    transform: translateX(160%);
-                }
-                .cta:hover { transform: translateY(-2px); filter: brightness(1.04); }
-                .cta:hover::after { animation: ctaShine 0.75s ease; }
-                @keyframes ctaShine { from { transform: translateX(160%); } to { transform: translateX(-160%); } }
-                .cta:active { transform: scale(0.975); }
-                .cta:disabled { opacity: 0.65; cursor: default; transform: none; }
-                .cta.big { padding: 16px 22px; font-size: 17px; }
-                .trust { margin: 2px 0 0; text-align: center; font-size: 12px; color: #8a6f45; }
-
-                .doneCard { text-align: center; }
-                .waBig {
-                    display: block; text-align: center; text-decoration: none;
-                    background: linear-gradient(180deg, #35c471, #1f9b53); color: #fff;
-                    border-radius: 15px; padding: 16px 20px; font-weight: 800; font-size: 16.5px;
-                    box-shadow: 0 14px 30px -12px rgba(31, 155, 83, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.3);
-                    transition: transform 0.16s ease, filter 0.16s ease;
-                }
-                .waBig:hover { transform: translateY(-2px); filter: brightness(1.05); }
-                .waBig:active { transform: scale(0.98); }
-                .linkRow {
-                    display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: right;
-                    background: #fff; border: 1px solid rgba(201, 164, 78, 0.25); border-radius: 14px; padding: 11px 14px;
-                }
-                .linkRow > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-                .linkRow b { font-size: 13px; }
-                .linkRow span { font-size: 11px; color: #9a8665; direction: ltr; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
-                .linkRow button {
-                    flex-shrink: 0; border: 1.5px solid rgba(170, 136, 64, 0.4); background: #fffdf6; color: #7c6027;
-                    border-radius: 10px; padding: 8px 13px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit;
-                    transition: transform 0.14s ease;
-                }
-                .linkRow button:active { transform: scale(0.95); }
-                .rowBtns { display: flex; gap: 10px; }
-                .rowBtns .half { flex: 1; margin-top: 0; }
-                .ghost {
-                    display: grid; place-items: center;
-                    text-align: center; padding: 13px 12px; border-radius: 15px; border: 1.5px solid rgba(170, 136, 64, 0.35);
-                    color: #7c6027; font-weight: 700; font-size: 14.5px; text-decoration: none; background: rgba(255, 255, 255, 0.6);
-                    transition: transform 0.16s ease, box-shadow 0.16s ease;
-                }
-                .ghost:hover { transform: translateY(-2px); box-shadow: 0 10px 22px -14px rgba(60, 44, 20, 0.4); }
-                .myLink { font-size: 13px; color: #8a6f45; font-weight: 700; text-decoration: none; }
-                .myLink:hover { color: var(--acc); }
-                .quietUp { margin: 2px 0 0; font-size: 12.5px; color: #9a8665; }
-                .quietUp a { color: var(--acc); font-weight: 700; }
-                .coverUp {
-                    display: flex; align-items: center; gap: 10px;
-                    padding: 10px 12px; border: 1.5px dashed rgba(170, 136, 64, 0.45);
-                    border-radius: 12px; background: rgba(255, 253, 246, 0.65);
-                }
-                .coverThumb {
-                    width: 46px; height: 46px; border-radius: 50%; flex: 0 0 auto;
-                    background-size: cover; background-position: center;
-                    background-color: #efe6d2;
-                    box-shadow: 0 2px 8px rgba(60, 44, 20, 0.25);
-                }
-                .coverTxt { flex: 1; font-size: 12.5px; color: #7a6647; text-align: right; }
-                .coverBtn {
-                    flex: 0 0 auto; font-size: 12.5px; font-weight: 700; color: #6d5220;
-                    background: linear-gradient(180deg, #f4e7c8, #e8d5a8);
-                    border: 1px solid rgba(170, 136, 64, 0.5); border-radius: 999px;
-                    padding: 7px 14px; cursor: pointer;
-                }
-                .coverBtn:hover { filter: brightness(1.04); }
-            `}</style>
+                        <p className='wtg-note'>
+                            רוצים אותו מודפס, בכריכה קשה עד הבית? {PRINT_PRICE} ₪.{' '}
+                            <a href={PAY_LINK_BASIS || printRequestLink(doneTitle)} target='_blank' rel='noopener noreferrer'>דברו איתנו</a>
+                        </p>
+                    </section>
+                )}
+            </div>
         </div>
     )
 }
