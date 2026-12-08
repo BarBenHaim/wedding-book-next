@@ -1,6 +1,7 @@
 // /start — self-serve onboarding: open a free digital blessing book.
 // Server shell (SEO metadata) around the client wizard.
 import StartWizard from './StartWizard'
+import StartMeasure from './StartMeasure'
 
 export const metadata = {
     title: 'פתיחת ספר ברכות בחינם — Wedding Tales',
@@ -24,6 +25,7 @@ export default function StartPage() {
             <link rel='preload' as='image' href='/start-assets/glass/wide.webp' media='(min-aspect-ratio: 4/5)' />
             {/* the first book on the first screen */}
             <link rel='preload' as='image' href='/covers/samples/arch.jpg' />
+            <StartMeasure />
             <StartWizard />
         </>
     )

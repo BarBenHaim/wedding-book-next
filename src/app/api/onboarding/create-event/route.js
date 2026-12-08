@@ -11,7 +11,8 @@ export const runtime = 'nodejs'
 // here with the Admin SDK after verifying the token.
 //
 // Body: { eventType, brideName?, groomName?, celebrantName?, age?,
-//         weddingDate?, themeColor?, ownerName?, design?, coverPhoto? }
+//         weddingDate?, themeColor?, ownerName?, design?, coverPhoto?, utm? }
+//   - utm: { source, campaign, content } of the ad that brought the visitor.
 //   - design: optional resolved style object the client computed from a
 //     studio preset (same trust model as /api/digital-edition/set-design:
 //     the client owns the preset registry + next/font classNames, the
@@ -24,6 +25,7 @@ export const runtime = 'nodejs'
 import { NextResponse } from 'next/server'
 import crypto from 'crypto'
 import nodemailer from 'nodemailer'
+import { utmFields } from '@/lib/startMeasure'
 import { adminDb as db, adminAuth, adminStorage } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
 import { generateSlug } from '@/lib/generateSlug'
@@ -143,6 +145,8 @@ export async function POST(req) {
                 { token: viewerToken, issuedAt: new Date().toISOString(), issuedBy: 'onboarding' },
             ],
         }
+        // Which ad this book came from, when the start page knew.
+        Object.assign(doc, utmFields(body.utm))
         if (design) {
             // Canonicalize before persisting (see bookDesignSchema.js) —
             // whatever client sent this (web wizard, mobile app, older

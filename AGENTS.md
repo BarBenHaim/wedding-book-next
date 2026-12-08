@@ -18,6 +18,15 @@ message, the two links; later, the opening again, as the picture card when they 
 (so a returning lead can get a `first_card_*`, which the 8.12 note below did not allow). A lead
 past a handover or about to pay gets the links only. No reply says "למעלה".
 
+## 8.12 — /start is measured: Meta pixel and the ad a book came from
+
+`lib/startMeasure.js`. PageView and CompleteRegistration, live host only, never in the
+app. `utm_source` / `utm_campaign` / `utm_content` are saved on the event as `utm`.
+This pixel has automatic advanced matching ON at Meta, which sends a hash of a typed
+e-mail: keep `autoConfig false` before `init`, and `disablePushState` (later addresses
+include private book links). A redesign of `StartWizard.jsx` must keep its two calls
+(`tests/startMeasure.test.js` fails otherwise). `/privacy` does not mention the pixel yet.
+
 ## 8.12 late — the first reply is a picture of the book with the words under it
 
 The owner, on a screenshot of the live first reply: no picture, weak words. `firstReplyCard`
@@ -83,6 +92,7 @@ talk about ordering first, set a date to decide by, or offer a phone call. The o
 follow-up now brings people to the free book (`did_you_open` / `free_book`).
 Still a person: refunds and cancellations, stands, a file of the lead's own to print,
 a request for a call, and the "later" reply still asks when to come back to it.
+
 
 ## 8.12 — the glass look, and every new event writes straight into the book
 

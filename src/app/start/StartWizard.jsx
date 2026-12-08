@@ -30,6 +30,7 @@ import {
     signOut,
 } from 'firebase/auth'
 import { auth, db } from '@/lib/firebaseClient'
+import { recallUtm, trackBookOpened } from '@/lib/startMeasure'
 import { setExpiryWeek } from '@/lib/sessionExpiry'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { PUBLIC_EVENT_TYPES, EVENT_TYPE_META, validateNewEvent, eventDisplayTitle, throwawayPassword, PRINT_PRICE, printRequestLink } from '@/lib/onboarding'
@@ -207,6 +208,7 @@ export default function StartWizard() {
                 celebrantName: data.celebrantName,
                 themeColor: themeId,
                 ownerName: account.name,
+                utm: recallUtm(window),
             }
             const check = validateNewEvent(payload)
             if (!check.ok) {
@@ -324,6 +326,7 @@ export default function StartWizard() {
             }
             try { localStorage.setItem('weddingId', json.weddingId) } catch {}
             setCreated(json)
+            trackBookOpened(window, json.weddingId)
             setStep(4)
             // Inside the mobile app's WebView (/onboard) — tell the app the
             // account+event exist so it can bounce back to native sign-in
