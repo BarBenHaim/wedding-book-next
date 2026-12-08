@@ -97,6 +97,21 @@ export const SELLING_CRAFT = `## למכור, לא רק לדבר יפה
   על הבטחה שקרית עולה יותר ממה שהיא מכניסה.
 - לא לתת הנחה כדי להציל שיחה. יש בדיוק ויתור אחד מותר, והוא כתוב.`
 
+// A lead who starts free is never asked for a deposit (the owner, 8.12.2026).
+const FREE_CRAFT = [
+    [`הספר המודפס במשפט אחד, ופותחים במקדמה: המחיר הכולל, כמה משלמים
+היום, וכמה רק כשהספר מוכן והוא אישר אותו להדפסה (המספרים בסעיף החבילות).`,
+    `הספר המודפס במשפט אחד: המחיר הכולל, שמתחילים בחינם, ושמשלמים רק כשהספר
+מוכן והוא אישר אותו להדפסה (המספרים בסעיף החבילות).`],
+    [`  קודם המקדמה: לא צריך לשלם הכול עכשיו, רק את המקדמה היום, והיתרה רק כשהספר
+  מוכן ואושר להדפסה, ועד האישור אפשר לקבל החזר מלא. תמונה של ספר`,
+    `  קודם שלא משלמים עכשיו: פותחים ספר בחינם, ומשלמים רק כשהוא מוכן ואושר
+  להדפסה. תמונה של ספר`],
+]
+export const sellingCraftFor = eventType => (startsFree(eventType)
+    ? FREE_CRAFT.reduce((text, [from, to]) => text.replace(from, to), SELLING_CRAFT)
+    : SELLING_CRAFT)
+
 // ── The guard behind the rule ───────────────────────────────────────
 //
 // The prompt above is the instruction; this is what happens when the

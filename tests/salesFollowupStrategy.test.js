@@ -266,7 +266,7 @@ describe('context-aware follow-up sales plan', () => {
         expect(fourth.templateText).toContain('במתנה')
         expect(fourth.templateText).toContain('«')
         // 22.11: it leads with the deposit and promises no manual poster.
-        expect(fourth.templateText).toContain('מקדמה של 90 שח')
+        expect(fourth.templateText).toContain('מתחילים בחינם')
         expect(fourth.templateText).not.toMatch(/הפוסטר|48/)
         expect(third.templateText).not.toContain('הפוסטר')
         expect(fourth.templateText).toMatch(/רוצה שאפתח לכם את הספר\? שולח קישור\.$/)

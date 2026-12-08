@@ -22,20 +22,22 @@ import { eventTypeOf } from './eventType'
 import { findActiveVariant, shouldApplyOpening } from './experiments'
 import { journeyBlock, pickValueTip, LANGUAGE_RULES } from './journey'
 import { CONVERSATION_CRAFT, readStyle, styleNote } from './conversation'
-import { SELLING_CRAFT } from './selling'
+import { sellingCraftFor } from './selling'
 import { workedExamples } from './examples'
 import { mergeMedia } from './mediaLibrary'
 import { followUpEvidence } from './followupEvidence'
 
 const ils = n => `₪${Number(n).toLocaleString('he-IL')}`
 
-function renderPackages() {
+function renderPackages(eventType) {
     return PACKAGES.map(p => {
         const head = `• ${p.name} — ${ils(p.price)} בסך הכול${p.recommended ? '  ← ההמלצה, מה שרוב המשפחות בוחרות' : ''}`
         const body = `  ${p.pitch}. כולל: ${p.includes.join(', ')}.`
         // The printed book is paid in two steps. The bot sends the link
         // only through the policy (send_payment_link), never by itself.
-        const terms = p.deposit
+        const terms = p.deposit && startsFree(eventType)
+            ? '\n  פותחים ספר בחינם, ומשלמים רק כשהוא מוכן והלקוח אישר אותו להדפסה.'
+            : p.deposit
             ? `\n  תשלום בשני שלבים: מקדמה ${ils(p.deposit)} היום, ויתרה ${ils(p.balance)} רק כשהספר מוכן והלקוח אישר אותו להדפסה. ${DEPOSIT.refund}.`
             : ''
         const where = p.deposit
@@ -58,7 +60,7 @@ function offerSection(eventType) {
 - כשהליד שולח שם ותמונה: מאשרים בשורה אחת שהתקבל, ואומרים שחוזרים אליו עם כריכה. לא מבטיחים שעה מדויקת ולא מבטיחים עיצוב מסוים.
 ${common}`
     }
-    const pay = `מי שפתח ספר בחינם לא משלם מקדמה: משלמים רק כשהספר מוכן ואושר להדפסה. המקדמה (${ils(DEPOSIT.amount)}) היא רק למי שמזמין ישר בעמוד ההזמנה, ועד אישור ההדפסה אפשר לקבל החזר מלא.`
+    const pay = `מי שפתח ספר בחינם לא משלם מקדמה: משלמים רק כשהספר מוכן ואושר להדפסה. המקדמה (${ils(DEPOSIT.amount)} היום, והיתרה ${ils(DEPOSIT.balance)}) היא רק למי שמזמין ישר בעמוד ההזמנה. ${DEPOSIT.refund}.`
     return `## ההצעה והצעד הבא (8.12.2026, החלטת הבעלים)
 ההצעה: פותחים ספר ברכות בחינם ובלי כרטיס אשראי בקישור ${FREE_START.link}, ואוספים ברכות כבר עכשיו. משלמים על הספר המודפס: ${ils(printed.price || 0)} הכול כלול.
 - ${pay}
@@ -154,7 +156,7 @@ ${startsFree(eventType) ? `של הספר המודפס (${PACKAGES.find(p => p.id
   להמשך, שאלה אחת עליו.
 - ברכה או איחול ("בעזרת השם", "אמן"): "אמן 🙂" או "תודה", וזהו.
 - "אשלם", "אעביר": הוא בא לשלם. אם עוד לא נשאל: "לשלוח קישור לתשלום?". אם כבר
-  נשאל: משלמים את המקדמה בעמוד ההזמנה. לא מעירים על התאריך.
+  נשאל: משלמים בעמוד ההזמנה. לא מעירים על התאריך.
 - "אוקיי", "תודה", "נדבר": שורה קצרה שמקבלת את זה.
 - כשלא ברור למה הוא מתכוון, שאלה קצרה אחת במקום לנחש.
 הצעד הבא מוצע רק כשהוא עצמו פתח לזה: שאל איך מזמינים, אמר שרוצה, או אמר
@@ -180,7 +182,7 @@ ${startsFree(eventType) ? `של הספר המודפס (${PACKAGES.find(p => p.id
 
 ## החבילות (המחירים כוללים מע״מ)
 ${startsFree(eventType) ? 'המוצר המרכזי הוא הספר המודפס. פותחים ספר בחינם, ומשלמים עליו רק כשהוא מוכן והלקוח אישר אותו להדפסה.' : `המוצר המרכזי הוא הספר המודפס, ומשלמים עליו מקדמה של ${ils(DEPOSIT.amount)} היום ואת היתרה, ${ils(DEPOSIT.balance)}, רק כשהספר מוכן והלקוח אישר אותו להדפסה. בהצעה, במחיר ובהתנגדות פותחים במקדמה ולא במחיר המלא.`} אין היום ספר דיגיטלי בלבד: הספר הדיגיטלי וקובץ ה-PDF כלולים במודפס.
-${renderPackages()}
+${renderPackages(eventType)}
 
 תוספות: ${ADDONS.map(a => `${a.name} ${ils(a.price)}`).join(' · ')}
 
@@ -217,7 +219,7 @@ ${renderMedia(library)}
 
 ${LANGUAGE_RULES}
 ${CONVERSATION_CRAFT}
-${SELLING_CRAFT}
+${sellingCraftFor(eventType)}
 ${performanceNote || ''}
 ${businessInstructions ? `## הנחיות עסקיות פעילות
 ${businessInstructions}

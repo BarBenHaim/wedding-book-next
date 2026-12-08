@@ -1,4 +1,4 @@
-import { CONCESSION, DEPOSIT, proofLine } from './catalog'
+import { CONCESSION, DEPOSIT, proofLine, startsFree } from './catalog'
 import { preEventTouchDate, daysUntil } from './followupPolicy'
 const LANDING_URL = 'https://weddingtales.co.il'
 // The first nudge used to point at the website, then briefly at the
@@ -154,11 +154,13 @@ export function planFollowUp(lead = {}, {
     // stranger's word, and the close. Scripted; it goes out as written.
     if (number >= 4) {
         const when = untilEvent != null && untilEvent <= 20 ? 'בעוד שבועיים בערך' : 'בעוד חודש בערך'
+        const free = startsFree(lead?.eventType)
+        const pay = free ? 'מתחילים בחינם ומשלמים רק כשהספר מוכן' : `משלמים היום רק מקדמה של ${DEPOSIT.amount} שח`
         return plan({ name,
             id: 'pre_event',
-            objective: 'נגיעה לפני האירוע: כדאי לפתוח עכשיו (מקדמה בלבד היום), ההצעה עם התאריך, והבקשה להזמנה.',
+            objective: `נגיעה לפני האירוע: כדאי לפתוח עכשיו (${free ? 'בחינם' : 'מקדמה בלבד היום'}), ההצעה עם התאריך, והבקשה להזמנה.`,
             cta: 'reply',
-            templateText: `${name}, האירוע ${when}, וכדי שקישור האורחים והשלט יגיעו אליכם בזמן שווה לפתוח עכשיו, ומשלמים היום רק מקדמה של ${DEPOSIT.amount} שח. ${concessionText(todayISO)}. ${proofLine(1)}. רוצה שאפתח לכם את הספר? שולח קישור.`,
+            templateText: `${name}, האירוע ${when}, וכדי שקישור האורחים והשלט יגיעו אליכם בזמן שווה לפתוח עכשיו, ו${pay}. ${concessionText(todayISO)}. ${proofLine(1)}. רוצה שאפתח לכם את הספר? שולח קישור.`,
         })
     }
 

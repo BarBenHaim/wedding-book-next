@@ -1,9 +1,10 @@
 // The owner, 8.12.2026: "אל תגיד שיש מעמדים מוכנים לא רוצה, שמור על זה פשוט". The bot no longer
 // says an order comes with stands, and with them went the deposit it asked of a free book: open
 // free, pay for the printed book when it is ready. This replaces "stands in every order" (30.11).
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FACTS, PACKAGES } from '@/lib/salesAgent/catalog'
 import { TURN_LIMITS, decideSalesTurn, enforceSalesReply } from '@/lib/salesAgent/decisionPolicy'
+import { planFollowUp } from '@/lib/salesAgent/followupStrategy'
 import { buildSystemPrompt } from '@/lib/salesAgent/prompt'
 import { priceFallbackMessage } from '@/lib/salesAgent/selling'
 
@@ -61,6 +62,57 @@ describe('a promise of stands is taken out of what the model says', () => {
 
     it('but saying that someone will check about them stays', () => {
         expect(said('לגבי מעמדים אני בודקת ומעבירה לצוות.')).toContain('מעמדים')
+    })
+})
+
+// Everyone since 30.11 was told they come, so some will ask. A person answers that, not the model.
+describe('a question about stands goes to a person', () => {
+    const turn = (incomingText, lead) => {
+        const decision = decideSalesTurn({ lead, incomingText, todayISO: '2026-12-08' })
+        return { decision, result: enforceSalesReply({ parsed: { messages: ['כן, מגיעים מעמדים'], stage: 'engaged', handoff: false, image: 'signs_board' }, decision, lead, incomingText }) }
+    }
+
+    it.each(['יש מעמדים?', 'מתי מגיעים המעמדים?', 'ואת המעמד?', 'אפשר מעמד לשלט?'])('«%s»', asked => {
+        const { decision, result } = turn(asked, running('bar_mitzvah'))
+        expect(decision.nextBestAction).toBe('handoff_question')
+        expect(result.handoff).toBe(true)
+        expect(result.image).toBeNull()
+        expect(result.messages.join(' ')).not.toContain('מעמד')
+    })
+
+    // The same word is also "the occasion".
+    it.each(['זה מעמד מרגש מאוד', 'הספר יהיה גם ממעמד הנחת תפילין?'])('but not «%s»', said => {
+        expect(turn(said, running('bar_mitzvah')).decision.nextBestAction).not.toBe('handoff_question')
+    })
+
+    it('and a model sentence that denies them never leaves the reply empty', () => {
+        const lead = running('bar_mitzvah')
+        const decision = decideSalesTurn({ lead, incomingText: 'יש משלוח?' })
+        const result = enforceSalesReply({ parsed: { messages: ['אין מעמדים כלולים.'], stage: 'engaged', handoff: false, image: null }, decision, lead, incomingText: 'יש משלוח?' })
+        expect(result.messages.join('').trim()).not.toBe('')
+    })
+})
+
+describe('no deposit is asked of a lead who starts free', () => {
+    // The free-text template; the approved name-only one carries none of these words.
+    beforeEach(() => { process.env.SALES_FOLLOWUP_TEMPLATE_NAME = 'wt_followup' })
+    afterEach(() => { delete process.env.SALES_FOLLOWUP_TEMPLATE_NAME })
+
+    it.each(FREE)('%s: nowhere the model is told to open with one', type => {
+        const prompt = buildSystemPrompt({ eventType: type }, '2026-12-08')
+        expect(prompt).not.toMatch(/ופותחים במקדמה|קודם המקדמה|תשלום בשני שלבים: מקדמה|משלמים את המקדמה בעמוד/)
+    })
+
+    it.each(FREE)('%s: the follow-up before the event', type => {
+        const sent = planFollowUp({ eventType: type, eventDate: '2027-02-20' }, { attempt: 4, todayISO: '2026-12-08' })
+        expect(sent.id).toBe('pre_event')
+        expect(sent.templateText).toContain('בחינם')
+        expect(`${sent.templateText} ${sent.objective}`).not.toMatch(/מקדמה/)
+    })
+
+    it('a brit keeps the deposit in both', () => {
+        expect(buildSystemPrompt({ eventType: 'brit' }, '2026-12-08')).toContain('קודם המקדמה')
+        expect(planFollowUp({ eventType: 'brit', eventDate: '2027-02-20' }, { attempt: 4, todayISO: '2026-12-08' }).templateText).toContain('מקדמה')
     })
 })
 

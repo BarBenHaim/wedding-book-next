@@ -57,6 +57,8 @@ const OPENED_ASK = /כבר\s+פתחתם\s+ספר\s+בחינם/
 const OPENED_LINE = 'כבר פתחתם ספר בחינם? כתבו לי לפני התשלום, כדי שלא ייפתח ספר שני.'
 // "I want to print it" from someone who has the free book. Printing a sign or at home is another
 // question, a file of their own is print_only, and "when" or "how much" is answered first.
+// Stands as a thing ("מעמדים", "מעמד לשלט", "ואת המעמד?"). The same word is also "the occasion".
+const STANDS_QUESTION = /מעמדים|מעמד\s+(?:\S+\s+)?ל(?:ה)?(?:שלט|שולחן|ברקוד|qr)|(?:את\s+|יש\s+|ו)ה?מעמד\s*\?/i
 const PRINT_OWN = /(?:רוצ(?:ה|ים|ות)|אשמח|נשמח|אפשר|מעוניינ(?:ת|ים|ות)?|בואו|יאללה)\s+(?:כבר\s+|גם\s+)?להדפיס|איך\s+מדפיסים|להדפיס\s+את\s+(?:ה)?ספר|^להדפיס[\s!.]*$/
 const PRINT_OTHER = /לא\s+(?:רוצ|צריכ|מעוניינ)|שלט|qr|קובץ|לבד|בבית|בעצמ|מתי|כמה/
 function asksToPrintOwnBook(value, lead) {
@@ -188,7 +190,7 @@ export function detectSalesIntent(text = '', lead = null) {
     // payment-link send. The useful move is diagnosis, not another pitch.
     if (hasCheckoutFriction(value)) return 'payment_intent'
     // Buying interest does not cancel a condition in the same sentence.
-    if (UNVERIFIED_POLICY.test(value) || AUTHENTIC_PROOF.test(value)) return 'needs_verified_answer'
+    if (UNVERIFIED_POLICY.test(value) || AUTHENTIC_PROOF.test(value) || STANDS_QUESTION.test(value)) return 'needs_verified_answer'
     if (/אותו\s+ספר.{0,25}ספר\s+נפרד/.test(lastAssistantText(lead))
         && /נפרד|אירועים\s+שונים|שני\s+אירועים/.test(value)) return 'needs_verified_answer'
     if (PROOF_REQUEST.test(value)) return 'demo'

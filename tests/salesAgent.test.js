@@ -478,7 +478,7 @@ describe('system prompt — what actually reaches the model', () => {
     it('starts free, keeps the shop deposit, names the sales page, and promises no manual work', () => {
         const prompt = buildSystemPrompt({}, '2026-11-22')
         expect(prompt).toContain('פותחים ספר בחינם, ומשלמים עליו רק כשהוא מוכן')
-        expect(prompt).toContain('₪90 היום')
+        expect(prompt).toContain('המקדמה (₪90 היום, והיתרה ₪600) היא רק למי שמזמין ישר בעמוד ההזמנה')
         expect(prompt).toContain('₪600')
         expect(prompt).toContain('החזר מלא עד אישור ההדפסה')
         expect(prompt).toContain(`עמוד המכירה: ${SALES_LINKS.page}`)
