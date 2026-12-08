@@ -74,7 +74,8 @@ describe('what the instructions ask for instead', () => {
 describe('saying they will pay', () => {
     const asked = [{ role: 'assistant', text: 'אפשר לפתוח את הספר כבר עכשיו ב-90 ₪. לשלוח קישור לתשלום?' }, { role: 'user', text: 'בעזרת השם' }, { role: 'assistant', text: 'אמן 🙂' }]
     const turn = (incomingText, over = {}, draft = 'בטח. לשלוח קישור לתשלום?') => {
-        const known = lead({ turns: asked, ...over })
+        // 8.12.2026: a deposit is a brit's road; everyone else pays inside the free book
+        const known = lead({ eventType: 'brit', turns: asked, ...over })
         const decision = decideSalesTurn({ lead: known, incomingText, todayISO: '2026-12-01' })
         const result = enforceSalesReply({ parsed: { messages: [draft], stage: known.stage, handoff: false }, decision, lead: { ...known }, incomingText })
         return { decision, result, text: result.messages.join('\n') }

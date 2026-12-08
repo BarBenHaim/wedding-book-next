@@ -10,7 +10,8 @@ import { nudgeTexts } from '@/lib/salesAgent/leadNudgeCore'
 const quoted = '990 ₪ כולל משלוח עד הבית.\nהיום משלמים 190 ₪, ואת 800 ₪ הנוספים רק כשהספר מוכן ואישרתם אותו להדפסה.\nלשלוח קישור לתשלום?'
 
 function chat(turns = [{ role: 'user', text: 'מה העלות?' }, { role: 'assistant', text: quoted }]) {
-    const lead = { isNew: false, stage: 'offer_sent', eventType: 'bar_mitzvah', turns }
+    // 8.12.2026: a free book is paid inside it (salesFreePrint.test.js); the deposit road is a brit's.
+    const lead = { isNew: false, stage: 'offer_sent', eventType: 'brit', turns }
     return text => {
         const decision = decideSalesTurn({ lead: { ...lead }, incomingText: text, todayISO: '2026-11-30' })
         const result = enforceSalesReply({ parsed: { messages: ['טיוטה של המודל'], stage: lead.stage, handoff: false, image: null }, decision, lead: { ...lead }, incomingText: text })

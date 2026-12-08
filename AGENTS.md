@@ -2955,3 +2955,15 @@ longer shown or named anywhere (bot, /start, /app, social photos, sales site).
 Birthday pictures in the bot are the fictional sample in `public/imgs/sample/`.
 The old files stay in `public/` so links already sent keep working.
 `tests/noRetiredBookInPublic.test.js` guards it.
+
+## 8.12 night — a free book is paid for from inside the book (funnel 1)
+
+- Pay link: `lib/printPayment.js` (`wt_bal=<event id>&wt_full=1`). The shop plugin charges 690 for it
+  only from v37 (`sales-kit/site-2026-12-v37`, outside this repo). **Upload v37 before publishing the
+  app**: on an older plugin the same link charges 600 under a "deposit already paid" card.
+- `api/createWedding`: a payment that names a free book marks it paid and records the sale once; less
+  than the price sets `balanceShort` and the owner mail says so.
+- Bot: for every event but a brit, any ask to order, pay or print is the scripted `free_print` action
+  (`PRINT_IN_BOOK_REPLY`). The deposit and shop road is a brit's only.
+- Not built: linking a lead to the book they opened. `/start` collects no phone, so it needs a token in
+  the link the bot sends, and that wording is the owner's.

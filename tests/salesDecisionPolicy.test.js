@@ -12,7 +12,8 @@ describe('conversation-learned sales decision policy', () => {
         ['event_answer', 'בר מצווה של הבן', {}, 'show_workflow'],
         ['affirmative', 'כן', { eventType: 'wedding', stage: 'offer_sent' }, 'answer_then_qualify'],
         ['affirmative', 'סבבה', { eventType: 'wedding' }, 'answer_then_qualify'],
-        ['payment_intent', 'אני רוצה להזמין את המודפס', {}, 'send_payment_link'],
+        // 8.12.2026: the shop order is a brit's road; a free book is paid inside it (salesFreePrint.test.js)
+        ['payment_intent', 'אני רוצה להזמין את המודפס', { eventType: 'brit' }, 'send_payment_link'],
         ['payment_intent', 'לא הצלחתי להשלים את התשלום', { paymentLinkSentAt: 1 }, 'diagnose_checkout'],
         ['negative_exit', 'החלטנו לוותר תודה', {}, 'close_lost'],
         ['objection', 'זה קצת יקר לי', {}, 'handle_objection'],
@@ -263,8 +264,8 @@ describe('deterministic WhatsApp reply contract', () => {
         const incomingText = 'אני רוצה להזמין את המודפס'
         const result = enforceSalesReply({
             parsed: { messages: ['מעולה, הנה קישור'], stage: 'engaged', packageInterest: 'printed', handoff: false },
-            decision: decisionFor(incomingText),
-            lead: {},
+            decision: decisionFor(incomingText, { eventType: 'brit' }),
+            lead: { eventType: 'brit' },
             incomingText,
         })
         // The model's short warm line goes first; the link line is still
@@ -280,7 +281,7 @@ describe('deterministic WhatsApp reply contract', () => {
 
     it('drops the model opener before the payment line when it carries a number, link or question', () => {
         const incomingText = 'אני רוצה להזמין את המודפס'
-        const decision = decisionFor(incomingText)
+        const decision = decisionFor(incomingText, { eventType: 'brit' })
         for (const opener of [
             'ספר מודפס עולה 1490 שח',
             'הנה: https://example.com/pay',
@@ -291,7 +292,7 @@ describe('deterministic WhatsApp reply contract', () => {
             const result = enforceSalesReply({
                 parsed: { messages: [opener], stage: 'engaged', packageInterest: 'printed', handoff: false },
                 decision,
-                lead: {},
+                lead: { eventType: 'brit' },
                 incomingText,
             })
             expect(result.messages, opener).toHaveLength(1)
@@ -566,7 +567,7 @@ describe('the funnel mechanism', () => {
     })
 
     it('confirms the format after agreeing to open a book, without assuming printed', () => {
-        const lead = { isNew: false, eventType: 'bar_mitzvah', stage: 'offer_sent', turns: [{ role: 'assistant', text: 'בר מצווה זה בדיוק האירוע לזה. מודפס 690 שח, 90 שח היום. רוצה שאפתח לכם את הספר? שולח קישור.' }] }
+        const lead = { isNew: false, eventType: 'brit', stage: 'offer_sent', turns: [{ role: 'assistant', text: 'בר מצווה זה בדיוק האירוע לזה. מודפס 690 שח, 90 שח היום. רוצה שאפתח לכם את הספר? שולח קישור.' }] }
         const { decision, result } = turn('כן', lead)
         expect(decision).toMatchObject({ intent: 'affirmative', nextBestAction: 'clarify_package' })
         expect(result.messages.at(-1)).not.toContain('add-to-cart')
@@ -717,7 +718,7 @@ describe('the deposit funnel', () => {
             'אם אני מבטלת לפני ההדפסה מקבלים את הכסף חזרה?',
         ])('is not handed to a human: %s', text => {
             expect(detectSalesIntent(text, { isNew: false })).not.toBe('needs_verified_answer')
-            const { decision, result } = turn(text, { isNew: false, eventType: 'bar_mitzvah', stage: 'offer_sent' }, {
+            const { decision, result } = turn(text, { isNew: false, eventType: 'brit', stage: 'offer_sent' }, {
                 messages: [`משלמים ${DEPOSIT.amount} שח היום, ואת ה-${DEPOSIT.balance} שח רק כשהספר מוכן ואישרתם אותו להדפסה. עד האישור אפשר לקבל החזר מלא.`],
             })
             expect(decision.modelEligible).toBe(true)
@@ -772,7 +773,7 @@ describe('the deposit funnel', () => {
     })
 
     describe('the payment-link message', () => {
-        const link = (text, lead = { isNew: false, eventType: 'bar_mitzvah', stage: 'offer_sent' }) => turn(text, lead, { messages: ['מעולה'] })
+        const link = (text, lead = { isNew: false, eventType: 'brit', stage: 'offer_sent' }) => turn(text, lead, { messages: ['מעולה'] })
 
         it('sends the printed book through the sales page, with the deposit terms', () => {
             const { decision, result } = link('אני רוצה להזמין ספר מודפס')
@@ -883,7 +884,7 @@ describe('no digital-only book (23.11)', () => {
     })
 
     it('answers a wish for digital only by saying there is one book, digital included', () => {
-        const lead = { isNew: false, stage: 'offer_sent', eventType: 'bar_mitzvah', turns: [] }
+        const lead = { isNew: false, stage: 'offer_sent', eventType: 'brit', turns: [] }
         const { decision, text } = reply('אני רוצה להזמין ספר דיגיטלי', lead)
         expect(decision.nextBestAction).toBe('clarify_package')
         expect(text).toMatch(/כולל גם את הספר הדיגיטלי/)

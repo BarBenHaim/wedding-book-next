@@ -2502,7 +2502,8 @@ describe('silent terminal outcomes keep their real meaning', () => {
 
         expect(result.body).toMatchObject({ handoff: true })
         expect(result.body.sendText).toContain('690')
-        expect(result.body.sendText).toContain('קישור לתשלום')
+        // 8.12.2026: they are told where to pay, instead of waiting for a person to send a link
+        expect(result.body.sendText).toContain('https://app.weddingtales.co.il/login')
         expect(result.body.notifyOwner).toBeTruthy()
         expect(mocks.setHuman).toHaveBeenCalledWith('test-phone-token', true, 'בקשה להדפסה מספר שנפתח באתר')
         expect(mocks.callClaude).not.toHaveBeenCalled()

@@ -36,8 +36,10 @@ export const PRINT_PRICE = 690
 // carries no phone number, so the line is how the bot knows not to sell them a book again.
 const PRINT_REQUEST = 'היי, פתחתי ספר ברכות באתר ואשמח להדפיס אותו'
 export const isPrintRequest = text => String(text || '').trim().startsWith(PRINT_REQUEST)
-// What they hear back, from the start page or in a chat: a person sends the payment link, because a
-// shop order opens a new book (api/createWedding) and theirs already exists.
+// A book that exists is paid for from inside it (lib/printPayment): the personal area has a step with
+// this title. A shop order would open a second, empty book.
+export const PRINT_IN_BOOK_REPLY = `בשמחה 😊 משלמים רק כשהספר מוכן, מתוך הספר עצמו: נכנסים עם המייל שאיתו פתחתם ולוחצים על "מאשרים ומדפיסים".\nhttps://app.weddingtales.co.il/login\n${PRINT_PRICE} ₪, כריכה קשה ומשלוח עד הבית כלולים.`
+// A brit has no free book, so there a person still sends the payment link.
 export const PRINT_REQUEST_REPLY = `מעולה! הספר המודפס, בכריכה קשה עד הבית, עולה ${PRINT_PRICE} ₪. נחזור אליך כאן עם קישור לתשלום 🙏`
 export const printRequestLink = title =>
     `https://wa.me/972515350253?text=${encodeURIComponent(title ? `${PRINT_REQUEST} (הספר של ${title})` : PRINT_REQUEST)}`

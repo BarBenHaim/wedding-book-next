@@ -3,7 +3,8 @@ import { decideSalesTurn, enforceSalesReply, buildDeterministicSalesReply, hasCh
 import { SALES_LINKS } from '@/lib/salesAgent/catalog'
 import { buildFollowUpMessages, planFollowUp } from '@/lib/salesAgent/followupStrategy'
 
-const known = { isNew: false, eventType: 'bar_mitzvah', stage: 'offer_sent', turns: [] }
+// 8.12.2026: a free book is paid inside it (salesFreePrint.test.js); the deposit road is a brit's.
+const known = { isNew: false, eventType: 'brit', stage: 'offer_sent', turns: [] }
 function turn(incomingText, lead = known, parsed = {}) {
     const decision = decideSalesTurn({ lead, incomingText, todayISO: '2026-10-04' })
     const result = enforceSalesReply({ lead, incomingText, decision, parsed: { messages: ['נמשיך לפי מה שמתאים לכם'], stage: lead.stage, handoff: false, ...parsed } })
@@ -218,7 +219,7 @@ describe('customer timing survives later turns and automatic recovery', () => {
         expect(result.followUpAt).toBeNull()
     })
     it('answers a direct price question alongside a deferral without trying to close', () => {
-        const { result } = turn('לא עכשיו, אבל כמה זה עולה?')
+        const { result } = turn('לא עכשיו, אבל כמה זה עולה?', { ...known, eventType: 'bar_mitzvah' })
         expect(result.messages[0]).toMatch(/690[\s\S]*מתחילים בחינם/)
         expect(result.messages[0]).not.toMatch(/990/)
         expect(result.messages[0]).not.toMatch(/שאפתח|במתנה|checkout/)

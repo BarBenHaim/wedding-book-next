@@ -60,10 +60,10 @@ describe('a birthday book comes without stands', () => {
         expect(offer).not.toContain('מעמד')
     })
 
-    it('sends the payment link without promising them', () => {
+    it('shows the way to pay without promising them', () => {
         const sent = reply('כן', { ...BIRTHDAY, stage: 'offer_sent', turns: [{ role: 'assistant', text: PAY_ASK }] })
-        expect(sent).toContain(SALES_LINKS.page)
-        expect(sent).toContain('אחרי התשלום מגיע מייל')
+        expect(sent).toContain('https://app.weddingtales.co.il/login')
+        expect(sent).not.toContain(SALES_LINKS.page)
         expect(sent).not.toContain('מעמד')
     })
 

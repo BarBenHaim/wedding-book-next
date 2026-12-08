@@ -19,7 +19,7 @@ const ALLOWED_PRICES = new Set([90, 600, 690])
 const STAGES = new Set(['new', 'engaged', 'opening_completed', 'qualified', 'demo_sent', 'offer_sent', 'objection', 'ready_to_pay', 'closed_won', 'closed_lost', 'handoff'])
 const INTENTS = new Set(['general', 'price', 'demo', 'positive_signal', 'objection', 'process', 'payment_intent', 'negative_exit', 'support', 'handoff_active'])
 const OUTCOMES = new Set(['open', 'won', 'lost', 'unresponsive'])
-const ACTIONS = new Set(['answer_then_qualify', 'answer', 'show_proof', 'recommend_package', 'handle_objection', 'send_payment_link', 'diagnose_checkout', 'close_lost', 'route_existing_customer', 'silence'])
+const ACTIONS = new Set(['answer_then_qualify', 'answer', 'show_proof', 'recommend_package', 'handle_objection', 'send_payment_link', 'free_print', 'diagnose_checkout', 'close_lost', 'route_existing_customer', 'silence'])
 
 const bounded = (value, max = MAX_TURN_CHARS) => String(value || '').slice(0, max)
 const escapeRegExp = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

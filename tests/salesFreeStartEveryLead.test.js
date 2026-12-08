@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { decideSalesTurn, buildDeterministicSalesReply } from '../src/lib/salesAgent/decisionPolicy'
 import { buildSystemPrompt } from '../src/lib/salesAgent/prompt'
-import { PRINT_REQUEST_REPLY } from '../src/lib/onboarding'
+import { PRINT_IN_BOOK_REPLY } from '../src/lib/onboarding'
 
 const LINK = 'https://app.weddingtales.co.il/start'
 const DEMO = 'https://app.weddingtales.co.il/demo'
@@ -136,7 +136,7 @@ describe('price, with the free book', () => {
     })
 })
 
-describe('asking to print the free book reaches a person', () => {
+describe('asking to print the free book', () => {
     it.each([
         'אני רוצה להדפיס',
         'רוצה להדפיס את הספר',
@@ -144,11 +144,12 @@ describe('asking to print the free book reaches a person', () => {
         'איך מדפיסים?',
         'פתחתי ספר ורוצה להדפיס',
         'רק רוצה להדפיס',
-    ])('«%s»', text => {
+        'רוצה להזמין',
+    ])('«%s» is told to pay inside the book, with no shop order and nobody to wait for', text => {
         const out = reply(afterLink('bar_mitzvah'), text)
-        expect(out.handoff).toBe(true)
-        expect(out.handoffReason).toContain('להדפיס')
-        expect(out.messages).toEqual([PRINT_REQUEST_REPLY])
+        expect(out.handoff).toBeFalsy()
+        expect(out.text.startsWith(PRINT_IN_BOOK_REPLY)).toBe(true)
+        expect(out.text).not.toMatch(SHOP)
     })
 
     it.each([
@@ -156,28 +157,12 @@ describe('asking to print the free book reaches a person', () => {
         'לא רוצה להדפיס',
         'מתי אפשר להדפיס?',
     ])('«%s» is not an order', text => {
-        expect(reply(afterLink('bar_mitzvah'), text).messages).not.toEqual([PRINT_REQUEST_REPLY])
+        expect(reply(afterLink('bar_mitzvah'), text).text).not.toContain(PRINT_IN_BOOK_REPLY)
     })
 
     it('someone who only has a file to print is still priced separately', () => {
         const out = reply(afterLink('bar_mitzvah'), 'יש לי קובץ מוכן ורוצה להדפיס')
         expect(out.text).toContain('קובץ מוכן')
-    })
-
-    // A shop order always opens a NEW book (api/createWedding), so someone who already opened one is
-    // asked to say so before paying.
-    it('«רוצה להזמין» keeps the order link and warns before a second book is opened', () => {
-        const { messages, text } = reply(afterLink('bar_mitzvah'), 'רוצה להזמין')
-        expect(text).toMatch(SHOP)
-        expect(text).toContain('כבר פתחתם ספר בחינם? כתבו לי לפני התשלום')
-        expect(messages.every(m => m.length <= 260)).toBe(true)
-    })
-
-    it('and «כן, פתחתי» after that goes to a person', () => {
-        const asked = reply(afterLink('bar_mitzvah'), 'רוצה להזמין').text
-        const out = reply(afterLink('bar_mitzvah', asked), 'כן, פתחתי')
-        expect(out.handoff).toBe(true)
-        expect(out.messages).toEqual([PRINT_REQUEST_REPLY])
     })
 })
 

@@ -3,7 +3,7 @@
 // one small, testable instruction before any provider is called.
 
 import { PACKAGES, recordedEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, startsFree, proofLine, STANDS, PAGES_FACT } from './catalog'
-import { PRINT_REQUEST_REPLY } from '../onboarding'
+import { PRINT_IN_BOOK_REPLY, PRINT_REQUEST_REPLY } from '../onboarding'
 import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
 import { isCustomerDeferral, customerWillReturn, applyCustomerTiming } from './journeyMemory'
@@ -56,6 +56,10 @@ const FREE_LINK_SENT = /app\.weddingtales\.co\.il\/start/
 export const freeLinkSent = lead => asked(lead, FREE_LINK_SENT)
 // How many pages or blessings fit. Answered from the shop's own words (8.12.2026); it went to a person.
 const PAGES_QUESTION = /כמה\s+(?:עמודים|דפים|ברכות)|מספר\s+ה?(?:עמודים|דפים)|(?:מגבלת|הגבלת|תוספת)\s+(?:ה?עמודים|ה?דפים)|(?:הגבלה|מגבלה)\s+(?:על\s+|של\s+)?(?:מספר\s+)?ה?(?:עמודים|דפים|ברכות)|40.{0,15}100/
+// "רוצה שאפתח?" is a request to open a book, not to pay for one.
+const OPEN_ASK = /רוצה\s+שאפתח|פותחים\s+את\s+הספר/
+// Every way of asking to order or pay. For a free book they all end inside the book (8.12.2026).
+const PAY_ROADS = new Set(['send_payment_link', 'clarify_package', 'confirm_checkout', 'handoff_own_print'])
 const OPENED_ASK = /כבר\s+פתחתם\s+ספר\s+בחינם/
 const OPENED_LINE = 'כבר פתחתם ספר בחינם? כתבו לי לפני התשלום, כדי שלא ייפתח ספר שני.'
 // "I want to print it" from someone who has the free book. Printing a sign or at home is another
@@ -459,7 +463,7 @@ function nextAction(intent, lead, incomingText) {
         if (/(?:רוצה|תרצו|תרצי|תרצה|שאשלח|לשלוח).{0,35}(?:קישור|לינק).{0,16}(?:לתשלום|להזמנה)|(?:רוצה|תרצו).{0,12}לשלם\s+עכשיו/.test(previous)) {
             return confirmedPackageId(lead, incomingText) ? 'send_payment_link' : 'clarify_package'
         }
-        if (/רוצה\s+שאפתח|פותחים\s+את\s+הספר/.test(previous)) {
+        if (OPEN_ASK.test(previous)) {
             return confirmedPackageId(lead, incomingText) ? 'confirm_checkout' : 'clarify_package'
         }
         return 'answer_then_qualify'
@@ -552,7 +556,8 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
     }
 
     const intent = detectSalesIntent(incomingText, lead)
-    const action = nextAction(intent, lead, incomingText)
+    const road = nextAction(intent, lead, incomingText)
+    const action = PAY_ROADS.has(road) && startsFree(recordedEvent(lead?.eventType, eventTypeOf(incomingText))) ? 'free_print' : road
     return {
         ...base,
         conversationKind: 'sales',
@@ -904,7 +909,28 @@ function payStatementMessage(lead) {
         : `בטח. את ה-${DEPOSIT.amount} ₪ משלמים בדף ההזמנה, עם החזר מלא עד אישור ההדפסה. לשלוח קישור לתשלום?`
 }
 
+// "לא מודפס", or only the digital one: there is nothing to pay for.
+const refusesPrint = text => {
+    const value = normalizedText(text)
+    return /לא\s+(?:רוצ[הים]+\s+)?(?:להזמין\s+|להדפיס|(?:את\s+)?ה?מודפס)|בלי\s+הדפסה/.test(value)
+        || (/דיגיטלי/.test(value) && !/מודפס|להדפיס|הדפסה/.test(value))
+}
+const explicitOrder = (intent, text) => ['payment_intent', 'print_own_book'].includes(intent) && !refusesPrint(text)
+
+function freePrintMessage({ decision, lead, incomingText }) {
+    const sent = asked(lead, FREE_LINK_SENT)
+    if (decision.intent === 'affirmative' && OPEN_ASK.test(lastAssistantRequest(lead))) {
+        return sent ? 'בשמחה 😊 הקישור לפתיחה בחינם נמצא למעלה.' : `בשמחה 😊 ${freeStartDoor()}`
+    }
+    const door = sent ? 'עוד לא פתחתם ספר? הקישור לפתיחה בחינם נמצא למעלה.' : `עוד לא פתחתם ספר? פותחים בחינם:\n${FREE_START.link}`
+    if (refusesPrint(incomingText)) {
+        return `הספר עצמו נפתח בחינם, ומשלמים רק אם מדפיסים אותו: ${price('printed')} ₪, כריכה קשה ומשלוח עד הבית.\n${door}`
+    }
+    return `${PRINT_IN_BOOK_REPLY}\n${door}`
+}
+
 function deterministicMessage({ parsed, decision, lead, incomingText }) {
+    if (decision.nextBestAction === 'free_print') return freePrintMessage({ decision, lead, incomingText })
     if (decision.nextBestAction === 'sign_off') return `בסדר גמור, ${greetingNow()} 😊`
     if (decision.nextBestAction === 'first_touch') return firstTouchMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'offer_open') return offerOpenMessage({ parsed, lead, incomingText })
@@ -1054,7 +1080,7 @@ function compactMessage(message) {
     return String(message || '').replace(/\s*\n+\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
 }
 
-const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands', 'answer_pages'])
+const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands', 'answer_pages', 'free_print'])
 
 // Drops a question the bot already put from a free answer.
 function withoutRepeatedAsks(message, lead) {
@@ -1320,6 +1346,8 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         if (decision.nextBestAction === 'first_touch') result.stage = mentionsPrice(incomingText) ? 'offer_sent' : 'engaged'
         // A model that asked for a person must not pause the chat over a question already answered.
         if (['answer_stands', 'answer_pages'].includes(decision.nextBestAction)) result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
+        // Whoever asked to order is a hot lead; a yes to opening the book is not.
+        if (decision.nextBestAction === 'free_print') result.stage = explicitOrder(decision.intent, incomingText) ? 'ready_to_pay' : lead.stage || 'engaged'
         // No offer goes out with the date any more (3.12.2026), so it is not an "offer_sent" chat.
         if (decision.nextBestAction === 'offer_open') result.stage = ['offer_sent', 'objection', 'commit_later'].includes(lead.stage) ? lead.stage : 'engaged'
         if (['first_touch', 'offer_open'].includes(decision.nextBestAction) && !isCustomerDeferral(incomingText)) {
@@ -1434,7 +1462,7 @@ function owesDemoLink({ result, decision, incomingText, demoLink = DEMO.link }) 
     const asked = normalizedText(incomingText)
     if (!ASKS_TO_SEE.test(asked) || /שלט/.test(asked)) return false
     if (result.handoff || !result.messages?.length) return false
-    if (['close_lost', 'send_payment_link', 'diagnose_checkout'].includes(decision.nextBestAction)) return false
+    if (['close_lost', 'send_payment_link', 'diagnose_checkout', 'free_print'].includes(decision.nextBestAction)) return false
     return !result.messages.some(m => m.includes(demoLink))
 }
 

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildDeterministicSalesReply, decideSalesTurn } from '@/lib/salesAgent/decisionPolicy'
 import { DEMO, SALES_LINKS } from '@/lib/salesAgent/catalog'
+import { PRINT_IN_BOOK_REPLY } from '@/lib/onboarding'
 
 // 8.12.2026: the soft line is the way to open the book free. A brit keeps the sample cover.
 const START = 'https://app.weddingtales.co.il/start'
@@ -106,15 +107,17 @@ describe('the door to ordering is always open', () => {
     }
     it.each(['איך מזמינים?', 'איך מתחילים?', 'מה עכשיו?', 'שלח לי קישור', 'אפשר לשלם עכשיו?', 'רוצה להזמין'])('"%s" gets the way to pay at once', words => {
         const { decision, said } = reply(words)
-        expect(decision.nextBestAction).toBe('send_payment_link')
-        expect(said).toContain(SALES_LINKS.page)
+        // 8.12.2026: for a free book the way to pay is inside the book
+        expect(decision.nextBestAction).toBe('free_print')
+        expect(said).toContain(PRINT_IN_BOOK_REPLY)
+        expect(said).not.toContain(SALES_LINKS.page)
         expect(said).not.toContain('לשלוח קישור לתשלום?')
     })
     it('still answers a condition before the link: "רוצה להזמין אבל מתי זה מגיע?"', () => {
         expect(reply('רוצה להזמין אבל מתי הספר מגיע?').decision.nextBestAction).toBe('answer')
     })
     it('does not turn "אפשר לשאול משהו על איך זה עובד?" into an order', () => {
-        expect(reply('איך זה עובד?').decision.nextBestAction).not.toBe('send_payment_link')
+        expect(reply('איך זה עובד?').decision.nextBestAction).not.toMatch(/send_payment_link|free_print/)
     })
 })
 

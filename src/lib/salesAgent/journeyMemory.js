@@ -28,7 +28,7 @@ export function applyCustomerTiming({ result, decision, lead = {}, incomingText 
     const deferredNow = decision.intent === 'defer_request' || decision.intent === 'sign_off' || isCustomerDeferral(incomingText)
     const callbackDate = acceptedCallbackDate({ parsed: result, lead, incomingText, todayISO: decision.todayISO })
     if (deferredNow || lead.customerDeferred === true || lead.stage === 'commit_later' || callbackDate) {
-        const resuming = decision.nextBestAction === 'send_payment_link'
+        const resuming = ['send_payment_link', 'free_print'].includes(decision.nextBestAction)
         const legacyCallback = lead.stage === 'commit_later' && lead.callbackPromised
             ? lead.followUpAt || lead.callbackPromised : null
         result.customerDeferred = !resuming

@@ -71,7 +71,7 @@ import { normalizeProviderError, INBOUND_ROUTE_DEADLINE_MS, INBOUND_HEARTBEAT_BU
 import { decideInboundAge, parseOccurredAt } from '@/lib/salesAgent/transportPolicy'
 import { buildDeterministicSalesReply, decideSalesTurn, enforceSalesReply, firstReplyCard, liftInlineImageMarkers } from '@/lib/salesAgent/decisionPolicy'
 import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
-import { isPrintRequest, PRINT_REQUEST_REPLY } from '@/lib/onboarding'
+import { isPrintRequest, PRINT_IN_BOOK_REPLY } from '@/lib/onboarding'
 import { buildOpeningOnlyPlan } from '@/lib/salesAgent/openingOnly'
 import { prepareOpeningRuntime, openingNoteFor } from '@/lib/salesAgent/openingRuntime'
 import { prepareBirthdayRuntime } from '@/lib/salesAgent/birthdayExperiment'
@@ -704,7 +704,8 @@ export async function POST(req) {
     // document, so 48 hours later they looked like an ordinary lead and
     // were sold to.
     let customer = null
-    // A third way: "print my book" from the start page. A person answers it with a payment link.
+    // A third way: "print my book" from the start page. They are told where to pay inside the book,
+    // and the chat is a person's from here: someone with a book is a customer, not a lead.
     const wantsPrint = isPrintRequest(text)
     if (lead.stage === 'closed_won') {
         customer = { weddingId: lead.weddingId || null, ownerName: lead.name || null }
@@ -736,14 +737,14 @@ export async function POST(req) {
                 }),
             })
         }
-        const answer = wantsPrint ? PRINT_REQUEST_REPLY : CUSTOMER_REPLY
+        const answer = wantsPrint ? PRINT_IN_BOOK_REPLY : CUSTOMER_REPLY
         return complete({
             ok: true,
             send: [answer],
             sendText: answer,
             handoff: true,
             customer: true,
-            notifyOwner: ownerPing(phone, wantsPrint ? 'בקשה להדפסת ספר מהאתר — לשלוח קישור לתשלום' : 'לקוח קיים כתב — הבוט לא מכר לו, השיחה שלך', {
+            notifyOwner: ownerPing(phone, wantsPrint ? 'בקשה להדפסת ספר מהאתר — קיבלו את הדרך לתשלום, השיחה שלך' : 'לקוח קיים כתב — הבוט לא מכר לו, השיחה שלך', {
                 name: customer.ownerName || lead.name,
                 stage: lead.stage,
                 lastText: text,

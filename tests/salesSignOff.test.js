@@ -66,7 +66,7 @@ describe('what is not a goodbye', () => {
             expect(chat()(words).decision.intent).not.toBe('sign_off')
         })
     it('a yes to the payment question is still a yes', () => {
-        const say = chat({ customerDeferred: true, turns: [{ role: 'assistant', text: 'לשלוח קישור לתשלום?' }] })
+        const say = chat({ eventType: 'brit', customerDeferred: true, turns: [{ role: 'assistant', text: 'לשלוח קישור לתשלום?' }] })
         const reply = say('בסדר')
         expect(reply.decision.nextBestAction).toBe('send_payment_link')
         expect(reply.text).toContain(SALES_LINKS.page)
@@ -93,6 +93,7 @@ describe('what is not a goodbye', () => {
 describe('wanting to order, in the plural', () => {
     it.each(['אנחנו רוצים להזמין', 'אנחנו רוצות להזמין'])('"%s" leads to the link', words => {
         const say = chat({ stage: 'offer_sent' })
-        expect(say(words).text).toContain(SALES_LINKS.page)
+        // 8.12.2026: a free book is paid inside it
+        expect(say(words).text).toContain('https://app.weddingtales.co.il/login')
     })
 })
