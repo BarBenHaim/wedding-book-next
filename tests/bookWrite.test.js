@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BOOK_VARIANT, charactersLeft, filledParts, isBookVariant, newEventVariant, nextToFill, previewEntry, sendState, sendTap, thanksPreviewParam } from '@/lib/bookWrite'
+import { BOOK_VARIANT, charactersLeft, filledParts, isBookVariant, newEventVariant, nextToFill, previewEntry, sendState, sendTap, thanksLookParam } from '@/lib/bookWrite'
+import { keepSent, sentPage } from '@/lib/justSent'
 import he from '@/i18n/messages/he.json'
 import en from '@/i18n/messages/en.json'
 import es from '@/i18n/messages/es.json'
@@ -45,11 +46,9 @@ describe('writing straight onto the page of the book', () => {
         expect(previewEntry({ name: '', text: '', photoUrl: '' }).imageUrl).toBe(null)
     })
 
-    it('carries a one-off design preview on to the thank-you screen, and nothing else', () => {
-        expect(thanksPreviewParam('?dv=book')).toBe('&dv=book')
-        expect(thanksPreviewParam('?dv=night&g=x')).toBe('')
-        expect(thanksPreviewParam('?g=abc')).toBe('')
-        expect(thanksPreviewParam('')).toBe('')
+    it('tells the thank-you screen which look to open with', () => {
+        expect(thanksLookParam(true)).toBe('&dv=book')
+        expect(thanksLookParam(false)).toBe('')
     })
 
     it('has every word of the page in all four languages', () => {
@@ -78,5 +77,29 @@ describe('the guest page of a new event', () => {
 
     it('stays the felt table for poker', () => {
         expect(newEventVariant('poker')).toEqual({})
+    })
+})
+
+describe('the thank-you screen of the book page', () => {
+    const keys = ['glassArrived', 'glassSending', 'glassSendingBody', 'glassPageFor', 'glassPage', 'glassKept', 'glassInvite', 'glassCount', 'glassOwn', 'glassBookTitle', 'glassPeek', 'glassShut']
+
+    it('has its words in all four languages', () => {
+        for (const messages of [he, en, es, it_]) for (const key of keys) expect(messages.thanks[key], key).toBeTruthy()
+    })
+
+    // Hebrew offers a free book at /start (tests/startDone.test.js); these go to the sales page
+    it('asks the price the sales page asks, 90 now and 600 on approval', () => {
+        for (const messages of [en, es, it_]) {
+            expect(messages.thanks.pitchPrice).toContain('90 ₪')
+            expect(messages.thanks.pitchPrice).toContain('600 ₪')
+            expect(messages.thanks.pitchPrice).not.toContain('190')
+        }
+    })
+
+    it('shows the page just sent, and only that one', () => {
+        keepSent({ id: 'a1', name: ' דנה ', text: 'מזל טוב' })
+        expect(sentPage('a1')).toEqual({ id: 'a1', name: 'דנה', text: 'מזל טוב', imageUrl: null })
+        expect(sentPage('other')).toBeNull()
+        expect(sentPage('')).toBeNull()
     })
 })

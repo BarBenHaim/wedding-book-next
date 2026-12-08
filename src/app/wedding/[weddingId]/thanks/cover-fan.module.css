@@ -1,0 +1,15 @@
+/* Three books standing fanned out, the middle one in front. */
+.fan { position: relative; width: 100%; max-width: 340px; height: 180px; margin: 0 auto; }
+.book {
+    position: absolute; background: #f4ead6; border-radius: 5px 3px 3px 5px;
+    box-shadow: -3px 3px 0 #efe3c6, -3px 3px 0 1px #cdb582, -6px 6px 0 #e8d9b3, -6px 6px 0 1px #c3a96f, 0 22px 28px -12px rgba(20, 10, 0, .75);
+    animation: float 6s ease-in-out infinite alternate;
+}
+.face { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.face::after { content: ''; position: absolute; inset: 0; background: linear-gradient(270deg, rgba(60, 35, 5, .3), transparent 6%); box-shadow: inset 0 0 0 1px rgba(90, 60, 20, .2); }
+.drawn { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.start { right: 0; top: 28px; rotate: 8deg; animation-delay: -2s; }
+.end { left: 6px; top: 28px; rotate: -8deg; animation-delay: -4s; }
+.middle { left: calc(50% - 75px); top: 8px; z-index: 1; }
+@keyframes float { to { translate: 0 -7px; } }
+@media (prefers-reduced-motion: reduce) { .book { animation: none; } }

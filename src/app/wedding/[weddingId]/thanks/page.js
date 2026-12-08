@@ -13,12 +13,14 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useRouter, useParams, useSearchParams } from 'next/navigation'
-import { collection, doc, getCountFromServer, getDoc } from 'firebase/firestore'
+import { collection, doc, getCountFromServer, getDoc, getDocFromServer } from 'firebase/firestore'
 import { db } from '../../../../lib/firebaseClient'
 import { defaultGuestDesign } from '@/lib/guestSignature'
-import { isBookVariant } from '@/lib/bookWrite'
-import gold from './thanks-gold.module.css'
-import { heeboDisplay } from '@/app/fonts'
+import { isBookVariant, previewEntry } from '@/lib/bookWrite'
+import { stageWord } from '@/lib/glassGeometry'
+import { sentPage } from '@/lib/justSent'
+import CoverFan from './CoverFan'
+import ThanksGlass from './ThanksGlass'
 import { listUnsent } from '../../../../lib/offlineQueue'
 import { flushQueue } from '../../../../lib/uploadEntry'
 import { NextIntlClientProvider, useTranslations, useLocale } from 'next-intl'
@@ -34,8 +36,12 @@ export default function ThanksPage() {
     const [locale, setLocale] = useState('he')
     const [signature, setSignature] = useState(null)
     const [eventType, setEventType] = useState('')
-    // The "straight into the book" look (lib/bookWrite), saved on the event or previewed with ?dv=.
-    const [golden, setGolden] = useState(false)
+    // The "straight into the book" look (lib/bookWrite). The blessing page says so in the link, so
+    // the right screen is there from the first frame; the saved event has the last word.
+    const params = useSearchParams()
+    const [golden, setGolden] = useState(() => params?.get('dv') === 'book')
+    const [bookDoc, setBookDoc] = useState(null)
+    const [who, setWho] = useState('')
     // The public sample event: its guest is a lead, so the way on is the sample book, not inviting others.
     const [sampleBook, setSampleBook] = useState('')
 
@@ -51,6 +57,9 @@ export default function ThanksPage() {
                     setEventType(String(snap.data().eventType || ''))
                     const look = new URLSearchParams(window.location.search).get('dv') || snap.data().designVariant
                     setGolden(isBookVariant(String(snap.data().eventType || ''), look))
+                    const data = snap.data()
+                    setBookDoc({ bookDesign: data.bookDesign, coverDesign: data.coverDesign, book: data.book, noPhotoCrop: data.noPhotoCrop, wedding: data })
+                    setWho(stageWord(data, normalizeLocale(data.locale)))
                     const token = snap.data().isDemo === true ? snap.data().digitalTokens?.[0] : ''
                     if (token) setSampleBook(`/wedding/${weddingId}/book/${token}`)
                     // The house (Signature) look carries over from the blessing page to this one.
@@ -69,7 +78,7 @@ export default function ThanksPage() {
 
     return (
         <NextIntlClientProvider locale={locale} messages={getMessages(locale)}>
-            <ThanksApp signature={golden ? null : signature} eventType={eventType} golden={golden} sampleBook={sampleBook} />
+            <ThanksApp signature={signature} eventType={eventType} golden={golden} sampleBook={sampleBook} bookDoc={bookDoc} who={who} />
         </NextIntlClientProvider>
     )
 }
@@ -82,7 +91,7 @@ const NEXT_BOOK = { bar_mitzvah: 'bar', twins_bar_mitzvah: 'bar', bat_mitzvah: '
 // One or two writers is not proof of anything, so below this the line is simply not shown.
 const MIN_COUNT_TO_SHOW = 5
 
-function ThanksApp({ signature = null, eventType = '', golden = false, sampleBook = '' }) {
+function ThanksApp({ signature = null, eventType = '', golden = false, sampleBook = '', bookDoc = null, who = '' }) {
     const router = useRouter()
     const { weddingId } = useParams()
     const t = useTranslations('thanks')
@@ -109,6 +118,8 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
     // ("verified") because it confirms the write reached the server,
     // not just that our local queue thinks it shipped.
     const [verified, setVerified] = useState(false)
+    // The saved entry, for a guest who reloaded and lost the copy in memory (lib/justSent).
+    const [saved, setSaved] = useState(null)
     // How many blessings the book has now, read once the guest's own one is confirmed (so it
     // includes theirs). Null until known; a failed read just means the line is not shown.
     const [guestCount, setGuestCount] = useState(null)
@@ -239,7 +250,8 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
     }, [weddingId])
 
     // ─── Firestore verification poll ─────────────────────────────────────────
-    // Independent of the IDB queue. Reads the entry doc directly; if
+    // Independent of the IDB queue. Asks the server for the entry (never the phone's own cache,
+    // which already holds a write that has not left yet); if
     // we can see it on the server, we KNOW the write reached Firestore
     // (not just that our local queue marked it done). Polls every 4s
     // until we either confirm or the user navigates away.
@@ -250,9 +262,10 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
         async function check() {
             if (cancelled) return
             try {
-                const snap = await getDoc(doc(db, 'weddings', weddingId, 'entries', entryId))
+                const snap = await getDocFromServer(doc(db, 'weddings', weddingId, 'entries', entryId))
                 if (cancelled) return
                 if (snap.exists()) {
+                    setSaved(snap.data())
                     setVerified(true)
                     return
                 }
@@ -304,9 +317,56 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
 
     const offlineOpen = status === 'offline'
 
+    // A guest with an event of their own. In Hebrew they open a free book at /start and pay only
+    // to print; /start speaks Hebrew only, so the other languages go to the sales page. No event
+    // id in the /start address: Meta's pixel there reports the page address.
+    const toStart = locale === 'he'
+    const pitchHref = toStart
+        ? '/start?utm_source=guest_thanks&utm_campaign=class_loop'
+        : `https://weddingtales.co.il/?utm_source=guest_thanks&utm_medium=referral&utm_campaign=class_loop&ref=${encodeURIComponent(weddingId)}${NEXT_BOOK[eventType] ? `&ev=${NEXT_BOOK[eventType]}` : ''}`
+    // our own page keeps the referrer: /start uses it to keep the pixel off for visitors from a private page
+    const pitchRel = toStart ? 'noopener' : 'noopener noreferrer'
+    const shareHref = () => `https://wa.me/?text=${encodeURIComponent(t('shareMessage', { link: guestLink }))}`
+
+    if (golden) {
+        return (
+            <ThanksGlass
+                t={t}
+                locale={locale}
+                who={who}
+                bookDoc={bookDoc}
+                entry={sentPage(entryId) || (saved ? previewEntry({ name: saved.name, text: saved.text, photoUrl: saved.imageUrl }) : null)}
+                noPhoto={noPhoto}
+                status={status}
+                arrived={verified || status === 'done'}
+                pendingCount={pendingCount}
+                onCheck={async () => {
+                    try {
+                        const snap = entryId ? await getDocFromServer(doc(db, 'weddings', weddingId, 'entries', entryId)) : null
+                        if (snap?.exists()) {
+                            setSaved(snap.data())
+                            setVerified(true)
+                        }
+                    } catch {
+                        /* the flush below is the retry */
+                    }
+                    await tryFlush()
+                }}
+                shareHref={shareHref()}
+                onCopy={copyGuestLink}
+                linkCopied={linkCopied}
+                writeHref={`/wedding/${weddingId}/photo`}
+                guestCount={guestCount !== null && guestCount >= MIN_COUNT_TO_SHOW ? guestCount : 0}
+                sampleBook={sampleBook}
+                pitchHref={pitchHref}
+                pitchRel={pitchRel}
+            />
+        )
+    }
+
     return (
         <div
-            className={`min-h-[calc(100vh-4rem)] flex items-start justify-center px-4 py-8 font-sans relative overflow-hidden${golden ? ` ${heeboDisplay.className} ${gold.root} ${verified || status === 'done' ? gold.arrived : ''}` : ''}`}
+            className='min-h-[calc(100vh-4rem)] flex items-start justify-center px-4 py-8 font-sans relative overflow-hidden'
             style={
                 signature
                     ? {
@@ -360,14 +420,14 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
                         <button
                             onClick={async () => {
                                 try {
-                                    const snap = await getDoc(doc(db, 'weddings', weddingId, 'entries', entryId))
+                                    const snap = await getDocFromServer(doc(db, 'weddings', weddingId, 'entries', entryId))
                                     if (snap.exists()) setVerified(true)
                                     else await tryFlush()
                                 } catch {
                                     await tryFlush()
                                 }
                             }}
-                            className={`text-[12px] underline${golden ? ` ${gold.again}` : ''}`}
+                            className='text-[12px] underline'
                             style={{ color: '#9a8a72' }}
                         >
                             {t('checkAgain')}
@@ -376,15 +436,10 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
                 )}
 
                 {/* ── Celebration block ── */}
-                <div className={`text-center mb-7${golden ? ` ${gold.words}` : ''}`}>
-                    {golden ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src='/guest-book/seal.webp' alt='' className={gold.seal} />
-                    ) : (
-                        <svg viewBox='0 0 24 24' className='w-[22px] h-[22px] mx-auto mb-3.5' fill={signature ? signature.accentColor : '#c9a44e'}>
-                            <path d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z' />
-                        </svg>
-                    )}
+                <div className='text-center mb-7'>
+                    <svg viewBox='0 0 24 24' className='w-[22px] h-[22px] mx-auto mb-3.5' fill={signature ? signature.accentColor : '#c9a44e'}>
+                        <path d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z' />
+                    </svg>
                     <h1
                         className='font-bold mb-2 leading-[1.15]'
                         style={{ color: signature ? signature.titleColor : '#1a1410', fontSize: '28px', letterSpacing: '-0.01em' }}
@@ -401,15 +456,11 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
                     a real book page, and let them flip through the existing
                     designs. Read-only — never changes the actual book. Only
                     appears when we have an entry id (skips legacy bookmarks). */}
-                {entryId && verified && (
-                    <div className={golden ? gold.fly : undefined}>
-                        <BookPagePreview weddingId={weddingId} entryId={entryId} locale={locale} />
-                    </div>
-                )}
+                {entryId && verified && <BookPagePreview weddingId={weddingId} entryId={entryId} locale={locale} />}
 
                 {/* Only once the blessing is safe: this screen is where a queued upload finishes. */}
                 {sampleBook && (verified || status === 'done') && (
-                    <div className={`bg-white rounded-[22px] p-6 mb-5 text-center${golden ? ` ${gold.card}` : ''}`}>
+                    <div className='bg-white rounded-[22px] p-6 mb-5 text-center'>
                         <h2 className='font-bold mb-4' style={{ color: '#1a1410', fontSize: '17px' }}>
                             עכשיו לראות את זה בתוך הספר
                         </h2>
@@ -427,7 +478,7 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
                     straight to the form (no welcome page), through the guest's own WhatsApp. */}
                 {!sampleBook && (
                     <div
-                        className={`bg-white rounded-[22px] p-6 mb-5 text-center${golden ? ` ${gold.card}` : ''}`}
+                        className='bg-white rounded-[22px] p-6 mb-5 text-center'
                         style={{
                             boxShadow: '0 24px 50px -28px rgba(170,136,64,0.28), 0 4px 12px -4px rgba(170,136,64,0.10)',
                             border: '1px solid rgba(212,184,103,0.22)',
@@ -440,7 +491,7 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
                             {guestCount !== null && guestCount >= MIN_COUNT_TO_SHOW ? t('shareBodyCount', { count: guestCount }) : t('shareBody')}
                         </p>
                         <a
-                            href={`https://wa.me/?text=${encodeURIComponent(t('shareMessage', { link: guestLink }))}`}
+                            href={shareHref()}
                             target='_blank'
                             rel='noopener noreferrer'
                             className='w-full rounded-2xl text-white font-bold flex items-center justify-center gap-2.5 active:scale-[0.99]'
@@ -480,7 +531,7 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
                     event. Pure white card, same shadow + border treatment
                     as the form cards on the create-blessing flow. */}
                 <div
-                    className={`bg-white rounded-[22px] p-6 mb-5 text-center${golden ? ` ${gold.card}` : ''}`}
+                    className='bg-white rounded-[22px] p-6 mb-5 text-center'
                     style={{
                         boxShadow:
                             '0 24px 50px -28px rgba(170,136,64,0.28), 0 4px 12px -4px rgba(170,136,64,0.10)',
@@ -500,14 +551,8 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
                         {t('pitchBody')}
                     </p>
 
-                    {/* A real printed book, so the offer is something you can see. */}
-                    <img
-                        src='/imgs/portfolio/shared/book-open-spread.jpg'
-                        alt={t('pitchImgAlt')}
-                        loading='lazy'
-                        className='w-full rounded-2xl mb-4'
-                        style={{ aspectRatio: '3 / 2', objectFit: 'cover' }}
-                    />
+                    {/* Real covers of the app, so the offer is something you can see. */}
+                    <CoverFan className='mb-4' />
 
                     {/* What it costs to start and the way out, in one line: the two things a guest wonders about. */}
                     <p
@@ -517,15 +562,10 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
                         {t('pitchPrice')}
                     </p>
 
-                    {/* WhatsApp CTA — opens the brand's wa.link short URL
-                        which already targets the right number with a
-                        pre-filled "show me a sample" message. Uses the
-                        official WhatsApp green so the button is instantly
-                        recognisable as a chat-to-us action. */}
                     <a
-                        href={`https://weddingtales.co.il/?utm_source=guest_thanks&utm_medium=referral&utm_campaign=class_loop&ref=${encodeURIComponent(weddingId)}${NEXT_BOOK[eventType] ? `&ev=${NEXT_BOOK[eventType]}` : ''}`}
+                        href={pitchHref}
                         target='_blank'
-                        rel='noopener noreferrer'
+                        rel={pitchRel}
                         className='w-full rounded-2xl text-white font-bold transition-all duration-300 flex items-center justify-center gap-2.5 active:scale-[0.99]'
                         style={{
                             background: 'linear-gradient(180deg, #252C68 0%, #171C47 48%, #101433 100%)',
@@ -542,7 +582,7 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
                 {/* Wedding Tales mark at the very bottom — small, gentle
                     reminder of the brand without competing with the CTA. */}
                 <div className='flex justify-center mt-2'>
-                    <img src={golden || (signature && signature.pageBg === '#0C1030') ? '/brand/logo-on-dark.png' : '/logo-wt.png'} alt='Wedding Tales' className='h-7 w-auto opacity-60' />
+                    <img src={signature && signature.pageBg === '#0C1030' ? '/brand/logo-on-dark.png' : '/logo-wt.png'} alt='Wedding Tales' className='h-7 w-auto opacity-60' />
                 </div>
             </div>
 

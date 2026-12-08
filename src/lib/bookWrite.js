@@ -53,6 +53,7 @@ export function previewEntry({ name, text, photoUrl }) {
     return { id: 'live-preview', name: (name || '').trim(), text: text || '', imageUrl: photoUrl || null }
 }
 
-export function thanksPreviewParam(search) {
-    return new URLSearchParams(search || '').get('dv') === BOOK_VARIANT ? `&dv=${BOOK_VARIANT}` : ''
+// The thank-you screen follows the blessing page's look from its first frame.
+export function thanksLookParam(isBook) {
+    return isBook ? `&dv=${BOOK_VARIANT}` : ''
 }

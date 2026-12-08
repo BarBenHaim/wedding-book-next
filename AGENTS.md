@@ -30,6 +30,17 @@ portal and the phone menu drawer are still golden.
 - Owner's call 8.12 ("כן, תעלה"): every NEW event gets that guest page (`newEventVariant`:
   orders, `/start` and the app, admin-created; not poker). Existing events were not touched.
   A look picked in the studio clears the variant.
+- The thank-you of the book page is its own screen (`thanks/ThanksGlass.jsx`, drawing only;
+  upload and retries stay in `thanks/page.js`). "In the book" is said only after the SERVER
+  has the entry (`getDocFromServer`; the phone's cache holds unsent writes).
+- Owner's call 8.12: no seal or emblem and no photo of an open book on that page. Saved = the
+  event's own cover swings shut over the guest's page (a tap opens it), nothing hung on it; the
+  offer shows covers drawn by the app with made-up names (`thanks/CoverFan.jsx`).
+- Its offer card (also on the classic thank-you): Hebrew guests go to `/start` ("free to open,
+  690 only if printing"), with no event id in the address because the pixel there reports it;
+  en/es/it go to the sales page and quote it (90 now, 600 on approval). `/start` is Hebrew only.
+- The done screen of `/start` (`start/StartDone.jsx`) has one action: send the invite to
+  WhatsApp, shown as it will be sent (`lib/startShare.js`). Everything else sits under "אחר כך".
 - `BookWrite` hands the page's `onSubmit` the tap's event (`sendTap`). A first version
   called it with nothing and send did nothing; try a send on an offline server
   (fake Firebase project, never the real one) after changing that screen.

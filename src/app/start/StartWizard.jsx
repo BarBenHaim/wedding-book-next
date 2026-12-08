@@ -40,6 +40,7 @@ import { COVER_STYLES, ISLAND, coverName, namedCover } from '@/lib/namedCover'
 import { defaultCoverUrl } from '@/lib/defaultCovers'
 import { AUTO_DESIGNS, autoDesignKeyFor } from '@/lib/autoDesign'
 import StartScene, { WIDE_FROM } from './StartScene'
+import StartDone from './StartDone'
 import './start-glass.css'
 
 const AUTO_THEME = { wedding: 'gold', birthday: 'pink', bar_mitzvah: 'blue', bat_mitzvah: 'blue' }
@@ -682,50 +683,19 @@ export default function StartWizard() {
                 )}
 
                 {step === 4 && created && formGone && (
-                    <section className='wtg-glass wtg-panel wtg-done' onPointerMove={glow}>
-                        <h1>הספר של {doneTitle} פתוח</h1>
-                        <p className='wtg-sub'>כותבים עכשיו את הברכה הראשונה ורואים איך נראה עמוד. אחר כך שולחים לכולם.</p>
-
-                        <a className='wtg-cta' href={created.links?.guest} target='_blank' rel='noopener noreferrer'>
-                            כתבו את הברכה הראשונה
-                        </a>
-                        <a
-                            className='wtg-cta is-wa'
-                            href={`https://wa.me/?text=${encodeURIComponent('כותבים ברכה לספר של ' + doneTitle + '? 💛 ' + (created.links?.guest || ''))}`}
-                            target='_blank'
-                            rel='noopener noreferrer'
-                            onClick={() => logEvent(created.weddingId, 'link_shared')}
-                        >
-                            שולחים לכולם בוואטסאפ
-                        </a>
-
-                        <div className='wtg-linkRow'>
-                            <div>
-                                <b>הקישור לאורחים</b>
-                                <span dir='ltr'>{created.links?.guest}</span>
-                            </div>
-                            <button type='button' className={`wtg-mini ${copied === 'guest' ? 'is-done' : ''}`} onClick={() => copy('guest', created.links?.guest)}>
-                                {copied === 'guest' ? 'הועתק ✓' : 'העתקה'}
-                            </button>
-                        </div>
-
-                        {inApp ? (
-                            <button type='button' className='wtg-cta' onClick={notifyApp}>ממשיכים באפליקציה ←</button>
-                        ) : (
-                            <>
-                                <div className='wtg-two'>
-                                    <a className='wtg-ghost' href={created.links?.book} target='_blank' rel='noopener noreferrer'>הציצו בספר</a>
-                                    <button type='button' className='wtg-ghost' onClick={() => router.push(`/wedding/${created.weddingId}/portal`)}>לניהול האירוע ←</button>
-                                </div>
-                                <Link className='wtg-link' href='/my'>לכל האירועים שלי</Link>
-                            </>
-                        )}
-
-                        <p className='wtg-note'>
-                            רוצים אותו מודפס, בכריכה קשה עד הבית? {PRINT_PRICE} ₪.{' '}
-                            <a href={PAY_LINK_BASIS || printRequestLink(doneTitle)} target='_blank' rel='noopener noreferrer'>דברו איתנו</a>
-                        </p>
-                    </section>
+                    <StartDone
+                        title={doneTitle}
+                        links={created.links}
+                        wedding={data.eventType === 'wedding'}
+                        inApp={inApp}
+                        onApp={notifyApp}
+                        onShare={() => logEvent(created.weddingId, 'link_shared')}
+                        onManage={() => router.push(`/wedding/${created.weddingId}/portal`)}
+                        copied={copied === 'guest'}
+                        onCopy={() => copy('guest', created.links?.guest)}
+                        payHref={PAY_LINK_BASIS || printRequestLink(doneTitle)}
+                        onPointerMove={glow}
+                    />
                 )}
             </div>
         </div>

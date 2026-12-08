@@ -25,7 +25,8 @@ import MySubmissions from '@/components/MySubmissions/MySubmissions'
 import BookLoader from '@/components/BookLoader/BookLoader'
 import LivePagePreviewButton from '@/components/LivePagePreview/LivePagePreviewButton'
 import { frankRuhl } from '@/app/fonts'
-import { isBookVariant, thanksPreviewParam } from '@/lib/bookWrite'
+import { isBookVariant, thanksLookParam } from '@/lib/bookWrite'
+import { keepSent } from '@/lib/justSent'
 import BookWrite from './BookWrite'
 import { panelRect, fitScale } from '@/lib/framedPanel'
 import { isTwinsEvent, twinNames, normalizeBlessFor, joinTwinNames } from '@/lib/twins'
@@ -906,6 +907,8 @@ function PhotoApp({ eventType, designVariant, recipients, formCopy, guestDesign,
         // certain, so we tell it. Absent param == had a photo, which
         // keeps every already-issued link behaving as before.
         const thanksNoPhoto = entry.image ? '' : '&np=1'
+        // The thank-you screen shows the guest's own page at once.
+        keepSent(entry)
 
         // Tier 1 — try IDB enqueue.
         let enqueued = false
@@ -982,7 +985,7 @@ function PhotoApp({ eventType, designVariant, recipients, formCopy, guestDesign,
             recordSubmission(weddingId, entry)
             logEvent(weddingId, 'blessing_sent_success')
             reportGuestWrote(entry.id)
-            router.push(`/wedding/${weddingId}/thanks?eid=${entry.id}${thanksNoPhoto}${thanksPreviewParam(window.location.search)}`)
+            router.push(`/wedding/${weddingId}/thanks?eid=${entry.id}${thanksNoPhoto}${thanksLookParam(isBook)}`)
             return
         }
 
@@ -998,7 +1001,7 @@ function PhotoApp({ eventType, designVariant, recipients, formCopy, guestDesign,
             recordSubmission(weddingId, entry)
             logEvent(weddingId, 'blessing_sent_success')
             reportGuestWrote(entry.id)
-            router.push(`/wedding/${weddingId}/thanks?eid=${entry.id}${thanksNoPhoto}${thanksPreviewParam(window.location.search)}`)
+            router.push(`/wedding/${weddingId}/thanks?eid=${entry.id}${thanksNoPhoto}${thanksLookParam(isBook)}`)
         } catch (err) {
             console.error('[photo] direct upload also failed:', err)
             const rawMsg = err?.message || err?.name || ''

@@ -227,6 +227,26 @@
 .wtg-linkRow b { font-size: 13px; }
 .wtg-linkRow span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-size: 12px; color: rgba(255, 255, 255, .78); }
 
+/* ── the done screen: one thing to do, send it ───────────────── */
+.wtg-said { animation: wtg-sheet .6s var(--ease) backwards; }
+.wtg-said .wtg-sub { margin-top: 2px; }
+/* the message as it will look in the chat; in Hebrew your own bubble sits on the left */
+.wtg-bubble { align-self: flex-end; max-width: 88%; padding: 9px 12px 8px; border-radius: 18px 18px 18px 4px; background: #d9fdd3; color: #14210f; text-align: right; font-size: 14px; line-height: 1.5; box-shadow: 0 10px 20px -14px rgba(0, 0, 0, .7); }
+.wtg-bubble span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; color: #0a66a8; font-size: 12px; }
+.wtg .wtg-cta.is-wa { display: flex; align-items: center; justify-content: center; gap: 9px; flex: none; }
+.wtg-cta.is-wa svg { width: 22px; height: 22px; flex: none; }
+.wtg-waiting { display: flex; justify-content: center; gap: 9px; padding: 6px 0; }
+.wtg-waiting i { width: 10px; height: 10px; border-radius: 50%; background: #ffd98a; box-shadow: 0 0 10px #ffd98a; animation: wtg-wait 1.3s ease-in-out infinite; }
+.wtg-waiting i:nth-child(2) { animation-delay: .18s; }
+.wtg-waiting i:nth-child(3) { animation-delay: .36s; }
+@keyframes wtg-wait { 0%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-5px); } }
+.wtg-later summary { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; cursor: pointer; list-style: none; font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, .82); border-top: 1px solid rgba(255, 255, 255, .2); }
+.wtg-later summary::-webkit-details-marker { display: none; }
+.wtg-later summary::after { content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.wtg-later[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.wtg-later summary:focus-visible { outline: 3px solid #ffd98a; outline-offset: 2px; border-radius: 12px; }
+.wtg-later > div { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+
 /* between a phone and a wide screen the headline moves into the card */
 @media (max-width: 1199px) {
     .wtg-headline { display: none; }
