@@ -2696,7 +2696,8 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         ['unverified policy', 'מה מדיניות הביטול?', 'handoff'],
         ['customer timing', 'לא עכשיו, אחזור אליכם', 'commit_later'],
         // 8.12.2026: nobody who has not opened a book yet is ready to pay
-        ['order request', 'אני רוצה להזמין', 'engaged'],
+        // It hands over the free book, so it goes out under the first-reply picture
+        ['order request', 'אני רוצה להזמין', 'engaged', 1],
         ['two-book scope', 'כמה יעלו שני ספרים', 'engaged'],
         ['question before checkout', 'רוצה להזמין אבל מתי הספר מגיע?', 'engaged'],
     ])('does not append an opening bundle after a first-message %s', async (_label, text, stage, pictures = 0) => {
