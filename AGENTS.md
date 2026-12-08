@@ -64,6 +64,19 @@ otherwise the name alone. `/start` and every other page use `public/og/start.jpg
 `default.jpg` (made once with `renderFanCard`, made-up names). Change the drawing and
 bump `CARD_LOOK`, or chat apps keep the old picture.
 
+## 8.12 evening — the bot does not stop at a person (funnel 1)
+
+The owner wants a funnel nobody works in day to day. A voice note or a kind WhatsApp
+does not pass on gets "write to me" and the bot stays (`recordInboundOnly`); a stranger
+who opens with one gets the normal first reply. A picture, video or file still goes to a
+person. What a paused lead writes is saved. Page and blessing limits are answered from
+the shop's own words (`PAGES_FACT`, `answer_pages`) instead of handed off. Where the book
+starts free (`startsFree`), the date, price-objection and hesitation replies no longer
+talk about ordering first, set a date to decide by, or offer a phone call. The one
+follow-up now brings people to the free book (`did_you_open` / `free_book`).
+Still a person: refunds and cancellations, stands, a file of the lead's own to print,
+a request for a call, and the "later" reply still asks when to come back to it.
+
 ## 8.12 — the glass look, and every new event writes straight into the book
 
 The owner liked the flowing glass style (evening sky, Jerusalem stone wall, the name in
@@ -97,6 +110,7 @@ portal and the phone menu drawer are still golden.
 - `BookWrite` hands the page's `onSubmit` the tap's event (`sendTap`). A first version
   called it with nothing and send did nothing; try a send on an offline server
   (fake Firebase project, never the real one) after changing that screen.
+
 
 ## 8.12 — every lead is offered the free book (not a sample cover)
 

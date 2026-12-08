@@ -78,7 +78,8 @@ describe('who gets the one follow-up', () => {
 
 describe('what it says', () => {
     it('gives someone who heard the price a light check-in and no link at all (owner, 3.12 evening)', () => {
-        const { variant, text } = nudgeMessage(lead())
+        // Since 8.12.2026 these two are for a brit, which has no free book.
+        const { variant, text } = nudgeMessage(lead({ eventType: 'brit' }))
         expect(variant).toBe('priced')
         expect(text).toBe([
             'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
@@ -87,6 +88,7 @@ describe('what it says', () => {
     })
     it('gives someone who has not asked the price the sample book and no payment link', () => {
         const { variant, text } = nudgeMessage(lead({
+            eventType: 'brit',
             stage: 'engaged',
             turns: [{ role: 'user', text: 'מעניין אותי' }, { role: 'assistant', text: 'מתי האירוע?' }],
         }))

@@ -85,10 +85,11 @@ describe('after the date', () => {
         const decision = decideSalesTurn({ lead: known, incomingText, todayISO: '2026-12-02' })
         return { decision, said: text(buildDeterministicSalesReply({ parsed: {}, decision, lead: known, incomingText })) }
     }
-    it('notes it and says what arrives after ordering, with no offer', () => {
+    it('notes it and says what the free book already has, with no offer', () => {
         const { decision, said } = afterDate('bar_mitzvah')
         expect(decision.nextBestAction).toBe('offer_open')
-        expect(said).toBe('רשמתי. אחרי ההזמנה מקבלים במייל שלט QR להדפסה וקישור לאורחים.')
+        expect(said).toContain('רשמתי. בספר החינמי כבר יש קישור לאורחים ושלט QR להדפסה.')
+        expect(said).not.toMatch(/אחרי ההזמנה|₪/)
     })
     it('does not mention a QR sign to a birthday: nobody scans at a party', () => {
         const { said } = afterDate('birthday')

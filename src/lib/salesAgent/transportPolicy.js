@@ -2,7 +2,7 @@ export const MAX_LIVE_INBOUND_AGE_MS = 15 * 60 * 1000
 export const INBOUND_CUTOVER_AT_UTC = '2026-10-17T20:05:00.000Z'
 const INBOUND_CUTOVER_AT_MS = Date.parse(INBOUND_CUTOVER_AT_UTC)
 
-function parseOccurredAt(value) {
+export function parseOccurredAt(value) {
     // parseInboundBody preserves provider fields as strings, including JSON
     // numbers. Recognize unsigned integer Unix timestamps before Date.parse,
     // which does not parse contemporary seconds/milliseconds digit strings.

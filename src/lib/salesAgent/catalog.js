@@ -140,17 +140,23 @@ const PRICE_FACT = `הספר המודפס עולה ${PACKAGES[0].price} ₪ בס
 // The same price for whoever opened a free book: nothing up front. The two steps are the shop's.
 const FREE_PRICE_FACT = `הספר המודפס עולה ${PACKAGES[0].price} ₪ בסך הכול (עד ה-4.12.2026 הוא עלה ${PACKAGES[0].wasPrice} ₪). מי שפתח ספר בחינם משלם רק כשהספר מוכן ואושר להדפסה. מי שמזמין ישר בעמוד ההזמנה משלם ${DEPOSIT.amount} ₪ היום, ואת ${DEPOSIT.balance} ₪ הנוספים רק באישור ההדפסה.`
 
+// What the shop publishes: unlimited blessings and photos, one page for every blessing.
+export const PAGES_FACT = 'אין מכסת עמודים: אוספים ברכות ותמונות בלי הגבלה, וכל ברכה מקבלת עמוד משלה.'
+const BUILD_FACT = 'בונים את הספר באתר: בוחרים סוג אירוע, מקלידים את השם, ועוברים לתשלום.'
+const AFTER_PAYMENT_FACT = 'אחרי התשלום הכול אוטומטי: מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.'
+
 // Answers to the questions that actually come up. The agent may quote
 // these; anything outside this list is a handoff, not a guess.
 export const FACTS = [
     'האורחים לא מורידים שום אפליקציה — סריקת QR פותחת עמוד בדפדפן, כותבים, מעלים תמונה, שולחים.',
     'אין הגבלה על מספר הברכות והתמונות, גם באירוע של 500 אורחים.',
+    PAGES_FACT,
     'יש פאנל ניהול: מאשרים כל ברכה, מתקנים שגיאות כתיב, בוחרים תמונות ומסדרים את הסדר — ורק אז לדפוס.',
     PRICE_FACT,
     COVER_FACT,
     'עד אישור ההדפסה אפשר לקבל החזר מלא. הספר הדיגיטלי כלול בספר המודפס.',
-    'בונים את הספר באתר: בוחרים סוג אירוע, מקלידים את השם, ועוברים לתשלום.',
-    'אחרי התשלום הכול אוטומטי: מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.',
+    BUILD_FACT,
+    AFTER_PAYMENT_FACT,
     STANDS_TALK,
     'הספר המודפס יוצא לדפוס אחרי שסוגרים את הברכות ומגיע עד הבית תוך 14 ימי עסקים. יש מסלול אקספרס בתוספת תשלום.',
     'לא מדפיסים כלום לפני אישור מלא של הלקוח — רואים כל עמוד, מבקשים תיקונים בלי הגבלה.',
@@ -165,6 +171,9 @@ const FREE_START_FACT = `ליום הולדת אפשר להתחיל בחינם ו
 const FREE_BOOK_FACT = `אפשר לפתוח ספר ברכות בחינם ובלי כרטיס אשראי כאן ${FREE_START.link} ולהתחיל לאסוף ברכות כבר עכשיו. משלמים על הספר המודפס, ורק כשהוא מוכן.`
 export const factsFor = eventType => (!startsFree(eventType) ? FACTS : FACTS.map(fact => {
     if (fact === PRICE_FACT) return FREE_PRICE_FACT
+    // A free book is opened in the app, and its link and sign come before any payment.
+    if (fact === BUILD_FACT) return 'פותחים את הספר באפליקציה: בוחרים סוג אירוע ומקלידים את השם, בלי כרטיס אשראי.'
+    if (fact === AFTER_PAYMENT_FACT) return 'מיד כשפותחים את הספר יש קישור לאורחים, שלט QR להדפסה ואזור אישי.'
     if (fact === COVER_FACT) return eventType === 'birthday' ? FREE_START_FACT : FREE_BOOK_FACT
     return fact
 }))

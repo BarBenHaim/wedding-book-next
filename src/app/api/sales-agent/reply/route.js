@@ -42,7 +42,7 @@ import { buildSystemPrompt, addDaysISO } from '@/lib/salesAgent/prompt'
 import { callClaude, parseAgentJson, normalizePhone, resolveFollowUp } from '@/lib/salesAgent/agent'
 import {
     getLead, toApiMessages, isPausedForHuman,
-    isOwnEcho, isOwnMediaEcho, parseOwnerCommand, setHuman, recordMediaHandoff, findCustomerByPhone, listLeads, recordSpend,
+    isOwnEcho, isOwnMediaEcho, parseOwnerCommand, setHuman, recordMediaHandoff, recordInboundOnly, findCustomerByPhone, listLeads, recordSpend,
     listMedia, creditPendingMedia,
     claimInboundEvent, completeInboundEvent,
     acquireProviderCircuit, recordProviderFailure, recordProviderSuccess, releaseProviderProbe, completeProviderFallback as persistProviderFallback, completeSuccessfulExchange, compactLeadBestEffort,
@@ -68,7 +68,7 @@ import { parseOwnerDraftCommand } from '@/lib/salesAgent/customerAgentCore'
 import { cancelDraftsFor, decideDraft, draftAlerts, draftForCustomer, noteOwnerWrote } from '@/lib/salesAgent/customerAgent'
 import { markSampleOffered, notifyOwnerOfPhoto, readDesignSettings, receiveSamplePhoto, sampleAlerts, scheduleSamplePhoto } from '@/lib/salesAgent/designSamples'
 import { normalizeProviderError, INBOUND_ROUTE_DEADLINE_MS, INBOUND_HEARTBEAT_BUDGET_MS, FALLBACK_COMMIT_RESERVE_MS } from '@/lib/salesAgent/circuitBreaker'
-import { decideInboundAge } from '@/lib/salesAgent/transportPolicy'
+import { decideInboundAge, parseOccurredAt } from '@/lib/salesAgent/transportPolicy'
 import { buildDeterministicSalesReply, decideSalesTurn, enforceSalesReply, firstReplyCard, liftInlineImageMarkers } from '@/lib/salesAgent/decisionPolicy'
 import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
 import { isPrintRequest, PRINT_REQUEST_REPLY } from '@/lib/onboarding'
@@ -94,10 +94,14 @@ const AI_OUTAGE_REPLY = 'קיבלתי את ההודעה שלך. מישהו מה�
 const MEDIA_ACK = {
     image: 'קיבלתי את התמונה, תודה. מישהו מהצוות מסתכל וחוזר אליך כאן בקרוב.',
     document: 'קיבלתי, תודה. מישהו מהצוות עובר על זה וחוזר אליך כאן עוד היום.',
-    audio: 'קיבלתי את ההודעה הקולית. מישהו מהצוות מאזין וחוזר אליך כאן בקרוב.',
     video: 'קיבלתי את הסרטון, תודה. מישהו מהצוות מסתכל וחוזר אליך כאן בקרוב.',
 }
 const AI_OUTAGE_REASON = 'תקלה בשירות ה-AI'
+// 8.12.2026: what the bot cannot hear or open it says so, and stays in the chat.
+const VOICE_LINE = 'אי אפשר להאזין כאן להודעות קוליות 🙂 אפשר לכתוב לי?'
+const UNOPENED_LINE = 'ההודעה הזו לא נפתחה אצלי. אפשר לכתוב לי כאן?'
+const saidWithinTheHour = (lead, line) => (lead?.turns || []).some(turn => turn?.role === 'assistant'
+    && turn.text === line && Date.now() - Number(turn.at) < 3_600_000)
 
 // What an existing customer hears. Deliberately not a sales sentence:
 // they already bought, and the only useful thing the bot can do is
@@ -668,9 +672,20 @@ export async function POST(req) {
         }
     }
 
+    // Keeping the record is never a reason to fail the answer.
+    const keepInbound = async record => {
+        try {
+            await recordInboundOnly(phone, { ...record, atMs: parseOccurredAt(body.occurredAt) ?? Date.now() })
+        } catch {
+            console.warn('[sales-agent] inbound not recorded')
+        }
+    }
+
     // A human already took this conversation. The bot must not talk over
     // Lord mid-negotiation — that is the fastest way to lose a warm lead.
+    // What the lead writes meanwhile is still kept for whoever opens the chat.
     if (isPausedForHuman(lead)) {
+        await keepInbound({ text, messageType: unreadable ? 'unreadable' : messageType, providerType: body.providerType })
         return complete({ ok: true, send: [], sendText: '', handoff: false, noReply: true, paused: true, stage: lead.stage || 'handoff' })
     }
 
@@ -736,11 +751,11 @@ export async function POST(req) {
         })
     }
 
-    // A stranger who opens a chat with something we cannot read gets the normal
-    // first message. On 30.11 one was told a person would get back to her.
-    if (unreadable && lead.isNew === true && lead.hasPriorConversation !== true) {
+    // A stranger who opens a chat with something we cannot read or hear gets the
+    // normal first message. On 30.11 one was told a person would get back to her.
+    if ((unreadable || messageType === 'audio') && lead.isNew === true && lead.hasPriorConversation !== true) {
         console.warn(`[sales-agent] unreadable first message type=${body.providerType}`)
-        heard = `[הודעה שלא נקראה: ${body.providerType}]`
+        heard = messageType === 'audio' ? '[הודעה קולית]' : `[הודעה שלא נקראה: ${body.providerType}]`
         text = 'היי'
         messageType = 'text'
     }
@@ -1073,12 +1088,27 @@ export async function POST(req) {
     if (messageType !== 'text' && isOwnMediaEcho(lead, messageType, Date.now())) {
         return complete({ ok: true, send: [], sendText: '', handoff: false, noReply: true, skipped: 'own-media-echo' })
     }
+    // A voice note or an unknown kind: ask for words. A picture, video or file
+    // still goes to a person, who may have to make a sample or read a receipt.
+    if (messageType === 'audio' || (unreadable && messageType !== 'text')) {
+        const line = messageType === 'audio' ? VOICE_LINE : UNOPENED_LINE
+        const said = saidWithinTheHour(lead, line)
+        await keepInbound({ messageType: unreadable ? 'unreadable' : messageType, providerType: body.providerType, ack: said ? '' : line })
+        return complete({
+            ok: true,
+            send: said ? [] : [line],
+            sendText: said ? '' : line,
+            hasImage: false,
+            hasVideo: false,
+            stage: lead.stage || 'engaged',
+            handoff: false,
+            noReply: said,
+        })
+    }
     if (messageType !== 'text') {
         const handoffReason = messageType === 'image'
             ? 'הלקוח שלח תמונה — נדרשת בדיקה אנושית והכנת דוגמה אם הוצעה'
-            : unreadable
-                ? `הלקוח שלח הודעה שהבוט לא יכול לקרוא (${body.providerType}) — נדרשת בדיקה אנושית`
-                : `הלקוח שלח ${messageType} — נדרשת בדיקה אנושית`
+            : `הלקוח שלח ${messageType} — נדרשת בדיקה אנושית`
         // Silence after a document is the worst answer there is: on 22.9
         // a customer sent what was almost certainly the invitation and got
         // nothing back for hours. One warm line, then the human takes it.
@@ -1727,7 +1757,7 @@ async function nudgePreviewAnswer(phone) {
         const sent = await sendNudgePreview(phone)
         if (!sent.ok) return `התזכורת לדוגמה לא נשלחה. קוד: ${sent.code}`
         const { enabled } = await readNudgeSwitch()
-        return `אלה שני הנוסחים: למי ששמע מחיר, ולמי שלא. השליחה האוטומטית ${enabled ? 'פעילה' : 'כבויה'}.`
+        return `אלה כל נוסחי התזכורת: למי שקיבל את קישור הספר החינמי, למי שלא קיבל, ושניים לברית. השליחה האוטומטית ${enabled ? 'פעילה' : 'כבויה'}.`
     } catch {
         console.error('[sales-agent] nudge preview failed')
         return 'לא הצלחתי לבדוק את התזכורת כרגע.'

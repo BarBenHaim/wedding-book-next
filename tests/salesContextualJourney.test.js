@@ -124,7 +124,6 @@ describe('contextual customer journey, without live services', () => {
     it.each([
         'אני רוצה להזמין אבל קודם אני רוצה לראות דוגמאות אמיתיות',
         'אני רוצה להזמין אבל לפני כן מה מדיניות הביטול?',
-        'כמה עמודים יש בספר המודפס?',
         'אפשר לבטל את ההזמנה אחרי שהספר נשלח?',
     ])('keeps an unresolved verified-fact question with a human: %s', text => {
         const { decision, result } = turn(text)

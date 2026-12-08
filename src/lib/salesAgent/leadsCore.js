@@ -74,6 +74,16 @@ export function mediaTurns({ messageType, providerType = null, ack = '', nowMs =
     return turns
 }
 
+// A message the bot records without running a sales turn: words from a lead who is
+// waiting for a person (until 8.12.2026 those were dropped), or something it cannot open.
+export function inboundTurns({ text = '', messageType, providerType = null, ack = '', atMs = Date.now() } = {}) {
+    const words = String(text || '').trim()
+    if (messageType !== 'text' || !words) return mediaTurns({ messageType, providerType, ack, nowMs: atMs })
+    const turns = [{ role: 'user', text: words.slice(0, 2000), at: atMs }]
+    if (ack) turns.push({ role: 'assistant', text: ack, at: atMs })
+    return turns
+}
+
 // ── Telling our own voice apart from Lord's ─────────────────────────
 //
 // When the number runs in "coexistence" mode — the WhatsApp Business app

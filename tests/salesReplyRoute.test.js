@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
     parseOwnerCommand: vi.fn(),
     setHuman: vi.fn(),
     recordMediaHandoff: vi.fn(),
+    recordInboundOnly: vi.fn(),
     findCustomerByPhone: vi.fn(),
     listLeads: vi.fn(),
     recordSpend: vi.fn(),
@@ -116,6 +117,7 @@ vi.mock('@/lib/salesAgent/leads', () => ({
     getLead: mocks.getLead, saveExchange: mocks.saveExchange, toApiMessages: mocks.toApiMessages,
     isPausedForHuman: mocks.isPausedForHuman, isOwnEcho: mocks.isOwnEcho, isOwnMediaEcho: mocks.isOwnMediaEcho,
     parseOwnerCommand: mocks.parseOwnerCommand, setHuman: mocks.setHuman, recordMediaHandoff: mocks.recordMediaHandoff,
+    recordInboundOnly: mocks.recordInboundOnly,
     findCustomerByPhone: mocks.findCustomerByPhone, listLeads: mocks.listLeads,
     recordSpend: mocks.recordSpend, listMedia: mocks.listMedia,
     recordMediaSent: mocks.recordMediaSent, creditPendingMedia: mocks.creditPendingMedia,
@@ -301,6 +303,7 @@ beforeEach(async () => {
     })
     mocks.setHuman.mockResolvedValue(undefined)
     mocks.recordMediaHandoff.mockResolvedValue(undefined)
+    mocks.recordInboundOnly.mockResolvedValue(undefined)
     mocks.readDesignSettings.mockResolvedValue({ enabled: false, testPhones: [] })
     mocks.markSampleOffered.mockResolvedValue(undefined)
     mocks.sampleAlerts.mockResolvedValue([])
@@ -1121,6 +1124,27 @@ describe('conversation-learned decision contract', () => {
         expect(result.body).toMatchObject({ noReply: true, paused: true, handoff: false })
         expect(mocks.decideSalesTurn).not.toHaveBeenCalled()
         expect(mocks.callClaude).not.toHaveBeenCalled()
+    })
+
+    // 8.12.2026: a lead wrote eleven messages while paused and none of them was kept.
+    it('keeps what a paused lead writes, stamped with the time it was sent', async () => {
+        mocks.isPausedForHuman.mockReturnValue(true)
+        const occurredAt = new Date(Date.now() - 5000).toISOString()
+
+        await post(inbound({ text: 'יש עדכון?', occurredAt }))
+
+        expect(mocks.recordInboundOnly).toHaveBeenCalledWith('test-phone-token', { text: 'יש עדכון?', messageType: 'text', providerType: 'text', atMs: Date.parse(occurredAt) })
+    })
+
+    it('stays silent for a paused lead even when the message cannot be saved', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        mocks.isPausedForHuman.mockReturnValue(true)
+        mocks.recordInboundOnly.mockRejectedValue(new Error('down'))
+
+        const result = await post(inbound({ messageType: 'audio' }))
+
+        expect(result.status).toBe(200)
+        expect(result.body).toMatchObject({ noReply: true, paused: true, sendText: '' })
     })
 
     // A customer from before the bot has a lead document only because the
@@ -2239,7 +2263,7 @@ describe('inbound failure logging', () => {
 
 describe('non-text inbound media', () => {
     for (const [requestedType, normalizedType] of [
-        ['image', 'image'], ['video', 'video'], ['audio', 'audio'], ['document', 'document'],
+        ['image', 'image'], ['video', 'video'], ['document', 'document'],
     ]) {
         it(`hands off ${requestedType} as ${normalizedType} without calling Claude`, async () => {
             const result = await post(inbound({ messageType: requestedType }))
@@ -2279,11 +2303,46 @@ describe('non-text inbound media', () => {
         })
     }
 
-    it('hands an unreadable message in an ongoing chat to a person and names its type', async () => {
-        const result = await post(inbound({ messageType: 'unsupported' }))
+    // 8.12.2026, the owner wants a funnel nobody has to work in: what the bot cannot
+    // hear or open it says so and stays in the chat, instead of muting itself for 48h.
+    const VOICE_LINE = 'אי אפשר להאזין כאן להודעות קוליות 🙂 אפשר לכתוב לי?'
+    const UNOPENED_LINE = 'ההודעה הזו לא נפתחה אצלי. אפשר לכתוב לי כאן?'
+    for (const [messageType, line] of [['audio', VOICE_LINE], ['unsupported', UNOPENED_LINE]]) {
+        it(`asks for words after ${messageType} and keeps the chat`, async () => {
+            const result = await post(inbound({ messageType }))
 
-        expect(result.body).toMatchObject({ handoff: true, stage: 'handoff' })
-        expect(mocks.recordMediaHandoff).toHaveBeenCalledWith('test-phone-token', expect.objectContaining({ providerType: 'unsupported', reason: expect.stringContaining('(unsupported)'), ack: expect.any(String) }))
+            expect(result.body).toMatchObject({ send: [line], sendText: line, handoff: false, noReply: false })
+            expect(result.body.notifyOwner).toBeFalsy()
+            expect(mocks.setHuman).not.toHaveBeenCalled()
+            expect(mocks.recordMediaHandoff).not.toHaveBeenCalled()
+            expect(mocks.recordInboundOnly).toHaveBeenCalledWith('test-phone-token', expect.objectContaining({ providerType: messageType, ack: line }))
+            expect(mocks.callClaude).not.toHaveBeenCalled()
+        })
+    }
+
+    // A voice note as the very first message used to get "someone will get back", and the
+    // lead never received the free book.
+    it('answers a new lead whose first message is a voice note like a greeting', async () => {
+        prepareDecisionPath()
+        mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'new' })
+
+        const result = await post(inbound({ messageType: 'audio' }))
+
+        expect(result.body).toMatchObject({ handoff: false, sendText: 'model draft' })
+        expect(mocks.decideSalesTurn).toHaveBeenCalledWith(expect.objectContaining({ incomingText: 'היי' }))
+        expect(mocks.completeSuccessfulExchange).toHaveBeenCalledWith(expect.objectContaining({
+            exchange: expect.objectContaining({ incomingText: '[הודעה קולית]' }),
+        }))
+        expect(mocks.recordMediaHandoff).not.toHaveBeenCalled()
+    })
+
+    it('does not repeat the same line to a second voice note a moment later', async () => {
+        mocks.getLead.mockResolvedValue({ ...lead, turns: [{ role: 'user', text: '[הודעה קולית]', at: Date.now() }, { role: 'assistant', text: VOICE_LINE, at: Date.now() }] })
+
+        const result = await post(inbound({ messageType: 'audio' }))
+
+        expect(result.body).toMatchObject({ send: [], sendText: '', noReply: true, handoff: false })
+        expect(mocks.recordInboundOnly).toHaveBeenCalledWith('test-phone-token', expect.objectContaining({ messageType: 'audio', ack: '' }))
     })
 
     it('does not greet a number with earlier history as a new lead', async () => {
@@ -2292,7 +2351,8 @@ describe('non-text inbound media', () => {
 
         const result = await post(inbound({ messageType: 'button' }))
 
-        expect(result.body).toMatchObject({ handoff: true })
+        expect(result.body).toMatchObject({ sendText: UNOPENED_LINE, handoff: false })
+        expect(mocks.decideSalesTurn).not.toHaveBeenCalled()
     })
 
     for (const messageType of ['reaction', 'system']) {
@@ -2320,7 +2380,7 @@ describe('non-text inbound media', () => {
         expect(result.body.notifyOwner).not.toContain('"היי"')
     })
 
-    for (const messageType of ['image', 'audio', 'document']) {
+    for (const messageType of ['image', 'document']) {
         it(`still hands a new lead's real ${messageType} to a person`, async () => {
             mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'new' })
 
@@ -2342,7 +2402,7 @@ describe('non-text inbound media', () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         mocks.recordMediaHandoff.mockRejectedValue(new Error('persistence unavailable'))
 
-        const result = await post(inbound({ messageType: 'audio' }))
+        const result = await post(inbound({ messageType: 'document' }))
 
         expect(result).toEqual({ status: 503, body: { error: 'media-handoff-persist-failed' } })
         expect(mocks.completeInboundEvent).not.toHaveBeenCalled()

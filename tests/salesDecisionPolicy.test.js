@@ -667,7 +667,7 @@ describe('what the first two days of the mechanism showed', () => {
     })
 
     // 1.10: the phone is how parents in Israel close a 690 ₪ decision.
-    it('hands a request for a call to the owner with a time question, and offers the call on the two hesitation lines', () => {
+    it('hands a request for a call to the owner with a time question, and no longer offers a call on a hesitation', () => {
         for (const text of ['אפשר שתתקשרו אליי?', 'אני מעדיפה לדבר עם בן אדם', 'יש מספר טלפון?']) {
             const decision = decideSalesTurn({ incomingText: text, lead: { stage: 'offer_sent' }, todayISO: '2026-10-01' })
             expect(decision.nextBestAction).toBe('offer_call')
@@ -678,7 +678,8 @@ describe('what the first two days of the mechanism showed', () => {
             expect(r.messages[0]).not.toMatch(/יתקשר|היום/)
         }
         const second = enforceSalesReply({ parsed: { messages: ['טיוטה'], stage: 'objection', handoff: false }, decision: decideSalesTurn({ incomingText: 'עדיין יקר', lead: { stage: 'objection', objectionCount: 1 }, todayISO: '2026-10-01' }), lead: { stage: 'objection', objectionCount: 1 }, incomingText: 'עדיין יקר' })
-        expect(second.messages[0]).toMatch(/בטלפון/)
+        // 8.12.2026: where the book starts free nobody is there to phone, so no call is offered.
+        expect(second.messages[0]).not.toContain('בטלפון')
         expect(second.messages[0].length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
         const think = enforceSalesReply({ parsed: { messages: ['טיוטה'], stage: 'offer_sent', handoff: false }, decision: decideSalesTurn({ incomingText: 'אחשוב', lead: { stage: 'offer_sent' }, todayISO: '2026-10-01' }), lead: { stage: 'offer_sent' }, incomingText: 'אחשוב' })
         expect(think.messages[0]).not.toContain('בטלפון')

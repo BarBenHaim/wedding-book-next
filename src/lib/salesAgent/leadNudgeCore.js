@@ -2,8 +2,8 @@
 // after our answer hears from us once, inside WhatsApp's 24 hours. Pure rules;
 // the sending is in leadNudge.js. The older follow-up ladder stays off.
 
-import { DEMO } from './catalog'
-import { detectSalesIntent, pricesStated } from './decisionPolicy'
+import { DEMO, FREE_START, PACKAGES, startsFree } from './catalog'
+import { detectSalesIntent, freeLinkSent, pricesStated } from './decisionPolicy'
 import { isTestPhone } from './leadsCore'
 
 const HOUR_MS = 3600 * 1000
@@ -55,9 +55,19 @@ export function nudgeBlock(lead, { nowMs, sinceMs, ownerPhone }) {
     return null
 }
 
+// They told us they already have the book, so they are not asked about it.
+const OPENED = /(?<![א-ת])(?<!לא\s)(?:פתחתי|פתחנו)(?![א-ת])/
+
 // The wording the owner approves. Prices and links come from the catalog.
 export function nudgeTexts(lead) {
     return {
+        // 8.12.2026: the reminder brings them to the free book.
+        did_you_open: ['היי 🙂 הספקתם לפתוח? הברכה הראשונה לוקחת דקה:', FREE_START.link].join('\n'),
+        free_book: [
+            'היי 🙂 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:',
+            FREE_START.link,
+            `משלמים ${PACKAGES.find(item => item.id === 'printed').price} ₪ רק כשמדפיסים אותו בכריכה קשה, כולל משלוח.`,
+        ].join('\n'),
         // 3.12.2026, in the owner's words: a light check-in that brings them back.
         priced: [
             'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
@@ -72,9 +82,13 @@ export function nudgeTexts(lead) {
     }
 }
 
-// Whoever has heard the price gets the check-in alone; whoever has not also gets the sample.
+// Where the start page has the event: the free book. Otherwise (a brit, or they already
+// opened one) the check-in alone for whoever heard the price, and with the sample for the rest.
 export function nudgeMessage(lead) {
-    const variant = pricesStated(lead) ? 'priced' : 'open'
+    const opened = (lead?.turns || []).some(turn => turn?.role === 'user' && OPENED.test(String(turn.text || '')))
+    const variant = startsFree(lead?.eventType) && !opened
+        ? (freeLinkSent(lead) ? 'did_you_open' : 'free_book')
+        : (pricesStated(lead) ? 'priced' : 'open')
     return { variant, text: nudgeTexts(lead)[variant] }
 }
 

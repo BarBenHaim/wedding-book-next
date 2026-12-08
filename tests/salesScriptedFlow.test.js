@@ -13,7 +13,7 @@ const PRINT_LINE = 'כשתרצו אותו מודפס בכריכה קשה, כתב
 const FIRST = `היי 😊 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\n${START}\n${PRINT_LINE}`
 const TERMS = 'מתחילים בחינם, בלי כרטיס אשראי, ומשלמים רק כשהספר מוכן ואישרתם אותו להדפסה.'
 // 3.12 evening, the owner: after the date the bot gives one planning tip, it does not ask for payment.
-const TIP = 'אחרי ההזמנה מקבלים במייל שלט QR להדפסה וקישור לאורחים.'
+const TIP = 'בספר החינמי כבר יש קישור לאורחים ושלט QR להדפסה.'
 
 const library = Object.fromEntries(['book_bar_mitzvah', 'cover_personalised', 'book_open_spread', 'upload_screen']
     .map(key => [key, { kind: 'image', url: `https://media.test/${key}.jpg`, caption: key }]))
@@ -60,7 +60,7 @@ describe('the approved conversation', () => {
         expect(event.result.messages).toEqual([`מזל טוב! 🎉\nאפשר לראות ספר לדוגמה כאן: ${DEMO.link}\nמתי האירוע?`])
         expect(event.result.eventType).toBe('bar_mitzvah')
     })
-    it('answers the date with what comes after ordering, no offer, and keeps the lead open', () => {
+    it('answers the date with what the free book has, no offer, and keeps the lead open', () => {
         expect(date.result.messages).toEqual([`רשמתי. ${TIP}`])
         expect(date.result.messages.join(' ')).not.toMatch(/לתשלום|₪/)
         // The price was quoted earlier in this chat, so the stage stays "offer_sent".

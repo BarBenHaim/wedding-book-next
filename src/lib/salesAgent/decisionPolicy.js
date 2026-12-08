@@ -2,7 +2,7 @@
 // move. This policy turns the current message and durable lead facts into
 // one small, testable instruction before any provider is called.
 
-import { PACKAGES, recordedEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, startsFree, proofLine, STANDS } from './catalog'
+import { PACKAGES, recordedEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, startsFree, proofLine, STANDS, PAGES_FACT } from './catalog'
 import { PRINT_REQUEST_REPLY } from '../onboarding'
 import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
@@ -53,6 +53,9 @@ const freeBody = () => `אפשר לפתוח ספר ברכות בחינם ולה�
 const firstFree = () => `היי 😊 ${freeBody()}`
 const freeStartDoor = () => `פותחים כאן, כבר עכשיו:\n${FREE_START.link}\n${PRINT_LINE}`
 const FREE_LINK_SENT = /app\.weddingtales\.co\.il\/start/
+export const freeLinkSent = lead => asked(lead, FREE_LINK_SENT)
+// How many pages or blessings fit. Answered from the shop's own words (8.12.2026); it went to a person.
+const PAGES_QUESTION = /כמה\s+(?:עמודים|דפים|ברכות)|מספר\s+ה?(?:עמודים|דפים)|(?:מגבלת|הגבלת|תוספת)\s+(?:ה?עמודים|ה?דפים)|(?:הגבלה|מגבלה)\s+(?:על\s+|של\s+)?(?:מספר\s+)?ה?(?:עמודים|דפים|ברכות)|40.{0,15}100/
 const OPENED_ASK = /כבר\s+פתחתם\s+ספר\s+בחינם/
 const OPENED_LINE = 'כבר פתחתם ספר בחינם? כתבו לי לפני התשלום, כדי שלא ייפתח ספר שני.'
 // "I want to print it" from someone who has the free book. Printing a sign or at home is another
@@ -169,7 +172,7 @@ function needsQuantityScope(text, lead) {
 // a refund/cancellation POLICY question, cancelling an order that already
 // exists, and anything about a refund AFTER the approval, the shipping or
 // the event - the catalog only knows the period before print approval.
-const UNVERIFIED_POLICY = /(?:מדיניות|תנאי|דמי|עמלת|קנס)\s+(?:ה)?(?:ביטול|החזר)|(?:לבטל|ביטול)\s+(?:את\s+)?(?:ה)?(?:הזמנה|תשלום|רכישה)|(?:ביטול|לבטל|החזר).{0,40}(?:אחרי|לאחר|נשלח|משלוח|הגיע)|(?:אחרי|לאחר).{0,30}(?:ביטול|לבטל|החזר)|כמה\s+עמודים|מגבלת\s+עמודים|תוספת\s+עמודים|40.{0,15}100/
+const UNVERIFIED_POLICY = /(?:מדיניות|תנאי|דמי|עמלת|קנס)\s+(?:ה)?(?:ביטול|החזר)|(?:לבטל|ביטול)\s+(?:את\s+)?(?:ה)?(?:הזמנה|תשלום|רכישה)|(?:ביטול|לבטל|החזר).{0,40}(?:אחרי|לאחר|נשלח|משלוח|הגיע)|(?:אחרי|לאחר).{0,30}(?:ביטול|לבטל|החזר)/
 const AUTHENTIC_PROOF = /(?:דוגמ|תמונ|ספר).{0,20}אמיתי|לא\s*ai\b|לא\s+בינה\s+מלאכותית/i
 const PROOF_REQUEST = /לראות.{0,24}(?:דוגמ|תמונ|ספר)|(?:תשלח|שלח|אפשר).{0,24}(?:דוגמ|תמונ)|דוגמ.{0,20}לפני|איך\s+זה\s+נראה/
 
@@ -216,6 +219,7 @@ export function detectSalesIntent(text = '', lead = null) {
     if (UNVERIFIED_POLICY.test(value) || AUTHENTIC_PROOF.test(value)) return 'needs_verified_answer'
     const stands = standsIntent(value, lead)
     if (stands) return stands
+    if (PAGES_QUESTION.test(value)) return 'pages'
     if (/אותו\s+ספר.{0,25}ספר\s+נפרד/.test(lastAssistantText(lead))
         && /נפרד|אירועים\s+שונים|שני\s+אירועים/.test(value)) return 'needs_verified_answer'
     if (PROOF_REQUEST.test(value)) return 'demo'
@@ -436,6 +440,7 @@ function nextAction(intent, lead, incomingText) {
     if (intent === 'print_only') return 'handoff_print'
     if (intent === 'print_own_book') return 'handoff_own_print'
     if (intent === 'stands_question') return 'answer_stands'
+    if (intent === 'pages') return 'answer_pages'
     if (intent === 'stands_add') return 'handoff_stands'
     if (intent === 'price') {
         if (needsQuantityScope(incomingText, lead)) return 'clarify_quantity'
@@ -801,12 +806,23 @@ function quotePriceMessage({ parsed, lead, incomingText }) {
     ].filter(Boolean).join('\n')
 }
 
-// The date is in: a plain "noted" and what comes after ordering, a fact the customer will want.
+function pagesMessage({ parsed, lead, incomingText }) {
+    const cost = mentionsPrice(incomingText) ? `${price('printed')} ₪ כולל משלוח עד הבית.` : ''
+    const free = startsFree(soldFor({ parsed, lead, incomingText }))
+    const door = free && !asked(lead, FREE_LINK_SENT) ? freeStartDoor() : ''
+    const first = lead?.isNew === true ? 'היי 😊' : ''
+    return [[first, cost, PAGES_FACT].filter(Boolean).join(' '), door].filter(Boolean).join('\n')
+}
+
+// The date is in: a plain "noted" and what the customer will want next.
 // No request to pay and no advice nobody asked for (owner, 3.12.2026).
 function offerOpenMessage({ parsed, lead, incomingText }) {
-    return knownEvent({ parsed, lead, incomingText }) === 'birthday'
-        ? 'רשמתי. אחרי ההזמנה מקבלים במייל קישור אחד, ששולחים לכל המשפחה והחברים.'
-        : 'רשמתי. אחרי ההזמנה מקבלים במייל שלט QR להדפסה וקישור לאורחים.'
+    const type = knownEvent({ parsed, lead, incomingText })
+    if (!startsFree(type)) return 'רשמתי. אחרי ההזמנה מקבלים במייל שלט QR להדפסה וקישור לאורחים.'
+    const gets = type === 'birthday' ? 'קישור אחד ששולחים לכל המשפחה והחברים' : 'קישור לאורחים ושלט QR להדפסה'
+    const door = asked(lead, FREE_LINK_SENT) ? '' : freeStartDoor()
+    // Not "פותחים את הספר": a "yes" after those words reads as an order (nextAction).
+    return [`רשמתי. בספר החינמי כבר יש ${gets}.`, door].filter(Boolean).join('\n')
 }
 
 // The event was just named: congratulate, show the demo if it was never sent,
@@ -844,7 +860,9 @@ function isFarDateObjection(text) {
 function objectionMessage({ decision, lead, incomingText, parsed }) {
     const today = decision.todayISO
     const offered = concessionOffered(lead)
-    const free = startsFree(soldFor({ parsed, lead, incomingText }))
+    const type = soldFor({ parsed, lead, incomingText })
+    const free = startsFree(type)
+    const link = free && !asked(lead, FREE_LINK_SENT) ? `\n${FREE_START.link}` : ''
     if (isPriceObjection(incomingText)) {
         // First door: the deposit, nothing like the full price today and
         // the money back until the print approval. Last: the one
@@ -854,10 +872,17 @@ function objectionMessage({ decision, lead, incomingText, parsed }) {
             return `מבינה. לא צריך לשלם הכול עכשיו: ${DEPOSIT.amount} ₪ היום, ואת ה-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו, ועד אז אפשר לקבל החזר מלא. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
         }
         // No request to order at the end (3.12.2026): the answer stands on its own.
-        if (!offered) return `אני יכולה לעשות דבר אחד: ${concessionLine(today)}. זה הכי רחוק שאני יכולה ללכת. ${CALL_LINE()}`
+        // A free book's chat promises no phone call: nobody is there to make it (8.12.2026).
+        if (!offered) return [`אני יכולה לעשות דבר אחד: ${concessionLine(today)}. זה הכי רחוק שאני יכולה ללכת.`, free ? '' : CALL_LINE()].filter(Boolean).join(' ')
         if (free) return 'זה המחיר, בלי הפתעות: כריכה קשה ומשלוח בפנים, ופתיחת הספר בחינם.'
         return `זה המחיר, בלי הפתעות: כריכה קשה ומשלוח בפנים, ו-${DEPOSIT.amount} ₪ היום מספיקים כדי להתחיל.`
     }
+    // The free book is the answer to waiting: nothing to pay, so no date to decide by.
+    if (free && isFarDateObjection(incomingText)) {
+        const gets = type === 'birthday' ? 'מקבלים קישור אחד, וכל אחד כותב מתי שנוח לו' : 'מקבלים קישור לאורחים ושלט QR, ומי שלא מגיע כותב לפני'
+        return `דווקא כשיש זמן שווה לפתוח עכשיו, בחינם: ${gets}.${link}`
+    }
+    if (free) return `ברור, זה משהו שמחליטים ביחד. בינתיים אפשר לפתוח את הספר בחינם, ומשלמים רק אם מדפיסים.${link}`
     if (isFarDateObjection(incomingText)) {
         const extra = offered ? '' : ` ${concessionLine(today)}, אז שווה להחליט השבוע.`
         return `דווקא כשיש זמן שווה לפתוח עכשיו: אחרי התשלום מגיע קישור לאורחים ושלט QR, שולחים את הקישור עם ההזמנה, ומי שלא מגיע כותב לפני.${extra}`
@@ -899,6 +924,7 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'diagnose_checkout') return 'איפה זה נתקע לך, בפתיחת הקישור או בשלב התשלום?'
     if (decision.nextBestAction === 'handoff_own_print') return PRINT_REQUEST_REPLY
     if (decision.nextBestAction === 'answer_stands') return standsMessage({ parsed, lead, incomingText })
+    if (decision.nextBestAction === 'answer_pages') return pagesMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'handoff_stands') return 'מעולה, אני מעבירה לצוות כדי לצרף את 12 המעמדים השולחניים.'
     if (decision.nextBestAction === 'send_payment_link') {
         const selected = packageFor({ parsed, lead, incomingText })
@@ -1028,7 +1054,7 @@ function compactMessage(message) {
     return String(message || '').replace(/\s*\n+\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
 }
 
-const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands'])
+const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands', 'answer_pages'])
 
 // Drops a question the bot already put from a free answer.
 function withoutRepeatedAsks(message, lead) {
@@ -1293,7 +1319,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         result.handoffReason = null
         if (decision.nextBestAction === 'first_touch') result.stage = mentionsPrice(incomingText) ? 'offer_sent' : 'engaged'
         // A model that asked for a person must not pause the chat over a question already answered.
-        if (decision.nextBestAction === 'answer_stands') result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
+        if (['answer_stands', 'answer_pages'].includes(decision.nextBestAction)) result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
         // No offer goes out with the date any more (3.12.2026), so it is not an "offer_sent" chat.
         if (decision.nextBestAction === 'offer_open') result.stage = ['offer_sent', 'objection', 'commit_later'].includes(lead.stage) ? lead.stage : 'engaged'
         if (['first_touch', 'offer_open'].includes(decision.nextBestAction) && !isCustomerDeferral(incomingText)) {

@@ -482,7 +482,8 @@ describe('system prompt — what actually reaches the model', () => {
         expect(prompt).toContain('₪600')
         expect(prompt).toContain('החזר מלא עד אישור ההדפסה')
         expect(prompt).toContain(`עמוד המכירה: ${SALES_LINKS.page}`)
-        expect(prompt).toContain('אחרי התשלום הכול אוטומטי')
+        // 8.12.2026: the link and the sign come with the free book, before any payment.
+        expect(prompt).toContain('מיד כשפותחים את הספר יש קישור לאורחים')
         // The old manual-fulfilment promises are gone from everything the model reads.
         expect(prompt).not.toMatch(/48 שעות|ליווי בוואטסאפ|יוצרים קשר בוואטסאפ|להתחלת העיצוב|תוך רגע|app\.weddingtales\.co\.il\/lp/)
     })

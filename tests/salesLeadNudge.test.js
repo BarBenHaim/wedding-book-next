@@ -86,7 +86,7 @@ describe('a run', () => {
         expect(await run(deps)).toMatchObject({ status: 'ran', due: 2, sent: 2, failed: 0 })
         expect(deps.sent.map(s => s.phone)).toEqual(['972502222222', '972501111111'])
         expect(deps.recordSent).toHaveBeenCalledWith('972501111111', expect.objectContaining({
-            variant: 'priced', atMs: now, text: expect.stringContaining('אני כאן'),
+            variant: 'free_book', atMs: now, text: expect.stringContaining('app.weddingtales.co.il/start'),
         }))
         expect(await run(deps)).toMatchObject({ sent: 0 })
         expect(deps.send).toHaveBeenCalledTimes(2)
@@ -152,19 +152,20 @@ describe('a dry run', () => {
             listRecent: async () => [quiet('972501111111', 4, { lastInboundAt: Date.parse('2026-12-01T17:00:00+02:00'), createdAt: Date.parse('2026-12-01T16:00:00+02:00') })],
         } })
         expect(result).toMatchObject({ status: 'dry', due: 1, sent: 0 })
-        expect(result.items).toEqual([{ tail: '1111', variant: 'priced', text: expect.stringContaining('אני כאן') }])
+        expect(result.items).toEqual([{ tail: '1111', variant: 'free_book', text: expect.stringContaining('app.weddingtales.co.il/start') }])
         expect(JSON.stringify(result)).not.toContain('972501111111')
         for (const write of [deps.claim, deps.send, deps.recordSent, deps.stamp]) expect(write).not.toHaveBeenCalled()
     })
 })
 
 describe('the owner preview', () => {
-    it('sends both wordings the same way a lead would get them', async () => {
+    it('sends every wording the same way a lead would get it', async () => {
         const send = vi.fn(async () => ({ providerMessageId: 'wamid.1' }))
         expect(await sendNudgePreview('972520000000', { send })).toEqual({ ok: true })
-        expect(send.mock.calls.map(c => c[0])).toEqual(['972520000000', '972520000000'])
-        expect(send.mock.calls[0][1]).not.toContain('weddingtales.co.il')
-        expect(send.mock.calls[1][1]).toContain('/demo')
+        expect(send.mock.calls.map(c => c[0])).toEqual(Array(4).fill('972520000000'))
+        expect(send.mock.calls[0][1]).toContain('הספקתם לפתוח')
+        expect(send.mock.calls[2][1]).not.toContain('weddingtales.co.il')
+        expect(send.mock.calls[3][1]).toContain('/demo')
     })
     it('reports why a send failed', async () => {
         const send = vi.fn(async () => { throw refusal('GRAPH_REJECTED', 190) })

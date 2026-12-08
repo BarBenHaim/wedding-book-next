@@ -20,7 +20,7 @@ import { adminDb } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
 import crypto from 'node:crypto'
 import { normalizePhone } from './agent'
-import { isPausedForHuman, trimTurns, toApiMessages, isOwnEcho, isOwnMediaEcho, parseOwnerCommand, isTestPhone, mediaTurns, MAX_TURNS, HUMAN_PAUSE_HOURS } from './leadsCore'
+import { isPausedForHuman, trimTurns, toApiMessages, isOwnEcho, isOwnMediaEcho, parseOwnerCommand, isTestPhone, mediaTurns, inboundTurns, MAX_TURNS, HUMAN_PAUSE_HOURS } from './leadsCore'
 import { isoInIsrael } from './leadsView'
 import { phoneVariants } from './customerInboxCore'
 import { FOLLOWUP_STRATEGY_IDS, FOLLOWUP_CTAS } from './followupStrategy'
@@ -1593,6 +1593,25 @@ export async function recordMediaHandoff(phone, { messageType, providerType = nu
         },
         { merge: true },
     )
+    return id
+}
+
+// The record of an inbound message that changes nothing about who holds the chat.
+// The turn carries the time the lead sent it, so a provider retry cannot add it twice.
+export async function recordInboundOnly(phone, { text = '', messageType, providerType = null, ack = '', atMs = Date.now() } = {}) {
+    const id = normalizePhone(phone)
+    if (!id) return null
+    await ref(id).set(
+        {
+            lastInboundAt: FieldValue.serverTimestamp(),
+            lastMessageAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+            turns: FieldValue.arrayUnion(...inboundTurns({ text, messageType, providerType, ack, atMs })),
+            userTurns: FieldValue.increment(1),
+        },
+        { merge: true },
+    )
+    compactIfNeeded(id)
     return id
 }
 
