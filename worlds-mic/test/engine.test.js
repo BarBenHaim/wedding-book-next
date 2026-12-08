@@ -96,10 +96,10 @@ test('recording gate: rejected and pending recordings can neither bid nor queue;
 });
 
 test('moderation heuristics: hostile text, off-topic transcript, silence', async () => {
-  const m = new MockModeration(); const base = { duration_ms: 20000, size_bytes: 50000, title: 'About the lemon tree on my balcony' };
-  assert.equal((await m.run({ ...base, hint_transcript: 'I am going to kill you' })).ok, false);
-  assert.equal((await m.run({ ...base, hint_transcript: 'Yesterday I purchased a vehicle which drives extremely swiftly' })).ok, false);
-  assert.equal((await m.run({ ...base, hint_transcript: 'The lemon tree on my balcony grew slowly, three years' })).ok, true);
+  const m = new MockModeration(); const base = { duration_ms: 20000, size_bytes: 50000, title: 'על הלימון במרפסת שלי' };
+  assert.equal((await m.run({ ...base, hint_transcript: 'אני ארצח אותך' })).ok, false);
+  assert.equal((await m.run({ ...base, hint_transcript: 'היום קניתי מכונית חדשה והיא מהירה מאוד כמו הרוח' })).ok, false);
+  assert.equal((await m.run({ ...base, hint_transcript: 'הלימון במרפסת שלי גדל לאט, שלוש שנים' })).ok, true);
   assert.equal((await m.run({ ...base, size_bytes: 300 })).ok, false);
   assert.equal((await m.run({ ...base, duration_ms: 900 })).ok, false);
 });
@@ -234,14 +234,14 @@ test('admin: stop and continue to the next speaker immediately; refund removes t
 test('notifications: followers, topic subscribers and daily-question subscribers hear when a match goes on air (once)', async () => {
   const pushed = []; const env = make({ notifier: { send: (ids, n) => pushed.push([ids, n]) } }); const { engine } = env;
   const dq = engine.dailyQuestion();
-  const { id } = engine.createUser(); engine.setProfile(id, { name: 'Maya', city: 'Tokyo' }); engine.setMockCard(id, 'ok');
-  const rr = engine.createRecording(id, { title: 'Why I am quitting my job', kind: 'daily', questionId: dq.id, durationMs: 20000, mime: 'audio/webm', file: 'x', sizeBytes: 9999 }); await env.flush();
+  const { id } = engine.createUser(); engine.setProfile(id, { name: 'מאיה', city: 'טוקיו' }); engine.setMockCard(id, 'ok');
+  const rr = engine.createRecording(id, { title: 'למה אני עוזבת את העבודה', kind: 'daily', questionId: dq.id, durationMs: 20000, mime: 'audio/webm', file: 'x', sizeBytes: 9999 }); await env.flush();
   const F = engine.createUser().id, T = engine.createUser().id, Qs = engine.createUser().id, X = engine.createUser().id;
-  engine.follow(F, id); engine.setTopics(T, ['Career']); engine.toggleQuestionSub(Qs, true);
+  engine.follow(F, id); engine.setTopics(T, ['קריירה']); engine.toggleQuestionSub(Qs, true);
   await env.advance(0); const bidRes = await engine.placeBid(id, { recordingId: rr.id, amountCents: 100 }); assert.equal(bidRes.ok, true, JSON.stringify(bidRes) + JSON.stringify(engine.recording(rr.id)));
   await env.advanceTo(env.slotStart(1) + 100);
   const onAir = pushed.find(([, n]) => n.kind === 'on_air'); assert.deepEqual([...onAir[0]].sort(), [F, T, Qs].sort());
-  assert.match(onAir[1].title, /Maya · Tokyo is on the mic now/); assert.equal(onAir[1].body, 'Why I am quitting my job'); assert.equal(onAir[1].url, '/?slot=1');
+  assert.match(onAir[1].title, /מאיה מטוקיו עכשיו על המיקרופון/); assert.equal(onAir[1].body, 'למה אני עוזבת את העבודה'); assert.equal(onAir[1].url, '/?slot=1');
   assert.equal(env.db.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id=? AND kind='on_air'").get(X).n, 0);
   assert.equal(engine.snapshot(Qs).now.recording.question, dq.text); assert.equal(engine.snapshot(Qs).question.answered, 1);
   assert.equal(env.db.prepare('SELECT notified FROM question_subs WHERE user_id=?').get(Qs).notified, 1);

@@ -6,7 +6,7 @@ import { openProfile, openSettings, openLine, openResult, openIntro } from './sh
 import { haptic, bump, setNum, chime } from './fx.js';
 paintIcons();
 
-const REACT = [['interested', 'Interesting', 'sparkle'], ['agree', 'I agree', 'agree'], ['disagree', 'I disagree', 'disagree'], ['more', 'Tell me more', 'more']];
+const REACT = [['interested', 'מעניין', 'sparkle'], ['agree', 'מסכים/ה', 'agree'], ['disagree', 'לא מסכים/ה', 'disagree'], ['more', 'רוצה עוד', 'more']];
 const player = new Player();
 const stage = $('#device'); let shown = { key: '', idx: null, snap: null }; let handoffT = null; let lastListened = null;
 const mine = { idx: null, set: new Set() };      // my reactions on the broadcast that is on screen
@@ -77,19 +77,19 @@ function fillStage(n) {
   const who = $('#who'), quote = $('#quote');
   if (live) {
     const sp = n.speaker; disc.innerHTML = avatarHtml(sp);
-    who.innerHTML = `<button class="who-btn" data-sp="${esc(sp.id)}" aria-label="${esc(sp.name)}’s profile"><b>${esc(sp.name)}</b>${sp.city ? `<small>${esc(sp.city)}</small>` : ''}</button>`;
+    who.innerHTML = `<button class="who-btn" data-sp="${esc(sp.id)}" aria-label="הפרופיל של ${esc(sp.name)}"><b>${esc(sp.name)}</b>${sp.city ? `<small>${esc(sp.city)}</small>` : ''}</button>`;
     quote.className = 'quote'; quote.textContent = n.recording.title;
-    $('#onair-lbl').textContent = 'On air';
+    $('#onair-lbl').textContent = 'ON AIR';
   } else if (n.status === 'empty') {
     disc.innerHTML = IDLE_DISC;
-    who.innerHTML = `<span class="who-empty">The mic is free</span>`; quote.className = 'quote q-empty'; quote.textContent = 'Be the first voice.'; $('#onair-lbl').textContent = 'Open mic';
-  } else { who.innerHTML = '<span class="who-empty">Next voice…</span>'; quote.textContent = ''; }
+    who.innerHTML = `<span class="who-empty">המיקרופון פנוי</span>`; quote.className = 'quote q-empty'; quote.textContent = 'היו הקול הראשון.'; $('#onair-lbl').textContent = 'מיקרופון פתוח';
+  } else { who.innerHTML = '<span class="who-empty">הקול הבא…</span>'; quote.textContent = ''; }
   setNum($('#ears-n'), n.listeners); renderReacts(n); enter(); updateListenLabel();
 }
 function goLive(n) {
   if (n.status !== 'live') return; orb.shock = 0;
   const me = n.speaker.id === S.userId; haptic(me ? [30, 60, 30, 60, 90] : [14, 40, 14]); chime(player.ctx, me ? 'win' : 'go');
-  if (me) toast(`Your turn<span class="sub">The whole world is listening</span>`, { kind: 'good', ms: 4600 });
+  if (me) toast(`התור שלכם<span class="sub">כל העולם מקשיב</span>`, { kind: 'good', ms: 4600 });
 }
 const stageKey = (n) => `${n.idx}:${n.status}:${n.speaker?.id || ''}:${n.recording?.id || ''}`;
 function updateStage(snap) {
@@ -98,8 +98,7 @@ function updateStage(snap) {
   if (k === shown.key) { shown.snap = snap; setNum($('#ears-n'), n.listeners); renderReacts(n); return; }
   if (!shown.key) { shown = { key: k, idx: n.idx, snap }; fillStage(n); orb.hue = orb.hueT; orb.sat = orb.satT; return; }
   const prev = shown.snap?.now; stage.classList.add('handoff'); clearTimeout(handoffT);
-  handoffT = setTimeout(() => { const cur = S.snap; shown = { key: stageKey(cur.now), idx: cur.now.idx, snap: cur }; fillStage(cur.now); stage.classList.remove('handoff'); document.title = cur.now.status === 'live' ? `${cur.now.speaker.name} · The World’s Mic` : 'The World’s Mic'; goLive(cur.now); }, reduce ? 0 : 320);
-  if (prev?.status === 'live' && lastListened === prev.idx && prev.speaker?.id !== S.userId) askRating(prev);
+  handoffT = setTimeout(() => { const cur = S.snap; shown = { key: stageKey(cur.now), idx: cur.now.idx, snap: cur }; fillStage(cur.now); stage.classList.remove('handoff'); document.title = cur.now.status === 'live' ? `${cur.now.speaker.name} · המיקרופון של העולם` : 'המיקרופון של העולם'; goLive(cur.now); }, reduce ? 0 : 320);
 }
 
 // ======== reactions ========
@@ -108,7 +107,7 @@ function renderReacts(n) {
   const box = $('#reacts'); const live = n.status === 'live'; const idx = n.idx;
   if (mine.idx !== idx) { mine.idx = idx; mine.set = new Set(n.myReactions || []); }
   const cnt = n.reactions || {};
-  if (!box.children.length) box.innerHTML = REACT.map(([k, l, ic]) => `<button class="react" data-r="${k}" aria-label="${l}" title="${l}">${I[ic]}<b></b></button>`).join('') + `<button class="react" data-share aria-label="Share" title="Share">${I.share}</button>`;
+  if (!box.children.length) box.innerHTML = REACT.map(([k, l, ic]) => `<button class="react" data-r="${k}" aria-label="${l}" title="${l}">${I[ic]}<b></b></button>`).join('') + `<button class="react" data-share aria-label="שיתוף" title="שיתוף">${I.share}</button>`;
   for (const b of box.children) {
     const k = b.dataset.r; if (!k) continue; b.disabled = !live; b.classList.toggle('on', mine.set.has(k)); b.setAttribute('aria-pressed', mine.set.has(k));
     const nb = b.querySelector('b'); if (!nb) continue; const c = cnt[k] || 0; const was = nb.dataset.n === undefined ? null : Number(nb.dataset.n);
@@ -117,9 +116,9 @@ function renderReacts(n) {
   lastCnt.idx = idx;
 }
 async function share() {
-  const n = shown.snap?.now || S.snap.now; const url = location.origin + '/?slot=' + n.idx; const text = n.status === 'live' ? `${n.speaker.name}: “${n.recording.title}” · live now on The World’s Mic` : 'The World’s Mic: one microphone, the whole world listening'; haptic(8);
-  try { if (navigator.share) { await navigator.share({ title: 'The World’s Mic', text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(url); toast('Link copied', { kind: 'good', ms: 1800 }); } catch { toast(esc(url), { ms: 5000 }); }
+  const n = shown.snap?.now || S.snap.now; const url = location.origin + '/?slot=' + n.idx; const text = n.status === 'live' ? `${n.speaker.name}: “${n.recording.title}” · בשידור חי עכשיו במיקרופון של העולם` : 'המיקרופון של העולם: מיקרופון אחד, כל העולם מקשיב'; haptic(8);
+  try { if (navigator.share) { await navigator.share({ title: 'המיקרופון של העולם', text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); toast('הקישור הועתק', { kind: 'good', ms: 1800 }); } catch { toast(esc(url), { ms: 5000 }); }
 }
 $('#reacts').addEventListener('click', async (e) => {
   if (e.target.closest('[data-share]')) return share();
@@ -128,8 +127,8 @@ $('#reacts').addEventListener('click', async (e) => {
   if (turnOn) { haptic(12); mine.set.add(k); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } else mine.set.delete(k);
   const curNow = () => (S.snap.now.idx === shown.snap.now.idx ? S.snap.now : shown.snap.now); renderReacts(curNow());
   const r = await api('/api/react', { method: 'POST', body: { slotIdx: idx, type: k, on: turnOn } });
-  if (r.ok) toast(turnOn ? `${esc(meta[1])}<span class="sub">sent to ${esc(sp?.name || 'the speaker')}</span>` : `Removed · ${esc(meta[1])}`, { ms: 1500 });
-  else { toast(esc(r.message || 'Couldn’t save that'), { kind: 'bad' }); if (turnOn) mine.set.delete(k); renderReacts(curNow()); }
+  if (r.ok) toast(turnOn ? `${esc(meta[1])}<span class="sub">נשלח ל${esc(sp?.name || 'דובר/ת')}</span>` : `הוסר · ${esc(meta[1])}`, { ms: 1500 });
+  else { toast(esc(r.message || 'לא הצלחנו לשמור'), { kind: 'bad' }); if (turnOn) mine.set.delete(k); renderReacts(curNow()); }
 });
 
 // ======== the line: only a count on the dock; the list lives in a sheet ========
@@ -141,23 +140,35 @@ function renderTop(s) {
   if (me?.hasProfile) { av.innerHTML = avatarHtml(me).replace(/^<span[^>]*>|<\/span>$/g, ''); av.classList.add('has'); av.style.setProperty('--h', me.hue ?? 30); } else if (av.classList.contains('has')) { av.classList.remove('has'); av.innerHTML = I.user; }
   const un = me?.unread || 0; $('#me-dot').hidden = !un; $('#me-dot').textContent = un;
   const qp = me?.queue?.position; const sp = $('#btn-speak');
-  if (qp) $('#speak-lbl').textContent = qp === 1 ? 'You’re next in line' : `You’re in line · #${qp}`;
-  else $('#speak-lbl').textContent = s.now.status === 'empty' && !s.queue?.total ? 'Be the first voice' : 'Speak';
+  if (qp) $('#speak-lbl').textContent = qp === 1 ? 'אתם הבאים בתור' : `אתם בתור · מקום ${qp}`;
+  else $('#speak-lbl').textContent = s.now.status === 'empty' && !s.queue?.total ? 'היו הקול הראשון' : 'רוצים לדבר?';
   sp.dataset.mode = qp ? 'status' : 'new';
 }
+
+// ======== the "your recording goes up in X minutes" banner ========
+const bannerEl = $('#banner');
+function paintBanner() {
+  const s = S.snap; const q = s?.me?.queue; const n = s?.now;
+  const mineLive = n?.status === 'live' && n.speaker?.id === S.userId;
+  if (!q?.position || mineLive) { bannerEl.hidden = true; return; }
+  const d = (q.etaMs || 0) - serverNow(); const min = Math.max(1, Math.round(d / 60000));
+  bannerEl.textContent = d < 75000 ? 'התוכן שלכם יעלה בעוד פחות מדקה' : `התוכן שלכם יעלה בעוד ${min} דקות`; bannerEl.hidden = false;
+}
+bannerEl.onclick = () => { haptic(8); openBooth({ view: 'status' }); };
+setInterval(paintBanner, 5000);
 
 // ======== listening ========
 function updateListenLabel() {
   const l = player.enabled; const n = (shown.snap || S.snap)?.now; if (!n) return;
   stage.classList.toggle('listening', l);
-  $('#sw').setAttribute('aria-label', l ? 'Listening. Tap to mute' : 'Listen live. Tap to listen');
+  $('#sw').setAttribute('aria-label', l ? 'מאזינים. הקישו להשתקה' : 'האזנה לשידור החי. הקישו להאזנה');
 }
 async function setListening(want) {
   const sw = $('#sw');
   if (want) {
-    try { await player.enable(); } catch { toast('Your browser blocked audio. Tap to try again.', { kind: 'bad' }); return; }
+    try { await player.enable(); } catch { toast('הדפדפן חסם את השמע. הקישו שוב.', { kind: 'bad' }); return; }
     sw.setAttribute('aria-pressed', 'true'); localStorage.setItem('wm_listen', '1');
-    const res = await player.sync(S.snap.now); if (res === 'failed') toast('We couldn’t load that recording. We’ll try again on the next broadcast.', { kind: 'bad' });
+    const res = await player.sync(S.snap.now); if (res === 'failed') toast('לא הצלחנו לטעון את ההקלטה. ננסה שוב בשידור הבא.', { kind: 'bad' });
     player.heartbeat(() => (S.snap.now.status === 'live' ? (lastListened = S.snap.now.idx) : null)); lastListened = S.snap.now.status === 'live' ? S.snap.now.idx : null;
   } else { player.disable(); sw.setAttribute('aria-pressed', 'false'); localStorage.setItem('wm_listen', '0'); }
   updateListenLabel();
@@ -166,12 +177,6 @@ $('#sw').addEventListener('click', () => { haptic(8); setListening(!player.enabl
 if (localStorage.getItem('wm_listen') === '1') document.addEventListener('pointerdown', () => { if (!player.enabled) setListening(true); }, { once: true });
 window.__listen = setListening; window.__settings = () => openSettings(); window.__intro = () => openIntro();
 
-function askRating(prev) {
-  const w = document.createElement('div'); w.innerHTML = `<div>How was ${esc(prev.speaker.name)}?<span class="sub">Listener rating</span></div><div class="stars">${[1, 2, 3, 4, 5].map((i) => `<button data-s="${i}" aria-label="${i} stars">★</button>`).join('')}</div>`;
-  const t = toast('', { el: w, ms: 12000 });
-  w.addEventListener('click', async (e) => { const b = e.target.closest('[data-s]'); if (!b) return; const n = +b.dataset.s; $$('[data-s]', w).forEach((x) => x.classList.toggle('on', +x.dataset.s <= n)); const r = await api('/api/rate', { method: 'POST', body: { slotIdx: prev.idx, stars: n } }); if (r.ok) setTimeout(t.kill, 700); });
-}
-
 // ======== openers ========
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-sp]'); if (b) openProfile(b.dataset.sp); });
 $('#btn-speak').onclick = () => { haptic(10); openBooth($('#btn-speak').dataset.mode === 'status' ? { view: 'status' } : {}); };
@@ -179,11 +184,11 @@ $('#btn-me').onclick = () => openMe();
 
 // ======== stream events ========
 function onState(s) {
-  renderTop(s); updateStage(s); renderLine(s);
-  const res = player.sync(s.now); res?.then?.((r) => { if (r === 'failed') toast('We couldn’t load this recording', { kind: 'bad' }); updateListenLabel(); });
+  renderTop(s); updateStage(s); renderLine(s); paintBanner();
+  const res = player.sync(s.now); res?.then?.((r) => { if (r === 'failed') toast('לא הצלחנו לטעון את ההקלטה', { kind: 'bad' }); updateListenLabel(); });
 }
 on('state', onState);
-on('recording', (r) => { if (r.status === 'approved') toast('Recording approved<span class="sub">You’re in line</span>', { kind: 'good' }); if (r.status === 'rejected') toast('Recording not approved<span class="sub">The reason is in your profile</span>', { kind: 'bad', ms: 5000 }); });
+on('recording', (r) => { if (r.status === 'approved') toast('ההקלטה אושרה<span class="sub">אתם בתור</span>', { kind: 'good' }); if (r.status === 'rejected') toast('ההקלטה לא אושרה<span class="sub">הסיבה מופיעה בפרופיל שלכם</span>', { kind: 'bad', ms: 5000 }); });
 on('results', (r) => openResult(r));
 on('notification', (n) => { if (n.kind === 'you_on_air') toast(esc(n.title) + `<span class="sub">${esc(n.body)}</span>`, { kind: 'good', ms: 5000 }); });
 let connT = null;
@@ -192,8 +197,8 @@ on('conn', (ok) => { clearTimeout(connT); if (ok) { $('#conn').hidden = true; re
 function deepLink(url) {
   const raw = new URL(url, location.href).searchParams.get('slot'); const slot = raw === null ? NaN : Number(raw); if (!Number.isFinite(slot) || !S.snap) return;
   const n = S.snap.now;
-  if (slot === n.idx) toast('That’s on air right now<span class="sub">Tap the circle to listen</span>', { kind: 'good' });
-  else if (slot < n.idx) toast(n.status === 'live' ? `That minute has passed<span class="sub">Now on the mic: ${esc(n.speaker.name)}</span>` : 'That minute has passed<span class="sub">The mic is free right now</span>', { ms: 4200 });
+  if (slot === n.idx) toast('זה בשידור עכשיו<span class="sub">הקישו על העיגול כדי להקשיב</span>', { kind: 'good' });
+  else if (slot < n.idx) toast(n.status === 'live' ? `הדקה הזאת כבר עברה<span class="sub">עכשיו על המיקרופון: ${esc(n.speaker.name)}</span>` : 'הדקה הזאת כבר עברה<span class="sub">המיקרופון פנוי כרגע</span>', { ms: 4200 });
 }
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'deeplink') deepLink(e.data.url); });
 

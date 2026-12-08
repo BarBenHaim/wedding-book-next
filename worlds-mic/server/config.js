@@ -40,8 +40,8 @@ export function loadConfig(overrides = {}) {
 }
 
 export const TOPICS = [
-  'Technology', 'Money', 'Relationships', 'Career', 'Art', 'Health',
-  'Philosophy', 'Humor', 'Science', 'Family', 'Travel', 'Community',
+  'טכנולוגיה', 'כסף', 'יחסים', 'קריירה', 'אמנות', 'בריאות',
+  'פילוסופיה', 'הומור', 'מדע', 'משפחה', 'נסיעות', 'קהילה',
 ];
 
 export const REACTIONS = ['interested', 'agree', 'disagree', 'more'];

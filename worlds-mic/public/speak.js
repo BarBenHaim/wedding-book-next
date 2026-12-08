@@ -3,14 +3,13 @@ import { S, $, $$, on, api, esc, clock, serverNow, toast, sheet, hm, AVATARS, AV
 import { I } from './icons.js';
 import { haptic } from './fx.js';
 
-const IDEAS = ['A greeting to the world', 'A short story from this week', 'Advice I wish I’d had', 'A question for everyone', 'Thanking someone', 'A joke', 'Something I learned', 'A song or a hum'];
-const STAGES = [['upload', 'Uploaded'], ['transcribing', 'Transcribing'], ['checking', 'Content check'], ['matching', 'Matching']];
+const STAGES = [['upload', 'הועלה'], ['transcribing', 'תמלול'], ['checking', 'בדיקת תוכן'], ['matching', 'התאמה']];
 const flow = { kind: 'personal', title: '', blob: null, mime: '', durMs: 0, url: '', recId: null, hint: '' };
 let booth = null; let rec = null;    // rec = { mr, stream, ctx, an, timer, t0 }
 const me = () => S.snap?.me;
 const art = (e) => (AVATARS.includes(e) ? e : AVATARS[6]);
-const etaLine = (ms) => { if (!ms) return ''; const d = ms - serverNow(); if (d <= 1500) return 'Any moment now'; if (d < 75000) return 'In under a minute'; return `In about ${Math.round(d / 60000)} min · around ${hm(ms)}`; };
-const avatarPicker = (cur) => `<div class="emojis" id="pf-em" role="radiogroup" aria-label="Choose a character">${AVATARS.map((a) => `<button type="button" data-e="${a}" role="radio" aria-checked="${a === cur}" class="${a === cur ? 'on' : ''}" aria-label="${AVATAR_NAMES[a]}"><img alt="" src="/avatars/${a}.webp"></button>`).join('')}</div>`;
+const etaLine = (ms) => { if (!ms) return ''; const d = ms - serverNow(); if (d <= 1500) return 'עוד רגע'; if (d < 75000) return 'בעוד פחות מדקה'; return `בעוד כ-${Math.round(d / 60000)} דקות · בסביבות ${hm(ms)}`; };
+const avatarPicker = (cur) => `<div class="emojis" id="pf-em" role="radiogroup" aria-label="בחירת דמות">${AVATARS.map((a) => `<button type="button" data-e="${a}" role="radio" aria-checked="${a === cur}" class="${a === cur ? 'on' : ''}" aria-label="${AVATAR_NAMES[a]}"><img alt="" src="/avatars/${a}.webp"></button>`).join('')}</div>`;
 const pickAvatar = (root, get, set) => { const box = $('#pf-em', root); if (!box) return; box.onclick = (e) => { const b = e.target.closest('[data-e]'); if (!b) return; haptic(6); set(b.dataset.e); $$('button', box).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); }; };
 
 function stopRecorder(abort) {
@@ -35,8 +34,8 @@ async function peaksOf(blob, n) {
 export function openBooth({ daily = false, view = null } = {}) {
   if (booth) return;
   if (view !== 'status') Object.assign(flow, { kind: daily ? 'daily' : 'personal', title: '', blob: null, recId: null, hint: '' });
-  const el = document.createElement('div'); el.className = 'booth'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Recording');
-  el.innerHTML = `<i class="bloom"></i><button class="booth-x" aria-label="Close">${I.close}</button><div class="booth-in" id="bin"></div>`;
+  const el = document.createElement('div'); el.className = 'booth'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'הקלטה');
+  el.innerHTML = `<i class="bloom"></i><button class="booth-x" aria-label="סגירה">${I.close}</button><div class="booth-in" id="bin"></div>`;
   document.body.append(el); requestAnimationFrame(() => el.classList.add('show'));
   let raf = 0; let step = ''; let sig = ''; let audio = null;
   const key = (e) => { if (e.key === 'Escape') close(); };
@@ -49,23 +48,22 @@ export function openBooth({ daily = false, view = null } = {}) {
   // ---------- 1. record ----------
   function renderRec() {
     cancelAnimationFrame(raf); const max = S.snap.config.maxRecordingMs; const q = S.snap.question; const isDaily = flow.kind === 'daily';
-    box.innerHTML = `<div class="booth-kicker">${isDaily ? 'Question of the day' : 'New recording'}</div>
-      <h2 class="booth-h ${isDaily ? 'q' : ''}" id="bh">${isDaily ? esc(q.text) : 'What will you<br><span>tell the world?</span>'}</h2>
-      ${isDaily ? '' : `<div class="ideas" id="ideas" role="group" aria-label="Topic ideas">${IDEAS.map((t) => `<button type="button" class="chip ${flow.title === t ? 'on' : ''}" data-i="${esc(t)}" aria-pressed="${flow.title === t}">${esc(t)}</button>`).join('')}</div>`}
+    box.innerHTML = `<h2 class="booth-h ${isDaily ? 'q' : ''}" id="bh">${isDaily ? esc(q.text) : 'על מה אתם<br><span>רוצים לדבר?</span>'}</h2>
+      ${isDaily ? '' : `<label class="topic"><input type="text" id="topic" maxlength="80" value="${esc(flow.title)}" placeholder="כתבו כאן את הנושא" autocomplete="off" aria-label="הנושא"></label>`}
+      <div class="lets"><h3>בואו נדבר</h3><p class="rec-hint" id="rhint">לחצו על הכפתור מטה כדי להתחיל את ההקלטה. ההקלטה תסתיים לבד בתום הדקה או שתוכלו לסיים אותה קודם.</p></div>
       <div class="rec-zone">
         <canvas class="wave" id="rcv" aria-hidden="true"></canvas>
         <div class="rec-time" aria-live="off"><b id="rt">0:00</b><span>/ ${clock(max)}</span></div>
-        <button class="rec-btn" id="rbtn" aria-label="Start recording"><i class="core"></i></button>
-        <p class="rec-hint" id="rhint">Tap, speak for up to a minute, then tap again to finish.<br>No sign-up needed.</p>
+        <button class="rec-btn" id="rbtn" aria-label="התחלת הקלטה"><i class="core"></i></button>
         <div class="err" id="re" hidden role="alert"></div>
-        <label class="link-btn">${I.upload}<span>or upload an audio file</span><input id="file" type="file" accept="audio/*" hidden></label>
+        <label class="link-btn">${I.upload}<span>או להעלות קובץ שמע</span><input id="file" type="file" accept="audio/*" hidden></label>
       </div>`;
     const err = (m) => { const e = $('#re', box); e.hidden = false; e.textContent = m; };
-    $('#ideas', box)?.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; haptic(6); flow.title = flow.title === b.dataset.i ? '' : b.dataset.i; $$('#ideas .chip', box).forEach((x) => { const on_ = x.dataset.i === flow.title; x.classList.toggle('on', on_); x.setAttribute('aria-pressed', on_); }); $('#bh', box).innerHTML = flow.title ? `${esc(flow.title)}` : 'What will you<br><span>tell the world?</span>'; });
+    $('#topic', box)?.addEventListener('input', (e) => { flow.title = e.target.value; });
     const file = $('#file', box);
     file.onchange = () => { const f = file.files[0]; if (!f) return; const url = URL.createObjectURL(f); const a = new Audio(url);
-      a.onloadedmetadata = () => { const ms = Math.round(a.duration * 1000); if (!(ms > 0)) return err('We couldn’t read that file.'); if (ms > max + 500) return err(`That file is too long. Up to ${Math.round(max / 1000)} seconds.`); Object.assign(flow, { blob: f, mime: f.type || 'audio/mpeg', durMs: Math.min(ms, max), url }); go('review'); };
-      a.onerror = () => err('That file doesn’t look like a recording.'); };
+      a.onloadedmetadata = () => { const ms = Math.round(a.duration * 1000); if (!(ms > 0)) return err('לא הצלחנו לקרוא את הקובץ.'); if (ms > max + 500) return err(`הקובץ ארוך מדי. עד ${Math.round(max / 1000)} שניות.`); Object.assign(flow, { blob: f, mime: f.type || 'audio/mpeg', durMs: Math.min(ms, max), url }); go('review'); };
+      a.onerror = () => err('הקובץ הזה לא נראה כמו הקלטה.'); };
     const btn = $('#rbtn', box); const cvs = $('#rcv', box); const g = cvs.getContext('2d'); let Wc = 0; let Hc = 0;
     const fitc = () => { const r = cvs.getBoundingClientRect(); const dpr = Math.min(devicePixelRatio || 1, 2); Wc = r.width; Hc = r.height; cvs.width = r.width * dpr; cvs.height = r.height * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); }; fitc();
     const buf = new Uint8Array(128); const N = 56; const lv = new Float32Array(N).fill(0.05); let tick = 0;
@@ -78,19 +76,19 @@ export function openBooth({ daily = false, view = null } = {}) {
     raf = requestAnimationFrame(paint);
     const toggle = async () => {
       if (rec) { rec.mr.stop(); return; }
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return err('This browser can’t record directly. Use “upload an audio file” (on a phone it opens the voice recorder).');
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return err('הדפדפן הזה לא יכול להקליט ישירות. אפשר להעלות קובץ שמע (בטלפון זה פותח את מקליט הקול).');
       let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
-      catch (e) { return err(e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow access in your browser settings, or upload an audio file.' : location.protocol === 'http:' && location.hostname !== 'localhost' ? 'Recording on a phone only works on a secure (https) address.' : 'We couldn’t find a microphone on this device.'); }
+      catch (e) { return err(e.name === 'NotAllowedError' ? 'המיקרופון חסום. אפשרו גישה בהגדרות הדפדפן, או העלו קובץ שמע.' : location.protocol === 'http:' && location.hostname !== 'localhost' ? 'הקלטה בטלפון עובדת רק בכתובת מאובטחת (https).' : 'לא מצאנו מיקרופון במכשיר הזה.'); }
       const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => window.MediaRecorder?.isTypeSupported?.(m)) || '';
       const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : {}); const chunks = []; mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       const ctx = new (window.AudioContext || window.webkitAudioContext)(); const an = ctx.createAnalyser(); an.fftSize = 256; ctx.createMediaStreamSource(stream).connect(an);
       const t0 = performance.now();
       mr.onstop = () => { const ms = Math.round(performance.now() - t0); const type = (mr.mimeType || mime || 'audio/webm').split(';')[0]; const blob = new Blob(chunks, { type }); stopRecorder(true); el.classList.remove('recording');
-        if (ms < 1500) { btn.classList.remove('on'); btn.setAttribute('aria-label', 'Start recording'); $('#rhint', box).textContent = 'That was too short. Try again.'; return; }
+        if (ms < 1500) { btn.classList.remove('on'); btn.setAttribute('aria-label', 'התחלת הקלטה'); $('#rhint', box).textContent = 'זה היה קצר מדי. נסו שוב.'; return; }
         Object.assign(flow, { blob, mime: type, durMs: Math.min(ms, max), url: URL.createObjectURL(blob) }); haptic(20); go('review'); };
-      mr.start(250); btn.classList.add('on'); btn.setAttribute('aria-label', 'Stop and save'); el.classList.add('recording'); haptic(15);
+      mr.start(250); btn.classList.add('on'); btn.setAttribute('aria-label', 'עצירה ושמירה'); el.classList.add('recording'); haptic(15);
       rec = { mr, stream, ctx, an, t0, timer: setInterval(() => { const el_ = performance.now() - t0; $('#rt', box).textContent = clock(el_); if (el_ >= max - 100 && mr.state === 'recording') mr.stop(); }, 200) };
-      $('#rhint', box).textContent = 'Recording… tap again when you’re done.'; $('#re', box).hidden = true;
+      $('#rhint', box).textContent = 'מקליטים… לחצו שוב כשסיימתם.'; $('#re', box).hidden = true;
     };
     btn.onclick = toggle;
   }
@@ -98,13 +96,13 @@ export function openBooth({ daily = false, view = null } = {}) {
   // ---------- 2. review + name ----------
   function renderReview() {
     cancelAnimationFrame(raf); const m = me() || {}; const need = !m.hasProfile; let emoji = art(m.emoji);
-    box.innerHTML = `<div class="booth-kicker">Almost in line</div><h2 class="booth-h">Hear how<br><span>it sounds</span></h2>
-      <div class="player"><button class="pp" id="pp" aria-label="Play">${I.play}</button><canvas id="pw" aria-label="Waveform"></canvas><time id="pt">${clock(flow.durMs)}</time></div>
-      ${flow.kind === 'daily' ? `<div class="as">Answering today’s question<br><b>${esc(S.snap.question.text)}</b></div>` : `<div class="group"><label class="field"><span>What’s it about? (optional)</span><input type="text" id="title" maxlength="80" value="${esc(flow.title)}" placeholder="e.g. A greeting to the world"></label></div>`}
-      ${need ? `<div class="group"><label class="field"><span>What should we call you?</span><input type="text" id="pf-name" maxlength="30" autocomplete="off" placeholder="Name or nickname"></label><label class="field"><span>City (optional)</span><input type="text" id="pf-city" maxlength="40" placeholder="Tokyo"></label>${avatarPicker(emoji)}</div>`
-        : `<div class="as">Posting as <b>${esc(m.name)}</b>${m.city ? ` · ${esc(m.city)}` : ''}</div>`}
+    box.innerHTML = `<h2 class="booth-h">שמעו איך<br><span>זה נשמע</span></h2>
+      <div class="player"><button class="pp" id="pp" aria-label="ניגון">${I.play}</button><canvas id="pw" aria-label="גל קול"></canvas><time id="pt">${clock(flow.durMs)}</time></div>
+      ${flow.kind === 'daily' ? `<div class="as">עונים על שאלת היום<br><b>${esc(S.snap.question.text)}</b></div>` : flow.title.trim() ? `<div class="as">הנושא<br><b>${esc(flow.title.trim())}</b></div>` : ''}
+      ${need ? `<div class="group"><label class="field"><span>איך לקרוא לכם?</span><input type="text" id="pf-name" maxlength="30" autocomplete="off" placeholder="שם או כינוי"></label><label class="field"><span>עיר (לא חובה)</span><input type="text" id="pf-city" maxlength="40" placeholder="תל אביב"></label>${avatarPicker(emoji)}</div>`
+        : `<div class="as">מעלים בתור <b>${esc(m.name)}</b>${m.city ? ` · ${esc(m.city)}` : ''}</div>`}
       <div class="err" id="re" hidden role="alert"></div>
-      <div class="booth-foot"><button class="btn-speak" id="send"><span class="tx"><b>Join the line</b><small>A quick check, then you’re in line</small></span></button><button class="btn plain" id="again">${I.redo}<span>Record again</span></button></div>`;
+      <div class="booth-foot"><div class="rv-actions"><button class="btn plain" id="again">${I.redo}<span>הקלטה חוזרת</span></button><button class="btn-speak" id="send"><span class="tx"><b>העלאה וסיום</b></span></button></div></div>`;
     const err = (t) => { const e = $('#re', box); e.hidden = false; e.textContent = t; e.scrollIntoView({ block: 'nearest' }); };
     pickAvatar(box, () => emoji, (v) => { emoji = v; });
     // player: our own, so it looks like the rest
@@ -119,14 +117,14 @@ export function openBooth({ daily = false, view = null } = {}) {
     $('#again', box).onclick = () => { cancelAnimationFrame(pr); audio.pause(); URL.revokeObjectURL(flow.url); flow.blob = null; go('rec'); };
     $('#send', box).onclick = async () => {
       audio.pause(); const b = $('#send', box); const name = need ? $('#pf-name', box).value.trim() : m.name;
-      if (need && name.length < 2) { err('What should we call you? Add a name or nickname.'); $('#pf-name', box).focus(); return; }
-      b.disabled = true; $('b', b).textContent = 'Sending…';
-      if (need) { const r = await api('/api/me', { method: 'PUT', body: { name, city: $('#pf-city', box).value, bio: '', emoji } }); if (!r.ok) { b.disabled = false; $('b', b).textContent = 'Join the line'; return err(r.message || 'We couldn’t save your name'); } S.snap.me = { ...S.snap.me, ...r.state, hasProfile: true }; }
-      let title = ($('#title', box)?.value || flow.title || '').trim(); if (flow.kind === 'daily') title = S.snap.question.text.slice(0, 85); if (title.length < 3) title = `${name}’s voice`;
+      if (need && name.length < 2) { err('איך לקרוא לכם? הוסיפו שם או כינוי.'); $('#pf-name', box).focus(); return; }
+      b.disabled = true; $('b', b).textContent = 'שולחים…';
+      if (need) { const r = await api('/api/me', { method: 'PUT', body: { name, city: $('#pf-city', box).value, bio: '', emoji } }); if (!r.ok) { b.disabled = false; $('b', b).textContent = 'העלאה וסיום'; return err(r.message || 'לא הצלחנו לשמור את השם'); } S.snap.me = { ...S.snap.me, ...r.state, hasProfile: true }; }
+      let title = ($('#title', box)?.value || flow.title || '').trim(); if (flow.kind === 'daily') title = S.snap.question.text.slice(0, 85); if (title.length < 3) title = `הקול של ${name}`;
       const qs = new URLSearchParams({ title, kind: flow.kind, durationMs: flow.durMs, hint: flow.hint || '' }); if (flow.kind === 'daily') qs.set('questionId', S.snap.question.id);
       const r = await api('/api/recordings?' + qs, { method: 'POST', raw: flow.blob, headers: { 'content-type': flow.mime } });
-      if (!r.ok) { b.disabled = false; $('b', b).textContent = 'Join the line'; return err(r.message || 'Sending failed. Please try again.'); }
-      flow.recId = r.id; flow.blob = null; haptic([20, 40, 20]); go('status');
+      if (!r.ok) { b.disabled = false; $('b', b).textContent = 'העלאה וסיום'; return err(r.message || 'השליחה נכשלה. נסו שוב.'); }
+      flow.recId = r.id; flow.blob = null; flow.fresh = true; haptic([20, 40, 20]); go('status');
     };
   }
 
@@ -135,26 +133,27 @@ export function openBooth({ daily = false, view = null } = {}) {
     cancelAnimationFrame(raf); const m = me() || {}; const q = m.queue; const recs = m.recordings || [];
     const mineRec = (flow.recId && recs.find((r) => r.id === flow.recId)) || recs.find((r) => r.status === 'pending') || null;
     let html, s2;
-    if (mineRec?.status === 'rejected') { s2 = 'rej' + mineRec.id; html = `<div class="booth-kicker">Not approved</div><h2 class="booth-h">Your recording<br><span>wasn’t approved</span></h2><div class="err">${esc(mineRec.reason || 'The recording didn’t pass the content check.')}</div><p class="rec-hint">You can record again. We keep this a kind place for everyone.</p><div class="booth-foot"><button class="btn-speak" id="again"><span class="tx"><b>New recording</b></span></button></div>`; }
+    if (mineRec?.status === 'rejected') { flow.fresh = false; s2 = 'rej' + mineRec.id; html = `<h2 class="booth-h">ההקלטה<br><span>לא אושרה</span></h2><div class="err">${esc(mineRec.reason || 'ההקלטה לא עברה את בדיקת התוכן.')}</div><p class="rec-hint">אפשר להקליט שוב. אנחנו שומרים על מקום נעים לכולם.</p><div class="booth-foot"><button class="btn-speak" id="again"><span class="tx"><b>הקלטה חדשה</b></span></button></div>`; }
     else if (mineRec?.status === 'pending') {
-      const idx = Math.max(0, STAGES.findIndex((x) => x[0] === mineRec.stage)); s2 = 'pend' + idx;
-      html = `<div class="booth-kicker">Sent</div><h2 class="booth-h">Checking your<br><span>recording…</span></h2><div class="stages" role="status">${STAGES.map(([, l], i) => `<span class="${i < idx ? 'done' : i === idx ? 'cur' : ''}"><i>${i < idx ? I.check : ''}</i>${l}</span>`).join('')}</div><p class="rec-hint">This usually takes a few seconds. You can stay, or close this and we’ll keep your place.</p>`;
-    } else if (q?.position) {
+      s2 = 'pend'; flow.fresh = true;
+      html = `<div class="checking" role="status"><i class="spin big"></i><h2 class="booth-h">רק רגע,<br><span>אנחנו בודקים שאין בהקלטה תוכן פוגעני</span></h2></div>`;
+    } else if (q?.position && flow.fresh) { flow.fresh = false; close(); return; }
+    else if (q?.position) {
       s2 = 'q' + q.position + (q.etaMs ? Math.floor(q.etaMs / 20000) : '');
-      html = `<div class="booth-kicker">${q.position === 1 ? 'You’re next' : 'You’re in line'}</div><div class="ticket"><div class="lbl">Your place in line</div><div class="no" aria-label="Place ${q.position}">${q.position}</div><div class="eta">${esc(etaLine(q.etaMs))}</div><div class="perf"></div><div class="lbl">of ${q.total} · “${esc(q.title)}”</div></div>
-        <p class="rec-hint">When your turn comes, your recording goes out to the whole world. You can close this and come back. We’ll let you know.</p>
-        <div class="booth-foot"><button class="btn-speak" id="close2"><span class="tx"><b>Listen meanwhile</b></span></button>
-        <div class="row c"><button class="btn plain sm" id="notify">${I.bell}<span>Notify me</span></button><button class="btn plain sm" id="share">${I.share}<span>Invite friends</span></button></div>
-        <div class="row c"><button class="btn plain sm" id="more">${I.plus}<span>Record another</span></button><button class="btn plain sm" id="leave">${I.out}<span>Leave the line</span></button></div></div>`;
-    } else if (flow.recId) { s2 = 'done'; html = `<div class="booth-kicker">Aired</div><div class="big-mark">${I.mark}</div><h2 class="booth-h">Your voice<br><span>has been heard</span></h2><p class="rec-hint">Want another round? A new recording joins the end of the line.</p><div class="booth-foot"><button class="btn-speak" id="again"><span class="tx"><b>New recording</b></span></button></div>`; }
+      html = `<div class="booth-kicker">${q.position === 1 ? 'אתם הבאים' : 'אתם בתור'}</div><div class="ticket"><div class="lbl">המקום שלכם בתור</div><div class="no" aria-label="מקום ${q.position}">${q.position}</div><div class="eta">${esc(etaLine(q.etaMs))}</div><div class="perf"></div><div class="lbl">מתוך ${q.total} · “${esc(q.title)}”</div></div>
+        <p class="rec-hint">כשיגיע התור, ההקלטה תצא לכל העולם. אפשר לסגור ולחזור, נעדכן אתכם.</p>
+        <div class="booth-foot"><button class="btn-speak" id="close2"><span class="tx"><b>להקשיב בינתיים</b></span></button>
+        <div class="row c"><button class="btn plain sm" id="notify">${I.bell}<span>עדכנו אותי</span></button><button class="btn plain sm" id="share">${I.share}<span>הזמנת חברים</span></button></div>
+        <div class="row c"><button class="btn plain sm" id="more">${I.plus}<span>הקלטה נוספת</span></button><button class="btn plain sm" id="leave">${I.out}<span>יציאה מהתור</span></button></div></div>`;
+    } else if (flow.recId) { s2 = 'done'; html = `<div class="big-mark">${I.mark}</div><h2 class="booth-h">הקול שלכם<br><span>נשמע</span></h2><p class="rec-hint">רוצים סבב נוסף? הקלטה חדשה מצטרפת לסוף התור.</p><div class="booth-foot"><button class="btn-speak" id="again"><span class="tx"><b>הקלטה חדשה</b></span></button></div>`; }
     else { go('rec'); return; }
     if (fromState && s2 === sig) return; sig = s2; box.innerHTML = html;
     const again = $('#again', box); if (again) again.onclick = () => { flow.recId = null; flow.title = ''; go('rec'); };
     $('#close2', box)?.addEventListener('click', () => { close(); window.__listen?.(true); });
     $('#more', box)?.addEventListener('click', () => { flow.recId = null; flow.title = ''; go('rec'); });
-    $('#leave', box)?.addEventListener('click', async () => { await api('/api/queue', { method: 'DELETE' }); toast('You left the line<span class="sub">Your recording is saved</span>', { ms: 2200 }); });
+    $('#leave', box)?.addEventListener('click', async () => { await api('/api/queue', { method: 'DELETE' }); toast('יצאתם מהתור<span class="sub">ההקלטה נשמרה</span>', { ms: 2200 }); });
     $('#notify', box)?.addEventListener('click', () => window.__settings?.());
-    $('#share', box)?.addEventListener('click', async () => { const data = { title: 'The World’s Mic', text: 'One microphone, the whole world listening. I’m in line to speak. Come listen!', url: location.origin }; try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(location.origin); toast('Link copied', { kind: 'good', ms: 1800 }); } catch { toast(esc(location.origin)); } });
+    $('#share', box)?.addEventListener('click', async () => { const data = { title: 'המיקרופון של העולם', text: 'מיקרופון אחד, כל העולם מקשיב. אני בתור לדבר. בואו להקשיב!', url: location.origin }; try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(location.origin); toast('הקישור הועתק', { kind: 'good', ms: 1800 }); } catch { toast(esc(location.origin)); } });
   }
   go(view === 'status' ? 'status' : 'rec');
 }
@@ -166,21 +165,21 @@ on('queue', () => booth?.refresh());
 let sh = null; let view = 'list';
 export function openMe() {
   if (sh) return; view = me()?.hasProfile ? 'list' : 'profile';
-  sh = sheet('Me', { onClose: () => { sh = null; } }); drawMe();
+  sh = sheet('אני', { onClose: () => { sh = null; } }); drawMe();
 }
 on('state', () => { if (sh && view === 'list') drawMe(); });
 function drawMe() { if (view === 'profile') return profile(); list(); }
 
 function profile() {
-  const m = me() || {}; let emoji = art(m.emoji); sh.setTitle(m.hasProfile ? 'My profile' : 'What should we call you on air?');
-  sh.body.innerHTML = `<div class="group"><label class="field"><span>Name</span><input type="text" id="pf-name" maxlength="30" value="${esc(m.name || '')}" autocomplete="off"></label>
-    <label class="field"><span>City or country</span><input type="text" id="pf-city" maxlength="40" value="${esc(m.city || '')}" placeholder="e.g. Tokyo"></label>
-    <label class="field"><span>A few words about you</span><textarea id="pf-bio" maxlength="160" rows="2">${esc(m.bio || '')}</textarea></label></div>
-    <div class="sec"><h3>Character</h3><div class="group">${avatarPicker(emoji)}</div>
-    <label class="btn ghost sm" style="width:fit-content;margin-top:12px">${I.camera}<span>or use your own photo</span><input type="file" id="pf-photo" accept="image/jpeg,image/png,image/webp" hidden></label></div>
-    <div class="err" id="pf-err" hidden></div><button class="btn block" id="pf-save">Save</button>`;
+  const m = me() || {}; let emoji = art(m.emoji); sh.setTitle(m.hasProfile ? 'הפרופיל שלי' : 'איך לקרוא לכם בשידור?');
+  sh.body.innerHTML = `<div class="group"><label class="field"><span>שם</span><input type="text" id="pf-name" maxlength="30" value="${esc(m.name || '')}" autocomplete="off"></label>
+    <label class="field"><span>עיר או מדינה</span><input type="text" id="pf-city" maxlength="40" value="${esc(m.city || '')}" placeholder="למשל תל אביב"></label>
+    <label class="field"><span>כמה מילים עליכם</span><textarea id="pf-bio" maxlength="160" rows="2">${esc(m.bio || '')}</textarea></label></div>
+    <div class="sec"><h3>דמות</h3><div class="group">${avatarPicker(emoji)}</div>
+    <label class="btn ghost sm" style="width:fit-content;margin-top:12px">${I.camera}<span>או תמונה משלכם</span><input type="file" id="pf-photo" accept="image/jpeg,image/png,image/webp" hidden></label></div>
+    <div class="err" id="pf-err" hidden></div><button class="btn block" id="pf-save">שמירה</button>`;
   pickAvatar(sh.body, () => emoji, (v) => { emoji = v; });
-  $('#pf-photo', sh.body).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const small = await shrink(f, 256); const r = await api('/api/me/avatar', { method: 'POST', raw: small, headers: { 'content-type': small.type } }); toast(r.ok ? 'Photo saved' : esc(r.message || 'Couldn’t save'), { kind: r.ok ? 'good' : 'bad', ms: 1800 }); };
+  $('#pf-photo', sh.body).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const small = await shrink(f, 256); const r = await api('/api/me/avatar', { method: 'POST', raw: small, headers: { 'content-type': small.type } }); toast(r.ok ? 'התמונה נשמרה' : esc(r.message || 'לא הצלחנו לשמור'), { kind: r.ok ? 'good' : 'bad', ms: 1800 }); };
   $('#pf-save', sh.body).onclick = async () => {
     const r = await api('/api/me', { method: 'PUT', body: { name: $('#pf-name', sh.body).value, city: $('#pf-city', sh.body).value, bio: $('#pf-bio', sh.body).value, emoji } });
     if (!r.ok) { const e = $('#pf-err', sh.body); e.hidden = false; e.textContent = r.message; return; }
@@ -192,31 +191,31 @@ async function shrink(file, px) {
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
 }
 function list() {
-  const m = me(); const q = m.queue; const recs = m.recordings || []; sh.setTitle(m.name ? `${m.name}${m.city ? ' · ' + m.city : ''}` : 'Me');
+  const m = me(); const q = m.queue; const recs = m.recordings || []; sh.setTitle(m.name ? `${m.name}${m.city ? ' · ' + m.city : ''}` : 'אני');
   const parts = [`<div class="profile-head">${avatarHtml(m)}<div><div class="pname">${esc(m.name || '')}</div><div class="muted">${m.city ? esc(m.city) : ''}</div></div></div>`];
-  if (q?.position) parts.push(`<div class="card"><div class="row sp"><div><b>You’re in line · #${q.position} of ${q.total}</b><div class="muted">“${esc(q.title)}” · ${esc(etaLine(q.etaMs))}</div></div><button class="btn ghost sm" id="q-leave">Leave</button></div></div>`);
-  parts.push(`<button class="btn block" id="new-rec">${I.mic}<span>New recording</span></button>`);
-  parts.push(`<div class="sec"><h3>My recordings</h3><div class="list">${recs.length ? recs.map(recCard).join('') : '<div class="card empty-state">No recordings yet. Record up to a minute and you’re in line.</div>'}</div></div>`);
+  if (q?.position) parts.push(`<div class="card"><div class="row sp"><div><b>אתם בתור · מקום ${q.position} מתוך ${q.total}</b><div class="muted">“${esc(q.title)}” · ${esc(etaLine(q.etaMs))}</div></div><button class="btn ghost sm" id="q-leave">יציאה</button></div></div>`);
+  parts.push(`<button class="btn block" id="new-rec">${I.mic}<span>הקלטה חדשה</span></button>`);
+  parts.push(`<div class="sec"><h3>ההקלטות שלי</h3><div class="list">${recs.length ? recs.map(recCard).join('') : '<div class="card empty-state">אין הקלטות עדיין. הקליטו עד דקה ואתם בתור.</div>'}</div></div>`);
   const un = m.unread || 0;
-  parts.push(`<div class="group"><button class="act" id="go-notif">${I.bell}<span class="grow">Notifications</span>${un ? `<span class="status approved">${un}</span>` : ''}</button><button class="act" id="go-how">${I.info}<span class="grow">How it works</span></button><button class="act" id="edit-prof">${I.user}<span class="grow">Edit profile</span></button></div>`);
+  parts.push(`<div class="group"><button class="act" id="go-notif">${I.bell}<span class="grow">התראות</span>${un ? `<span class="status approved">${un}</span>` : ''}</button><button class="act" id="go-how">${I.info}<span class="grow">איך זה עובד</span></button><button class="act" id="edit-prof">${I.user}<span class="grow">עריכת פרופיל</span></button></div>`);
   sh.body.innerHTML = parts.join('');
   $('#new-rec', sh.body).onclick = () => { sh.close(); openBooth(); };
   $('#edit-prof', sh.body).onclick = () => { view = 'profile'; drawMe(); };
   $('#go-notif', sh.body).onclick = () => { sh.close(); window.__settings?.(); };
   $('#go-how', sh.body).onclick = () => { sh.close(); window.__intro?.(); };
-  $('#q-leave', sh.body)?.addEventListener('click', async () => { await api('/api/queue', { method: 'DELETE' }); toast('You left the line', { ms: 1500 }); });
+  $('#q-leave', sh.body)?.addEventListener('click', async () => { await api('/api/queue', { method: 'DELETE' }); toast('יצאתם מהתור', { ms: 1500 }); });
   sh.body.onclick = async (e) => {
     const b = e.target.closest('[data-act]'); if (!b) return; const id = b.dataset.id;
-    if (b.dataset.act === 'queue') { const r = await api('/api/queue', { method: 'POST', body: { recordingId: id } }); toast(r.ok ? `In line · #${r.position}` : esc(r.message), { kind: r.ok ? 'good' : 'bad', ms: 2200 }); }
+    if (b.dataset.act === 'queue') { const r = await api('/api/queue', { method: 'POST', body: { recordingId: id } }); toast(r.ok ? `בתור · מקום ${r.position}` : esc(r.message), { kind: r.ok ? 'good' : 'bad', ms: 2200 }); }
     if (b.dataset.act === 'del') await api('/api/recordings/' + id, { method: 'DELETE' });
   };
 }
 function recCard(r) {
   const idx = r.status === 'pending' ? Math.max(0, STAGES.findIndex((x) => x[0] === r.stage)) : 4;
-  const st = { pending: '<span class="status pending"><i class="spin"></i>In review</span>', approved: `<span class="status approved">${I.check}Approved</span>`, rejected: `<span class="status rejected">${I.close}Not approved</span>` }[r.status];
+  const st = { pending: '<span class="status pending"><i class="spin"></i>בבדיקה</span>', approved: `<span class="status approved">${I.check}אושר</span>`, rejected: `<span class="status rejected">${I.close}לא אושר</span>` }[r.status];
   const steps = r.status === 'pending' ? `<div class="steps">${STAGES.map((_, i) => `<i class="${i < idx ? 'done' : i === idx ? 'cur' : ''}"></i>`).join('')}</div>` : '';
   const inLine = me()?.queue?.recordingId === r.id;
-  const body = r.status === 'approved' ? `<div class="row">${inLine ? '<span class="status approved">In line</span>' : `<button class="btn sm" data-act="queue" data-id="${r.id}">Join the line</button>`}<button class="btn ghost sm" data-act="del" data-id="${r.id}">Delete</button></div>`
-    : r.status === 'rejected' ? `<div class="err">${esc(r.reason || 'The recording didn’t pass review')}</div><button class="btn ghost sm" data-act="del" data-id="${r.id}">Delete</button>` : '';
-  return `<div class="item"><div class="row sp">${st}<span class="small mono">${Math.round(r.durationMs / 1000)}s</span></div><h4>“${esc(r.title)}”</h4>${steps}${body}</div>`;
+  const body = r.status === 'approved' ? `<div class="row">${inLine ? '<span class="status approved">בתור</span>' : `<button class="btn sm" data-act="queue" data-id="${r.id}">הצטרפות לתור</button>`}<button class="btn ghost sm" data-act="del" data-id="${r.id}">מחיקה</button></div>`
+    : r.status === 'rejected' ? `<div class="err">${esc(r.reason || 'ההקלטה לא עברה בדיקה')}</div><button class="btn ghost sm" data-act="del" data-id="${r.id}">מחיקה</button>` : '';
+  return `<div class="item"><div class="row sp">${st}<span class="small mono">${Math.round(r.durationMs / 1000)} שנ׳</span></div><h4>“${esc(r.title)}”</h4>${steps}${body}</div>`;
 }

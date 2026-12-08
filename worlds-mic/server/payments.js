@@ -8,9 +8,9 @@
 import { randomBytes } from 'node:crypto';
 
 export const TEST_CARDS = {
-  ok:           { last4: '4242', label: 'Test card (valid)',            behavior: 'ok' },
-  declined:     { last4: '0002', label: 'Test card (declined at bid)',     behavior: 'decline_auth' },
-  capture_fail: { last4: '0341', label: 'Test card (fails at charge)',      behavior: 'fail_capture' },
+  ok:           { last4: '4242', label: 'כרטיס בדיקה תקין',            behavior: 'ok' },
+  declined:     { last4: '0002', label: 'כרטיס בדיקה שנדחה בהצעה',     behavior: 'decline_auth' },
+  capture_fail: { last4: '0341', label: 'כרטיס בדיקה שנכשל בחיוב',      behavior: 'fail_capture' },
 };
 
 export class MockPayments {
@@ -20,8 +20,8 @@ export class MockPayments {
     await this._wait();
     const existing = this.db.prepare('SELECT * FROM mock_payments WHERE idem=?').get(idem);
     if (existing) return { ok: true, ref: existing.ref };
-    if (!card) return { ok: false, code: 'no_card', message: 'No payment method saved' };
-    if (card.behavior === 'decline_auth') return { ok: false, code: 'card_declined', message: 'Card declined' };
+    if (!card) return { ok: false, code: 'no_card', message: 'אין אמצעי תשלום שמור' };
+    if (card.behavior === 'decline_auth') return { ok: false, code: 'card_declined', message: 'הכרטיס נדחה' };
     const ref = 'mockpi_' + randomBytes(6).toString('hex');
     this.db.prepare('INSERT INTO mock_payments(ref,user_id,amount_cents,state,idem,created_ms) VALUES(?,?,?,?,?,?)')
       .run(ref, userId, amountCents, 'authorized', idem, this.clock());
@@ -30,12 +30,12 @@ export class MockPayments {
   async capture({ ref, amountCents, card }) {
     await this._wait();
     const p = this.db.prepare('SELECT * FROM mock_payments WHERE ref=?').get(ref);
-    if (!p) return { ok: false, code: 'unknown', message: 'Payment not found' };
+    if (!p) return { ok: false, code: 'unknown', message: 'תשלום לא נמצא' };
     if (p.state === 'captured') return { ok: true, ref };           // idempotent
-    if (p.state !== 'authorized') return { ok: false, code: 'bad_state', message: 'This payment is no longer active' };
+    if (p.state !== 'authorized') return { ok: false, code: 'bad_state', message: 'התשלום כבר לא פעיל' };
     if (card?.behavior === 'fail_capture') {
       this.db.prepare("UPDATE mock_payments SET state='failed' WHERE ref=?").run(ref);
-      return { ok: false, code: 'capture_failed', message: 'Charge failed' };
+      return { ok: false, code: 'capture_failed', message: 'החיוב נכשל' };
     }
     this.db.prepare("UPDATE mock_payments SET state='captured', amount_cents=? WHERE ref=?").run(amountCents, ref);
     return { ok: true, ref };
@@ -88,18 +88,18 @@ export class StripePayments {
     return { customer: r.json.customer, pm, last4: p.json.card?.last4 || '----' };
   }
   async authorize({ amountCents, idem, card }) {
-    if (!card?.pm) return { ok: false, code: 'no_card', message: 'No payment method saved' };
+    if (!card?.pm) return { ok: false, code: 'no_card', message: 'אין אמצעי תשלום שמור' };
     const r = await this._post('/payment_intents', {
       amount: amountCents, currency: 'usd', customer: card.customer, payment_method: card.pm,
       capture_method: 'manual', confirm: 'true', off_session: 'true',
       description: 'The World\'s Mic — bid',
     }, idem);
-    if (r.status >= 400 || r.json.status !== 'requires_capture') return { ok: false, code: r.json.error?.code || 'card_declined', message: r.json.error?.message || 'Card declined' };
+    if (r.status >= 400 || r.json.status !== 'requires_capture') return { ok: false, code: r.json.error?.code || 'card_declined', message: r.json.error?.message || 'הכרטיס נדחה' };
     return { ok: true, ref: r.json.id };
   }
   async capture({ ref, amountCents }) {
     const r = await this._post(`/payment_intents/${ref}/capture`, { amount_to_capture: amountCents }, 'cap_' + ref);
-    if (r.status >= 400 && r.json.error?.code !== 'payment_intent_unexpected_state') return { ok: false, code: r.json.error?.code || 'capture_failed', message: r.json.error?.message || 'Charge failed' };
+    if (r.status >= 400 && r.json.error?.code !== 'payment_intent_unexpected_state') return { ok: false, code: r.json.error?.code || 'capture_failed', message: r.json.error?.message || 'החיוב נכשל' };
     return { ok: true, ref };
   }
   async release({ ref }) { if (ref) await this._post(`/payment_intents/${ref}/cancel`, {}, 'cancel_' + ref); return { ok: true }; }

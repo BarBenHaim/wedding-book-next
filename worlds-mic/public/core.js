@@ -11,8 +11,8 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export const money = (cents) => `<bdi>$${Math.round(cents) / 100}</bdi>`;
 export const moneyTxt = (cents) => `$${Math.round(cents) / 100}`;
 export const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-export const hm = (ts) => new Date(ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-export const clockAt = (ts) => new Date(ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+export const hm = (ts) => new Date(ts).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+export const clockAt = (ts) => new Date(ts).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 export async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
   const h = { 'x-token': S.token, ...headers };
@@ -20,10 +20,10 @@ export async function api(path, { method = 'GET', body, raw, headers = {} } = {}
   if (body !== undefined) { h['content-type'] = 'application/json'; payload = JSON.stringify(body); }
   try {
     const r = await fetch(path, { method, headers: h, body: payload });
-    const j = await r.json().catch(() => ({ ok: false, message: 'Something went wrong' }));
+    const j = await r.json().catch(() => ({ ok: false, message: 'שגיאה' }));
     if (r.status === 401 && j.code === 'no_session' && !path.includes('session')) { await newSession(); return api(path, { method, body, raw, headers }); }
     return j;
-  } catch { return { ok: false, code: 'network', message: 'No connection. Please try again in a moment.' }; }
+  } catch { return { ok: false, code: 'network', message: 'אין חיבור. נסו שוב בעוד רגע.' }; }
 }
 async function newSession() {
   const r = await fetch('/api/session', { method: 'POST' }).then((x) => x.json());
@@ -74,7 +74,7 @@ const stack = [];
 export function sheet(title, { onClose } = {}) {
   const back = document.createElement('div'); back.className = 'sheet-back'; back.style.zIndex = 40 + stack.length * 4;
   const el = document.createElement('div'); el.className = 'sheet'; el.style.zIndex = 41 + stack.length * 4; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
-  el.innerHTML = `<div class="grab"></div><header><span></span><h2></h2><button class="x" aria-label="Close">${I.close}</button></header><div class="body"></div>`;
+  el.innerHTML = `<div class="grab"></div><header><span></span><h2></h2><button class="x" aria-label="סגירה">${I.close}</button></header><div class="body"></div>`;
   $('h2', el).textContent = title; document.body.append(back, el); lockScroll();
   requestAnimationFrame(() => requestAnimationFrame(() => { back.classList.add('show'); el.classList.add('show'); }));
   let closed = false;
@@ -99,7 +99,7 @@ function dragDismiss(el, back, close) {
 
 // avatars are small pieces of art ("a01".."a12" in public/avatars); old rows may still hold a plain emoji
 export const AVATARS = ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'a11', 'a12'];
-export const AVATAR_NAMES = { a01: 'Fox', a02: 'Octopus', a03: 'Cactus', a04: 'Wave', a05: 'Flame', a06: 'Owl', a07: 'Moon', a08: 'Lemon', a09: 'Kite', a10: 'Compass', a11: 'Sax', a12: 'Paper plane' };
+export const AVATAR_NAMES = { a01: 'שועל', a02: 'תמנון', a03: 'קקטוס', a04: 'גל', a05: 'להבה', a06: 'ינשוף', a07: 'ירח', a08: 'לימון', a09: 'עפיפון', a10: 'מצפן', a11: 'סקסופון', a12: 'מטוס נייר' };
 const isArt = (e) => /^a\d\d$/.test(e || '');
 export const avatarHtml = (u, cls = '') => !u ? '' : `<span class="avatar ${cls}" style="--h:${u.hue ?? 30}">${u.photo ? `<img alt="" src="/media/avatar/${u.id}?v=${S.snap?.serverNow ? Math.floor(S.snap.serverNow / 60000) : 0}">` : isArt(u.emoji) ? `<img alt="" src="/avatars/${u.emoji}.webp">` : esc(u.emoji || '') || `<img alt="" src="/avatars/a07.webp">`}</span>`;
-export const TEST_CARD_LABELS = { ok: ['Valid card', 'Visa •••• 4242'], declined: ['Declined card', 'Visa •••• 0002 · declined'], capture_fail: ['Fails at charge', 'Visa •••• 9995 · charge fails'] };
+export const TEST_CARD_LABELS = { ok: ['כרטיס תקין', 'Visa •••• 4242'], declined: ['כרטיס שנדחה', 'Visa •••• 0002 · נדחה'], capture_fail: ['תקין בהצעה, נכשל בחיוב', 'Visa •••• 9995 · נכשל בחיוב'] };

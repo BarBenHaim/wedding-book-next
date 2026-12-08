@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#050506">
-<meta name="description" content="One microphone for the whole world. Every voice gets a minute, in turn. Free.">
+<meta name="description" content="מיקרופון אחד לכל העולם. כל קול מקבל דקה, לפי תור. חינם.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="The World’s Mic">
-<title>The World’s Mic</title>
+<meta name="apple-mobile-web-app-title" content="המיקרופון">
+<title>המיקרופון של העולם</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="preload" href="/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/inter-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ibm-plex-sans-hebrew-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ibm-plex-sans-hebrew-hebrew-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/noto-serif-hebrew-hebrew-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -24,29 +24,31 @@
   <div class="backdrop" aria-hidden="true"><i class="glow" id="glow"></i><i class="glow g2" id="glow2"></i></div>
 
   <header class="top" id="top">
-    <div class="brand"><span class="mark" data-ic="mark" aria-hidden="true"></span><span>The World’s Mic</span></div>
-    <button class="icon-btn me" id="btn-me" aria-label="Profile and settings"><span class="avatar" id="me-avatar"><i data-ic="user"></i></span><span class="badge" id="me-dot" hidden></span></button>
+    <div class="brand"><span class="mark" data-ic="mark" aria-hidden="true"></span><span>המיקרופון של העולם</span></div>
+    <button class="icon-btn me" id="btn-me" aria-label="הפרופיל וההקלטות שלי"><span class="avatar" id="me-avatar"><i data-ic="user"></i></span><span class="badge" id="me-dot" hidden></span></button>
   </header>
 
+  <button class="banner" id="banner" hidden></button>
+
   <main class="stage" id="device" aria-live="polite">
-    <div class="onair" id="onair"><i class="lamp" id="lamp"></i><span id="onair-lbl">On air</span><span class="dot">·</span><span class="clock" id="clock">1:00</span><span class="dot d2">·</span><span class="ears" id="ears"><b id="ears-n">0</b> listening</span></div>
-    <button class="orb" id="sw" aria-pressed="false" aria-label="Listen live. Tap to turn listening on or off">
+    <div class="onair" id="onair"><i class="lamp" id="lamp"></i><span id="onair-lbl">ON AIR</span><span class="dot">·</span><span class="clock" id="clock">1:00</span><span class="dot d2">·</span><span class="ears" id="ears"><b id="ears-n">0</b> מקשיבים</span></div>
+    <button class="orb" id="sw" aria-pressed="false" aria-label="האזנה לשידור החי. הקישו כדי להפעיל או לכבות">
       <span class="halo" aria-hidden="true"><img alt="" src="/art/halo.webp"></span>
       <canvas id="ring" aria-hidden="true"></canvas>
       <span class="disc" id="disc"></span>
       <span class="hint" id="sw-lbl"><i data-ic="play"></i></span>
     </button>
-    <section class="display" id="display" aria-label="Who is on the microphone">
+    <section class="display" id="display" aria-label="מי על המיקרופון">
       <div class="who" id="who"></div>
       <div class="quote" id="quote"></div>
     </section>
-    <div class="reacts" id="reacts" role="group" aria-label="Reactions"></div>
-    <div class="conn" id="conn" hidden><i></i>Reconnecting…</div>
+    <div class="reacts" id="reacts" role="group" aria-label="תגובות"></div>
+    <div class="conn" id="conn" hidden><i></i>מתחברים מחדש…</div>
   </main>
 
   <div class="dock" id="dock">
-    <button class="dock-btn" id="btn-line" aria-label="Up next"><i data-ic="list"></i><span class="badge" id="line-n" hidden></span></button>
-    <button class="btn-speak" id="btn-speak"><i data-ic="mic"></i><b id="speak-lbl">Speak</b></button>
+    <button class="dock-btn" id="btn-line" aria-label="התור"><i data-ic="list"></i><span class="badge" id="line-n" hidden></span></button>
+    <button class="btn-speak" id="btn-speak"><i data-ic="mic"></i><b id="speak-lbl">רוצים לדבר?</b></button>
   </div>
 </div>
 <div id="toasts"></div>

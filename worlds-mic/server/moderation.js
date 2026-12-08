@@ -5,21 +5,21 @@ import { TOPICS } from './config.js';
 
 const BANNED = [
   /\bkill (you|him|her|them)\b/i, /\bnazi\b/i, /\bfuck\b/i, /\bcunt\b/i,
-  /\bi('| a)?m going to kill\b/i, /\bdeath to\b/i, /\bbitch\b/i, /\bslut\b/i,
+  /אני ארצח/, /להרוג אותך/, /מוות ל/, /בן זונה/, /שרמוטה/,
 ];
 const TOPIC_WORDS = {
-  Technology: ['tech', 'software', 'app', 'ai', 'computer', 'robot'],
-  Money: ['money', 'salary', 'rich', 'poor', 'rent', 'price'],
-  Relationships: ['love', 'relationship', 'friend', 'dating', 'marriage'],
-  Career: ['job', 'career', 'work', 'quit', 'office', 'boss'],
-  Art: ['art', 'music', 'paint', 'song', 'poem', 'film'],
-  Health: ['health', 'sleep', 'run', 'sport', 'doctor'],
-  Philosophy: ['philosophy', 'meaning', 'listening', 'truth', 'life', 'happiness'],
-  Humor: ['joke', 'funny', 'laugh'],
-  Science: ['science', 'space', 'research', 'physics'],
-  Family: ['grandmother', 'mother', 'father', 'family', 'sister', 'brother'],
-  Travel: ['tokyo', 'travel', 'trip', 'bus', 'train', 'city'],
-  Community: ['neighbors', 'neighbours', 'community', 'balcony', 'street'],
+  'טכנולוגיה': ['טכנולוגיה', 'אפליקציה', 'בינה מלאכותית', 'tech', 'software', 'ai'],
+  'כסף': ['כסף', 'משכורת', 'עושר', 'money', 'salary', 'rich'],
+  'יחסים': ['אהבה', 'זוגיות', 'חבר', 'חברה', 'love', 'relationship', 'friend'],
+  'קריירה': ['עבודה', 'מתפטרת', 'מתפטר', 'קריירה', 'משרד', 'job', 'career', 'work'],
+  'אמנות': ['אמנות', 'מוזיקה', 'ציור', 'שיר', 'art', 'music', 'paint'],
+  'בריאות': ['בריאות', 'שינה', 'ספורט', 'health', 'sleep', 'run'],
+  'פילוסופיה': ['משמעות', 'אושר', 'חיים', 'philosophy', 'meaning', 'listening', 'truth'],
+  'הומור': ['בדיחה', 'מצחיק', 'joke', 'funny'],
+  'מדע': ['מדע', 'חלל', 'מחקר', 'science', 'space', 'research'],
+  'משפחה': ['אמא', 'אבא', 'סבתא', 'משפחה', 'grandmother', 'mother', 'family'],
+  'נסיעות': ['טוקיו', 'טיול', 'נסיעה', 'אוטובוס', 'bus', 'travel', 'trip'],
+  'קהילה': ['שכנים', 'קהילה', 'מרפסת', 'neighbors', 'community'],
 };
 
 export function detectLanguage(text = '') {
@@ -51,14 +51,14 @@ export class MockModeration {
     const transcript = (rec.speech_text || rec.hint_transcript || '').trim();
     onStage('checking'); await wait();
     const whole = `${rec.title} ${transcript}`;
-    if (/\[reject\]/i.test(rec.title)) return { ok: false, reason: 'The recording didn’t pass review (demo check).', transcript, language: detectLanguage(whole), topics: [] };
+    if (/\[reject\]/i.test(rec.title)) return { ok: false, reason: 'ההקלטה לא עברה את הבדיקה (בדיקת הדגמה).', transcript, language: detectLanguage(whole), topics: [] };
     if (rec.duration_ms < 2000 || (rec.size_bytes != null && rec.size_bytes < 1500 && !rec.speech_text))
-      return { ok: false, reason: 'The recording is too short or too quiet. Try again, closer to the microphone.', transcript, language: 'und', topics: [] };
-    if (BANNED.some((re) => re.test(whole))) return { ok: false, reason: 'We detected abusive or threatening language. Edit the title or record again.', transcript, language: detectLanguage(whole), topics: [] };
+      return { ok: false, reason: 'ההקלטה קצרה או שקטה מדי. נסו להקליט שוב קרוב יותר למיקרופון.', transcript, language: 'und', topics: [] };
+    if (BANNED.some((re) => re.test(whole))) return { ok: false, reason: 'זיהינו שפה פוגענית או מאיימת. ערכו את הכותרת או הקליטו מחדש.', transcript, language: detectLanguage(whole), topics: [] };
     onStage('matching'); await wait();
     if (transcript.length > 20) {
       const tw = new Set(words(transcript)); const hit = words(rec.title).filter((w) => tw.has(w)).length;
-      if (hit === 0 && words(rec.title).length >= 2) return { ok: false, reason: 'The recording doesn’t seem to match the title. Update the title or record again.', transcript, language: detectLanguage(transcript), topics: [] };
+      if (hit === 0 && words(rec.title).length >= 2) return { ok: false, reason: 'נראה שההקלטה לא קשורה לכותרת. עדכנו את הכותרת או הקליטו מחדש.', transcript, language: detectLanguage(transcript), topics: [] };
     }
     return { ok: true, transcript, unverified: !transcript, language: detectLanguage(transcript || rec.title), topics: pickTopics(whole) };
   }
@@ -103,15 +103,15 @@ export class AiModeration {
   async run(rec, { onStage = () => {} } = {}) {
     try {
       onStage('transcribing'); const t = await this.transcribe(rec);
-      if (!t.text.trim()) return { ok: false, reason: 'We couldn’t detect any speech. Please try again.', transcript: '', language: 'und', topics: [] };
+      if (!t.text.trim()) return { ok: false, reason: 'לא זיהינו דיבור בהקלטה. נסו שוב.', transcript: '', language: 'und', topics: [] };
       onStage('checking'); const c = await this.classify({ title: rec.title, transcript: t.text });
       onStage('matching');
-      if (!c.safe) return { ok: false, reason: (c.reasons || []).join(' · ') || 'This content doesn’t meet the community guidelines.', transcript: t.text, language: c.language, topics: [] };
-      if (!c.matches_title) return { ok: false, reason: 'The recording doesn’t match the title. Update the title or record again.', transcript: t.text, language: c.language, topics: [] };
+      if (!c.safe) return { ok: false, reason: (c.reasons || []).join(' · ') || 'התוכן לא עומד בכללי הקהילה.', transcript: t.text, language: c.language, topics: [] };
+      if (!c.matches_title) return { ok: false, reason: 'ההקלטה לא תואמת לכותרת. עדכנו את הכותרת או הקליטו מחדש.', transcript: t.text, language: c.language, topics: [] };
       return { ok: true, transcript: t.text, language: c.language || t.language || 'und', topics: (c.topics || []).filter((x) => TOPICS.includes(x)).slice(0, 3) };
     } catch (e) {
       // fail closed: nothing airs without a passing check
-      return { ok: false, retryable: true, reason: 'The automatic check failed just now. Please try again in a moment.', transcript: '', language: 'und', topics: [], error: String(e.message || e) };
+      return { ok: false, retryable: true, reason: 'הבדיקה האוטומטית לא הצליחה כרגע. נסו שוב בעוד רגע.', transcript: '', language: 'und', topics: [], error: String(e.message || e) };
     }
   }
   async questionOk(text) { try { const c = await this.classify({ title: 'daily question', transcript: text }); return !!c.safe; } catch { return false; } }

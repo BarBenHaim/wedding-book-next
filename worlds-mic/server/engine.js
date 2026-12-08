@@ -11,10 +11,10 @@ const fail = (code, message, extra = {}) => ({ ok: false, code, message, ...extr
 const EMOJIS = ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'a11', 'a12'];   // avatar art ids (public/avatars/aNN.webp)
 
 const DAILY_QUESTIONS = [
-  'Does money really buy happiness?', 'What’s the last thing you learned about yourself?', 'Which small decision changed your life?',
-  'What would you tell yourself at 15?', 'Do we have to love our work?', 'What do people misunderstand about loneliness?',
-  'Which family rule do you still keep?', 'What’s worth fighting about, and what isn’t?', 'What does the world need most right now?',
-  'Is there a white lie that’s actually kind?', 'What would you change in your city tomorrow morning?', 'Which skill should everyone learn?',
+  'האם כסף באמת קונה אושר?', 'מה הדבר האחרון שלמדת על עצמך?', 'איזו החלטה קטנה שינתה לך את החיים?',
+  'מה היית אומר לעצמך בגיל 15?', 'האם חייבים לאהוב את העבודה שלנו?', 'מה אנשים לא מבינים בקשר לבדידות?',
+  'איזה כלל משפחתי את/ה עדיין שומר/ת?', 'על מה שווה לריב ועל מה לא?', 'מה הכי חסר היום בעולם?',
+  'איזה שקר לבן הוא בעצם מעשה טוב?', 'מה היית משנה בעיר שלך מחר בבוקר?', 'מהי מיומנות שכולם צריכים ללמוד?',
 ];
 
 export class Engine {
@@ -59,19 +59,19 @@ export class Engine {
   user(id) { return this.db.prepare('SELECT * FROM users WHERE id=?').get(id); }
   setProfile(userId, { name, city, bio, emoji }) {
     name = String(name || '').trim().slice(0, 30); city = String(city || '').trim().slice(0, 40);
-    if (name.length < 2) return fail('bad_name', 'Please enter a name of at least two letters');
+    if (name.length < 2) return fail('bad_name', 'כתבו שם של לפחות שתי אותיות');
     this.db.prepare('UPDATE users SET name=?, city=?, bio=COALESCE(?,bio), avatar_emoji=COALESCE(?,avatar_emoji) WHERE id=?')
       .run(name, city, bio === undefined ? null : String(bio).slice(0, 160), emoji ? String(emoji).slice(0, 4) : null, userId);
     this.touch(); return { ok: true };
   }
   setMockCard(userId, preset) {
-    const c = TEST_CARDS[preset]; if (!c) return fail('bad_card', 'Unknown card');
+    const c = TEST_CARDS[preset]; if (!c) return fail('bad_card', 'כרטיס לא מוכר');
     this.db.prepare('UPDATE users SET card_json=? WHERE id=?').run(JSON.stringify({ type: 'mock', ...c, preset }), userId);
     this.touch(); return { ok: true, card: { last4: c.last4, label: c.label } };
   }
   setStripeCard(userId, { customer, pm, last4 }) {
-    this.db.prepare('UPDATE users SET card_json=? WHERE id=?').run(JSON.stringify({ type: 'stripe', customer, pm, last4, label: 'Card •••• ' + last4 }), userId);
-    return { ok: true, card: { last4, label: 'Card •••• ' + last4 } };
+    this.db.prepare('UPDATE users SET card_json=? WHERE id=?').run(JSON.stringify({ type: 'stripe', customer, pm, last4, label: 'כרטיס •••• ' + last4 }), userId);
+    return { ok: true, card: { last4, label: 'כרטיס •••• ' + last4 } };
   }
   cardOf(u) { try { return u.card_json ? JSON.parse(u.card_json) : null; } catch { return null; } }
   publicUser(u) { return u && { id: u.id, name: u.name, city: u.city, emoji: u.avatar_emoji, hue: u.avatar_hue, photo: !!u.has_photo }; }
@@ -79,14 +79,14 @@ export class Engine {
   // ---------- recordings ----------
   createRecording(userId, { id: givenId, title, kind = 'personal', questionId = null, durationMs, mime, file, sizeBytes, hintTranscript = '', speechText = null, reusable = 0, status = 'pending' }) {
     const u = this.user(userId);
-    if (!u?.name) return fail('need_profile', 'Add a name and city to your profile to speak.');
-    if (u.banned) return fail('banned', 'This account is suspended.');
+    if (!u?.name) return fail('need_profile', 'כדי לדבר צריך שם. הוסיפו שם ועיר בפרופיל.');
+    if (u.banned) return fail('banned', 'החשבון הושעה.');
     title = String(title || '').trim().replace(/\s+/g, ' ');
-    if (title.length < 3 || title.length > 90) return fail('bad_title', 'Add a short title (3 to 90 characters).');
-    if (!Number.isFinite(durationMs) || durationMs < 1000) return fail('bad_duration', 'The recording is too short.');
+    if (title.length < 3 || title.length > 90) return fail('bad_title', 'כתבו כותרת קצרה (3 עד 90 תווים) על מה תדברו.');
+    if (!Number.isFinite(durationMs) || durationMs < 1000) return fail('bad_duration', 'ההקלטה קצרה מדי.');
     durationMs = Math.min(Math.round(durationMs), this.cfg.maxRecordingMs);
     if (kind === 'daily') {
-      const dq = this.dailyQuestion(); if (!dq || dq.id !== questionId) return fail('bad_question', 'The question of the day changed. Please choose again.');
+      const dq = this.dailyQuestion(); if (!dq || dq.id !== questionId) return fail('bad_question', 'שאלת היום התחלפה. בחרו שוב.');
     } else { kind = 'personal'; questionId = null; }
     const id = givenId || 'r_' + randomBytes(6).toString('hex');
     this.db.prepare(`INSERT INTO recordings(id,user_id,title,kind,question_id,file,mime,duration_ms,size_bytes,hint_transcript,status,reusable,speech_text,created_ms)
@@ -96,12 +96,12 @@ export class Engine {
     return { ok: true, id };
   }
   retitleRecording(userId, id, title) {
-    const r = this.recording(id); if (!r || r.user_id !== userId) return fail('not_found', 'Recording not found');
-    if (!['approved', 'rejected'].includes(r.status)) return fail('bad_state', 'Can’t edit right now');
+    const r = this.recording(id); if (!r || r.user_id !== userId) return fail('not_found', 'ההקלטה לא נמצאה');
+    if (!['approved', 'rejected'].includes(r.status)) return fail('bad_state', 'אי אפשר לערוך עכשיו');
     if (this.db.prepare("SELECT 1 FROM bids WHERE recording_id=? AND status IN ('active','pending')").get(id) ||
-        this.db.prepare("SELECT 1 FROM free_queue WHERE recording_id=? AND status='waiting'").get(id)) return fail('in_use', 'This recording is in line. Leave the line first, then edit.');
+        this.db.prepare("SELECT 1 FROM free_queue WHERE recording_id=? AND status='waiting'").get(id)) return fail('in_use', 'ההקלטה משתתפת עכשיו. אפשר לצאת מהתור ואז לערוך.');
     title = String(title || '').trim().replace(/\s+/g, ' ');
-    if (title.length < 3 || title.length > 90) return fail('bad_title', 'Add a short title (3 to 90 characters).');
+    if (title.length < 3 || title.length > 90) return fail('bad_title', 'כתבו כותרת קצרה (3 עד 90 תווים).');
     this.db.prepare("UPDATE recordings SET title=?, status='pending', reject_reason=NULL, stage='' WHERE id=?").run(title, id);
     this._moderate(id); this.touch(); return { ok: true };
   }
@@ -125,7 +125,7 @@ export class Engine {
     return this.db.prepare("SELECT * FROM recordings WHERE user_id=? AND status IN ('pending','approved','rejected') ORDER BY created_ms DESC LIMIT 10").all(userId).map((r) => this.recordingView(r));
   }
   removeRecording(userId, id) {
-    const r = this.recording(id); if (!r || r.user_id !== userId) return fail('not_found', 'Recording not found');
+    const r = this.recording(id); if (!r || r.user_id !== userId) return fail('not_found', 'ההקלטה לא נמצאה');
     this.db.prepare("UPDATE recordings SET status='removed' WHERE id=? AND status<>'aired'").run(id);
     this.db.prepare("UPDATE free_queue SET status='left' WHERE recording_id=? AND status='waiting'").run(id);
     this.touch(); return { ok: true };
@@ -146,8 +146,8 @@ export class Engine {
   }
   async setDailyQuestion(text, source = 'admin') {
     text = String(text || '').trim();
-    if (text.length < 8 || text.length > 140) return fail('bad_question', 'A question between 8 and 140 characters');
-    if (!(await this.moderation.questionOk(text))) return fail('unsafe', 'That question didn’t pass review');
+    if (text.length < 8 || text.length > 140) return fail('bad_question', 'שאלה בין 8 ל-140 תווים');
+    if (!(await this.moderation.questionOk(text))) return fail('unsafe', 'השאלה לא עברה בדיקה');
     const day = this.dayKey();
     this.db.prepare("INSERT INTO daily_questions(id,day,text,source,created_ms) VALUES(?,?,?,?,?) ON CONFLICT(day) DO UPDATE SET text=excluded.text, source=excluded.source").run('q_' + day, day, text, source, this.now());
     this.touch(); return { ok: true };
@@ -162,10 +162,10 @@ export class Engine {
   // ---------- free queue ----------
   joinFreeQueue(userId, recordingId) {
     const u = this.user(userId); const r = this.recording(recordingId);
-    if (!u?.name) return fail('need_profile', 'Add a name to join the line.');
-    if (!this.cfg.freeEvery) return fail('no_free', 'No free minutes right now.');
-    if (!r || r.user_id !== userId) return fail('not_found', 'Recording not found');
-    if (r.status !== 'approved') return fail('not_approved', r.status === 'pending' ? 'Still being reviewed' : 'Recording not approved');
+    if (!u?.name) return fail('need_profile', 'כדי להצטרף לתור צריך שם.');
+    if (!this.cfg.freeEvery) return fail('no_free', 'אין כרגע דקות חינמיות.');
+    if (!r || r.user_id !== userId) return fail('not_found', 'ההקלטה לא נמצאה');
+    if (r.status !== 'approved') return fail('not_approved', r.status === 'pending' ? 'ההקלטה עדיין בבדיקה' : 'ההקלטה לא אושרה');
     const waiting = this.db.prepare("SELECT * FROM free_queue WHERE user_id=? AND status='waiting'").get(userId);
     if (waiting) {
       if (waiting.recording_id !== recordingId) this.db.prepare('UPDATE free_queue SET recording_id=? WHERE id=?').run(recordingId, waiting.id);   // keep the place in line
@@ -204,22 +204,22 @@ export class Engine {
 
   async placeBid(userId, { recordingId, amountCents }) {
     const received = this.now();
-    const u = this.user(userId); if (!u?.name) return fail('need_profile', 'Add a short profile to bid.');
-    if (u.banned) return fail('banned', 'This account is suspended.');
+    const u = this.user(userId); if (!u?.name) return fail('need_profile', 'כדי להציע צריך שם. הוסיפו פרופיל קצר.');
+    if (u.banned) return fail('banned', 'החשבון הושעה.');
     const slotIdx = this.auctionSlotIdx(received);
-    if (slotIdx === null) return fail('next_is_free', 'The next slot is a free minute. There is no auction for it.');
-    if (this.slot(slotIdx) || this.closed.has(slotIdx)) return fail('auction_closed', 'The auction is closed.');
+    if (slotIdx === null) return fail('next_is_free', 'המשבצת הבאה היא דקה חינמית. אין מכרז עליה.');
+    if (this.slot(slotIdx) || this.closed.has(slotIdx)) return fail('auction_closed', 'המכרז נסגר.');
     amountCents = Math.round(Number(amountCents));
-    if (!Number.isFinite(amountCents) || amountCents <= 0 || amountCents % 100 !== 0) return fail('bad_amount', 'Bids are in whole dollars.');
-    if (amountCents > this.cfg.maxBidCents) return fail('too_high', `Maximum bid is $${this.cfg.maxBidCents / 100}.`);
+    if (!Number.isFinite(amountCents) || amountCents <= 0 || amountCents % 100 !== 0) return fail('bad_amount', 'הצעות הן בדולרים שלמים.');
+    if (amountCents > this.cfg.maxBidCents) return fail('too_high', `הצעה מקסימלית היא $${this.cfg.maxBidCents / 100}.`);
     const rec = this.recording(recordingId);
-    if (!rec || rec.user_id !== userId) return fail('not_found', 'Recording not found');
-    if (rec.status !== 'approved') return fail('not_approved', rec.status === 'pending' ? 'Still being reviewed. You can bid once it’s approved.' : 'Recording not approved.');
-    const card = this.cardOf(u); if (!card) return fail('need_card', 'Add a payment method to bid.');
+    if (!rec || rec.user_id !== userId) return fail('not_found', 'ההקלטה לא נמצאה');
+    if (rec.status !== 'approved') return fail('not_approved', rec.status === 'pending' ? 'ההקלטה עדיין בבדיקה. אפשר להציע ברגע שתאושר.' : 'ההקלטה לא אושרה.');
+    const card = this.cardOf(u); if (!card) return fail('need_card', 'הוסיפו אמצעי תשלום כדי להציע.');
     const top = this.topBid(slotIdx);
-    if (top?.user_id === userId) return fail('already_leading', 'Your bid is already leading.', { minNext: this.minNextBid(slotIdx) });
+    if (top?.user_id === userId) return fail('already_leading', 'ההצעה שלכם כבר מובילה.', { minNext: this.minNextBid(slotIdx) });
     const min = this.minNextBid(slotIdx);
-    if (amountCents < min) return fail('too_low', `The minimum bid is now $${min / 100}.`, { minNext: min });
+    if (amountCents < min) return fail('too_low', `ההצעה המינימלית עכשיו היא $${min / 100}.`, { minNext: min });
     const bidId = Number(this.db.prepare("INSERT INTO bids(slot_idx,user_id,recording_id,amount_cents,status,received_ms) VALUES(?,?,?,?,'pending',?)")
       .run(slotIdx, userId, recordingId, amountCents, received).lastInsertRowid);
     const work = this._authorizeBid(bidId, slotIdx, u, card);
@@ -232,30 +232,30 @@ export class Engine {
     const b0 = bid();
     let auth;
     try { auth = await this.payments.authorize({ userId: u.id, amountCents: b0.amount_cents, idem: `bid_${bidId}`, card }); }
-    catch (e) { auth = { ok: false, code: 'payment_error', message: 'Temporary payment issue' }; }
+    catch (e) { auth = { ok: false, code: 'payment_error', message: 'תקלה זמנית בתשלום' }; }
     if (!auth.ok) {
       this.db.prepare("UPDATE bids SET status='failed', reason=? WHERE id=?").run(auth.code, bidId);
       this.toUser(u.id, 'bid', { bidId, status: 'failed', code: auth.code });
-      return fail(auth.code === 'card_declined' ? 'card_declined' : 'payment_failed', auth.message || 'Payment failed');
+      return fail(auth.code === 'card_declined' ? 'card_declined' : 'payment_failed', auth.message || 'התשלום נכשל');
     }
     // Re-validate after the await: the world may have moved. Order of *authorisation completion* decides ties.
     if (this.slot(slotIdx) || this.closed.has(slotIdx)) {   // the bell rang while the bank was thinking: never leave a hold behind
       await this.payments.release({ ref: auth.ref });
       this.db.prepare("UPDATE bids SET status='rejected', reason='auction_closed', auth_ref=? WHERE id=?").run(auth.ref, bidId);
-      return fail('auction_closed', 'The auction closed before the payment cleared.');
+      return fail('auction_closed', 'המכרז נסגר לפני שהתשלום אושר.');
     }
     const top = this.topBid(slotIdx);
     if (top && b0.amount_cents <= top.amount_cents) {
       await this.payments.release({ ref: auth.ref });
       this.db.prepare("UPDATE bids SET status='rejected', reason='outbid_meanwhile', auth_ref=? WHERE id=?").run(auth.ref, bidId);
-      return fail('outbid_now', `A higher bid just came in. The minimum is $${(top.amount_cents + this.cfg.minIncrementCents) / 100}.`, { minNext: top.amount_cents + this.cfg.minIncrementCents });
+      return fail('outbid_now', `הצעה גבוהה יותר נכנסה ממש עכשיו. המינימום הוא $${(top.amount_cents + this.cfg.minIncrementCents) / 100}.`, { minNext: top.amount_cents + this.cfg.minIncrementCents });
     }
     this.db.prepare("UPDATE bids SET status='active', auth_ref=? WHERE id=?").run(auth.ref, bidId);
     if (top) {
       this.db.prepare("UPDATE bids SET status='outbid' WHERE id=?").run(top.id);
       await this.payments.release({ ref: top.auth_ref });           // the previous hold is freed at once
       this.toUser(top.user_id, 'bid', { bidId: top.id, status: 'outbid', slotIdx, topCents: b0.amount_cents });
-      this._notify([top.user_id], { kind: 'outbid', title: 'Outbid', body: `Someone bid $${b0.amount_cents / 100}. You can raise it.`, slotIdx });
+      this._notify([top.user_id], { kind: 'outbid', title: 'הצעה גבוהה יותר', body: `מישהו הציע $${b0.amount_cents / 100}. אפשר להעלות.`, slotIdx });
     }
     this.touch();
     return { ok: true, bidId, slotIdx, amountCents: b0.amount_cents, status: 'active' };
@@ -305,12 +305,12 @@ export class Engine {
       for (const b of bids) {
         const rec = this.recording(b.recording_id); const u = this.user(b.user_id);
         if (!rec || rec.status !== 'approved' || u.banned) { await this.payments.release({ ref: b.auth_ref }); this.db.prepare("UPDATE bids SET status='failed', reason='recording_unavailable' WHERE id=?").run(b.id); continue; }
-        let cap; try { cap = await this.payments.capture({ ref: b.auth_ref, amountCents: b.amount_cents, card: this.cardOf(u) }); } catch { cap = { ok: false, code: 'capture_failed', message: 'Charge failed' }; }
+        let cap; try { cap = await this.payments.capture({ ref: b.auth_ref, amountCents: b.amount_cents, card: this.cardOf(u) }); } catch { cap = { ok: false, code: 'capture_failed', message: 'החיוב נכשל' }; }
         if (!cap.ok) {
           await this.payments.release({ ref: b.auth_ref });
           this.db.prepare("UPDATE bids SET status='failed', reason=? WHERE id=?").run(cap.code, b.id);
           this.toUser(b.user_id, 'bid', { bidId: b.id, status: 'failed', code: cap.code });
-          this._notify([b.user_id], { kind: 'payment_failed', title: 'Charge failed', body: 'We couldn’t charge your card and the slot moved on.', slotIdx: idx });
+          this._notify([b.user_id], { kind: 'payment_failed', title: 'החיוב נכשל', body: 'לא הצלחנו לחייב את הכרטיס, והמשבצת עברה הלאה.', slotIdx: idx });
           continue;
         }
         this.db.prepare("UPDATE bids SET status='won' WHERE id=?").run(b.id);
@@ -348,9 +348,9 @@ export class Engine {
       this.db.prepare('UPDATE question_subs SET notified=1 WHERE question_id=?').run(rec.question_id);
     }
     set.delete(speaker);
-    const who = `${u.name}${u.city ? ' · ' + u.city : ''}`;
-    this._notify([...set], { kind: 'on_air', title: `${who} is on the mic now`, body: `${rec.title}`, slotIdx: idx, url: `/?slot=${idx}` });
-    this._notify([speaker], { kind: 'you_on_air', title: 'Your turn on the mic', body: outcome === 'sold' ? `You won it for $${price / 100}. Your recording is on air now.` : 'Your turn has come. Your recording is on air now.', slotIdx: idx, url: `/?slot=${idx}` });
+    const who = `${u.name}${u.city ? ' מ' + u.city : ''}`;
+    this._notify([...set], { kind: 'on_air', title: `${who} עכשיו על המיקרופון`, body: `${rec.title}`, slotIdx: idx, url: `/?slot=${idx}` });
+    this._notify([speaker], { kind: 'you_on_air', title: 'המיקרופון שלך', body: outcome === 'sold' ? `זכית ב-$${price / 100}. ההקלטה עולה עכשיו.` : 'התור החינמי שלך הגיע. ההקלטה עולה עכשיו.', slotIdx: idx, url: `/?slot=${idx}` });
   }
   _notify(userIds, n) {
     if (!userIds.length) return;
@@ -361,22 +361,22 @@ export class Engine {
   _sendResults(currentIdx) {
     const done = Number(meta(this.db, 'results_idx') ?? -1);
     const prev = this.db.prepare("SELECT * FROM slots WHERE idx<? AND idx>? AND speaker_id IS NOT NULL ORDER BY idx").all(currentIdx, done);
-    for (const s of prev) { const r = this.slotStats(s.idx); this.toUser(s.speaker_id, 'results', r); this._notify([s.speaker_id], { kind: 'results', title: 'Your broadcast has ended', body: `${r.listeners} people listened · ${r.followsGained} new followers`, slotIdx: s.idx }); }
+    for (const s of prev) { const r = this.slotStats(s.idx); this.toUser(s.speaker_id, 'results', r); this._notify([s.speaker_id], { kind: 'results', title: 'השידור שלך הסתיים', body: `${r.listeners} אנשים האזינו · ${r.followsGained} התחילו לעקוב`, slotIdx: s.idx }); }
     if (prev.length) meta(this.db, 'results_idx', prev[prev.length - 1].idx);
   }
 
   // ---------- listening, reactions, ratings, follows ----------
   heartbeat(userId, slotIdx) {
     const now = this.now(); const s = this.slot(slotIdx);
-    if (!s?.speaker_id || now < s.start_ms || now > s.end_ms + 5000) return fail('not_live', 'That broadcast has ended');
+    if (!s?.speaker_id || now < s.start_ms || now > s.end_ms + 5000) return fail('not_live', 'השידור הזה הסתיים');
     this.db.prepare('INSERT INTO listens(slot_idx,user_id,first_ms,last_ms) VALUES(?,?,?,?) ON CONFLICT(slot_idx,user_id) DO UPDATE SET last_ms=excluded.last_ms').run(slotIdx, userId, now, now);
     return { ok: true };
   }
   react(userId, slotIdx, type, on = true) {
-    if (!REACTIONS.includes(type)) return fail('bad_type', 'Unknown reaction');
+    if (!REACTIONS.includes(type)) return fail('bad_type', 'תגובה לא מוכרת');
     const now = this.now(); const s = this.slot(slotIdx);
-    if (!s?.speaker_id || now < s.start_ms) return fail('not_found', 'Broadcast not found');
-    if (now - s.end_ms > 120000) return fail('too_late', 'The reaction window for this broadcast has closed');
+    if (!s?.speaker_id || now < s.start_ms) return fail('not_found', 'השידור לא נמצא');
+    if (now - s.end_ms > 120000) return fail('too_late', 'חלון התגובות לשידור הזה נסגר');
     const del = this.db.prepare('DELETE FROM reactions WHERE slot_idx=? AND user_id=? AND type=?');
     if (!on) del.run(slotIdx, userId, type);
     else {
@@ -395,18 +395,18 @@ export class Engine {
   }
   myReactions(userId, slotIdx) { return this.db.prepare('SELECT type FROM reactions WHERE slot_idx=? AND user_id=?').all(slotIdx, userId).map((r) => r.type); }
   rate(userId, slotIdx, stars) {
-    stars = Math.round(Number(stars)); if (!(stars >= 1 && stars <= 5)) return fail('bad_stars', 'Rate from 1 to 5');
+    stars = Math.round(Number(stars)); if (!(stars >= 1 && stars <= 5)) return fail('bad_stars', 'דירוג בין 1 ל-5');
     const now = this.now(); const s = this.slot(slotIdx);
-    if (!s?.speaker_id) return fail('not_found', 'Broadcast not found');
-    if (s.speaker_id === userId) return fail('self', 'You can’t rate yourself');
-    if (now < s.end_ms || now - s.end_ms > 15 * 60000) return fail('bad_time', 'You can rate right after the broadcast ends');
-    if (!this.db.prepare('SELECT 1 FROM listens WHERE slot_idx=? AND user_id=?').get(slotIdx, userId)) return fail('not_listener', 'Only listeners can rate');
+    if (!s?.speaker_id) return fail('not_found', 'השידור לא נמצא');
+    if (s.speaker_id === userId) return fail('self', 'אי אפשר לדרג את עצמכם');
+    if (now < s.end_ms || now - s.end_ms > 15 * 60000) return fail('bad_time', 'אפשר לדרג מיד אחרי סיום השידור');
+    if (!this.db.prepare('SELECT 1 FROM listens WHERE slot_idx=? AND user_id=?').get(slotIdx, userId)) return fail('not_listener', 'דירוג זמין למי שהאזין');
     this.db.prepare('INSERT INTO ratings(slot_idx,user_id,stars,created_ms) VALUES(?,?,?,?) ON CONFLICT(slot_idx,user_id) DO UPDATE SET stars=excluded.stars').run(slotIdx, userId, stars, now);
     return { ok: true };
   }
   follow(userId, speakerId, on = true, slotIdx = null) {
-    if (userId === speakerId) return fail('self', 'That’s you');
-    if (!this.user(speakerId)) return fail('not_found', 'Speaker not found');
+    if (userId === speakerId) return fail('self', 'זה אתם 🙂');
+    if (!this.user(speakerId)) return fail('not_found', 'הדובר לא נמצא');
     if (on) this.db.prepare('INSERT OR IGNORE INTO follows(follower_id,speaker_id,created_ms,slot_idx) VALUES(?,?,?,?)').run(userId, speakerId, this.now(), slotIdx);
     else this.db.prepare('DELETE FROM follows WHERE follower_id=? AND speaker_id=?').run(userId, speakerId);
     this.touch(); return { ok: true, following: !!on, followers: this.followerCount(speakerId) };
@@ -420,7 +420,7 @@ export class Engine {
   }
   myTopics(userId) { return this.db.prepare('SELECT topic FROM topic_subs WHERE user_id=?').all(userId).map((r) => r.topic); }
   report(userId, slotIdx, reason) {
-    const s = this.slot(slotIdx); if (!s?.speaker_id) return fail('not_found', 'Broadcast not found');
+    const s = this.slot(slotIdx); if (!s?.speaker_id) return fail('not_found', 'השידור לא נמצא');
     if (this.db.prepare('SELECT 1 FROM reports WHERE slot_idx=? AND user_id=?').get(slotIdx, userId)) return { ok: true, duplicate: true };
     this.db.prepare('INSERT INTO reports(slot_idx,user_id,reason,created_ms) VALUES(?,?,?,?)').run(slotIdx, userId, String(reason || '').slice(0, 300), this.now());
     this.touch(); return { ok: true };
@@ -456,7 +456,7 @@ export class Engine {
   // ---------- admin ----------
   async adminStop({ refund = false, ban = false } = {}) {
     const now = this.now(); const c = this.idxAt(now); const s = this.slot(c);
-    if (!s?.speaker_id) return fail('nothing_live', 'Nothing is live');
+    if (!s?.speaker_id) return fail('nothing_live', 'אין שידור פעיל');
     const remaining = s.end_ms - now;
     this.db.prepare('UPDATE slots SET stopped_ms=?, end_ms=? WHERE idx=?').run(now, now, c);
     if (refund) {

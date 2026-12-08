@@ -72,7 +72,7 @@ export async function createApp(overrides = {}, deps = {}) {
     if (path === '/api/push/key') return json(res, 200, { key: notifier?.publicKey || null });
     const speakerM = path.match(/^\/api\/speaker\/(u_[a-f0-9]+)$/);
     const u = authUser(req, url);
-    if (speakerM) { const p = engine.speakerProfile(speakerM[1], u?.id); return p ? json(res, 200, p) : json(res, 404, { ok: false, message: 'Speaker not found' }); }
+    if (speakerM) { const p = engine.speakerProfile(speakerM[1], u?.id); return p ? json(res, 200, p) : json(res, 404, { ok: false, message: 'הדובר לא נמצא' }); }
     if (path === '/api/state') return json(res, 200, engine.snapshot(u?.id || null));
     if (path === '/api/stream') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
@@ -80,23 +80,23 @@ export async function createApp(overrides = {}, deps = {}) {
       send(c, 'state', engine.snapshot(c.userId)); req.on('close', () => conns.delete(c)); return;
     }
     if (path.startsWith('/api/admin/')) return admin(req, res, url);
-    if (!u) return json(res, 401, { ok: false, code: 'no_session', message: 'Sign-in required' });
+    if (!u) return json(res, 401, { ok: false, code: 'no_session', message: 'נדרשת התחברות' });
     const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(m) && !path.startsWith('/api/recordings') && !path.startsWith('/api/me/avatar')
       ? JSON.parse((await readBody(req, 64 * 1024)).toString() || '{}') : {};
     const out = (r) => json(res, statusFor(r), r);
     if (path === '/api/me' && m === 'PUT') { const r = engine.setProfile(u.id, body); return out(r.ok ? { ok: true, state: engine.snapshot(u.id).me } : r); }
     if (path === '/api/me/avatar' && m === 'POST') {
-      const buf = await readBody(req, 300 * 1024); if (!/^image\/(jpeg|png|webp)/.test(req.headers['content-type'] || '') ) return json(res, 400, { ok: false, message: 'Images only' });
+      const buf = await readBody(req, 300 * 1024); if (!/^image\/(jpeg|png|webp)/.test(req.headers['content-type'] || '') ) return json(res, 400, { ok: false, message: 'תמונה בלבד' });
       writeFileSync(join(cfg.dataDir, 'audio', `avatar_${u.id}`), buf); db.prepare('UPDATE users SET has_photo=1 WHERE id=?').run(u.id); db.prepare("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run('avatar_mime_' + u.id, req.headers['content-type']); engine.touch(); return json(res, 200, { ok: true });
     }
     if (path === '/api/card' && m === 'POST') return out(engine.setMockCard(u.id, body.preset));
     if (path === '/api/card/setup' && m === 'POST') {
-      if (!(payments instanceof StripePayments)) return json(res, 400, { ok: false, message: 'Mock payments are on' });
+      if (!(payments instanceof StripePayments)) return json(res, 400, { ok: false, message: 'מצב תשלום מדומה פעיל' });
       const s = await payments.createCustomerAndSetup(u.id); return json(res, 200, { ok: true, ...s });
     }
     if (path === '/api/card/confirm' && m === 'POST') {
       if (!(payments instanceof StripePayments)) return json(res, 400, { ok: false });
-      const pm = await payments.paymentMethodFromSetup(String(body.setupIntentId || '')); if (!pm) return json(res, 400, { ok: false, message: 'Card not approved' });
+      const pm = await payments.paymentMethodFromSetup(String(body.setupIntentId || '')); if (!pm) return json(res, 400, { ok: false, message: 'הכרטיס לא אושר' });
       return out(engine.setStripeCard(u.id, pm));
     }
     if (path === '/api/me/notifications') {
@@ -106,9 +106,9 @@ export async function createApp(overrides = {}, deps = {}) {
     }
     if (path === '/api/push/subscribe' && m === 'POST') return json(res, 200, { ok: !!notifier?.subscribe(u.id, body.subscription) });
     if (path === '/api/recordings' && m === 'POST') {
-      if (limited(u.id, 'rec', 8, 10 * 60000)) return json(res, 429, { ok: false, message: 'Too many recordings. Try again in a few minutes.' });
-      const mime = String(req.headers['content-type'] || ''); if (!AUDIO_OK.test(mime)) return json(res, 415, { ok: false, message: 'Unsupported file type' });
-      const buf = await readBody(req, cfg.maxUploadBytes); if (!sniffAudio(buf)) return json(res, 400, { ok: false, message: 'That file doesn’t look like a recording' });
+      if (limited(u.id, 'rec', 8, 10 * 60000)) return json(res, 429, { ok: false, message: 'יותר מדי הקלטות. נסו עוד כמה דקות.' });
+      const mime = String(req.headers['content-type'] || ''); if (!AUDIO_OK.test(mime)) return json(res, 415, { ok: false, message: 'סוג קובץ לא נתמך' });
+      const buf = await readBody(req, cfg.maxUploadBytes); if (!sniffAudio(buf)) return json(res, 400, { ok: false, message: 'הקובץ לא נראה כמו הקלטה' });
       const id = 'r_' + randomBytes(6).toString('hex'); const file = join(cfg.dataDir, 'audio', `${id}.${EXT(mime)}`);
       writeFileSync(file, buf);
       const p = url.searchParams;
@@ -118,7 +118,7 @@ export async function createApp(overrides = {}, deps = {}) {
     const recM = path.match(/^\/api\/recordings\/(r_[a-f0-9]+)$/);
     if (recM && m === 'PATCH') return out(engine.retitleRecording(u.id, recM[1], body.title));
     if (recM && m === 'DELETE') return out(engine.removeRecording(u.id, recM[1]));
-    if (path === '/api/bid' && m === 'POST') { if (limited(u.id, 'bid', 12, 10000)) return json(res, 429, { ok: false, message: 'Slow down a little' }); return out(await engine.placeBid(u.id, body)); }
+    if (path === '/api/bid' && m === 'POST') { if (limited(u.id, 'bid', 12, 10000)) return json(res, 429, { ok: false, message: 'לאט יותר 🙂' }); return out(await engine.placeBid(u.id, body)); }
     if (path === '/api/queue' && m === 'POST') return out(engine.joinFreeQueue(u.id, body.recordingId));
     if (path === '/api/queue' && m === 'DELETE') return out(engine.leaveFreeQueue(u.id));
     if (path === '/api/listen' && m === 'POST') return out(engine.heartbeat(u.id, Number(body.slotIdx)));
@@ -128,11 +128,11 @@ export async function createApp(overrides = {}, deps = {}) {
     if (path === '/api/topics' && m === 'PUT') return out(engine.setTopics(u.id, body.topics));
     if (path === '/api/question/subscribe' && m === 'POST') return out(engine.toggleQuestionSub(u.id, body.on !== false));
     if (path === '/api/report' && m === 'POST') return out(engine.report(u.id, Number(body.slotIdx), body.reason));
-    return json(res, 404, { ok: false, message: 'Not found' });
+    return json(res, 404, { ok: false, message: 'לא נמצא' });
   }
 
   async function admin(req, res, url) {
-    if (!adminOk(req)) return json(res, 401, { ok: false, message: 'Wrong admin key' });
+    if (!adminOk(req)) return json(res, 401, { ok: false, message: 'מפתח ניהול שגוי' });
     const path = url.pathname; const body = req.method === 'POST' ? JSON.parse((await readBody(req, 16 * 1024)).toString() || '{}') : {};
     if (path === '/api/admin/overview') {
       const s = engine.snapshot(null);
@@ -171,7 +171,7 @@ export async function createApp(overrides = {}, deps = {}) {
 
   function serveStatic(req, res, url) {
     let p = decodeURIComponent(url.pathname); if (p === '/') p = '/index.html'; if (p === '/admin') p = '/admin.html';
-    const f = normalize(join(PUBLIC, p)); if (!f.startsWith(PUBLIC) || !existsSync(f) || !statSync(f).isFile()) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+    const f = normalize(join(PUBLIC, p)); if (!f.startsWith(PUBLIC) || !existsSync(f) || !statSync(f).isFile()) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('לא נמצא'); }
     const ext = extname(f); const immutable = /\/(fonts|assets)\//.test(p);
     res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache', ...(p === '/sw.js' ? { 'service-worker-allowed': '/' } : {}) });
     createReadStream(f).pipe(res);
@@ -184,7 +184,7 @@ export async function createApp(overrides = {}, deps = {}) {
       if (url.pathname.startsWith('/media/')) return media(req, res, url);
       return serveStatic(req, res, url);
     } catch (e) {
-      if (!res.headersSent) json(res, e.status || (e instanceof SyntaxError ? 400 : 500), { ok: false, message: e.status === 413 ? 'File too large' : 'Something went wrong' });
+      if (!res.headersSent) json(res, e.status || (e instanceof SyntaxError ? 400 : 500), { ok: false, message: e.status === 413 ? 'הקובץ גדול מדי' : 'שגיאה' });
       if (!e.status && !(e instanceof SyntaxError)) console.error('[server]', e);
     }
   });
