@@ -217,7 +217,8 @@ export function renderLifecycleEmail(kind, ctx, links) {
  */
 export function renderBalancePaidEmail(ctx, links) {
     const t = ctx.title ? `ספר הברכות של ${ctx.title}` : 'ספר הברכות שלכם'
-    const heading = 'היתרה שולמה, הספר יוצא לדפוס'
+    // A book opened free pays once, so there is no "balance" to speak of.
+    const heading = ctx.full ? 'התשלום התקבל, הספר יוצא לדפוס' : 'היתרה שולמה, הספר יוצא לדפוס'
     const para = 'תודה! הספר מאושר ויוצא עכשיו לדפוס. הוא מגיע עד הבית תוך 14 ימי עסקים בערך. כל מה שנשאר זה לחכות, ואפשר לראות את הספר באזור האישי בכל רגע.'
     const html = `<!doctype html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -235,7 +236,7 @@ export function renderBalancePaidEmail(ctx, links) {
 </td></tr></table>
 </body></html>`
     return {
-        subject: `${t}: היתרה שולמה והוא יוצא לדפוס`,
+        subject: `${t}: ${ctx.full ? 'התשלום התקבל' : 'היתרה שולמה'} והוא יוצא לדפוס`,
         html,
         text: `${heading}
 

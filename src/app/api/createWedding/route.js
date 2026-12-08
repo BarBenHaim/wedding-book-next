@@ -20,6 +20,7 @@ import { adminDb as db, adminAuth } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
 import { generateSlug } from '@/lib/generateSlug'
 import { isVerifiedWooOrder, recordVerifiedSalesOutcome } from '@/lib/salesAgent/paymentTruth'
+import { isFreeBook, shortOf } from '@/lib/printPayment'
 
 export async function POST(req) {
     try {
@@ -65,16 +66,19 @@ export async function POST(req) {
 
         // A balance order is the rest of a deposit for an event that exists: it must
         // not close the lead a second time or replace the lead's event and amount
-        // with the balance order's. Only a first order records the sale.
+        // with the balance order's. Only a first order records the sale. A book that
+        // was opened free pays once, through the same link, and that is its first order.
         const balanceFor = balanceTarget(body)
+        const target = balanceFor ? await db.collection('weddings').doc(balanceFor).get() : null
+        const freeSale = !!target?.exists && isFreeBook(target.data())
 
         // Payment truth is recorded before the wedding idempotency exits.
         // If CRM persistence failed on the first webhook, a replay gets a
         // real chance to repair it even though the wedding already exists.
-        if (!balanceFor) {
+        if (!balanceFor || freeSale) {
             try {
                 const { closeLeadOnPurchase } = await import('@/lib/salesAgent/leads')
-                await recordVerifiedSalesOutcome(body, closeLeadOnPurchase)
+                await recordVerifiedSalesOutcome(body, closeLeadOnPurchase, { weddingId: freeSale ? balanceFor : null })
             } catch {
                 console.warn('[createWedding] verified sales outcome write failed')
             }
@@ -86,9 +90,10 @@ export async function POST(req) {
         // found the order falls through and is handled like any other.
         if (balanceFor) {
             const ref = db.collection('weddings').doc(balanceFor)
-            const snap = await ref.get()
+            const snap = target
             if (snap.exists) {
                 const already = snap.data()?.balanceOrderId === orderId
+                const short = shortOf(snap.data(), body?.total)
                 if (!already) {
                     await ref.set(
                         {
@@ -97,6 +102,7 @@ export async function POST(req) {
                             balanceOrderId: orderId,
                             balanceAmount: body?.total ?? null,
                             balancePaidAt: FieldValue.serverTimestamp(),
+                            ...(short ? { balanceShort: short } : {}),
                         },
                         { merge: true },
                     )
@@ -107,8 +113,8 @@ export async function POST(req) {
                         await t.sendMail({
                             from: `"Wedding Tales" <${process.env.MAIL_USER}>`,
                             to: process.env.MAIL_USER,
-                            subject: `יתרה שולמה, הספר מוכן להדפסה: ${who}`,
-                            text: `היתרה על האירוע ${balanceFor} (${who}) שולמה בהזמנה ${orderId}, סכום ${body?.total ?? ''}.\nכתובת המשלוח נמצאת בהזמנה ב-WooCommerce.\nניהול: https://app.weddingtales.co.il/admin`,
+                            subject: `${short ? 'שולם פחות מהמחיר, לבדוק לפני הדפסה' : freeSale ? 'ספר שנפתח בחינם שולם, מוכן להדפסה' : 'יתרה שולמה, הספר מוכן להדפסה'}: ${who}`,
+                            text: `${freeSale ? 'התשלום' : 'היתרה'} על האירוע ${balanceFor} (${who}) התקבל בהזמנה ${orderId}, סכום ${body?.total ?? ''}.${short ? ` חסרים ${short} ₪.` : ''}\nכתובת המשלוח נמצאת בהזמנה ב-WooCommerce.\nניהול: https://app.weddingtales.co.il/admin`,
                         })
                     } catch {
                         console.warn('[createWedding] balance notice e-mail failed')
@@ -120,7 +126,7 @@ export async function POST(req) {
                             const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il'
                             const token = signEnterToken(w.ownerId, { secret: enterSecret() })
                             const mail = renderBalancePaidEmail(
-                                { title: bookTitleOf(w) },
+                                { title: bookTitleOf(w), full: freeSale },
                                 { portal: token ? enterUrl(baseUrl, token) : `${baseUrl}/wedding/${balanceFor}/portal` },
                             )
                             await mailTransport().sendMail({

@@ -11,7 +11,8 @@ export function isVerifiedPayment(lead) {
         && lead.verifiedOrderId.trim().length > 0
 }
 
-export async function recordVerifiedSalesOutcome(order, closeLead) {
+// `weddingId` for a payment that names a book which already exists; a new order's book has its order id.
+export async function recordVerifiedSalesOutcome(order, closeLead, { weddingId = null } = {}) {
     if (!isVerifiedWooOrder(order) || typeof closeLead !== 'function') return false
     const phone = String(order?.billing?.phone || '').trim()
     if (!phone) return false
@@ -22,7 +23,7 @@ export async function recordVerifiedSalesOutcome(order, closeLead) {
     await closeLead({
         phone,
         orderId,
-        weddingId: orderId,
+        weddingId: weddingId || orderId,
         amount: Number.isFinite(amount) ? amount : null,
         packageId,
     })

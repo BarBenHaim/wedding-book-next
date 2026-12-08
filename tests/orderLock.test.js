@@ -58,6 +58,7 @@ describe('createWedding uses the lock states', () => {
     })
     it('does not close the sales lead for a balance order', () => {
         const i = src.indexOf('recordVerifiedSalesOutcome(body')
-        expect(src.lastIndexOf('if (!balanceFor)', i)).toBeGreaterThan(-1)
+        // A free book's payment is its first order; printPayment.test.js runs both cases.
+        expect(src.lastIndexOf('if (!balanceFor || freeSale)', i)).toBeGreaterThan(-1)
     })
 })

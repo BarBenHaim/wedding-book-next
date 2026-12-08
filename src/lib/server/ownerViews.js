@@ -16,7 +16,7 @@ export function ownerWeddingView(wedding) {
         ...pick(wedding, ['customTitle', 'brideNameHe', 'brideName', 'groomNameHe', 'groomName', 'celebrantNameHe', 'celebrantName', 'slug',
             // what the portal needs to show the right look and the right next step:
             // the kind of event, and where the order stands (deposit paid, balance due)
-            'eventType', 'locale', 'paymentStage', 'balanceDue',
+            'eventType', 'locale', 'paymentStage', 'balanceDue', 'plan',
             // the sign and the look studio (names for twins, the date, the chosen sign artwork, how many images were asked for, the cover to go back to)
             'celebrantName2', 'celebrantName2He', 'weddingDate', 'ownerName', 'ownerNameHe', 'posterArt', 'posterLook', 'coverDesignBefore', 'lookRenders']),
         // An owner-only response, never the public guest metadata endpoint.
