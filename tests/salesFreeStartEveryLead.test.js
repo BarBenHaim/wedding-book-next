@@ -57,6 +57,36 @@ describe('the ad button pressed again', () => {
     })
 })
 
+// A first message that is a question goes to the model, so the link must not hang on the model
+// remembering it: naming the event brings it, in the approved words.
+describe('a lead who opened with a question', () => {
+    const questioned = {
+        stage: 'engaged',
+        turns: [{ role: 'user', text: 'היי, יש משלוח לאילת?' }, { role: 'assistant', text: 'כן, יש משלוח עד הבית.' }],
+    }
+    const WITH_CONGRATS = FIRST.replace('היי 😊', 'מזל טוב! 🎉')
+
+    it.each([
+        ['בר מצווה', DEMO],
+        ['חתונה', DEMO],
+        ['יום הולדת', 'https://app.weddingtales.co.il/birthday'],
+    ])('gets the link and the example on naming the event, «%s»', (text, example) => {
+        expect(reply(questioned, text).messages).toEqual([`${WITH_CONGRATS}\nאפשר לראות ספר לדוגמה כאן: ${example}`])
+    })
+
+    it('who already has the link gets the example then, as before', () => {
+        const { text } = reply(afterLink(undefined), 'בר מצווה')
+        expect(text).toContain(DEMO)
+        expect(text).not.toContain(LINK)
+    })
+
+    it('with a brit gets the example, not the link', () => {
+        const { text } = reply(questioned, 'ברית')
+        expect(text).toContain(DEMO)
+        expect(text).not.toContain(LINK)
+    })
+})
+
 describe('price, with the free book', () => {
     it('a hall event that asks first hears 690, 90 and 600, and gets the link once', () => {
         const { text } = reply(fresh(), 'כמה עולה ספר לחתונה?')

@@ -49,7 +49,8 @@ const COVER_ASKED = /כשתרצו\s+להזמין,\s+כתבו\s+לי/
 // 8.12.2026, the owner: everyone who writes may open a book free (catalog.offersFreeStart). The first
 // reply is the wording he approved; the same link and closing line follow a price when it was not sent yet.
 const PRINT_LINE = 'כשתרצו אותו מודפס בכריכה קשה, כתבו לי.'
-const firstFree = () => `היי 😊 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\n${FREE_START.link}\n${PRINT_LINE}`
+const freeBody = () => `אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\n${FREE_START.link}\n${PRINT_LINE}`
+const firstFree = () => `היי 😊 ${freeBody()}`
 const freeStartDoor = () => `פותחים כאן, כבר עכשיו:\n${FREE_START.link}\n${PRINT_LINE}`
 const FREE_LINK_SENT = /app\.weddingtales\.co\.il\/start/
 const OPENED_ASK = /כבר\s+פתחתם\s+ספר\s+בחינם/
@@ -752,6 +753,8 @@ function eventAckMessage({ parsed, lead, incomingText }) {
     const hello = eventTypeOf(incomingText) ? 'מזל טוב! 🎉' : ''
     const link = demoLinkFor(type)
     const demo = asked(lead, new RegExp(link.replace(/[.\/]/g, '\\$&') + '(?![\\w/])')) ? '' : `אפשר לראות ספר לדוגמה כאן: ${link}`
+    // Whoever has not had the free link yet (they opened with a question) gets it here, in the approved words.
+    if (offersFreeStart(type) && !asked(lead, FREE_LINK_SENT)) return [[hello, freeBody()].filter(Boolean).join(' '), demo].filter(Boolean).join('\n')
     // Date known: nothing more to ask, and no request to pay (3.12.2026).
     const question = !dateIsKnown({ parsed, lead, incomingText }) && !asked(lead, DATE_ASK)
         ? dateQuestion(knownEvent({ parsed, lead, incomingText }))
