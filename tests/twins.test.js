@@ -11,7 +11,8 @@ import {
     blessForHref,
 } from '@/lib/twins'
 import { normalizeEventType, fieldsForType, buildTitle, getEventConfig, EVENT_TYPE_ORDER } from '@/lib/eventTypes'
-import { buildShareCopy, shareImageFor } from '@/lib/shareCopy'
+import { buildShareCopy } from '@/lib/shareCopy'
+import { cardPlan } from '@/lib/shareCardPlan'
 import { publicManageEntry } from '@/lib/manageLinks'
 import { EVENT_TYPE_LABEL, eventTypeOf } from '@/lib/adminEventsView'
 import he from '@/i18n/messages/he.json'
@@ -50,7 +51,7 @@ describe('the twins event type', () => {
         expect(eventTypeOf(doc)).toBe(TWINS_EVENT_TYPE)
         expect(EVENT_TYPE_LABEL[TWINS_EVENT_TYPE]).toBe('בר מצווה תאומים')
         expect(buildShareCopy(doc).title).toBe('ספר הברכות לבר המצווה של דניאל ונועם')
-        expect(shareImageFor(TWINS_EVENT_TYPE).path).toBe(shareImageFor('bar_mitzvah').path)
+        expect(cardPlan(doc).word).toBe('דניאל ונועם')
     })
 })
 

@@ -72,9 +72,34 @@
 /* the spine of a Hebrew book is on the right, so the cover swings out to the right */
 .is-open .wtg-cover { transform: translateZ(13px) rotateY(160deg); }
 .wtg-face.front { inset: 0; border-radius: 5px 3px 3px 5px; overflow: hidden; background: #f4ead6; }
-.wtg .wtg-face.front img.art { width: 100%; height: 100%; object-fit: cover; display: block; animation: wtg-fade .7s var(--ease); }
-.wtg .wtg-face.front div.art { animation: wtg-fade .7s var(--ease); }
-@keyframes wtg-fade { from { opacity: 0; } }
+/* the photo on the book can be moved with a finger */
+.wtg-face.front.can-drag { pointer-events: auto; cursor: grab; touch-action: none; }
+.wtg-face.front.can-drag:active { cursor: grabbing; }
+/* One cover flows into the next (CoverMorph.jsx): the new one is uncovered from the spine side
+   through a soft moving edge, settling from a bright blur, with a band of light on that edge. */
+.wtg-layer { position: absolute; inset: 0; }
+.wtg-layer.is-under { transform: scale(1.06); filter: brightness(.9); transition: transform 2.8s ease, filter 2.8s ease; }
+.wtg-layer.is-in {
+    -webkit-mask: linear-gradient(250deg, #000 34%, transparent 66%) 100% 0 / 320% 100% no-repeat;
+    mask: linear-gradient(250deg, #000 34%, transparent 66%) 100% 0 / 320% 100% no-repeat;
+    animation: wtg-flow .9s cubic-bezier(.37, 0, .63, 1) both;
+}
+@keyframes wtg-flow {
+    from { -webkit-mask-position: 0 0; mask-position: 0 0; transform: scale(1.1); filter: blur(8px) brightness(1.35); }
+    60% { filter: blur(1px) brightness(1.1); }
+    to { -webkit-mask-position: 100% 0; mask-position: 100% 0; transform: none; filter: none; }
+}
+.wtg-glint {
+    position: absolute; inset: 0; z-index: 1; pointer-events: none; mix-blend-mode: screen; opacity: 0;
+    background: linear-gradient(250deg, transparent 43%, rgba(255, 226, 160, .34) 47%, rgba(255, 252, 240, .55) 50%, rgba(255, 214, 140, .22) 54%, transparent 58%) 0 0 / 320% 100% no-repeat;
+    animation: wtg-glint .9s cubic-bezier(.37, 0, .63, 1) both;
+}
+@keyframes wtg-glint {
+    from { background-position: 0 0; opacity: 0; }
+    18%, 82% { opacity: 1; }
+    to { background-position: 100% 0; opacity: 0; }
+}
+.wtg-layer.is-in.is-slow, .wtg-glint.is-slow { animation-duration: 2.8s; }
 .wtg-face.front::after { content: ''; position: absolute; inset: 0; background: linear-gradient(270deg, rgba(60, 35, 5, .24), rgba(60, 35, 5, 0) 5%); box-shadow: inset 0 0 0 1px rgba(90, 60, 20, .18); }
 .wtg-face .sheen { position: absolute; inset: 0; z-index: 1; background: linear-gradient(115deg, rgba(255, 255, 255, 0) 32%, rgba(255, 255, 255, .22) 46%, rgba(255, 255, 255, 0) 60%); background-size: 260% 100%; background-position: 55% 0; pointer-events: none; }
 .is-busy .sheen { animation: wtg-sheen 1.2s linear infinite; }
@@ -179,15 +204,24 @@
 .wtg .wtg-pw input { padding-right: 68px; }
 .wtg .wtg-pw button { position: absolute; right: 8px; top: 50%; translate: 0 -50%; min-height: 34px; padding: 0 10px; border: 0; background: none; color: #6b5330; font-size: 12.5px; font-weight: 700; }
 
-.wtg-photoRow { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 18px; background: rgba(255, 255, 255, .11); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+.wtg-cover-pick { display: flex; flex-direction: column; gap: 8px; padding: 9px 10px; border-radius: 18px; background: rgba(255, 255, 255, .11); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
 @keyframes wtg-pop { from { transform: scale(.5); } }
-.wtg-photoRow .txt { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.4; color: rgba(255, 255, 255, .85); }
-.wtg-photoRow .txt b { display: block; font-size: 13.5px; color: #fff; }
-.wtg-looks { display: flex; gap: 7px; flex: 0 0 auto; }
-.wtg .wtg-looks button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 9px; background: center / cover; opacity: .62; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); transition: transform .45s var(--spring), opacity .3s, box-shadow .3s; }
-.wtg .wtg-looks button[aria-checked='true'] { opacity: 1; box-shadow: 0 0 0 2.5px #ffd98a, 0 6px 14px -6px rgba(0, 0, 0, .6); transform: translateY(-1px); }
-.wtg .wtg-looks button:active { transform: scale(.92); }
-.wtg .wtg-looks button:disabled { opacity: .3; cursor: default; }
+.wtg-looks { display: flex; gap: 6px; }
+.wtg .wtg-looks > * { position: relative; flex: 1 1 0; min-width: 0; max-width: 52px; aspect-ratio: 1; padding: 0; border-radius: 10px; }
+.wtg .wtg-looks > button { display: grid; place-items: center; border: 0; background: rgba(255, 255, 255, .16) center / cover; opacity: .66; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); transition: transform .45s var(--spring), opacity .3s, box-shadow .3s; }
+.wtg .wtg-looks > button[aria-pressed='true'] { opacity: 1; box-shadow: 0 0 0 2.5px #ffd98a, 0 6px 14px -6px rgba(0, 0, 0, .6); transform: translateY(-1px); }
+.wtg .wtg-looks > button:active { transform: scale(.92); }
+.wtg-looks button b { font-size: 21px; font-weight: 900; line-height: 1; }
+.wtg .wtg-looks > .photo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-height: 0; font-size: 10.5px; line-height: 1.2; }
+.wtg .wtg-looks > .photo i { font-style: normal; font-size: 19px; line-height: 1; }
+.wtg .wtg-looks > button.photo.has { opacity: 1; margin-left: 4px; }
+.wtg .wtg-looks > button.photo i { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #fff; color: var(--ink); font-size: 10px; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+.wtg-cover-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; font-size: 12.5px; color: rgba(255, 255, 255, .85); }
+.wtg-cover-line b { font-size: 13px; color: #fff; }
+.wtg-drag-note { margin: -3px 0 0; font-size: 11.5px; color: rgba(255, 255, 255, .72); }
+.wtg-tones { display: flex; gap: 6px; flex: 0 0 auto; }
+.wtg .wtg-tones button { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .6); transition: transform .45s var(--spring), box-shadow .3s; }
+.wtg .wtg-tones button[aria-pressed='true'] { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .6), 0 0 0 2px #ffd98a; transform: scale(1.08); }
 .wtg .wtg-mini { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .94); color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: transform .4s var(--spring), background .3s; }
 .wtg .wtg-mini:active { transform: scale(.93); }
 .wtg .wtg-mini.is-done { background: #c9f0d4; }
@@ -282,8 +316,8 @@
     .wtg .wtg-panel > .wtg-segment button { min-height: 32px; }
     .wtg .wtg-field input { height: 44px; }
     .wtg-field > span { font-size: 12px; }
-    .wtg-photoRow { padding: 5px 8px; }
-    .wtg .wtg-looks button { width: 36px; height: 36px; }
+    .wtg-cover-pick { padding: 6px 8px; gap: 5px; }
+    .wtg .wtg-looks > * { max-width: 42px; }
     .wtg .wtg-cta { min-height: 48px; }
 }
 @media (min-width: 900px) and (max-height: 760px) {

@@ -8,6 +8,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import BookCoverTemplate from '@/components/BookCoverTemplate/BookCoverTemplate'
+import { allLoaded } from '@/lib/preloadImage'
+import { coverPictures } from '@/lib/namedCover'
+import CoverMorph from './CoverMorph'
 
 const PHOTOS = {
     // ledge = where the top of the wall sits in the picture, as a share of its height
@@ -139,7 +142,7 @@ function Spread({ geo }) {
     )
 }
 
-export default function StartScene({ mode, typing, word, ghost, cover, design, pageArt, busy, openName, onGeometry }) {
+export default function StartScene({ mode, typing, word, ghost, design, coverLabel, slow, turnId, onDrag, pageArt, busy, openName, onGeometry }) {
     const [size, setSize] = useState(null)
     const [ready, setReady] = useState(false)
     const root = useRef(null)
@@ -161,6 +164,25 @@ export default function StartScene({ mode, typing, word, ghost, cover, design, p
         return () => window.removeEventListener('resize', measure)
     }, [measure])
 
+    // dragging the photo on the book: the moves are reported as shares of the book's side
+    const held = useRef(null)
+    const drag = onDrag
+        ? {
+            onPointerDown: e => {
+                held.current = { x: e.clientX, y: e.clientY }
+                e.currentTarget.setPointerCapture?.(e.pointerId)
+            },
+            onPointerMove: e => {
+                if (!held.current) return
+                const side = e.currentTarget.getBoundingClientRect().width || 1
+                onDrag((e.clientX - held.current.x) / side, (e.clientY - held.current.y) / side)
+                held.current = { x: e.clientX, y: e.clientY }
+            },
+            onPointerUp: () => { held.current = null },
+            onPointerCancel: () => { held.current = null },
+        }
+        : {}
+
     // the layers move by different amounts under the mouse, which is what reads as depth
     useEffect(() => {
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -180,6 +202,15 @@ export default function StartScene({ mode, typing, word, ghost, cover, design, p
     const geo = size ? sceneGeometry({ ...size, mode, typing }) : null
     useEffect(() => { if (geo) onGeometry?.(geo) })
 
+    // The picture comes up whole: the sky and the first cover are fetched before it fades in.
+    const [painted, setPainted] = useState(false)
+    const backdrop = size ? (size.vw / size.vh < 0.8 ? PHOTOS.tall : PHOTOS.wide).src : null
+    const first = useRef(null)
+    first.current = coverPictures(design)
+    useEffect(() => {
+        if (backdrop) allLoaded([backdrop, ...first.current], 2500).then(() => setPainted(true))
+    }, [backdrop])
+
     let sky = null, wall = null, wallClip = null, bookStyle = { opacity: 0 }
     if (geo) {
         const p = geo.vw / geo.vh < 0.8 ? PHOTOS.tall : PHOTOS.wide
@@ -198,7 +229,7 @@ export default function StartScene({ mode, typing, word, ghost, cover, design, p
     }
 
     return (
-        <div ref={root} className={`wtg-scene ${geo ? 'is-ready' : ''}`} style={{ height: size ? size.vh : '100%' }}>
+        <div ref={root} className={`wtg-scene ${geo && painted ? 'is-ready' : ''}`} style={{ height: size ? size.vh : '100%' }}>
             {sky}
             <Word text={word} ghost={ghost} ready={ready} geo={geo} />
             <div className='wtg-wall' style={wallClip || undefined}>{wall}</div>
@@ -213,16 +244,14 @@ export default function StartScene({ mode, typing, word, ghost, cover, design, p
                         <p>הברכה הראשונה<br />מחכה כאן</p>
                     </div>
                     <div className='wtg-cover'>
-                        <div className='wtg-face front'>
-                            {/* once the event is chosen: the book's own cover renderer, with the
-                                same fields the server will write, so the name is shown as it prints */}
-                            {design ? (
-                                <div className='art' key={design.coverTexture} role='img' aria-label={`${cover.alt} ${design.coverTitle}`.trim()}>
+                        <div className={`wtg-face front ${onDrag ? 'can-drag' : ''}`} {...drag}>
+                            {/* the book's own cover renderer, with the same fields the server will
+                                write, so a name is shown as it prints */}
+                            <CoverMorph id={turnId || `${design.coverTexture}|${design.coverImage ? 'photo' : ''}`} sources={coverPictures(design)} slow={slow}>
+                                <div role='img' aria-label={`${coverLabel} ${design.coverTitle}`.trim()}>
                                     <BookCoverTemplate styleSettings={design} scaledWidth={BOOK} scaledHeight={BOOK} />
                                 </div>
-                            ) : (
-                                <img key={cover.url} className='art' src={cover.url} alt={cover.alt} onError={cover.onError} />
-                            )}
+                            </CoverMorph>
                             <span className='sheen' />
                         </div>
                         <div className='wtg-face inside'>

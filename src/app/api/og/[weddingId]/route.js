@@ -1,22 +1,10 @@
-// Dynamic Open Graph card for a wedding/event, served at
-// /api/og/<weddingId>. Referenced explicitly from the guest layouts'
-// generateMetadata (openGraph.images) — deliberately NOT the
-// opengraph-image.js file convention, which would cascade onto the
-// nested /book route and clobber its couple-cover preview.
-//
-// The image text is personalized per wedding: the headline matches
-// the og:title from buildShareCopy(data).title, so the WhatsApp link
-// card shows e.g. "ספר הברכות של נועם" both as title AND inside the
-// image — single source of truth.
-//
-// Runtime is 'nodejs' (not edge): sharp is a native module and the
-// SVG-to-PNG path uses librsvg + HarfBuzz, neither of which exist on
-// the edge runtime. dynamic = 'force-dynamic' bypasses the Next data
-// cache so a wedding's title update on the doc reflects the next
-// time scrapers re-fetch.
+// The preview picture of one event's link, served at /api/og/<weddingId> (?for=read for a link to
+// the finished book). The page layouts name it in openGraph.images, deliberately not through the
+// opengraph-image.js convention, which would cascade onto the nested /book route.
+// What is drawn: lib/shareCardPlan.js. How: lib/shareCard.js (sharp, so the Node runtime).
 import { adminDb } from '@/lib/firebaseAdmin'
-import { buildShareCopy } from '@/lib/shareCopy'
-import { renderOgImage } from '@/lib/ogImage'
+import { cardPlan } from '@/lib/shareCardPlan'
+import { renderShareCard } from '@/lib/shareCard'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -31,13 +19,23 @@ const CACHE_CONTROL = 'public, max-age=3600, s-maxage=86400, stale-while-revalid
 // Path served by Next from /public — used as the error fallback so a
 // broken Firestore read or rendering error still gives WhatsApp
 // SOMETHING to show instead of a 500.
-const FALLBACK_PATH = '/og/wedding-tales-book.png'
+const FALLBACK_PATH = '/og/default.jpg'
 
 function originFromReq(req) {
     if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, '')
     if (process.env.NEXT_PUBLIC_BASE_URL) return process.env.NEXT_PUBLIC_BASE_URL.replace(/\/$/, '')
     if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL.replace(/\/$/, '')}`
     try { return new URL(req.url).origin } catch { return '' }
+}
+
+// The cover's pictures: ours from this site, uploads from storage. cardPlan's caller has already
+// checked the address (allowedImage). A slow one is given up on: chat apps do not wait.
+async function loadPicture(url, origin) {
+    const res = await fetch(url.startsWith('/') ? `${origin}${url}` : url, { signal: AbortSignal.timeout(4000) })
+    if (!res.ok) throw new Error(`picture ${res.status}`)
+    const bytes = Buffer.from(await res.arrayBuffer())
+    if (bytes.length > 15 * 1024 * 1024) throw new Error('picture too big')
+    return bytes
 }
 
 export async function GET(req, { params }) {
@@ -56,12 +54,13 @@ export async function GET(req, { params }) {
             data = {}
         }
 
-        const { title } = buildShareCopy(data)
-        const png = await renderOgImage({ title, eventType: data?.eventType })
-        return new Response(png, {
+        const purpose = new URL(req.url).searchParams.get('for') === 'read' ? 'read' : 'write'
+        const origin = originFromReq(req)
+        const jpeg = await renderShareCard(cardPlan(data, purpose), url => loadPicture(url, origin))
+        return new Response(jpeg, {
             status: 200,
             headers: {
-                'Content-Type': 'image/png',
+                'Content-Type': 'image/jpeg',
                 'Cache-Control': CACHE_CONTROL,
             },
         })

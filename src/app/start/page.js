@@ -7,11 +7,24 @@ export const metadata = {
     description:
         'צרו ספר ברכות דיגיטלי לאירוע שלכם בחינם: קישור ו-QR לאורחים, איסוף ברכות ותמונות, וספר דיגיטלי מעוצב — מוכן תוך דקה.',
     openGraph: {
+        type: 'website',
+        locale: 'he_IL',
+        siteName: 'Wedding Tales',
+        images: [{ url: '/og/start.jpg', width: 1200, height: 630, type: 'image/jpeg' }],
         title: 'פתחו ספר ברכות דיגיטלי בחינם — Wedding Tales',
         description: 'האורחים כותבים, אתם מתרגשים. ספר ברכות דיגיטלי לאירוע — חינם, מוכן תוך דקה.',
     },
 }
 
 export default function StartPage() {
-    return <StartWizard />
+    return (
+        <>
+            {/* the sky is asked for before any script runs */}
+            <link rel='preload' as='image' href='/start-assets/glass/tall.webp' media='(max-aspect-ratio: 4/5)' />
+            <link rel='preload' as='image' href='/start-assets/glass/wide.webp' media='(min-aspect-ratio: 4/5)' />
+            {/* the first book on the first screen */}
+            <link rel='preload' as='image' href='/covers/samples/arch.jpg' />
+            <StartWizard />
+        </>
+    )
 }

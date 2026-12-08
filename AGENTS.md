@@ -22,6 +22,48 @@ caption. `sendText` goes out empty, because Make's text module runs on any text;
 gets nothing, so keep the files on the app's own domain and never rename one without the code.
 The pictures are drawn by `sales-kit/first-reply-8-12/make_cards.py` (outside the repo).
 
+## 8.12 — the cover looks on /start (faces and a name, no props)
+
+Five looks beside the classic: name behind the photo print, arch, full photo, gold, letters
+(`lib/coverLooks.js` data, `lib/coverBake.js` canvas, `start/CoverPicker.jsx`,
+`start/useCoverLook.js`). The art (colour, photo, frame) is baked once and saved as
+`coverTexture`; the NAME STAYS LIVE TEXT, so it fits every length and prints sharp. Do not
+bake the name in, and no CSS masks, gradient text or object-fit: print goes through
+html2canvas. `coverFront` stands in front of the name and counts only while its `over`
+is still the background. Photo looks are painted in the browser at 2000px and sent as
+`coverArt`/`coverFront`; if that upload fails the book gets the classic with the photo.
+`public/covers/looks` and `samples` (made-up people) were painted with coverBake itself.
+The island stays valid for books that wear it but is no longer offered.
+`namedCover.lookNamePlace` keeps ך ן ף ץ ק whole (behind a photo a hidden ן reads as ו);
+the cover template and the link picture both use it.
+
+### Choosing a cover on the design screen (8.12, owner: "without the words ספר הברכות")
+
+No look writes anything but the name: the small "ספר הברכות" line is gone from `coverBake.js`
+(a test refuses `fillText`). Six house paintings joined as looks (`public/covers/painted`:
+Jerusalem, Kotel, bloom, sunset, balloons, olive), the old cover art with its lettering
+removed plus one new Kotel painting; `paintingsFor` / `choicesFor` say who is offered what.
+`components/CoverStudio/` is the chooser: "בחירת כריכה" in `/viewer` (any signed-in owner,
+Hebrew only) and from the portal's book tab (`/viewer?cover=1`). It saves only on the button,
+through `writeDesign`, as `wearCover(design, ...)`: saves MERGE, so every cover field is
+spelled out, and `coverBack` puts the earlier one back. Photos are new files each time.
+`/start` still opens on the classic cover, whose art does carry "ספר הברכות".
+
+## 8.12 — the turn between covers
+
+`start/CoverMorph.jsx` flows one cover into the next and waits for its pictures first
+(`lib/namedCover.coverPictures`). The owner rejected a family of scenic layered covers
+(trees, islands, pop-up book): "faces, and a name that sits well in the cover, no props".
+
+## 8.12 — the picture under a shared link
+
+Guest links and book links draw their own preview per event (`/api/og/<id>`,
+`lib/shareCard.js`, what goes on it in `lib/shareCardPlan.js`). The cover is shown only
+when it can be drawn as the owner has it (named covers, picture covers, default art);
+otherwise the name alone. `/start` and every other page use `public/og/start.jpg` and
+`default.jpg` (made once with `renderFanCard`, made-up names). Change the drawing and
+bump `CARD_LOOK`, or chat apps keep the old picture.
+
 ## 8.12 — the glass look, and every new event writes straight into the book
 
 The owner liked the flowing glass style (evening sky, Jerusalem stone wall, the name in

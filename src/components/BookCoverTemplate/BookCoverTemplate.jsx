@@ -5,14 +5,18 @@ import { resolveTextureUrl } from '@/lib/resolveAsset'
 import { buildTitle, normalizeEventType } from '@/lib/eventTypes'
 import { normalizeLocale } from '@/i18n/locales'
 import { fallbackCoverTexture } from '@/lib/defaultCovers'
-import { ISLAND, islandBaseline, nameLines, nameRoom, nameSize } from '@/lib/namedCover'
-import { frankRuhl, suezOne } from '@/app/fonts'
+import { ISLAND, islandBaseline, lookNamePlace, nameLines, nameRoom, nameSize } from '@/lib/namedCover'
+import { frontOf } from '@/lib/coverLooks'
+import { frankRuhl, heeboDisplay, suezOne } from '@/app/fonts'
 
 // A cover that carries the person's name (lib/namedCover.js). Solid colours only: the print
 // exports go through html2canvas, which cannot draw lettering filled with a gradient.
 const NAME_LOOKS = {
     classic: { font: frankRuhl, weight: 700, shadow: em => `0 ${em * 0.02}px 0 rgba(255,250,235,0.9)` },
     island: { font: suezOne, weight: 400, shadow: em => `0 ${em * 0.04}px ${em * 0.14}px rgba(10,30,45,0.45)` },
+    // the looks of lib/coverLooks
+    bold: { font: heeboDisplay, weight: 900, shadow: () => 'none' },
+    gold: { font: frankRuhl, weight: 700, shadow: em => `0 ${em * 0.02}px ${em * 0.05}px rgba(30,15,0,0.28)` },
 }
 
 // Default cover content when the user hasn't uploaded an image and
@@ -146,16 +150,33 @@ export default function BookCoverTemplate({ wedding, styleSettings: savedStyle, 
     // place ('name') holds until the owner picks one of the nine anchors.
     const nameStyle = effectiveTitle && NAME_LOOKS[styleSettings.coverNameStyle] ? styleSettings.coverNameStyle : null
     const look = nameStyle ? NAME_LOOKS[nameStyle] : null
-    const namePercent = nameStyle
+    let namePercent = nameStyle
         ? nameSize(effectiveTitle, nameStyle, styleSettings.coverNameMax, styleSettings.coverNameRoom) * ((styleSettings.coverFontSizePercent || 3) / 3)
         : 0
+    // a look's front picture, placed on the square background the way `cover` sizing shows it
+    const front = frontOf(styleSettings)
+    const art = Math.max(scaledWidth, scaledHeight)
+    const placed = nameStyle && styleSettings.coverLook && textPosition === 'name'
+        ? lookNamePlace({
+            look: styleSettings.coverLook,
+            name: effectiveTitle,
+            size: namePercent,
+            y: styleSettings.coverTextY || 55,
+            frontTop: front ? (((scaledHeight - art) / 2 + front.y * art) / scaledHeight) * 100 : null,
+            ratio: scaledWidth / scaledHeight,
+        })
+        : null
+    if (placed) namePercent = placed.size
     const titleSize = nameStyle ? (namePercent / 100) * scaledWidth : coverFontSize
     let namePlace = null
-    if (nameStyle && textPosition === 'name') {
+    if (placed?.baseline !== undefined) {
+        // the line box ends 0.19 of the size under the baseline (Heebo)
+        namePlace = { position: 'absolute', left: 0, right: 0, bottom: `${100 - placed.baseline - 0.1865 * namePercent * (scaledWidth / scaledHeight)}%` }
+    } else if (nameStyle && textPosition === 'name') {
         namePlace = nameStyle === 'island'
             // the box ends a descender below the baseline, so the baseline lands where the tree starts
             ? { position: 'absolute', left: 0, right: 0, bottom: `${100 - islandBaseline(effectiveTitle) - 0.22 * namePercent * (scaledWidth / scaledHeight)}%` }
-            : { position: 'absolute', left: 0, right: 0, top: `${styleSettings.coverTextY || 55}%`, transform: 'translateY(-50%)' }
+            : { position: 'absolute', left: 0, right: 0, top: `${placed?.y ?? styleSettings.coverTextY ?? 55}%`, transform: 'translateY(-50%)' }
     }
     const islandInFront = nameStyle === 'island' && styleSettings.coverTexture === ISLAND.texture && !styleSettings.coverImage
 
@@ -328,6 +349,22 @@ export default function BookCoverTemplate({ wedding, styleSettings: savedStyle, 
                     data-island-front
                     className='absolute inset-0 pointer-events-none'
                     style={{ zIndex: 11, backgroundImage: `url(${ISLAND.front})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
+                />
+            )}
+
+            {front && (
+                <div
+                    data-cover-front
+                    className='absolute pointer-events-none'
+                    style={{
+                        zIndex: 11,
+                        left: (scaledWidth - art) / 2 + front.x * art,
+                        top: (scaledHeight - art) / 2 + front.y * art,
+                        width: front.w * art,
+                        height: front.h * art,
+                        backgroundImage: `url(${front.src})`,
+                        backgroundSize: '100% 100%',
+                    }}
                 />
             )}
 

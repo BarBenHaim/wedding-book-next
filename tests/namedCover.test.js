@@ -7,7 +7,7 @@ import { adoptSurfaceKeepCover } from '@/lib/presetFilters'
 import { ownerWeddingView } from '@/lib/server/ownerViews'
 import { coverBefore, coverPickUpdate, coverUndoUpdate } from '@/lib/ownerLook'
 
-vi.mock('@/app/fonts', () => ({ frankRuhl: { className: 'frank' }, suezOne: { className: 'suez' } }))
+vi.mock('@/app/fonts', () => ({ frankRuhl: { className: 'frank' }, suezOne: { className: 'suez' }, heeboDisplay: { className: 'heebo' } }))
 
 const onDisk = url => fs.existsSync(path.join(process.cwd(), 'public', url))
 

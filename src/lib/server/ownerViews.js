@@ -9,14 +9,14 @@ const COVER_FIELDS = ['coverImage', 'coverTexture', 'texture']
 // where the picture sits is part of that: undoing a picked look puts back what is listed here
 const LOOK_COVER_FIELDS = [...COVER_FIELDS, 'coverFrame', 'coverTitle', 'coverSubtitle', 'coverAuto', 'coverImageX', 'coverImageY', 'coverImageScale']
 // what it takes to draw a cover that carries the name (lib/namedCover)
-const NAMED_COVER_FIELDS = ['coverNameStyle', 'coverNameMax', 'coverNameRoom', 'coverTextY', 'coverTextPosition', 'coverTextColor', 'coverFontSizePercent', 'coverImageFit', 'coverOverlay']
+const NAMED_COVER_FIELDS = ['coverNameStyle', 'coverNameMax', 'coverNameRoom', 'coverTextY', 'coverTextPosition', 'coverTextColor', 'coverFontSizePercent', 'coverImageFit', 'coverOverlay', 'coverLook', 'coverTone', 'coverFront']
 
 export function ownerWeddingView(wedding) {
     return {
         ...pick(wedding, ['customTitle', 'brideNameHe', 'brideName', 'groomNameHe', 'groomName', 'celebrantNameHe', 'celebrantName', 'slug',
             // what the portal needs to show the right look and the right next step:
             // the kind of event, and where the order stands (deposit paid, balance due)
-            'eventType', 'paymentStage', 'balanceDue',
+            'eventType', 'locale', 'paymentStage', 'balanceDue',
             // the sign and the look studio (names for twins, the date, the chosen sign artwork, how many images were asked for, the cover to go back to)
             'celebrantName2', 'celebrantName2He', 'weddingDate', 'ownerName', 'ownerNameHe', 'posterArt', 'posterLook', 'coverDesignBefore', 'lookRenders']),
         // An owner-only response, never the public guest metadata endpoint.

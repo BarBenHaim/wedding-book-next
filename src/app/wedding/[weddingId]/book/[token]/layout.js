@@ -21,10 +21,11 @@
 
 import { adminDb } from '@/lib/firebaseAdmin'
 import { buildShareCopy } from '@/lib/shareCopy'
+import { cardPath, coverPlan } from '@/lib/shareCardPlan'
 
 // metadataBase tells Next.js what to prefix relative og:image / og:url
 // with when emitting the <meta> tags. Without this, relative paths
-// would render as plain "/og/wedding-tales-book.png" — Facebook /
+// would render as plain "/og/default.jpg" — Facebook /
 // WhatsApp crawlers can't resolve those, so the preview falls back
 // to a small text-only card. The metadataBase + every per-wedding
 // override is now set inside generateMetadata() below — Next 15
@@ -37,7 +38,7 @@ import { buildShareCopy } from '@/lib/shareCopy'
 // size with the gold-on-espresso brand palette + Hebrew title +
 // "WEDDING TALES" tagline. WhatsApp/Facebook/Telegram render this as
 // the rich preview when no per-couple cover image is set.
-const FALLBACK_OG_IMAGE = '/og/wedding-tales-book.png'
+const FALLBACK_OG_IMAGE = '/og/default.jpg'
 
 // Site origin — used to make every OG image URL absolute, which is
 // what crawlers require. Resolution order:
@@ -90,7 +91,7 @@ const FALLBACK_META_BUILDER = () => {
                     secureUrl: ogImage,
                     width: 1200,
                     height: 630,
-                    type: 'image/png',
+                    type: 'image/jpeg',
                 },
             ],
         },
@@ -130,7 +131,8 @@ export async function generateMetadata({ params }) {
         //      mitzvah, etc.), so EVERY book link shows a real cover-style
         //      preview instead of the generic brand logo.
         const coverImage = data.coverDesign?.coverImage || null
-        const ogImage = abs(coverImage) || abs(`/api/og/${weddingId}`)
+        const card = abs(cardPath(weddingId, data, 'read'))
+        const ogImage = coverPlan(data) ? card : abs(coverImage) || card
 
         // The full share URL — used as og:url so the crawler
         // canonicalizes the preview against this exact page.
@@ -154,7 +156,7 @@ export async function generateMetadata({ params }) {
                         width: 1200,
                         height: 630,
                         alt: title,
-                        type: 'image/png',
+                        type: 'image/jpeg',
                     },
                 ],
             },

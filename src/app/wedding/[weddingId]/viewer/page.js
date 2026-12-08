@@ -19,6 +19,7 @@ import AdminPageWrapper from '@/components/AdminPageWrapper/AdminPageWrapper'
 import BookPageTemplate from '@/components/BookPageTemplate/BookPageTemplate'
 import BookCoverTemplate from '@/components/BookCoverTemplate/BookCoverTemplate'
 import BookBackCoverTemplate from '@/components/BookBackCoverTemplate/BookBackCoverTemplate'
+import CoverStudio from '@/components/CoverStudio/CoverStudio'
 import { expandBookPages } from '@/lib/bookPages'
 import { entryIdsOnPage } from '@/lib/bookPageIndex'
 import { isBlankPage } from '@/lib/entryKinds'
@@ -87,6 +88,11 @@ function BookViewerInner({ onLocaleDiscovered }) {
     const [loading, setLoading] = useState(true)
     const [designLoading, setDesignLoading] = useState(true)
     const [mode, setMode] = useState('book')
+    // the cover chooser; ?cover=1 is the way in from the customer area
+    const [pickingCover, setPickingCover] = useState(false)
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).get('cover') === '1') setPickingCover(true)
+    }, [])
     // Per-page overrides are an operator tool: they pin a page away from
     // the book's design permanently, which is not something to hand the
     // couple by accident.
@@ -422,7 +428,7 @@ function BookViewerInner({ onLocaleDiscovered }) {
         if (mobile && mobileCoverEditRef.current) {
             // 64 header + 52 switch + the editor panel (MOBILE_COVER_PANEL_VH)
             // + ~32 breathing room.
-            const room = h - 64 - 52 - Math.round(h * MOBILE_COVER_PANEL_VH / 100) - 32
+            const room = h - 64 - 52 - 52 - Math.round(h * MOBILE_COVER_PANEL_VH / 100) - 32
             setViewerSize(Math.floor(Math.max(Math.min(w - 32, room), 180)))
             return
         }
@@ -438,7 +444,8 @@ function BookViewerInner({ onLocaleDiscovered }) {
         // for the right-rail design panel.
         const SIDEBAR_W = 380
         const availableWidth = mobile ? w - 20 : w - SIDEBAR_W - 60
-        const availableHeight = mobile ? h - 184 - (mobileSwitchRef.current ? 52 : 0) : h - 160
+        // 52 more on a phone for the cover button
+        const availableHeight = mobile ? h - 184 - 52 - (mobileSwitchRef.current ? 52 : 0) : h - 160
 
         const optimalSize =
             mobile ? Math.min(availableWidth, availableHeight) : Math.min(availableWidth / 2, availableHeight)
@@ -613,6 +620,18 @@ function BookViewerInner({ onLocaleDiscovered }) {
             setStyleSettings(newSettings)
             saveDesign(newSettings, 'book')
         }
+    }
+
+    const saveCover = async next => {
+        const payload = { coverDesign: sanitize(next) }
+        await writeDesign({
+            weddingId,
+            payload,
+            user: auth.currentUser,
+            writeDirect: data => setDoc(doc(db, 'weddings', weddingId), data, { merge: true }),
+        })
+        setCoverStyleSettings(next)
+        showSaved()
     }
 
     // --- יצירת PDF גנרית (מקבלת קונפיגורציה) ---
@@ -883,6 +902,13 @@ function BookViewerInner({ onLocaleDiscovered }) {
                 {isMobile && isAdmin && (
                     <MobileModeSwitch mode={mode} onModeChange={setMode} />
                 )}
+                {isMobile && locale === 'he' && (
+                    <div className='shrink-0 h-[52px] px-3 flex items-center'>
+                        <button type='button' onClick={() => setPickingCover(true)} className={room.cover}>
+                            בחירת כריכה
+                        </button>
+                    </div>
+                )}
                 {isMobile && mode === 'book' && (
                     <MobilePresetStrip
                         styleSettings={styleSettings}
@@ -898,6 +924,13 @@ function BookViewerInner({ onLocaleDiscovered }) {
                 <aside
                     className={`hidden lg:flex z-20 flex-col shrink-0 h-full w-[380px] book-panel ${room.aside}`}
                 >
+                    {locale === 'he' && (
+                        <div className='shrink-0 px-3 pt-3'>
+                            <button type='button' onClick={() => setPickingCover(true)} className={room.cover}>
+                                בחירת כריכה
+                            </button>
+                        </div>
+                    )}
                     <div className='flex-1 min-h-0 overflow-hidden'>
                         <DesignControls
                             settings={mode === 'cover' ? coverStyleSettings : styleSettings}
@@ -1501,6 +1534,15 @@ function BookViewerInner({ onLocaleDiscovered }) {
                         )}
                     </div>
                 </div>
+            )}
+            {pickingCover && weddingDoc && locale === 'he' && (
+                <CoverStudio
+                    weddingId={weddingId}
+                    wedding={weddingDoc}
+                    design={coverStyleSettings}
+                    onSave={saveCover}
+                    onClose={() => setPickingCover(false)}
+                />
             )}
         </AdminPageWrapper>
     )

@@ -66,3 +66,21 @@
 .cover { background: #fbf6ec; box-shadow: 0 -14px 30px -18px rgba(24, 12, 0, .5); }
 
 @media (prefers-reduced-motion: reduce) { .book, .stage .arrow, .print, .switch button { transition: none; } }
+
+.cover {
+    width: 100%;
+    padding: 11px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #46331c, #241708);
+    color: #fff8e8;
+    font: inherit;
+    font-size: 14.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.cover:focus-visible {
+    outline: 2px solid #9a7020;
+    outline-offset: 2px;
+}

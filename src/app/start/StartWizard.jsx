@@ -30,17 +30,21 @@ import {
 } from 'firebase/auth'
 import { auth, db } from '@/lib/firebaseClient'
 import { setExpiryWeek } from '@/lib/sessionExpiry'
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
+import { collection, getDocs, query, where } from 'firebase/firestore'
 import { PUBLIC_EVENT_TYPES, EVENT_TYPE_META, validateNewEvent, eventDisplayTitle, throwawayPassword, PRINT_PRICE, printRequestLink } from '@/lib/onboarding'
 import { logEvent } from '@/lib/logEvent'
 import { heeboDisplay } from '@/app/fonts'
 import { EVENT_PNG_ICON } from './EventTypeIcons'
 import { bakeCoverPhoto } from '@/lib/coverPhotoBake'
-import { COVER_STYLES, ISLAND, coverName, namedCover } from '@/lib/namedCover'
-import { defaultCoverUrl } from '@/lib/defaultCovers'
+import { coverName, coverPictures, namedCover } from '@/lib/namedCover'
+import { DEFAULT_TONE, LOOKS, lookCover, looksFor, plainArt } from '@/lib/coverLooks'
+import { readPhoto } from '@/lib/coverBake'
+import useCoverLook from './useCoverLook'
+import { allLoaded } from '@/lib/preloadImage'
 import { AUTO_DESIGNS, autoDesignKeyFor } from '@/lib/autoDesign'
 import StartScene, { WIDE_FROM } from './StartScene'
 import StartDone from './StartDone'
+import CoverPicker from './CoverPicker'
 import './start-glass.css'
 
 const AUTO_THEME = { wedding: 'gold', birthday: 'pink', bar_mitzvah: 'blue', bat_mitzvah: 'blue' }
@@ -49,7 +53,14 @@ const AUTO_THEME = { wedding: 'gold', birthday: 'pink', bar_mitzvah: 'blue', bat
 const PAY_LINK_BASIS = ''
 // What stands behind the book until a name is typed.
 const GHOST_NAME = { wedding: 'שקד & דור', bar_mitzvah: 'נועם', bat_mitzvah: 'תמר', birthday: 'רות' }
-const COVER_STYLE_LABEL = { classic: 'קלאסית', island: 'האי הצף' }
+// The books of the first screen, one flowing into the next. Made-up names and people.
+const SHOWCASE = [
+    { eventType: 'bat_mitzvah', look: 'arch', tone: 'blush', name: 'תמר' },
+    { eventType: 'bar_mitzvah', look: 'depth', tone: 'night', name: 'נועם', front: '/covers/samples/depth-front.jpg' },
+    { eventType: 'wedding', look: 'bleed', tone: 'emerald', name: 'שיר ועומר' },
+    { eventType: 'birthday', look: 'gold', tone: 'wine', name: 'רות' },
+]
+const sampleCover = s => lookCover({ ...s, art: `/covers/samples/${s.look}.jpg`, withPhoto: true })
 
 function prettyDate(iso) {
     if (!iso) return ''
@@ -76,7 +87,8 @@ export default function StartWizard() {
     const [data, setData] = useState({
         eventType: null, brideName: '', groomName: '', celebrantName: '', age: '', weddingDate: '', themeColor: null,
         coverPhoto: '', // baked (alpha-faded) data-URL PNG — see lib/coverPhotoBake.js
-        coverStyle: 'classic', // lib/namedCover.js
+        coverStyle: 'classic', // lib/namedCover.js, or a look of lib/coverLooks.js
+        coverTone: null, // null = the colour that suits the kind of event
     })
     const [account, setAccount] = useState({ mode: 'signup', name: '', email: '', password: '', show: false })
     const [user, setUser] = useState(null)
@@ -162,6 +174,11 @@ export default function StartWizard() {
     }, [step])
 
     const themeId = data.themeColor || AUTO_THEME[data.eventType] || 'gold'
+    const tone = data.coverTone || DEFAULT_TONE[data.eventType] || 'night'
+    const [photo, setPhoto] = useState(null) // the uploaded picture, for the looks that show it
+    const shownStyle = data.coverStyle
+    const withPhoto = !!photo && looksFor(true).includes(shownStyle)
+    const look = useCoverLook({ photo, style: withPhoto ? shownStyle : null, tone })
     const meta = data.eventType ? EVENT_TYPE_META[data.eventType] : null
     const bothNames = data.eventType === 'wedding' && data.brideName.trim() && data.groomName.trim()
 
@@ -276,13 +293,19 @@ export default function StartWizard() {
             } catch {}
 
             // 3. Create the event.
+            // a look with the photo in it is painted now, at print size
+            const painted = withPhoto ? await look.paint().catch(() => null) : null
             const res = await fetch('/api/onboarding/create-event', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({
                     ...payload,
-                    coverPhoto: data.coverPhoto || undefined,
-                    coverStyle: data.coverStyle,
+                    // also what a failed look falls back to; a very heavy one stays behind, so the request fits
+                    coverPhoto: data.coverPhoto && !(painted && data.coverPhoto.length > 2_400_000) ? data.coverPhoto : undefined,
+                    coverStyle: shownStyle,
+                    coverTone: tone,
+                    coverArt: painted?.art,
+                    coverFront: painted?.front,
                 }),
             })
             const json = await res.json().catch(() => ({}))
@@ -323,14 +346,21 @@ export default function StartWizard() {
         setCoverBusy(true)
         setErr('')
         try {
-            const baked = await bakeCoverPhoto(f)
-            // the island has no spot for a photo: with one, the cover is the classic
-            setData(d => ({ ...d, coverPhoto: baked, coverStyle: 'classic' }))
+            const [baked, picture] = await Promise.all([bakeCoverPhoto(f), readPhoto(f)])
+            setPhoto(picture)
+            look.recentre()
+            // a new photo shows the look that does the most with it
+            setData(d => ({ ...d, coverPhoto: baked, coverStyle: 'depth' }))
         } catch {
             setErr('לא הצלחנו לעבד את התמונה — נסו תמונה אחרת')
         } finally {
             setCoverBusy(false)
         }
+    }
+
+    function removePhoto() {
+        setPhoto(null)
+        setData(d => ({ ...d, coverPhoto: '', coverStyle: LOOKS[d.coverStyle]?.photo === 'need' ? 'classic' : d.coverStyle }))
     }
 
     function copy(key, text) {
@@ -342,22 +372,12 @@ export default function StartWizard() {
     }
 
     // ── The picture ───────────────────────────────────────────────
-    // The cover this event will really get: the studio's cover for its type when one is set
-    // (api/onboarding/create-event applies the same), otherwise the built-in art.
-    const [studioCovers, setStudioCovers] = useState({})
-    const [brokenCover, setBrokenCover] = useState({})
-    useEffect(() => {
-        getDoc(doc(db, 'studio_config', 'default_covers'))
-            .then(s => { if (s.exists()) setStudioCovers(s.data() || {}) })
-            .catch(() => {})
-    }, [])
-
-    // On the first screen the book shows the covers one after another, until one is pointed at.
+    // On the first screen the book shows covers one after another, until a kind is pointed at.
     const [peek, setPeek] = useState(null)
-    const [turn, setTurn] = useState(1)
+    const [turn, setTurn] = useState(0)
     useEffect(() => {
         if (step !== 0 || peek || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-        const t = setInterval(() => setTurn(n => (n + 1) % PUBLIC_EVENT_TYPES.length), 3200)
+        const t = setInterval(() => setTurn(n => (n + 1) % SHOWCASE.length), 5200)
         return () => clearInterval(t)
     }, [step, peek])
 
@@ -402,16 +422,29 @@ export default function StartWizard() {
         if (step === 1 && matchMedia('(pointer: fine)').matches) nameRef.current?.focus({ preventScroll: true })
     }, [step])
 
-    const shownType = step === 0 ? (peek || data.eventType || PUBLIC_EVENT_TYPES[turn]) : data.eventType
-    const studio = studioCovers[shownType]?.url
-    const cover = {
-        url: studio && !brokenCover[studio] ? studio : defaultCoverUrl(shownType),
-        alt: `כריכת ספר הברכות: ${EVENT_TYPE_META[shownType]?.label || ''}`,
-        onError: () => { if (studio) setBrokenCover(b => ({ ...b, [studio]: true })) },
-    }
+    const pointed = peek || (step === 0 ? data.eventType : null)
+    const sample = pointed
+        ? { eventType: pointed, style: 'classic', name: GHOST_NAME[pointed] } // what picking it gives
+        : SHOWCASE[turn]
+    const shownType = step === 0 ? sample.eventType : data.eventType
     // From the second screen on, the book wears the cover the server will write for it.
-    const shownStyle = data.coverPhoto ? 'classic' : data.coverStyle
-    const design = step === 0 ? null : namedCover({ eventType: data.eventType, style: shownStyle, name: coverName(data), photoUrl: data.coverPhoto })
+    const name = coverName(data)
+    const own = step === 0 ? null
+        : LOOKS[shownStyle] && !withPhoto
+            ? lookCover({ look: shownStyle, tone, name, art: plainArt(shownStyle, tone) })
+            : withPhoto && look.painted
+                ? lookCover({ ...look.painted, name, withPhoto: true })
+                : null
+    const design = step === 0
+        ? (sample.look ? sampleCover(sample) : namedCover(sample))
+        : own || namedCover({ eventType: data.eventType, style: 'classic', name, photoUrl: data.coverPhoto })
+    // fetched ahead, so a turn or a tap on a thumbnail starts at once
+    useEffect(() => {
+        const next = step === 0
+            ? coverPictures(sampleCover(SHOWCASE[(turn + 1) % SHOWCASE.length]))
+            : [`/covers/named/${data.eventType}.webp`, ...looksFor(false).map(l => plainArt(l, tone))]
+        allLoaded(next)
+    }, [step, turn, data.eventType, tone])
     const names = data.eventType === 'wedding'
         ? [data.brideName.trim(), data.groomName.trim()].filter(Boolean).join(' & ')
         : data.celebrantName.trim()
@@ -447,8 +480,11 @@ export default function StartWizard() {
                 typing={typing}
                 word={word}
                 ghost={step === 1 && !names}
-                cover={cover}
                 design={design}
+                coverLabel={`כריכת ספר הברכות: ${EVENT_TYPE_META[shownType]?.label || ''}`}
+                slow={step === 0 && !pointed}
+                turnId={design.coverLook ? `${design.coverLook}|${design.coverTone}` : null}
+                onDrag={step === 1 && own && withPhoto ? look.move : null}
                 pageArt={AUTO_DESIGNS[autoDesignKeyFor(shownType)].backgroundUrl}
                 busy={busy}
                 openName={doneTitle}
@@ -566,34 +602,19 @@ export default function StartWizard() {
                             </label>
                         )}
 
-                        <div className='wtg-photoRow'>
-                            <div className='wtg-looks' role='radiogroup' aria-label='עיצוב הכריכה'>
-                                {COVER_STYLES.map(s => (
-                                    <button
-                                        type='button'
-                                        role='radio'
-                                        key={s}
-                                        aria-label={COVER_STYLE_LABEL[s]}
-                                        aria-checked={shownStyle === s}
-                                        disabled={s === 'island' && !!data.coverPhoto}
-                                        style={{ backgroundImage: `url(${s === 'island' ? ISLAND.texture : `/covers/named/${data.eventType}.webp`})` }}
-                                        onClick={() => setData(d => ({ ...d, coverStyle: s }))}
-                                    />
-                                ))}
-                            </div>
-                            <span className='txt'>
-                                <b>הכריכה</b>
-                                {coverBusy ? 'משלבים את התמונה…' : data.coverPhoto ? 'קלאסית, עם תמונה' : COVER_STYLE_LABEL[shownStyle]}
-                            </span>
-                            {data.coverPhoto ? (
-                                <button type='button' className='wtg-mini' onClick={() => setData(d => ({ ...d, coverPhoto: '' }))}>הסרת תמונה</button>
-                            ) : (
-                                <label className='wtg-mini'>
-                                    {coverBusy ? 'רגע…' : 'הוספת תמונה'}
-                                    <input type='file' accept='image/*' onChange={onCoverFile} className='wtg-file' disabled={coverBusy} />
-                                </label>
-                            )}
-                        </div>
+                        <CoverPicker
+                            eventType={data.eventType}
+                            style={shownStyle}
+                            tone={tone}
+                            name={name}
+                            photo={data.coverPhoto}
+                            thumbs={look.thumbs}
+                            busy={coverBusy}
+                            onStyle={s => setData(d => ({ ...d, coverStyle: s }))}
+                            onTone={t => setData(d => ({ ...d, coverTone: t }))}
+                            onFile={onCoverFile}
+                            onRemove={removePhoto}
+                        />
 
                         {/* signing up signs them in half way through: the form must not change under them */}
                         {authReady && user && !((busy || step === 4) && account.email) ? (

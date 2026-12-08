@@ -20,12 +20,13 @@
 import { cache } from 'react'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { buildShareCopy } from '@/lib/shareCopy'
+import { cardPath, coverPlan } from '@/lib/shareCardPlan'
 
 // Every request must consult Firestore (tokens can be generated/revoked
 // after the last build), and never cache the redirect target.
 export const dynamic = 'force-dynamic'
 
-const FALLBACK_OG_IMAGE = '/og/wedding-tales-book.png'
+const FALLBACK_OG_IMAGE = '/og/default.jpg'
 
 // Site origin — crawlers require ABSOLUTE og:image / og:url. Resolution:
 // NEXT_PUBLIC_SITE_URL (canonical) → VERCEL_URL (auto) → '' (dev/relative).
@@ -78,7 +79,7 @@ function fallbackMeta() {
             type: 'website',
             locale: 'he_IL',
             siteName: 'Wedding Tales',
-            images: [{ url: ogImage, secureUrl: ogImage, width: 1200, height: 630, type: 'image/png' }],
+            images: [{ url: ogImage, secureUrl: ogImage, width: 1200, height: 630, type: 'image/jpeg' }],
         },
         twitter: { card: 'summary_large_image', title, description, images: [ogImage] },
         other: { image: ogImage },
@@ -101,7 +102,8 @@ export async function generateMetadata({ params }) {
     // dynamic card at /api/og/<id> (personalised + themed by event type), so
     // EVERY short link shows a real cover-style preview, never a bare link.
     const coverImage = data.coverDesign?.coverImage || null
-    const ogImage = abs(coverImage) || abs(`/api/og/${found.id}`)
+    const card = abs(cardPath(found.id, data, 'read'))
+    const ogImage = coverPlan(data) ? card : abs(coverImage) || card
 
     // og:url points at THIS short link so the crawler canonicalises the
     // preview against the URL the user actually pasted.
@@ -120,7 +122,7 @@ export async function generateMetadata({ params }) {
             siteName: 'Wedding Tales',
             url: shareUrl || undefined,
             images: [
-                { url: ogImage, secureUrl: ogImage, width: 1200, height: 630, alt: title, type: 'image/png' },
+                { url: ogImage, secureUrl: ogImage, width: 1200, height: 630, alt: title, type: 'image/jpeg' },
             ],
         },
         twitter: { card: 'summary_large_image', title, description: desc, images: [ogImage] },

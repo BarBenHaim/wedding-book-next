@@ -2,7 +2,8 @@
 // generateMetadata so the shared link shows an event-aware preview
 // (title/description + branded card image).
 import { adminDb } from '@/lib/firebaseAdmin'
-import { buildShareCopy, shareImageFor } from '@/lib/shareCopy'
+import { buildShareCopy } from '@/lib/shareCopy'
+import { cardPath } from '@/lib/shareCardPlan'
 
 function siteOrigin() {
     if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, '')
@@ -11,10 +12,7 @@ function siteOrigin() {
     return ''
 }
 
-// Per-wedding preview card from /api/og/[weddingId]. See the matching
-// comment in /wedding/[weddingId]/layout.js — both layouts point at
-// the same generator so the headline text inside the image stays in
-// sync with og:title.
+// The same preview picture as /wedding/[weddingId] (see the note there).
 export async function generateMetadata({ params }) {
     try {
         const { slug } = await params
@@ -24,9 +22,8 @@ export async function generateMetadata({ params }) {
         const data = doc.data() || {}
         const { title, description } = buildShareCopy(data)
         const origin = siteOrigin()
-        const card = shareImageFor(data?.eventType)
-        const ogImage = `${origin}${card.path}`
-        const images = [{ url: ogImage, secureUrl: ogImage, width: 1200, height: 630, type: card.type, alt: card.alt }]
+        const ogImage = `${origin}${cardPath(doc.id, data)}`
+        const images = [{ url: ogImage, secureUrl: ogImage, width: 1200, height: 630, type: 'image/jpeg', alt: title }]
         return {
             metadataBase: origin ? new URL(origin) : undefined,
             title,

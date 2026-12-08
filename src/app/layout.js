@@ -19,6 +19,20 @@ import {
     playfairSC,
 } from './fonts'
 
+// What a shared link shows when its page says nothing of its own (/start, the guest pages and
+// the book links name theirs). The picture is drawn by lib/shareCard.js.
+export const metadata = {
+    metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://app.weddingtales.co.il'),
+    title: 'ספר הברכות · Wedding Tales',
+    description: 'ברכות ותמונות מהאורחים, בספר אחד שנשאר',
+    openGraph: {
+        type: 'website',
+        locale: 'he_IL',
+        siteName: 'Wedding Tales',
+        images: [{ url: '/og/default.jpg', width: 1200, height: 630, type: 'image/jpeg' }],
+    },
+}
+
 // Next.js 15 viewport export — viewport-fit=cover lets the page
 // extend under the iOS notch / home indicator, which is REQUIRED
 // for env(safe-area-inset-top) / env(safe-area-inset-bottom) to

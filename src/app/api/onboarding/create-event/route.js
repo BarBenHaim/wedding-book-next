@@ -90,6 +90,20 @@ export async function POST(req) {
             }
         }
 
+        // The pictures of a cover look (lib/coverBake.js): opaque JPEGs made in the browser.
+        const looks = {}
+        for (const [key, max] of [['coverArt', 2], ['coverFront', 1]]) {
+            const value = body[key]
+            if (value === undefined || value === null || value === '') continue
+            const m = typeof value === 'string' ? value.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/) : null
+            const buffer = m && Buffer.from(m[1], 'base64')
+            if (!buffer) return NextResponse.json({ error: 'validation', message: 'תמונת כריכה לא תקינה' }, { status: 400 })
+            if (buffer.length > max * 1024 * 1024) {
+                return NextResponse.json({ error: 'validation', message: 'תמונת הכריכה גדולה מדי' }, { status: 413 })
+            }
+            looks[key] = buffer
+        }
+
         // ── 3. Event cap (super admins exempt): a FREE account (every
         //       owned event is plan:'free') opens one event; any paid
         //       package on the account unlocks up to MAX_EVENTS_PER_USER.
@@ -166,7 +180,7 @@ export async function POST(req) {
 
         // ── 4a-name. The start page asks for a cover with the name on it
         //        (lib/namedCover.startCover says when).
-        const startChoice = { coverStyle: body.coverStyle, value: check.value, ownDesign: !!design }
+        const startChoice = { coverStyle: body.coverStyle, tone: body.coverTone, value: check.value, ownDesign: !!design }
         const named = startCover(doc.coverDesign, startChoice)
         if (named) doc.coverDesign = named
 
@@ -192,6 +206,27 @@ export async function POST(req) {
                     || coverWithPhoto(doc.coverDesign, { eventType: check.value.eventType, photoUrl: coverUrl, ownDesign: !!design })
             } catch (coverErr) {
                 console.warn('[onboarding] cover photo upload failed (non-fatal):', coverErr?.message || coverErr)
+            }
+        }
+        // ── 4a-look. The pictures of a cover look → Storage. If that fails the
+        //        cover set above stays: the classic, or the look without a photo.
+        if (looks.coverArt && !design) {
+            try {
+                const bucket = adminStorage.bucket()
+                const save = async (name, buffer) => {
+                    const path = `weddings/${ref.id}/${name}.jpg`
+                    const downloadToken = crypto.randomUUID()
+                    await bucket.file(path).save(buffer, {
+                        contentType: 'image/jpeg',
+                        metadata: { metadata: { firebaseStorageDownloadTokens: downloadToken } },
+                    })
+                    return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${downloadToken}`
+                }
+                const art = await save('cover-look', looks.coverArt)
+                const front = looks.coverFront ? await save('cover-front', looks.coverFront) : undefined
+                doc.coverDesign = startCover(doc.coverDesign, { ...startChoice, art, front }) || doc.coverDesign
+            } catch (lookErr) {
+                console.warn('[onboarding] cover look upload failed (non-fatal):', lookErr?.message || lookErr)
             }
         }
         await ref.set(doc)

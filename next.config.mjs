@@ -52,14 +52,17 @@ const nextConfig = {
             { protocol: 'https', hostname: 'app.weddingtales.co.il' },
         ],
     },
-    // Bundle the Hebrew TTF into any serverless function that reads it
-    // (src/lib/ogImage.js → /api/og/[weddingId]). On Vercel, files in
-    // /public are served via the CDN but NOT auto-included in the
-    // Lambda's filesystem — without this, readFileSync('public/fonts/…')
-    // throws ENOENT and the OG image render falls back to its catch
-    // branch.
+    // The share picture (src/lib/shareCard.js) reads its fonts and backdrop with readFileSync. On
+    // Vercel, /public is served by the CDN but NOT copied into the function: without this list the
+    // render fails and every link falls back to the app's own card.
     outputFileTracingIncludes: {
-        'src/app/api/og/[weddingId]/route': ['./public/fonts/NotoSansHebrew-Regular.ttf'],
+        'src/app/api/og/[weddingId]/route': [
+            './public/fonts/Heebo-Black.ttf',
+            './public/fonts/Heebo-Bold.ttf',
+            './public/fonts/FrankRuhlLibre-Bold.ttf',
+            './public/fonts/SuezOne-Regular.otf',
+            './public/start-assets/glass/wide.webp',
+        ],
     },
     webpack(config) {
         config.module.rules.push({

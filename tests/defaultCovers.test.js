@@ -5,7 +5,7 @@ import { DEFAULT_COVER_KEYS, defaultCoverKey, defaultCoverUrl, coverIsUndressed,
 import { EVENT_TYPE_ORDER } from '@/lib/eventTypes'
 
 // next/font only runs under Next
-vi.mock('@/app/fonts', () => ({ frankRuhl: { className: 'frank' }, suezOne: { className: 'suez' } }))
+vi.mock('@/app/fonts', () => ({ frankRuhl: { className: 'frank' }, suezOne: { className: 'suez' }, heeboDisplay: { className: 'heebo' } }))
 
 describe('default covers: every event type has one', () => {
     it('has a finished file for every key', () => {

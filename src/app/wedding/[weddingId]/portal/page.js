@@ -288,6 +288,14 @@ export default function PortalApp() {
                     background: 'rgba(40,24,6,0.88)', border: '1px solid rgba(255,255,255,0.2)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
                 }}>{I.back}</button>
+                {/* the chooser is written in Hebrew only */}
+                {(!w?.locale || w.locale === 'he') && (
+                    <a href={`/wedding/${weddingId}/viewer?cover=1`} style={{
+                        position: 'fixed', top: 14, right: 16, height: 40, borderRadius: 20, padding: '0 16px',
+                        display: 'flex', alignItems: 'center', textDecoration: 'none', fontSize: 14, fontWeight: 700,
+                        background: 'rgba(40,24,6,0.88)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff8e8',
+                    }}>בחירת כריכה</a>
+                )}
             </div>
         )
     }
