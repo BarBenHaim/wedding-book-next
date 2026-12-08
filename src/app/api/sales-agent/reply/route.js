@@ -69,7 +69,7 @@ import { cancelDraftsFor, decideDraft, draftAlerts, draftForCustomer, noteOwnerW
 import { markSampleOffered, notifyOwnerOfPhoto, readDesignSettings, receiveSamplePhoto, sampleAlerts, scheduleSamplePhoto } from '@/lib/salesAgent/designSamples'
 import { normalizeProviderError, INBOUND_ROUTE_DEADLINE_MS, INBOUND_HEARTBEAT_BUDGET_MS, FALLBACK_COMMIT_RESERVE_MS } from '@/lib/salesAgent/circuitBreaker'
 import { decideInboundAge } from '@/lib/salesAgent/transportPolicy'
-import { buildDeterministicSalesReply, decideSalesTurn, enforceSalesReply, liftInlineImageMarkers } from '@/lib/salesAgent/decisionPolicy'
+import { buildDeterministicSalesReply, decideSalesTurn, enforceSalesReply, firstReplyCard, liftInlineImageMarkers } from '@/lib/salesAgent/decisionPolicy'
 import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
 import { isPrintRequest, PRINT_REQUEST_REPLY } from '@/lib/onboarding'
 import { buildOpeningOnlyPlan } from '@/lib/salesAgent/openingOnly'
@@ -1524,7 +1524,16 @@ export async function POST(req) {
         && !['handoff', 'closed_won', 'closed_lost', 'ready_to_pay', 'commit_later'].includes(parsed.stage)
         && ['general', 'process', 'event_answer', 'price', 'demo'].includes(turnDecision.intent)
         && ['first_touch', 'answer_then_qualify', 'answer', 'present_offer', 'quote_price'].includes(turnDecision.nextBestAction)
-    const openingPlan = allowOpeningEvidence
+    // The first reply that hands over the free book is one bubble: the picture of the book with the
+    // words as its caption. It takes the place of any picture the opening or the guard would add.
+    const card = parsed.handoff || parsed.noReply === true
+        ? null
+        : firstReplyCard({ parsed, lead, incomingText: heard || text })
+    if (card) {
+        parsed.messages = [card.text]
+        parsed.image = card.key
+    }
+    const openingPlan = allowOpeningEvidence && !card
         ? buildOpeningPlan({
             lead: { ...lead, eventType: parsed.eventType || lead.eventType, eventDate: parsed.eventDate || lead.eventDate },
             decision: turnDecision, settings, library, stats, eventId,
@@ -1538,7 +1547,9 @@ export async function POST(req) {
 
     // Resolved AFTER both guards and the deterministic opening sequence,
     // or the selected asset could never reach the existing Make branch.
-    const media = parsed.image ? library[parsed.image] || null : null
+    const media = card
+        ? { url: card.url, caption: card.text, kind: 'image' }
+        : parsed.image ? library[parsed.image] || null : null
     if (!media) parsed.image = null
 
     const followUpAt = resolveFollowUp({
@@ -1576,12 +1587,13 @@ export async function POST(req) {
 
     // The free sign sample: fixed words, once per lead, only on a turn where
     // they do not get in the way. The switch is read only when it could matter.
-    const sampleTurn = { phone, mode: settings.mode, lead, incomingText: text, reply: parsed, decision: turnDecision, openingBundle: openingPlan.eligible }
+    const sampleTurn = { phone, mode: settings.mode, lead, incomingText: text, reply: parsed, decision: turnDecision, openingBundle: openingPlan.eligible || !!card }
     let sampleKind = shouldOfferSample({ ...sampleTurn, settings: { enabled: true } })
     if (sampleKind) sampleKind = shouldOfferSample({ ...sampleTurn, settings: await readDesignSettings() })
     if (sampleKind) parsed.messages = [...parsed.messages, offerText(sampleKind)]
 
-    const directAnswer = parsed.messages.join('\n\n')
+    // Empty with a card, or Make's text module would send the words a second time.
+    const directAnswer = card ? '' : parsed.messages.join('\n\n')
     const openingSequenceParts = openingPlan.eligible && directAnswer
         ? [
             {

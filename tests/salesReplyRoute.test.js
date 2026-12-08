@@ -920,6 +920,77 @@ describe('conversation-learned decision contract', () => {
         expect(result.body.openingMedia2Kind).toBeUndefined()
     })
 
+    // One bubble: Make's text module runs on a non-empty sendText, so the words travel as the
+    // picture's caption and sendText stays empty. The lead record still keeps them as our turn.
+    it('sends the first free-book reply as one picture with the words under it', async () => {
+        prepareDecisionPath()
+        mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'new' })
+        mocks.enforceSalesReply.mockImplementation(({ parsed }) => ({
+            ...parsed, messages: ['היי 😊 פותחים כאן: https://app.weddingtales.co.il/start'], stage: 'engaged',
+        }))
+
+        const result = await post(inbound({ text: 'ספר ברכות לבר מצווה' }))
+
+        const url = 'https://app.weddingtales.co.il/first-reply/bar_mitzvah.jpg'
+        const caption = 'היי 😊 פותחים כאן: https://app.weddingtales.co.il/start'
+        expect(result.status).toBe(200)
+        expect(result.body).toMatchObject({
+            shouldSend: true,
+            sendText: '',
+            openingAnswerText: null,
+            hasImage: true,
+            sendImage: url,
+            sendImageCaption: caption,
+            openingMediaCount: 1,
+            openingMedia1Kind: 'image',
+            openingMedia1Url: url,
+            openingMedia1Caption: caption,
+        })
+        expect(result.body.openingMedia1Id).toMatch(/^[a-z0-9:_-]{8,}$/i)
+        const { exchange, outcome } = mocks.completeSuccessfulExchange.mock.calls[0][0]
+        expect(exchange.parsed.messages).toEqual([caption])
+        expect(exchange.parsed.image).toBe('first_card_bar_mitzvah')
+        expect(outcome.sendText).toBe('')
+    })
+
+    // Live settings add a catalogue picture to a first price or «how» question. Seen with them
+    // 8.12: the new first reply must take that place, not stand beside it or lose to it.
+    it('goes out instead of the opening picture, not next to it', async () => {
+        prepareDecisionPath()
+        mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'new' })
+        mocks.decideSalesTurn.mockReturnValue({
+            conversationKind: 'sales', intent: 'price', nextBestAction: 'quote_price', openingBundleRequired: true,
+            maxMessages: 1, maxChars: 180, maxQuestions: 1, knownFacts: [], forbiddenRepeats: [], modelEligible: false,
+        })
+        mocks.enforceSalesReply.mockImplementation(({ parsed }) => ({
+            ...parsed, messages: ['690 ₪. https://app.weddingtales.co.il/start'], stage: 'engaged',
+        }))
+        mocks.buildOpeningPlan.mockReturnValue({
+            eligible: true, qualificationTarget: null, closingText: '',
+            mediaParts: [{ partId: 'opening-part-token', key: 'book_bar_mitzvah', kind: 'image', url: 'https://cdn.test/bar.jpg', caption: 'ספר', order: 2 }],
+        })
+
+        const result = await post(inbound({ text: 'כמה עולה ספר לבר מצווה?' }))
+
+        expect(result.body).toMatchObject({
+            sendText: '',
+            openingMediaCount: 1,
+            openingMedia1Url: 'https://app.weddingtales.co.il/first-reply/bar_mitzvah.jpg',
+            openingSequenceParts: [],
+        })
+        expect(mocks.buildOpeningPlan).not.toHaveBeenCalled()
+    })
+
+    it('keeps a later reply with the link as plain text', async () => {
+        prepareDecisionPath()
+        mocks.enforceSalesReply.mockImplementation(({ parsed }) => ({
+            ...parsed, messages: ['פותחים כאן: https://app.weddingtales.co.il/start'],
+        }))
+        const result = await post(inbound({ text: 'איך מתחילים?' }))
+        expect(result.body.sendText).toBe('פותחים כאן: https://app.weddingtales.co.il/start')
+        expect(result.body.openingMediaCount).toBe(0)
+    })
+
     it('fills no media slot when the reply has no picture', async () => {
         prepareDecisionPath()
         const result = await post(inbound({ text: 'תודה' }))
@@ -2494,9 +2565,11 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         expect(mocks.buildSystemPrompt).toHaveBeenCalledWith(expect.objectContaining({
             openingNote: expect.stringContaining('תסריט הפתיחה לא נשלח'),
         }), expect.any(String), expect.any(Object))
-        expect(result.body.sendText).toMatch(/90/)
-        expect(result.body.sendText).toMatch(/690/)
-        expect(result.body.sendText).not.toMatch(/990/)
+        // The first reply hands over the free book, so the price is read under its picture
+        expect(result.body.sendText).toBe('')
+        expect(result.body.sendImageCaption).toMatch(/90/)
+        expect(result.body.sendImageCaption).toMatch(/690/)
+        expect(result.body.sendImageCaption).not.toMatch(/990/)
         expect(JSON.stringify(result.body)).not.toMatch(/שלחי תמונה|תמונה של הבן|שם הילד|אכין.*דוגמה|checkout/)
         expect(result.body.openingExperiment).toBeUndefined()
         expect(mocks.completeSuccessfulExchange.mock.calls[0][0].exchange.openingRuntime).toBeUndefined()
@@ -2564,7 +2637,7 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         ['order request', 'אני רוצה להזמין', 'ready_to_pay'],
         ['two-book scope', 'כמה יעלו שני ספרים', 'engaged'],
         ['question before checkout', 'רוצה להזמין אבל מתי הספר מגיע?', 'engaged'],
-    ])('does not append an opening bundle after a first-message %s', async (_label, text, stage) => {
+    ])('does not append an opening bundle after a first-message %s', async (_label, text, stage, pictures = 0) => {
         await realOpeningPath()
         mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'engaged' })
 
@@ -2574,9 +2647,9 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         expect(result.body.stage).toBe(stage)
         expect(result.body.openingSequenceParts).toEqual([])
         expect(result.body.openingMediaParts).toEqual([])
-        expect(result.body.openingMediaCount).toBe(0)
+        expect(result.body.openingMediaCount).toBe(pictures)
         expect(result.body.postOpeningText).toBe('')
-        expect(result.body.sendText).not.toContain('app.weddingtales.co.il/demo')
+        expect(`${result.body.sendText}${result.body.sendImageCaption || ''}`).not.toContain('app.weddingtales.co.il/demo')
         expect(mocks.buildOpeningPlan).not.toHaveBeenCalled()
         expect(mocks.completeSuccessfulExchange).toHaveBeenCalledTimes(1)
     })
@@ -2592,14 +2665,14 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         const result = await post(inbound({ text: 'בר מצווה ב-15/12/2026, כמה עולה?' }))
 
         expect(result.status).toBe(200)
-        expect(mocks.buildOpeningPlan).toHaveBeenCalledWith(expect.objectContaining({
-            lead: expect.objectContaining({ eventType: 'bar_mitzvah', eventDate: '2026-12-15' }),
-        }))
-        expect(result.body.sendText).toContain('app.weddingtales.co.il/start')
-        expect(result.body.sendText).not.toMatch(/לאיזה אירוע|מתי האירוע|מתי הוא מתקיים/)
+        // The first-reply picture takes the opening picture's place (8.12.2026)
+        expect(mocks.buildOpeningPlan).not.toHaveBeenCalled()
+        expect(result.body.openingMedia1Url).toBe('https://app.weddingtales.co.il/first-reply/bar_mitzvah.jpg')
+        expect(result.body.sendImageCaption).toContain('app.weddingtales.co.il/start')
+        expect(result.body.sendImageCaption).not.toMatch(/לאיזה אירוע|מתי האירוע|מתי הוא מתקיים/)
+        expect(result.body.sendText).toBe('')
         expect(result.body.postOpeningText).toBe('')
-        expect(result.body.openingSequenceParts.map(part => part.kind)).toEqual(['text', 'image'])
-        expect(result.body.openingSequenceParts.map(part => part.order)).toEqual([1, 2])
+        expect(result.body.openingSequenceParts).toEqual([])
     })
 
     it('does not append evidence when the model hands an otherwise general inquiry to a human', async () => {

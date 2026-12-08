@@ -62,7 +62,9 @@ export function sanitizeInboundOutcome(outcome = {}) {
 }
 
 export function assertCompletableInboundOutcome(outcome = {}) {
-    if (!String(outcome.sendText || '').trim() && outcome.handoff !== true && outcome.noReply !== true) {
+    // A picture whose caption is the reply (the first one a lead gets) counts as a reply.
+    const captioned = String(outcome.sendImage || '').trim() && String(outcome.sendImageCaption || '').trim()
+    if (!String(outcome.sendText || '').trim() && !captioned && outcome.handoff !== true && outcome.noReply !== true) {
         throw new Error('inbound outcome needs sendText, handoff, or noReply')
     }
 }

@@ -111,6 +111,15 @@ describe('assertCompletableInboundOutcome', () => {
         expect(() => assertCompletableInboundOutcome({ sendText: '', handoff: true })).not.toThrow()
     })
 
+    it('allows a reply whose words are the caption of its picture', () => {
+        expect(() => assertCompletableInboundOutcome({ sendText: '', sendImage: 'https://x.test/a.jpg', sendImageCaption: 'שלום' })).not.toThrow()
+    })
+
+    it('rejects a picture with no words at all', () => {
+        expect(() => assertCompletableInboundOutcome({ sendText: '', sendImage: 'https://x.test/a.jpg', sendImageCaption: ' ' }))
+            .toThrow('inbound outcome needs sendText, handoff, or noReply')
+    })
+
     it('allows a terminal noReply outcome that has no customer text', () => {
         expect(() => assertCompletableInboundOutcome({ sendText: '', handoff: false, noReply: true })).not.toThrow()
     })

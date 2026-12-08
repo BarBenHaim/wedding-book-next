@@ -708,6 +708,35 @@ function firstTouchOffer({ parsed, lead, incomingText }) {
 const ASKS_TO_LOOK = /דוגמ|סרטון|וידאו|לראות|איך\s+זה\s+נראה/
 const ASKS_HOW = /איך\s+(?:זה\s+עובד|עובד\s+ה?ספר)|מה\s+מקבלים|איך\s+האורחים/
 
+// 8.12.2026, the owner on a screenshot of the first reply ("אין תמונה", then "כן, תכין"): the first
+// reply that hands over the free book is one message, a picture of the book with the words under it.
+// The words below go out only with the picture. Without it the reply stays as written above.
+const FIRST_CARDS = 'https://app.weddingtales.co.il/first-reply'
+const FIRST_CARD_EVENTS = new Set(['birthday', 'bar_mitzvah', 'bat_mitzvah', 'wedding'])
+const CAPTION_LIMIT = 1024 // WhatsApp's
+const cardWords = type => [
+    'היי 😊 ככה זה נראה.',
+    `${type === 'birthday' ? 'המשפחה והחברים' : 'האורחים'} כותבים ברכה ומוסיפים תמונה מהטלפון, והכול נאסף לספר מודפס.`,
+    '',
+    'פותחים בחינם, זה לוקח דקה:',
+    FREE_START.link,
+    `${price('printed')} ₪ רק אם מדפיסים, כולל משלוח.`,
+].join('\n')
+
+export function firstReplyCard({ parsed, lead, incomingText }) {
+    if (lead?.isNew !== true) return null
+    const type = soldFor({ parsed, lead, incomingText })
+    const said = (parsed?.messages || []).join('\n\n')
+    if (!startsFree(type) || !said.includes(FREE_START.link)) return null
+    const text = said
+        .replace(`\n${PRODUCT_BIRTHDAY}`, '')
+        .replace(`\n${PRODUCT}`, '')
+        .replace(firstFree(), cardWords(type))
+    if (text.length > CAPTION_LIMIT) return null
+    const name = FIRST_CARD_EVENTS.has(type) ? type : 'general'
+    return { key: `first_card_${name}`, url: `${FIRST_CARDS}/${name}.jpg`, text }
+}
+
 // The first reply where the free book is offered: the approved words, plus only what was asked.
 function firstTouchFree({ parsed, lead, incomingText }) {
     const type = knownEvent({ parsed, lead, incomingText })
