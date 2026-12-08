@@ -11,7 +11,7 @@ import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
 const START = 'https://app.weddingtales.co.il/start'
 const PRINT_LINE = 'כשתרצו אותו מודפס בכריכה קשה, כתבו לי.'
 const FIRST = `היי 😊 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\n${START}\n${PRINT_LINE}`
-const TERMS = 'פתיחת הספר בחינם. להזמנה עם מעמדים: 90 ₪, ו-600 ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.'
+const TERMS = 'מתחילים בחינם, בלי כרטיס אשראי, ומשלמים רק כשהספר מוכן ואישרתם אותו להדפסה.'
 // 3.12 evening, the owner: after the date the bot gives one planning tip, it does not ask for payment.
 const TIP = 'אחרי ההזמנה מקבלים במייל שלט QR להדפסה וקישור לאורחים.'
 
@@ -53,7 +53,7 @@ describe('the approved conversation', () => {
         expect([price.result.image, date.result.image]).toEqual([null, null])
     })
     it('gives the price in shekels, without the link again, and asks for the event', () => {
-        expect(price.result.messages).toEqual([`690 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.\n${TERMS}\nלאיזה אירוע זה?`])
+        expect(price.result.messages).toEqual([`690 ₪ כולל משלוח עד הבית.\n${TERMS}\nלאיזה אירוע זה?`])
         expect(price.result.image).toBeNull()
     })
     it('congratulates on the event, shows the example for the first time and asks the date', () => {
@@ -86,7 +86,7 @@ describe('other first messages', () => {
     })
     it('answers a first price question with the price and the way to open free', () => {
         const { result } = chat().say('כמה עולה?')
-        expect(result.messages).toEqual([`היי 😊 הספר המודפס עולה 690 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.\n${TERMS}\nפותחים כאן, כבר עכשיו:\n${START}\n${PRINT_LINE}`])
+        expect(result.messages).toEqual([`היי 😊 הספר המודפס עולה 690 ₪ כולל משלוח עד הבית.\n${TERMS}\nפותחים כאן, כבר עכשיו:\n${START}\n${PRINT_LINE}`])
         expect(result.stage).toBe('offer_sent')
     })
     it.each(['יש משלוח לאילת?', 'אני צלמת ורוצה לשתף פעולה', 'קיבלתם את התמונות ששלחתי'])('does not answer "%s" with the opening message', incomingText => {

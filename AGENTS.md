@@ -14,8 +14,11 @@ the ones that touch what you are about to change.
 ## 8.12 — every lead is offered the free book (not a sample cover)
 
 The owner's call: whoever writes gets the free `/start` link, and the printed book is
-what is sold. `offersFreeStart` (who gets the link: all but a brit, which `/start`
-does not have) is separate from `startsFree` (who pays nothing up front: a birthday).
+what is sold. `startsFree` covers every event but a brit, which `/start` does not have.
+The bot no longer mentions or promises stands (this replaces "stands in every order"),
+and a free book is quoted without a deposit: pay when it is ready. A shop order still
+charges 90 + 600, and the payment-link reply says so. `withoutStandsClaim` drops a
+model sentence that promises stands. The shop site and the terms page were not changed.
 The first reply is wording the owner approved word for word; do not add to it. A shop
 order always opens a NEW book (`api/createWedding`), so someone who has a free book and
 wants it printed goes to a person (`handoff_own_print`), and "I want to order" after the

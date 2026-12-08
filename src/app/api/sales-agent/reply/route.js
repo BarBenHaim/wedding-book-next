@@ -52,7 +52,7 @@ import {
 import { costOfClaudeUsage } from '@/lib/salesAgent/pricing'
 import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/lib/salesAgent/inbound'
 import { resolveSource } from '@/lib/salesAgent/attribution'
-import { BUSINESS, MEDIA, standsEvent } from '@/lib/salesAgent/catalog'
+import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
 import { eventTypeOf } from '@/lib/salesAgent/eventType'
@@ -1486,7 +1486,7 @@ export async function POST(req) {
     // thing that was asked for.
     if (priceDodged(text, parsed.messages)) {
         console.warn('[sales-agent] price dodged, repairing')
-        const forEvent = standsEvent(lead.eventType, eventTypeOf(text), parsed.eventType)
+        const forEvent = recordedEvent(lead.eventType, eventTypeOf(text), parsed.eventType)
         parsed.messages = [...parsed.messages, priceFallbackMessage(forEvent)].slice(0, 3)
     }
 

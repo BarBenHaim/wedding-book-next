@@ -23,7 +23,7 @@
 // down because the model's untrained instinct is sales copy, and sales
 // copy is exactly what people ignore.
 
-import { PACKAGES, DEPOSIT, standsWith, startsFree } from './catalog'
+import { PACKAGES, DEPOSIT, startsFree } from './catalog'
 
 const ils = n => `₪${Number(n).toLocaleString('he-IL')}`
 
@@ -161,7 +161,7 @@ export function priceFallbackMessage(eventType = null) {
     const terms = startsFree(eventType)
         ? 'מתחילים בחינם, ומשלמים רק כשהספר מוכן ומאושר להדפסה'
         : `מקדמה של ${ils(DEPOSIT.amount)} היום, ו-${ils(DEPOSIT.balance)} רק כשהספר מוכן ומאושר להדפסה`
-    return `ספר מודפס ${ils(printedPrice)}: ${terms}. ${standsWith(eventType) ? 'מעמדים מוכנים והספר הדיגיטלי כלולים' : 'הספר הדיגיטלי כלול'}. הכל כולל מע״מ.`
+    return `ספר מודפס ${ils(printedPrice)}: ${terms}. הספר הדיגיטלי כלול. הכל כולל מע״מ.`
 }
 
 export default {

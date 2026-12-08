@@ -52,16 +52,16 @@ describe('the price answer', () => {
 })
 
 // 4.12.2026 (the owner): a price nobody can refuse, and a first step that costs nothing.
-describe('the offer: 690 all-in, a free book first, 90 for an event with stands', () => {
-    it('states 690 in total, 90 today and 600 on print approval', () => {
+describe('the offer: 690 all-in, a free book first, paid when it is ready', () => {
+    it('states 690 in total, paid only on print approval', () => {
         const said = text(answer())
-        expect(said).toMatch(/690[\s\S]*90[\s\S]*600/)
-        expect(said).not.toMatch(/990|190|800/)
+        expect(said).toMatch(/690[\s\S]*ומשלמים רק כשהספר מוכן/)
+        expect(said).not.toMatch(/990|190|800|600/)
     })
 
     it('offers the free book before any request to order or pay', () => {
         const said = text(answer())
-        expect(said).toContain('פתיחת הספר בחינם')
+        expect(said).toContain('מתחילים בחינם')
         expect(said).toContain(START)
         expect(said).not.toMatch(/להזמין עכשיו|לשלוח קישור|מקדמה היום/)
     })

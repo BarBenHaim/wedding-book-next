@@ -475,9 +475,10 @@ describe('system prompt — what actually reaches the model', () => {
         expect(answer).not.toContain('מה שעוד לא ידוע ומותר לשאול')
     })
 
-    it('leads with the deposit, names the sales page, and promises no manual work', () => {
+    it('starts free, keeps the shop deposit, names the sales page, and promises no manual work', () => {
         const prompt = buildSystemPrompt({}, '2026-11-22')
-        expect(prompt).toContain('מקדמה של ₪90 היום')
+        expect(prompt).toContain('פותחים ספר בחינם, ומשלמים עליו רק כשהוא מוכן')
+        expect(prompt).toContain('₪90 היום')
         expect(prompt).toContain('₪600')
         expect(prompt).toContain('החזר מלא עד אישור ההדפסה')
         expect(prompt).toContain(`עמוד המכירה: ${SALES_LINKS.page}`)
@@ -490,18 +491,18 @@ describe('system prompt — what actually reaches the model', () => {
         const prompt = buildSystemPrompt({}, '2026-08-16')
         expect(prompt).toContain('## ככה זה נשמע כשזה טוב')
         expect(prompt).toContain('הלקוח: "מבררת עבור בר מצווה של אחיין"')
-        expect(prompt).toContain('ספר מודפס בכריכה קשה ומעמדים מוכנים, עד הבית, 690 שח: 90 שח היום והשאר רק כשהוא מוכן ומאושר להדפסה.')
+        expect(prompt).toContain('ספר מודפס בכריכה קשה, עד הבית, 690 שח: מתחילים בחינם, ומשלמים רק כשהוא מוכן ומאושר להדפסה.')
         expect(prompt).toContain(SALES_LINKS.page)
         expect(prompt).not.toContain('1,490')
         expect(prompt).not.toContain('1490')
     })
 
-    it('carries the 8.12.2026 offer: open free, pay the all-in price for the printed book, deposit for stands', () => {
+    it('carries the 8.12.2026 offer: open free, pay the all-in price for the printed book, no deposit for a free book', () => {
         const prompt = buildSystemPrompt({}, '2026-12-08')
         expect(prompt).toContain('## ההצעה והצעד הבא')
         expect(prompt).toContain('פותחים ספר ברכות בחינם ובלי כרטיס אשראי בקישור https://app.weddingtales.co.il/start')
         expect(prompt).toContain('₪690 הכול כלול')
-        expect(prompt).toContain('מקדמה של ₪90')
+        expect(prompt).toContain('מי שפתח ספר בחינם לא משלם מקדמה')
         // ₪190 alone is the express add-on; the deposit is 90 and the balance 600.
         expect(prompt).not.toMatch(/מקדמה[^.\n]*₪190|₪800/)
     })

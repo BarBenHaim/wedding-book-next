@@ -559,10 +559,10 @@ describe('the funnel mechanism', () => {
     it('answers a plain price question from the catalog and asks the next thing, without a picture', () => {
         const known = turn('כמה זה עולה?', { isNew: false, eventType: 'wedding' })
         expect(known.decision.nextBestAction).toBe('quote_price')
-        expect(known.result.messages[0]).toMatch(/690[\s\S]*90[\s\S]*600[\s\S]*מתי האירוע\?/)
+        expect(known.result.messages[0]).toMatch(/690[\s\S]*מתחילים בחינם[\s\S]*מתי האירוע\?/)
         expect(known.result.image).toBeNull()
         const unknown = turn('מה המחיר?', { isNew: false })
-        expect(unknown.result.messages[0]).toMatch(/690[\s\S]*90[\s\S]*600[\s\S]*לאיזה אירוע/)
+        expect(unknown.result.messages[0]).toMatch(/690[\s\S]*מתחילים בחינם[\s\S]*לאיזה אירוע/)
     })
 
     it('confirms the format after agreeing to open a book, without assuming printed', () => {
@@ -581,12 +581,12 @@ describe('the funnel mechanism', () => {
         expect(detectSalesIntent('כן אבל יש לי שאלה על המשלוח')).not.toBe('affirmative')
     })
 
-    it('answers "יקר" with the deposit and a real page, and only then the one concession', () => {
+    it('answers "יקר" with the free start and a real page, and only then the one concession', () => {
         const first = turn('זה יקר לי', { isNew: false, eventType: 'bar_mitzvah', stage: 'offer_sent' })
         expect(first.decision.nextBestAction).toBe('handle_objection')
         expect(first.result.image).toBe('book_open_spread')
-        // The deposit is the first door: 90 today, 600 later, a full refund until approval.
-        expect(first.result.messages[0]).toMatch(/90.*600.*החזר מלא/)
+        // The first door (8.12.2026): nothing is paid now, the free book first.
+        expect(first.result.messages[0]).toMatch(/פותחים את הספר בחינם.*ומשלמים רק/)
         expect(first.result.messages[0]).toContain('«')
         expect(first.result.messages[0]).not.toContain('במתנה')
         expect(first.result).toMatchObject({ stage: 'objection', objectionRaised: true })

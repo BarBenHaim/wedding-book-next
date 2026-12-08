@@ -220,7 +220,7 @@ describe('customer timing survives later turns and automatic recovery', () => {
     })
     it('answers a direct price question alongside a deferral without trying to close', () => {
         const { result } = turn('לא עכשיו, אבל כמה זה עולה?')
-        expect(result.messages[0]).toMatch(/690[\s\S]*90[\s\S]*600/)
+        expect(result.messages[0]).toMatch(/690[\s\S]*מתחילים בחינם/)
         expect(result.messages[0]).not.toMatch(/990/)
         expect(result.messages[0]).not.toMatch(/שאפתח|במתנה|checkout/)
         expect(result.customerDeferred).toBe(true)

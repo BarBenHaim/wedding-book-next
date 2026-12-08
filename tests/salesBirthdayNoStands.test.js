@@ -1,5 +1,5 @@
-// 1.12.2026, the owner: the birthday book comes without stands (people write from
-// home through a link). Every other event keeps them (salesStands.test.js).
+// 1.12.2026, the owner: the birthday book is written from home through a link. Since
+// 8.12.2026 the bot says nothing about stands to anyone (salesNoStands.test.js).
 import { describe, expect, it } from 'vitest'
 import { SALES_LINKS } from '@/lib/salesAgent/catalog'
 import { TURN_LIMITS, decideSalesTurn, enforceSalesReply } from '@/lib/salesAgent/decisionPolicy'
@@ -38,10 +38,10 @@ describe('a birthday book comes without stands', () => {
         expect(reply('כמה זה עולה שוב?', { ...BIRTHDAY, turns })).not.toContain('app.weddingtales.co.il/start')
     })
 
-    it('still takes a deposit from the other events, which open free the same way', () => {
+    it('gives the other events the same free start, with no deposit', () => {
         const quote = reply('כמה זה עולה?', { ...BIRTHDAY, eventType: 'bar_mitzvah' })
-        expect(quote).toContain('90 ₪')
-        expect(quote).toContain('600 ₪')
+        expect(quote).toContain('מתחילים בחינם')
+        expect(quote).not.toMatch(/600/)
         expect(quote).toContain('app.weddingtales.co.il/start')
         expect(quote).not.toContain('כריכה לדוגמה')
     })
@@ -70,29 +70,5 @@ describe('a birthday book comes without stands', () => {
     it('repairs a dodged price without them', () => {
         expect(priceFallbackMessage('birthday')).toContain('690')
         expect(priceFallbackMessage('birthday')).not.toContain('מעמד')
-        expect(priceFallbackMessage('bar_mitzvah')).toContain('מעמדים מוכנים')
-        expect(priceFallbackMessage()).toContain('מעמדים מוכנים')
-    })
-
-    it.each([
-        ['the lead is already known as a birthday', { eventType: 'birthday' }, ''],
-        ['the message names a birthday', {}, 'אני רוצה ספר ליום הולדת 70'],
-    ])('tells the model so when %s', (_, lead, incomingText) => {
-        const prompt = buildSystemPrompt(lead, '2026-12-01', { incomingText })
-        expect(prompt).toContain('בספר ליום הולדת אין מעמדים')
-        expect(prompt).not.toContain('מעמדים מוכנים')
-    })
-
-    it('goes by the recorded event, not by a birthday mentioned in passing', () => {
-        const barMitzvah = { ...BIRTHDAY, eventType: 'bar_mitzvah' }
-        const said = 'כמה זה עולה? זה ביום ההולדת שלו'
-        expect(reply(said, barMitzvah)).toContain('מעמדים מוכנים')
-        expect(buildSystemPrompt(barMitzvah, '2026-12-01', { incomingText: said })).toContain('מעמדים מוכנים')
-        expect(buildSystemPrompt({ eventType: 'other' }, '2026-12-01', { incomingText: 'ספר ליום הולדת' })).toContain('בספר ליום הולדת אין מעמדים')
-    })
-
-    it('keeps them for everyone else', () => {
-        expect(reply('כמה זה עולה?', { ...BIRTHDAY, eventType: 'bar_mitzvah' })).toContain('מעמדים מוכנים')
-        expect(buildSystemPrompt({ eventType: 'wedding' }, '2026-12-01')).toContain('מעמדים מוכנים')
     })
 })

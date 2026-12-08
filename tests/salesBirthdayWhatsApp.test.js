@@ -23,9 +23,9 @@ describe('a lead who writes about a birthday', () => {
         expect(first).not.toContain('QR')
         expect(first).not.toContain('באירוע')
     })
-    it('who asks how it works is told there are no stands and gets the birthday sample', () => {
+    it('who asks how it works hears about the one link and gets the birthday sample', () => {
         const how = reply(fresh(), 'היי, איך זה עובד בספר ליום הולדת?')
-        expect(how).toContain('בלי מעמדים ובלי QR')
+        expect(how).not.toContain('סורקים QR')
         expect(how).toContain('קישור פשוט אחד')
         expect(how).toContain('https://app.weddingtales.co.il/start')
         expect(how).toContain('https://app.weddingtales.co.il/birthday')

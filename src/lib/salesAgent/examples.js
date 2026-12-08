@@ -17,7 +17,7 @@
 // Prices are interpolated so a catalog change cannot leave a stale
 // number in the one place the model is told to copy from.
 
-import { PACKAGES, ADDONS, DEPOSIT, standsWith } from './catalog'
+import { PACKAGES, ADDONS, DEPOSIT, FREE_START, startsFree } from './catalog'
 
 const price = id => {
     const p = PACKAGES.find(x => x.id === id)
@@ -31,8 +31,11 @@ export function workedExamples(eventType = null) {
     // rest only when it is ready and approved for print.
     const deposit = `${DEPOSIT.amount} שח`
     const balance = `${DEPOSIT.balance} שח`
-    const stands = standsWith(eventType) ? ' ומעמדים מוכנים' : ''
-    const depositLine = `ספר מודפס בכריכה קשה${stands}, עד הבית, ${printedPrice}: ${deposit} היום והשאר רק כשהוא מוכן ומאושר להדפסה.`
+    // Whoever starts free pays nothing until the book is ready; a brit pays in two steps.
+    const free = startsFree(eventType)
+    const depositLine = `ספר מודפס בכריכה קשה, עד הבית, ${printedPrice}: ${free ? 'מתחילים בחינם, ומשלמים רק כשהוא מוכן ומאושר להדפסה.' : `${deposit} היום והשאר רק כשהוא מוכן ומאושר להדפסה.`}`
+    const yesLine = free ? `אפשר לפתוח כבר עכשיו, בחינם: ${FREE_START.link}` : `${deposit} היום והשאר רק אחרי שמאשרים הדפסה. לשלוח קישור לתשלום?`
+    const dearLine = free ? 'לא משלמים כלום עכשיו: פותחים בחינם, ומשלמים רק כשהספר מוכן ואישרתם אותו.' : `לא צריך לשלם הכול עכשיו, ${deposit} היום, ועד אישור ההדפסה אפשר לקבל החזר מלא.`
     const extraCopy = `${ADDONS[0]?.price || 0} שח`
     const twoBooks = `${(printed()?.price || 0) + (ADDONS[0]?.price || 0)} שח`
 
@@ -52,11 +55,11 @@ export function workedExamples(eventType = null) {
 רע: לשלוח שוב את המחירים, להוסיף טיפ, או לשאול עוד שאלה.
 
 הלקוח: "כן תודה" (ראה את הדמו, האירוע והתאריך ידועים)
-טוב: "${deposit} היום והשאר רק אחרי שמאשרים הדפסה. לשלוח קישור לתשלום?"
+טוב: "${yesLine}"
 רע: "מעולה! רוצה שאשלח לך את הפרטים של החבילות?" כשהוא כבר ראה הכל.
 
 הלקוח: "יקר לי"
-טוב: "מבינה. לא צריך לשלם הכול עכשיו, ${deposit} היום, ועד אישור ההדפסה אפשר לקבל החזר מלא. תסתכלו על העמוד הזה מספר אמיתי, ותגידו לי אם זה מה שדמיינתם." (עם image של ספר פתוח)
+טוב: "מבינה. ${dearLine} תסתכלו על העמוד הזה מספר אמיתי, ותגידו לי אם זה מה שדמיינתם." (עם image של ספר פתוח)
 רע: לחזור על רשימת מה שכלול, או להציע הנחה.
 
 הלקוח: "ראיתי, וזה יקר מאוד" (אחרי תמונה)

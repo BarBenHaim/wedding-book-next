@@ -2,7 +2,7 @@
 // move. This policy turns the current message and durable lead facts into
 // one small, testable instruction before any provider is called.
 
-import { PACKAGES, standsWith, standsEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, offersFreeStart, startsFree, proofLine } from './catalog'
+import { PACKAGES, recordedEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, startsFree, proofLine } from './catalog'
 import { PRINT_REQUEST_REPLY } from '../onboarding'
 import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
@@ -46,7 +46,7 @@ const isOrderRequest = text => ORDER_REQUEST.test(text)
 const COVER_DOOR = `אפשר לראות איך זה ייראה אצלכם: שלחו שם ותמונה של התינוק ואכין כריכה לדוגמה, בחינם ובלי התחייבות.
 כשתרצו להזמין, כתבו לי.`
 const COVER_ASKED = /כשתרצו\s+להזמין,\s+כתבו\s+לי/
-// 8.12.2026, the owner: everyone who writes may open a book free (catalog.offersFreeStart). The first
+// 8.12.2026, the owner: everyone who writes may open a book free (catalog.startsFree). The first
 // reply is the wording he approved; the same link and closing line follow a price when it was not sent yet.
 const PRINT_LINE = 'כשתרצו אותו מודפס בכריכה קשה, כתבו לי.'
 const freeBody = () => `אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\n${FREE_START.link}\n${PRINT_LINE}`
@@ -325,12 +325,12 @@ function lastAssistantRequest(lead) {
 // pricing sheet excluded: that is an image the bot cannot read back).
 export function pricesStated(lead = {}) {
     if (['offer_sent', 'objection', 'commit_later', 'ready_to_pay'].includes(lead?.stage)) return true
-    // The total plus the deposit: the price line carries 690 / 90 / 600.
+    // The total plus how it is paid: the deposit (690 / 90 / 600), or "only when the book is ready".
     const printed = PACKAGES.find(p => p.id === 'printed')?.price
     // The deposit must stand alone: "90" is also inside "690".
     const depositAlone = new RegExp(`(?<!\\d)${DEPOSIT.amount}(?!\\d)`)
     return assistantTexts(lead).some(t => t.includes(String(printed))
-        && depositAlone.test(t))
+        && (depositAlone.test(t) || /ומשלמים\s+(?:עליו\s+)?רק\s+כש/.test(t)))
 }
 
 // The one concession goes out once per conversation, whatever the model
@@ -612,10 +612,8 @@ const price = id => PACKAGES.find(p => p.id === id)?.price || 0
 const DEPOSIT_TERMS = eventType => (startsFree(eventType)
     ? 'מתחילים בחינם, ומשלמים רק כשהספר מוכן ומאושר להדפסה'
     : `${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה`)
-const PRICE_LINE = eventType => `ספר מודפס בכריכה קשה${standsWith(eventType) ? ' ומעמדים מוכנים' : ''}, עד הבית, ${price('printed')} ₪: ${DEPOSIT_TERMS(eventType)}.`
-// What the price covers; a birthday comes without stands (catalog.standsWith).
-const COVERED = eventType => (standsWith(eventType) ? 'מעמדים מוכנים לאירוע ומשלוח' : 'משלוח')
-const soldFor = ({ parsed, lead, incomingText }) => standsEvent(lead?.eventType, eventTypeOf(incomingText), parsed?.eventType)
+const PRICE_LINE = eventType => `ספר מודפס בכריכה קשה, עד הבית, ${price('printed')} ₪: ${DEPOSIT_TERMS(eventType)}.`
+const soldFor = ({ parsed, lead, incomingText }) => recordedEvent(lead?.eventType, eventTypeOf(incomingText), parsed?.eventType)
 
 // One sentence that puts the book at THEIR event. The generic line
 // ("האורחים סורקים QR...") is what the opening already said; here the
@@ -649,7 +647,7 @@ function presentOfferMessage({ parsed, lead, incomingText }) {
 
 const PRODUCT = 'האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים ספר בכריכה קשה.'
 // 3.12.2026: birthday ads lead to WhatsApp. Nobody scans at a party here: the family writes from home.
-const PRODUCT_BIRTHDAY = 'כל המשפחה והחברים כותבים ברכה ומוסיפים תמונה דרך קישור פשוט אחד, בלי מעמדים ובלי QR, והמתנה היא ספר מעוצב בכריכה קשה.'
+const PRODUCT_BIRTHDAY = 'כל המשפחה והחברים כותבים ברכה ומוסיפים תמונה דרך קישור פשוט אחד, והמתנה היא ספר מעוצב בכריכה קשה.'
 const demoLinkFor = type => (type === 'birthday' ? DEMO.birthdayLink : DEMO.link)
 const dateQuestion = type => (type === 'birthday' ? 'מתי יום ההולדת?' : 'מתי האירוע?')
 
@@ -670,12 +668,11 @@ function mentionsPrice(text) {
 // price, the free first step, the example. Nothing to answer, nothing to type.
 function firstTouchOffer({ parsed, lead, incomingText }) {
     const type = knownEvent({ parsed, lead, incomingText })
-    const covered = standsWith(soldFor({ parsed, lead, incomingText })) ? 'מעמדים ומשלוח' : 'משלוח'
     // A brit, the one event the start page does not have. 4.12.2026 evening, the owner: the one ask comes
     // first, as a statement (one question per reply): a name and a photo, for a free sample of their own.
     return ['היי, מזל טוב! 🎉 שלחו שם ותמונה של החוגג, ואכין בחינם כריכה לדוגמה. התמונה רק לדוגמה.',
         'האורחים סורקים QR וכותבים ברכה, ואתם מקבלים ספר בכריכה קשה.',
-        `${price('printed')} ₪ כולל ${covered}: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מאושר.`,
+        `${price('printed')} ₪ כולל משלוח: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מאושר.`,
         `הכי קל לראות: ${demoLinkFor(type)}`].join('\n')
 }
 
@@ -689,8 +686,8 @@ function firstTouchFree({ parsed, lead, incomingText }) {
     const size = /גודל|מידות/.test(value) ? 'הספר בגודל 22x22 ס״מ.' : ''
     if (mentionsPrice(incomingText)) {
         const hello = type === 'birthday' ? 'היי 🙂 איזה רעיון יפה למתנה.' : type ? 'היי, מזל טוב! 🎉' : 'היי 😊'
-        return [`${hello} הספר המודפס עולה ${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית.`,
-            FREE_TERMS(type), size, freeStartDoor()].filter(Boolean).join('\n')
+        return [`${hello} הספר המודפס עולה ${price('printed')} ₪ כולל משלוח עד הבית.`,
+            FREE_TERMS, size, freeStartDoor()].filter(Boolean).join('\n')
     }
     const how = ASKS_HOW.test(value) ? (type === 'birthday' ? PRODUCT_BIRTHDAY : PRODUCT) : ''
     const demo = how || ASKS_TO_LOOK.test(value) ? `אפשר לראות דוגמה: ${demoLinkFor(type)}` : ''
@@ -700,9 +697,9 @@ function firstTouchFree({ parsed, lead, incomingText }) {
 // The free book where the start page has the event; a brit gets the sample cover instead.
 function firstTouchMessage({ parsed, lead, incomingText }) {
     const type = knownEvent({ parsed, lead, incomingText })
-    if (offersFreeStart(type)) return firstTouchFree({ parsed, lead, incomingText })
+    if (startsFree(type)) return firstTouchFree({ parsed, lead, incomingText })
     if (!mentionsPrice(incomingText)) return firstTouchOffer({ parsed, lead, incomingText })
-    const about = `הספר עולה ${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`
+    const about = `הספר עולה ${price('printed')} ₪ כולל משלוח עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`
     const question = dateIsKnown({ parsed, lead, incomingText }) ? '' : dateQuestion(type)
     const size = /גודל|מידות/.test(normalizedText(incomingText)) ? ' הספר בגודל 22x22 ס״מ.' : ''
     return [`היי, מזל טוב! 🎉 ${about}${size}`, `הכי קל לראות: ${demoLinkFor(type)}`, question].filter(Boolean).join('\n')
@@ -718,21 +715,19 @@ function nextQuestion({ parsed, lead, incomingText }) {
     return ''
 }
 
-// How a free book is paid for: a birthday only when it is approved, an event with stands before it.
-const FREE_TERMS = eventType => (startsFree(eventType)
-    ? 'מתחילים בחינם, בלי כרטיס אשראי, ומשלמים רק כשהספר מוכן ואישרתם אותו להדפסה.'
-    : `פתיחת הספר בחינם. להזמנה עם מעמדים: ${DEPOSIT.amount} ₪, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.`)
+// How a free book is paid for: nothing until it is approved for print.
+const FREE_TERMS = 'מתחילים בחינם, בלי כרטיס אשראי, ומשלמים רק כשהספר מוכן ואישרתם אותו להדפסה.'
 
 function quotePriceMessage({ parsed, lead, incomingText }) {
     const deferred = isCustomerDeferral(incomingText) || lead.customerDeferred === true
     const type = knownEvent({ parsed, lead, incomingText })
-    const free = offersFreeStart(type)
+    const free = startsFree(type)
     const door = free
         ? (asked(lead, FREE_LINK_SENT) ? '' : freeStartDoor())
         : (asked(lead, COVER_ASKED) ? '' : COVER_DOOR)
     return [
-        `${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית.`,
-        free ? FREE_TERMS(type) : `היום משלמים ${DEPOSIT.amount} ₪, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.`,
+        `${price('printed')} ₪ כולל משלוח עד הבית.`,
+        free ? FREE_TERMS : `היום משלמים ${DEPOSIT.amount} ₪, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.`,
         deferred ? 'נוכל להמשיך בזמן שמתאים לכם.' : door,
         deferred ? '' : nextQuestion({ parsed, lead, incomingText }),
     ].filter(Boolean).join('\n')
@@ -754,7 +749,7 @@ function eventAckMessage({ parsed, lead, incomingText }) {
     const link = demoLinkFor(type)
     const demo = asked(lead, new RegExp(link.replace(/[.\/]/g, '\\$&') + '(?![\\w/])')) ? '' : `אפשר לראות ספר לדוגמה כאן: ${link}`
     // Whoever has not had the free link yet (they opened with a question) gets it here, in the approved words.
-    if (offersFreeStart(type) && !asked(lead, FREE_LINK_SENT)) return [[hello, freeBody()].filter(Boolean).join(' '), demo].filter(Boolean).join('\n')
+    if (startsFree(type) && !asked(lead, FREE_LINK_SENT)) return [[hello, freeBody()].filter(Boolean).join(' '), demo].filter(Boolean).join('\n')
     // Date known: nothing more to ask, and no request to pay (3.12.2026).
     const question = !dateIsKnown({ parsed, lead, incomingText }) && !asked(lead, DATE_ASK)
         ? dateQuestion(knownEvent({ parsed, lead, incomingText }))
@@ -781,15 +776,18 @@ function isFarDateObjection(text) {
 function objectionMessage({ decision, lead, incomingText, parsed }) {
     const today = decision.todayISO
     const offered = concessionOffered(lead)
+    const free = startsFree(soldFor({ parsed, lead, incomingText }))
     if (isPriceObjection(incomingText)) {
         // First door: the deposit, nothing like the full price today and
         // the money back until the print approval. Last: the one
         // concession, with its date. There is no digital-only door any more.
         if (!(lead?.objectionCount > 0) && !offered) {
+            if (free) return `מבינה. לא משלמים כלום עכשיו: פותחים את הספר בחינם, ומשלמים רק כשהוא מוכן ואישרתם אותו להדפסה. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
             return `מבינה. לא צריך לשלם הכול עכשיו: ${DEPOSIT.amount} ₪ היום, ואת ה-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו, ועד אז אפשר לקבל החזר מלא. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
         }
         // No request to order at the end (3.12.2026): the answer stands on its own.
         if (!offered) return `אני יכולה לעשות דבר אחד: ${concessionLine(today)}. זה הכי רחוק שאני יכולה ללכת. ${CALL_LINE()}`
+        if (free) return 'זה המחיר, בלי הפתעות: כריכה קשה ומשלוח בפנים, ופתיחת הספר בחינם.'
         return `זה המחיר, בלי הפתעות: כריכה קשה ומשלוח בפנים, ו-${DEPOSIT.amount} ₪ היום מספיקים כדי להתחיל.`
     }
     if (isFarDateObjection(incomingText)) {
@@ -834,8 +832,7 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'handoff_own_print') return PRINT_REQUEST_REPLY
     if (decision.nextBestAction === 'send_payment_link') {
         const selected = packageFor({ parsed, lead, incomingText })
-        const stands = standsWith(soldFor({ parsed, lead, incomingText })) ? ' מעמדים מוכנים מגיעים אליכם עד הבית.' : ''
-        const afterPayment = `אחרי התשלום מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.${stands}`
+        const afterPayment = `אחרי התשלום מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.`
         // The printed book: the sales page, where they type the name that
         // names the book, then pay the deposit.
         // A shop order opens a new book (api/createWedding): whoever got the free link is asked first.
@@ -978,6 +975,11 @@ function withoutRepeatedAsks(message, lead) {
 // does is dropped and the plain facts of the book take its place.
 // "משי" only as a word of its own: it also sits inside "נמשיך".
 const UNBACKED_CLAIM = /גימור\s+משי|נייר[^.!?]{0,40}(?<![א-ת])משי(?![א-ת])|נייר\s+(?:פרימיום|עבה)|דפים\s+עבים|ידי\s+ה?מעצב|מעצבת?\s+(?:אצלנו|שלנו)/
+// Stands (the owner, 8.12.2026): the model may have read an older chat that promised them.
+const STANDS_CLAIM = /מעמדים\s+מוכנים|(?:כולל(?:ת|ים)?|מקבלים|שולחים|מגיעים)[^.!?]{0,40}מעמד|מעמדים[^.!?]{0,30}(?:כלולים|מגיעים)/
+const withoutStandsClaim = message => (STANDS_CLAIM.test(message)
+    ? message.split(/(?<=[.!?])\s+/).filter(sentence => !STANDS_CLAIM.test(sentence)).join(' ')
+    : message)
 const BOOK_FACT = 'הספר בכריכה קשה, בגודל 22x22 ס״מ.'
 function withoutUnbackedClaims(message) {
     if (!UNBACKED_CLAIM.test(message)) return message
@@ -1089,6 +1091,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     const candidates = inline.messages
         .map(compactMessage)
         .map(withoutUnbackedClaims)
+        .map(withoutStandsClaim)
         .map(message => withoutRepeatedAsks(message, lead))
         .filter(Boolean)
         .slice(0, Math.max(1, decision.maxMessages || 1))

@@ -17,7 +17,7 @@
 //    Splitting those into a second model call would double the cost and
 //    let the two answers disagree.
 
-import { BUSINESS, DEMO, DEPOSIT, SALES_LINKS, PACKAGES, ADDONS, CONCESSION, MEDIA, packagesFor, factsFor, standsEvent, FREE_START, offersFreeStart, startsFree } from './catalog'
+import { BUSINESS, DEMO, DEPOSIT, SALES_LINKS, PACKAGES, ADDONS, CONCESSION, MEDIA, factsFor, recordedEvent, FREE_START, startsFree } from './catalog'
 import { eventTypeOf } from './eventType'
 import { findActiveVariant, shouldApplyOpening } from './experiments'
 import { journeyBlock, pickValueTip, LANGUAGE_RULES } from './journey'
@@ -29,8 +29,8 @@ import { followUpEvidence } from './followupEvidence'
 
 const ils = n => `₪${Number(n).toLocaleString('he-IL')}`
 
-function renderPackages(eventType) {
-    return packagesFor(eventType).map(p => {
+function renderPackages() {
+    return PACKAGES.map(p => {
         const head = `• ${p.name} — ${ils(p.price)} בסך הכול${p.recommended ? '  ← ההמלצה, מה שרוב המשפחות בוחרות' : ''}`
         const body = `  ${p.pitch}. כולל: ${p.includes.join(', ')}.`
         // The printed book is paid in two steps. The bot sends the link
@@ -51,16 +51,14 @@ function offerSection(eventType) {
     const printed = PACKAGES.find(p => p.id === 'printed') || {}
     const common = `- אם שאלו על המחיר: אומרים את המחיר ואיך משלמים, ואין להוריד מחיר נוסף או להמציא מבצע.
 - מקדימים את ההצעה במחיר הקודם רק אם שאלו על הנחה: "עד עכשיו הספר עלה ${ils(printed.wasPrice || 0)}".`
-    if (!offersFreeStart(eventType)) {
+    if (!startsFree(eventType)) {
         return `## ההצעה והצעד הבא (4.12.2026, החלטת הבעלים)
 ההצעה: ${ils(printed.price || 0)} הכול כלול, ולא נדרש כסף כדי להתחיל. הצעד הראשון הוא כריכה אישית לדוגמה, בחינם ובלי התחייבות: הליד שולח שם החוגג/ת ותמונה, ובעל העסק חוזר אליו עם כריכה מוכנה. רק אם אהבו, משלמים מקדמה של ${ils(DEPOSIT.amount)}, ועד אישור ההדפסה אפשר לקבל החזר מלא.
 - מציעים את הכריכה לדוגמה פעם אחת בלבד, אחרי שענית על מה ששאלו. זה הצעד היחיד שמבקשים, בלי לחץ ובלי להזכיר תשלום.
 - כשהליד שולח שם ותמונה: מאשרים בשורה אחת שהתקבל, ואומרים שחוזרים אליו עם כריכה. לא מבטיחים שעה מדויקת ולא מבטיחים עיצוב מסוים.
 ${common}`
     }
-    const pay = startsFree(eventType)
-        ? 'ליום הולדת אין מעמדים ואין מקדמה: משלמים את המחיר המלא רק כשהמשפחה אישרה את הספר להדפסה.'
-        : `מי שמזמין עם מעמדים לאירוע משלם מקדמה של ${ils(DEPOSIT.amount)} לפני האירוע, ואת היתרה, ${ils(DEPOSIT.balance)}, רק כשהספר מוכן ואושר להדפסה. עד אישור ההדפסה אפשר לקבל החזר מלא.`
+    const pay = `מי שפתח ספר בחינם לא משלם מקדמה: משלמים רק כשהספר מוכן ואושר להדפסה. המקדמה (${ils(DEPOSIT.amount)}) היא רק למי שמזמין ישר בעמוד ההזמנה, ועד אישור ההדפסה אפשר לקבל החזר מלא.`
     return `## ההצעה והצעד הבא (8.12.2026, החלטת הבעלים)
 ההצעה: פותחים ספר ברכות בחינם ובלי כרטיס אשראי בקישור ${FREE_START.link}, ואוספים ברכות כבר עכשיו. משלמים על הספר המודפס: ${ils(printed.price || 0)} הכול כלול.
 - ${pay}
@@ -79,7 +77,7 @@ export function buildSystemPrompt(lead = {}, todayISO, { media = null, performan
     // six images it has always had.
     const library = media || mergeMedia(MEDIA, [])
     // What is sold differs by event (a birthday comes without stands).
-    const eventType = standsEvent(lead.eventType, eventTypeOf(incomingText))
+    const eventType = recordedEvent(lead.eventType, eventTypeOf(incomingText))
     const known = []
     if (lead.name) known.push(`שם: ${lead.name}`)
     if (lead.eventType) known.push(`סוג אירוע: ${lead.eventType}`)
@@ -143,7 +141,7 @@ export function buildSystemPrompt(lead = {}, todayISO, { media = null, performan
 חד וקצר. ברירת המחדל: משפט או שניים שעונים על מה שנכתב, ובזה ההודעה נגמרת.
 מקסימום שלוש שורות, אף פעם לא מגילה. שאלה אחת לכל היותר, ולא בכל הודעה.
 מי ששאל שאלה מקבל תשובה, לא הרצאה. "כמה זה עולה?" מקבל את המחיר
-של הספר המודפס עם המקדמה (${PACKAGES.find(p => p.id === 'printed')?.price || 0} בסך הכול, מקדמה ${DEPOSIT.amount} היום), ומשפט,
+${startsFree(eventType) ? `של הספר המודפס (${PACKAGES.find(p => p.id === 'printed')?.price || 0} בסך הכול) ושמתחילים בחינם, ומשפט,` : `של הספר המודפס עם המקדמה (${PACKAGES.find(p => p.id === 'printed')?.price || 0} בסך הכול, מקדמה ${DEPOSIT.amount} היום), ומשפט,`}
 לא את רשימת מה שכלול.
 אל תפתח כל הודעה בשם הלקוח. אל תחזור על מה שהוא הרגע אמר.
 
@@ -181,8 +179,8 @@ export function buildSystemPrompt(lead = {}, todayISO, { media = null, performan
 תכתוב כמו אדם שקורא את ההודעה עד הסוף, מבין למה הכוונה ועונה בפשטות.
 
 ## החבילות (המחירים כוללים מע״מ)
-המוצר המרכזי הוא הספר המודפס, ומשלמים עליו מקדמה של ${ils(DEPOSIT.amount)} היום ואת היתרה, ${ils(DEPOSIT.balance)}, רק כשהספר מוכן והלקוח אישר אותו להדפסה. בהצעה, במחיר ובהתנגדות פותחים במקדמה ולא במחיר המלא. אין היום ספר דיגיטלי בלבד: הספר הדיגיטלי וקובץ ה-PDF כלולים במודפס.
-${renderPackages(eventType)}
+${startsFree(eventType) ? 'המוצר המרכזי הוא הספר המודפס. פותחים ספר בחינם, ומשלמים עליו רק כשהוא מוכן והלקוח אישר אותו להדפסה.' : `המוצר המרכזי הוא הספר המודפס, ומשלמים עליו מקדמה של ${ils(DEPOSIT.amount)} היום ואת היתרה, ${ils(DEPOSIT.balance)}, רק כשהספר מוכן והלקוח אישר אותו להדפסה. בהצעה, במחיר ובהתנגדות פותחים במקדמה ולא במחיר המלא.`} אין היום ספר דיגיטלי בלבד: הספר הדיגיטלי וקובץ ה-PDF כלולים במודפס.
+${renderPackages()}
 
 תוספות: ${ADDONS.map(a => `${a.name} ${ils(a.price)}`).join(' · ')}
 
@@ -201,7 +199,7 @@ ${factsFor(eventType).map(f => `- ${f}`).join('\n')}
 
 ## קישורים
 - דף הדגמה (דפדוף בספר לדוגמה, וכתיבת ברכה מהטלפון כמו אורח): ${DEMO.link}. זה מה ששולחים למי שמבקש דוגמה, סרטון או לראות את הספר מבפנים.
-- ליום הולדת (מתנה שכולם כותבים לה מהבית): דף ההדגמה שלהם הוא ${DEMO.birthdayLink}, ולא הדף הכללי. אין להם מעמדים ואין QR באירוע: שולחים לכולם קישור פשוט אחד.
+- ליום הולדת (מתנה שכולם כותבים לה מהבית): דף ההדגמה שלהם הוא ${DEMO.birthdayLink}, ולא הדף הכללי. אין להם QR באירוע: שולחים לכולם קישור פשוט אחד.
 - עמוד המכירה: ${SALES_LINKS.page}. בונים בו את הספר (סוג אירוע ושם) ועוברים לתשלום. את הקישור הזה, וכל קישור תשלום, שולחת המערכת בעצמה כשהלקוח בחר, אתה לא שולח אותם.
 
 ## מדיה שאתה יכול לשלוח
@@ -237,8 +235,8 @@ ${openingBlock(lead, activeOpeningIds)}${journeyBlock(lead.stage || 'new', { tip
 3. ענה לשאלות ולחסמים, ורק כשיש התאמה והלקוח רוצה להתקדם הצע את הצעד הבא.
    אין בקשת הזמנה אוטומטית בכל הודעה. מי ששואל מחיר מקבל מחיר ישירות.
 4. "כן" מתייחס רק לבקשה האחרונה. קישור תשלום רק אחרי הסכמה לתשלום ובחירת חבילה מפורשת.
-   שאלה, תנאי או בקשה לדוגמה נענים לפני קישור. "יקר" מקבל קודם את המקדמה (לא צריך לשלם הכול
-   עכשיו, והחזר מלא עד אישור ההדפסה) ועמוד של ספר אמיתי. "אחשוב" מקבל מרחב ושאלה מתי נוח לחזור,
+   שאלה, תנאי או בקשה לדוגמה נענים לפני קישור. ${startsFree(eventType) ? '"יקר" מקבל קודם שפותחים בחינם ומשלמים רק כשהספר מוכן,' : `"יקר" מקבל קודם את המקדמה (לא צריך לשלם הכול
+   עכשיו, והחזר מלא עד אישור ההדפסה)`} ועמוד של ספר אמיתי. "אחשוב" מקבל מרחב ושאלה מתי נוח לחזור,
    בלי מבצע או תאריך שהלקוח לא בחר. המערכת כותבת את התגובות האלה בעצמה.
 5. שתיקה מקבלת פולו-אפ. לא אתה, המערכת.
 שאלה ישירה נענית קודם, תמיד. תשובה יכולה להיגמר בלי צעד הבא. אחרי תשלום

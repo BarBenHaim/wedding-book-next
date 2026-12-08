@@ -88,9 +88,10 @@ describe('a lead who opened with a question', () => {
 })
 
 describe('price, with the free book', () => {
-    it('a hall event that asks first hears 690, 90 and 600, and gets the link once', () => {
+    it('a hall event that asks first hears 690 and that it starts free, and gets the link once', () => {
         const { text } = reply(fresh(), 'כמה עולה ספר לחתונה?')
-        for (const part of ['690 ₪', '90 ₪', '600 ₪', 'מעמדים', 'בחינם']) expect(text).toContain(part)
+        for (const part of ['690 ₪', 'משלוח', 'מתחילים בחינם']) expect(text).toContain(part)
+        expect(text).not.toMatch(/(?<!\d)90 ₪|600 ₪/)
         expect(times(text, LINK)).toBe(1)
         expect(text).not.toContain(COVER)
     })
@@ -104,7 +105,7 @@ describe('price, with the free book', () => {
 
     it('after the link was sent, the price answer does not send it again', () => {
         const { text } = reply(afterLink('bar_mitzvah'), 'כמה עולה?')
-        for (const part of ['690 ₪', '90 ₪', '600 ₪']) expect(text).toContain(part)
+        for (const part of ['690 ₪', 'מתחילים בחינם']) expect(text).toContain(part)
         expect(text).not.toContain(LINK)
         expect(text).not.toContain(COVER)
     })
