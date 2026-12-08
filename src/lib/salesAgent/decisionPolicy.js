@@ -2,7 +2,7 @@
 // move. This policy turns the current message and durable lead facts into
 // one small, testable instruction before any provider is called.
 
-import { PACKAGES, recordedEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, startsFree, proofLine } from './catalog'
+import { PACKAGES, recordedEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, startsFree, proofLine, STANDS } from './catalog'
 import { PRINT_REQUEST_REPLY } from '../onboarding'
 import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
@@ -59,6 +59,22 @@ const OPENED_LINE = 'כבר פתחתם ספר בחינם? כתבו לי לפני
 // question, a file of their own is print_only, and "when" or "how much" is answered first.
 // Stands as a thing ("מעמדים", "מעמד לשלט", "ואת המעמד?"). The same word is also "the occasion".
 const STANDS_QUESTION = /מעמדים|מעמד\s+(?:\S+\s+)?ל(?:ה)?(?:שלט|שולחן|ברקוד|qr)|(?:את\s+|יש\s+|ו)ה?מעמד\s*\?/i
+// The add-on answer covers "is there / which / how much". When, how they look, "add them", and a
+// lead who was told they are inside the price need a person.
+const STANDS_DECLINED = /(?:לא|בלי)\s+(?:(?:צריך|צריכה|צריכים|רוצה|רוצים|מעוניינת|מעוניין|מעוניינים)\s+)?(?:את\s+)?ה?מעמד/
+const STANDS_DETAIL = /מתי|מגיע|משלוח|נרא|תמונ|גודל|חומר|קיבל/
+const STANDS_ASK = /כמה|(?<![א-ת])[והש]?עול(?:ה|ים|ות)(?![א-ת])|מחיר|עלות|(?<![א-ת])(?:יש|מה)(?![א-ת])|אילו|איזה|מדובר|כלול|כולל|אפשר/
+const STANDS_YES = /^(?:כן|בטח|אשמח|נשמח|רוצה|רוצים|מעוניינים|מעוניינת|תוסיפו|תוסיף|יאללה|סבבה)(?![א-ת])/
+const STANDS_OFFERED = /מעמדים שולחניים, בתוספת/
+const STANDS_PROMISED = /מעמדים\s+מוכנים|כולל(?:ת)?[^.!?\n]{0,30}מעמד|עם\s+מעמדים/
+const STANDS_WANT = /רוצה|רוצים|מעוניינ|תוסיפ|תוסיף|אקח|ניקח|נקח|מזמינ/
+function standsIntent(value, lead) {
+    if (STANDS_OFFERED.test(lastAssistantText(lead)) && STANDS_YES.test(value) && !value.includes('?')) return 'stands_add'
+    if (!STANDS_QUESTION.test(value) || STANDS_DECLINED.test(value)) return null
+    if (assistantTexts(lead).some(text => STANDS_PROMISED.test(text)) || STANDS_DETAIL.test(value)) return 'needs_verified_answer'
+    if (!STANDS_ASK.test(value)) return STANDS_WANT.test(value) ? 'stands_add' : 'needs_verified_answer'
+    return 'stands_question'
+}
 const PRINT_OWN = /(?:רוצ(?:ה|ים|ות)|אשמח|נשמח|אפשר|מעוניינ(?:ת|ים|ות)?|בואו|יאללה)\s+(?:כבר\s+|גם\s+)?להדפיס|איך\s+מדפיסים|להדפיס\s+את\s+(?:ה)?ספר|^להדפיס[\s!.]*$/
 const PRINT_OTHER = /לא\s+(?:רוצ|צריכ|מעוניינ)|שלט|qr|קובץ|לבד|בבית|בעצמ|מתי|כמה/
 function asksToPrintOwnBook(value, lead) {
@@ -190,7 +206,9 @@ export function detectSalesIntent(text = '', lead = null) {
     // payment-link send. The useful move is diagnosis, not another pitch.
     if (hasCheckoutFriction(value)) return 'payment_intent'
     // Buying interest does not cancel a condition in the same sentence.
-    if (UNVERIFIED_POLICY.test(value) || AUTHENTIC_PROOF.test(value) || STANDS_QUESTION.test(value)) return 'needs_verified_answer'
+    if (UNVERIFIED_POLICY.test(value) || AUTHENTIC_PROOF.test(value)) return 'needs_verified_answer'
+    const stands = standsIntent(value, lead)
+    if (stands) return stands
     if (/אותו\s+ספר.{0,25}ספר\s+נפרד/.test(lastAssistantText(lead))
         && /נפרד|אירועים\s+שונים|שני\s+אירועים/.test(value)) return 'needs_verified_answer'
     if (PROOF_REQUEST.test(value)) return 'demo'
@@ -410,6 +428,8 @@ function nextAction(intent, lead, incomingText) {
     if (intent === 'ad_cta_repeat') return 'send_demo'
     if (intent === 'print_only') return 'handoff_print'
     if (intent === 'print_own_book') return 'handoff_own_print'
+    if (intent === 'stands_question') return 'answer_stands'
+    if (intent === 'stands_add') return 'handoff_stands'
     if (intent === 'price') {
         if (needsQuantityScope(incomingText, lead)) return 'clarify_quantity'
         if (/ספר\s+נפרד|ספרים\s+נפרדים|שני\s+אירועים/.test(normalizedText(incomingText))) return 'handoff_question'
@@ -720,6 +740,13 @@ function nextQuestion({ parsed, lead, incomingText }) {
 // How a free book is paid for: nothing until it is approved for print.
 const FREE_TERMS = 'מתחילים בחינם, בלי כרטיס אשראי, ומשלמים רק כשהספר מוכן ואישרתם אותו להדפסה.'
 
+function standsMessage({ parsed, lead, incomingText }) {
+    const line = `יש ${STANDS.name}, בתוספת ${STANDS.price} ₪ על מחיר הספר (${price('printed')} ₪).`
+    // A first message about them still gets the free book.
+    if (lead?.isNew === true && startsFree(soldFor({ parsed, lead, incomingText }))) return `היי 😊 ${line}\n${freeStartDoor()}`
+    return `${line}\nכדי להוסיף אותם, כתבו לי.`
+}
+
 function quotePriceMessage({ parsed, lead, incomingText }) {
     const deferred = isCustomerDeferral(incomingText) || lead.customerDeferred === true
     const type = knownEvent({ parsed, lead, incomingText })
@@ -832,6 +859,8 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'close_lost') return 'תודה שעדכנת, שמחתי לעזור. אם זה יחזור להיות רלוונטי, אנחנו כאן.'
     if (decision.nextBestAction === 'diagnose_checkout') return 'איפה זה נתקע לך, בפתיחת הקישור או בשלב התשלום?'
     if (decision.nextBestAction === 'handoff_own_print') return PRINT_REQUEST_REPLY
+    if (decision.nextBestAction === 'answer_stands') return standsMessage({ parsed, lead, incomingText })
+    if (decision.nextBestAction === 'handoff_stands') return 'מעולה, אני מעבירה לצוות כדי לצרף את 12 המעמדים השולחניים.'
     if (decision.nextBestAction === 'send_payment_link') {
         const selected = packageFor({ parsed, lead, incomingText })
         const afterPayment = `אחרי התשלום מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.`
@@ -960,7 +989,7 @@ function compactMessage(message) {
     return String(message || '').replace(/\s*\n+\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
 }
 
-const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price'])
+const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands'])
 
 // Drops a question the bot already put from a free answer.
 function withoutRepeatedAsks(message, lead) {
@@ -979,8 +1008,9 @@ function withoutRepeatedAsks(message, lead) {
 const UNBACKED_CLAIM = /גימור\s+משי|נייר[^.!?]{0,40}(?<![א-ת])משי(?![א-ת])|נייר\s+(?:פרימיום|עבה)|דפים\s+עבים|ידי\s+ה?מעצב|מעצבת?\s+(?:אצלנו|שלנו)/
 // Stands (the owner, 8.12.2026): the model may have read an older chat that promised them.
 const STANDS_CLAIM = /מעמדים\s+מוכנים|(?:כולל(?:ת|ים)?|מקבלים|שולחים|מגיעים)[^.!?]{0,40}מעמד|מעמדים[^.!?]{0,30}(?:כלולים|מגיעים)/
+const falseStandsClaim = sentence => STANDS_CLAIM.test(sentence) && !/תוספת/.test(sentence)
 const withoutStandsClaim = message => (STANDS_CLAIM.test(message)
-    ? message.split(/(?<=[.!?])\s+/).filter(sentence => !STANDS_CLAIM.test(sentence)).join(' ')
+    ? message.split(/(?<=[.!?])\s+/).filter(sentence => !falseStandsClaim(sentence)).join(' ')
     : message)
 const BOOK_FACT = 'הספר בכריכה קשה, בגודל 22x22 ס״מ.'
 function withoutUnbackedClaims(message) {
@@ -1001,6 +1031,7 @@ function allowedPrices() {
         for (const a of ADDONS) for (let n = 1; n <= 3; n += 1) out.add(p.price + n * a.price)
     }
     for (const a of ADDONS) out.add(a.price)
+    out.add(STANDS.price)
     // The deposit funnel: 90 today, 600 at print approval (690 in total).
     out.add(DEPOSIT.amount)
     out.add(DEPOSIT.balance)
@@ -1072,7 +1103,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     const unresolvedCheckoutQuestion = decision.intent === 'question_before_checkout'
         && (!(parsed.messages || []).length || hasCheckoutLink((parsed.messages || []).join(' ')))
     if ((parsed.handoff === true || decision.nextBestAction === 'handoff_question' || unresolvedCheckoutQuestion)
-        && !['close_lost', 'handoff_own_print'].includes(decision.nextBestAction)) {
+        && !['close_lost', 'handoff_own_print', 'answer_stands', 'handoff_stands'].includes(decision.nextBestAction)) {
         return applyCustomerTiming({ result: {
             ...parsed,
             messages: ['השאלה הזו צריכה בדיקה של הצוות. אני מעבירה אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'],
@@ -1110,6 +1141,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         || decision.nextBestAction === 'send_demo'
         || decision.nextBestAction === 'handoff_print'
         || decision.nextBestAction === 'handoff_own_print'
+        || decision.nextBestAction === 'handoff_stands'
         || decision.nextBestAction === 'present_offer'
         || SCRIPTED_ACTIONS.has(decision.nextBestAction)
         || decision.nextBestAction === 'quote_price'
@@ -1221,6 +1253,8 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         result.handoff = false
         result.handoffReason = null
         if (decision.nextBestAction === 'first_touch') result.stage = mentionsPrice(incomingText) ? 'offer_sent' : 'engaged'
+        // A model that asked for a person must not pause the chat over a question already answered.
+        if (decision.nextBestAction === 'answer_stands') result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
         // No offer goes out with the date any more (3.12.2026), so it is not an "offer_sent" chat.
         if (decision.nextBestAction === 'offer_open') result.stage = ['offer_sent', 'objection', 'commit_later'].includes(lead.stage) ? lead.stage : 'engaged'
         if (['first_touch', 'offer_open'].includes(decision.nextBestAction) && !isCustomerDeferral(incomingText)) {
@@ -1272,6 +1306,13 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     if (decision.nextBestAction === 'handoff_own_print') {
         result.handoff = true
         result.handoffReason = 'מבקשים להדפיס ספר שנפתח בחינם: לשלוח קישור לתשלום, לא את עמוד המכירה'
+        result.stage = 'handoff'
+        result.image = null
+        result.openingMediaKeys = []
+    }
+    if (decision.nextBestAction === 'handoff_stands') {
+        result.handoff = true
+        result.handoffReason = `רוצים להוסיף ${STANDS.name} (${STANDS.price} ₪): לגבות ולתאם`
         result.stage = 'handoff'
         result.image = null
         result.openingMediaKeys = []

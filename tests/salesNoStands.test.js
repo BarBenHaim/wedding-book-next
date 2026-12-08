@@ -11,7 +11,7 @@ import { priceFallbackMessage } from '@/lib/salesAgent/selling'
 const TYPES = ['bar_mitzvah', 'bat_mitzvah', 'wedding', 'birthday', 'brit', 'other', null]
 const FREE = TYPES.filter(type => type !== 'brit')
 const TERMS = 'מתחילים בחינם, בלי כרטיס אשראי, ומשלמים רק כשהספר מוכן ואישרתם אותו להדפסה.'
-const SILENT = 'לא מזכירים ולא מבטיחים מעמדים'
+const SILENT = 'לא מציעים אותם מיוזמה'
 
 function reply(incomingText, lead, action = null) {
     const decided = decideSalesTurn({ lead, incomingText, todayISO: '2026-12-08' })
@@ -35,9 +35,10 @@ describe.each(TYPES)('nothing says there are stands (%s)', type => {
         expect(said()).not.toContain('מעמד')
     })
 
-    it('and the model is told not to bring them up', () => {
+    it('and the model is told they are a paid add-on it does not bring up', () => {
         const prompt = buildSystemPrompt({ eventType: type }, '2026-12-08')
         expect(prompt).toContain(SILENT)
+        expect(prompt).toContain('תוספת בתשלום של ₪300')
         expect(prompt.split(SILENT).join('')).not.toMatch(/מעמדים מוכנים|כולל[^\n]{0,20}מעמדים|עם מעמדים/)
     })
 })
@@ -65,31 +66,90 @@ describe('a promise of stands is taken out of what the model says', () => {
     })
 })
 
-// Everyone since 30.11 was told they come, so some will ask. A person answers that, not the model.
-describe('a question about stands goes to a person', () => {
-    const turn = (incomingText, lead) => {
-        const decision = decideSalesTurn({ lead, incomingText, todayISO: '2026-12-08' })
-        return { decision, result: enforceSalesReply({ parsed: { messages: ['כן, מגיעים מעמדים'], stage: 'engaged', handoff: false, image: 'signs_board' }, decision, lead, incomingText }) }
-    }
+// The owner, later on 8.12.2026: "המעמדים זה 12 מעמדים שולחניים בתוספת 300 שח". A paid add-on:
+// never offered unasked and never said to be included. A person takes the order for them.
+const ADD_ON = '12 מעמדים שולחניים'
+const turn = (incomingText, lead, draft = 'כן, מגיעים מעמדים') => {
+    const decision = decideSalesTurn({ lead, incomingText, todayISO: '2026-12-08' })
+    return { decision, result: enforceSalesReply({ parsed: { messages: [draft], stage: 'engaged', handoff: false, image: 'signs_board' }, decision, lead, incomingText }) }
+}
 
-    it.each(['יש מעמדים?', 'מתי מגיעים המעמדים?', 'ואת המעמד?', 'אפשר מעמד לשלט?'])('«%s»', asked => {
+describe('a question about stands is answered with the add-on', () => {
+    it.each([
+        'יש מעמדים?', 'אילו מעמדים?', 'עדיין לא הבנתי באילו מעמדים מדובר', 'כמה עולים המעמדים?',
+        'אפשר מעמד לשלט?', 'אפשר להוסיף מעמדים?', 'המעמדים כלולים?',
+    ])('«%s»', asked => {
+        const { decision, result } = turn(asked, running('bar_mitzvah'))
+        expect(decision.nextBestAction).toBe('answer_stands')
+        const said = result.messages.join('\n')
+        expect(said).toContain(ADD_ON)
+        expect(said).toContain('תוספת 300 ₪')
+        expect(said).toContain('690 ₪')
+        expect(said).not.toMatch(/990|מוכנים|כלולים/)
+        expect(result.handoff).toBe(false)
+        expect(result.image).toBeNull()
+        expect(said.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
+    })
+
+    it('even when the model asked for a person', () => {
+        const lead = running('wedding')
+        const decision = decideSalesTurn({ lead, incomingText: 'יש מעמדים?' })
+        const result = enforceSalesReply({ parsed: { messages: ['אני בודקת'], stage: 'handoff', handoff: true, image: null }, decision, lead, incomingText: 'יש מעמדים?' })
+        expect(result.handoff).toBe(false)
+        expect(result.messages.join(' ')).toContain(ADD_ON)
+    })
+
+    it('a lead whose first message asks about them also gets the free link', () => {
+        const said = turn('יש מעמדים?', fresh(null)).result.messages.join('\n')
+        expect(said).toContain(ADD_ON)
+        expect(said).toContain('https://app.weddingtales.co.il/start')
+    })
+})
+
+describe('what the add-on answer cannot settle goes to a person', () => {
+    const told = lead => ({ ...lead, turns: [...lead.turns, { role: 'assistant', text: '690 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.' }] })
+    const offered = lead => ({ ...lead, turns: [...lead.turns, { role: 'assistant', text: turn('יש מעמדים?', running('bar_mitzvah')).result.messages[0] }] })
+
+    it.each(['מתי מגיעים המעמדים?', 'איך נראים המעמדים?', 'ואת המעמד?'])('«%s»', asked => {
         const { decision, result } = turn(asked, running('bar_mitzvah'))
         expect(decision.nextBestAction).toBe('handoff_question')
         expect(result.handoff).toBe(true)
         expect(result.image).toBeNull()
-        expect(result.messages.join(' ')).not.toContain('מעמד')
     })
 
-    // The same word is also "the occasion".
-    it.each(['זה מעמד מרגש מאוד', 'הספר יהיה גם ממעמד הנחת תפילין?'])('but not «%s»', said => {
-        expect(turn(said, running('bar_mitzvah')).decision.nextBestAction).not.toBe('handoff_question')
+    // They were promised the stands inside the price: the owner decides, not the bot.
+    it('a lead who was told they are included', () => {
+        expect(turn('יש מעמדים?', told(running('bar_mitzvah'))).decision.nextBestAction).toBe('handoff_question')
     })
 
-    it('and a model sentence that denies them never leaves the reply empty', () => {
-        const lead = running('bar_mitzvah')
-        const decision = decideSalesTurn({ lead, incomingText: 'יש משלוח?' })
-        const result = enforceSalesReply({ parsed: { messages: ['אין מעמדים כלולים.'], stage: 'engaged', handoff: false, image: null }, decision, lead, incomingText: 'יש משלוח?' })
-        expect(result.messages.join('').trim()).not.toBe('')
+    // Someone who wants them is told so plainly, not that a "question" is being checked.
+    it.each([
+        ['כן', offered], ['כן, בבקשה', offered], ['אשמח', offered],
+        ['אנחנו רוצים גם מעמדים', lead => lead], ['תוסיפו לי מעמדים', lead => lead],
+    ])('«%s» is passed on to add them', (said, chat) => {
+        const { decision, result } = turn(said, chat(running('bar_mitzvah')))
+        expect(decision.nextBestAction).toBe('handoff_stands')
+        expect(result.handoff).toBe(true)
+        expect(result.handoffReason).toContain('300')
+        expect(result.messages).toEqual(['מעולה, אני מעבירה לצוות כדי לצרף את 12 המעמדים השולחניים.'])
+        expect(result.image).toBeNull()
+    })
+
+    // The same word is also "the occasion", and "we do not need them" asks nothing.
+    it.each(['זה מעמד מרגש מאוד', 'הספר יהיה גם ממעמד הנחת תפילין?', 'לא צריך מעמדים'])('but not «%s»', said => {
+        expect(turn(said, running('bar_mitzvah')).decision.nextBestAction).not.toMatch(/handoff_question|handoff_stands|answer_stands/)
+    })
+})
+
+describe('what the model may say about them', () => {
+    const said = draft => turn('יש משלוח?', running('bar_mitzvah'), draft).result.messages.join(' ')
+
+    it('may give the add-on and its price', () => {
+        expect(said('אפשר לקבל גם 12 מעמדים בתוספת 300 ₪.')).toContain('300')
+    })
+
+    it('never leaves the reply empty when its only sentence is dropped', () => {
+        expect(said('אין מעמדים כלולים.').trim()).not.toBe('')
     })
 })
 

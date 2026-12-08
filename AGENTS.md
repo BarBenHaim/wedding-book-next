@@ -15,10 +15,13 @@ the ones that touch what you are about to change.
 
 The owner's call: whoever writes gets the free `/start` link, and the printed book is
 what is sold. `startsFree` covers every event but a brit, which `/start` does not have.
-The bot no longer mentions or promises stands (this replaces "stands in every order"),
-and a free book is quoted without a deposit: pay when it is ready. A shop order still
-charges 90 + 600, and the payment-link reply says so. `withoutStandsClaim` drops a
-model sentence that promises stands. The shop site and the terms page were not changed.
+Stands are no longer part of an order. They are a paid add-on (`STANDS`: 12 table
+stands, 300), said only to whoever asks (`answer_stands`); wanting them goes to a person
+(`handoff_stands`), and so does anything else about them, including a lead who was told
+they are included. `withoutStandsClaim` drops a model sentence that promises them. A free
+book is quoted without a deposit: pay when it is ready. A shop order still charges
+90 + 600, and the payment-link reply says so. The shop site and the terms page were not
+changed, and the checkout has no stands add-on that this code knows of.
 The first reply is wording the owner approved word for word; do not add to it. A shop
 order always opens a NEW book (`api/createWedding`), so someone who has a free book and
 wants it printed goes to a person (`handoff_own_print`), and "I want to order" after the

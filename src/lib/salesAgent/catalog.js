@@ -126,8 +126,10 @@ export const ADDONS = [
 // Which event a message is about: the one on the record. A message only counts while the record has none.
 export const recordedEvent = (recorded, ...named) => (recorded && recorded !== 'other' ? recorded : named.find(Boolean) || null)
 
-// The owner, 8.12.2026: the bot does not say an order comes with stands (it did from 30.11).
-const NO_STANDS_TALK = 'לא מזכירים ולא מבטיחים מעמדים. מי ששואל עליהם: אומרים שבודקים ומעבירים לאדם.'
+// The owner, 8.12.2026: stands are not part of an order (they were from 30.11). They are a paid
+// add-on, said only to whoever asks. Kept out of ADDONS: its sums would let the old 990 back in.
+export const STANDS = { name: '12 מעמדים שולחניים', price: 300 }
+const STANDS_TALK = `מעמדים: ${STANDS.name} הם תוספת בתשלום של ₪${STANDS.price}, ולא כלולים במחיר הספר. לא מציעים אותם מיוזמה. מי ששואל עליהם: אומרים את זה. כל פרט אחר עליהם (מועד, מראה, תשלום) מעבירים לאדם.`
 
 // The owner, 4.12.2026: the first step costs nothing. Whoever sends the celebrant's name and a photo gets a
 // personal sample cover, free and without commitment. Bar sends it himself: no time is promised.
@@ -149,7 +151,7 @@ export const FACTS = [
     'עד אישור ההדפסה אפשר לקבל החזר מלא. הספר הדיגיטלי כלול בספר המודפס.',
     'בונים את הספר באתר: בוחרים סוג אירוע, מקלידים את השם, ועוברים לתשלום.',
     'אחרי התשלום הכול אוטומטי: מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.',
-    NO_STANDS_TALK,
+    STANDS_TALK,
     'הספר המודפס יוצא לדפוס אחרי שסוגרים את הברכות ומגיע עד הבית תוך 14 ימי עסקים. יש מסלול אקספרס בתוספת תשלום.',
     'לא מדפיסים כלום לפני אישור מלא של הלקוח — רואים כל עמוד, מבקשים תיקונים בלי הגבלה.',
     'הקישור נשאר פתוח גם אחרי האירוע — מי שפספס משלים מהבית, ואפשר גם להתחיל אחרי שהאירוע כבר עבר.',
