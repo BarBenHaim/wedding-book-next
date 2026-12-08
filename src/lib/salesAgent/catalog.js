@@ -142,6 +142,8 @@ const FREE_PRICE_FACT = `הספר המודפס עולה ${PACKAGES[0].price} ₪
 
 // What the shop publishes: unlimited blessings and photos, one page for every blessing.
 export const PAGES_FACT = 'אין מכסת עמודים: אוספים ברכות ותמונות בלי הגבלה, וכל ברכה מקבלת עמוד משלה.'
+// What the guest page allows: one photo, and blessingMaxChars (210 unless the event says otherwise).
+export const BLESSING_FACT = 'בכל ברכה יש תמונה אחת ועד 210 תווים (בערך 35 מילים). לעוד תמונה או להמשך הכתיבה שולחים ברכה נוספת, והיא מקבלת עמוד משלה.'
 const BUILD_FACT = 'בונים את הספר באתר: בוחרים סוג אירוע, מקלידים את השם, ועוברים לתשלום.'
 const AFTER_PAYMENT_FACT = 'אחרי התשלום הכול אוטומטי: מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.'
 
@@ -151,6 +153,7 @@ export const FACTS = [
     'האורחים לא מורידים שום אפליקציה — סריקת QR פותחת עמוד בדפדפן, כותבים, מעלים תמונה, שולחים.',
     'אין הגבלה על מספר הברכות והתמונות, גם באירוע של 500 אורחים.',
     PAGES_FACT,
+    BLESSING_FACT,
     'יש פאנל ניהול: מאשרים כל ברכה, מתקנים שגיאות כתיב, בוחרים תמונות ומסדרים את הסדר — ורק אז לדפוס.',
     PRICE_FACT,
     COVER_FACT,

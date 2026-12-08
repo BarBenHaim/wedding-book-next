@@ -2967,3 +2967,9 @@ The old files stay in `public/` so links already sent keep working.
   (`PRINT_IN_BOOK_REPLY`). The deposit and shop road is a brit's only.
 - Not built: linking a lead to the book they opened. `/start` collects no phone, so it needs a token in
   the link the bot sends, and that wording is the owner's.
+
+## 9.12 — photos and length of one blessing (local until published)
+
+The bot answers it from `BLESSING_FACT` (one photo, 210 characters, another blessing for more),
+and it and the page-count answer stay with the bot even when the model asks for a person.
+210 is the guest page default (`blessingMaxChars`); change both together.
