@@ -220,7 +220,7 @@ export function detectSalesIntent(text = '', lead = null) {
         && /נפרד|אירועים\s+שונים|שני\s+אירועים/.test(value)) return 'needs_verified_answer'
     if (PROOF_REQUEST.test(value)) return 'demo'
     if (lead && lead.isNew !== true && isSignOff(value)) return 'sign_off'
-    const asksAlongsideDeferral = asksPrice(value) || /איך\s+זה\s+עובד|מה\s+(?:מקבלים|כלול)|איך\s+האורחים|מתי.{0,12}(?:מגיע|מוכן)|האם/.test(value)
+    const asksAlongsideDeferral = asksPrice(value) || /איך\s+(?:זה\s+עובד|עובד\s+ה?ספר)|מה\s+(?:מקבלים|כלול)|איך\s+האורחים|מתי.{0,12}(?:מגיע|מוכן)|האם/.test(value)
     if (isCustomerDeferral(value) && !asksAlongsideDeferral) return 'defer_request'
     if (explicitPackageChoice(value) && /איזה\s+ספר\s+תרצו/.test(lastAssistantText(lead))) return 'payment_intent'
     if (isOrderRequest(value) || isPayStatement(value)) {
@@ -261,7 +261,7 @@ export function detectSalesIntent(text = '', lead = null) {
     // "כן", "סבבה", "יאללה" on its own. What it means depends on what we
     // asked last; nextAction reads the previous bot line for that.
     if (isAffirmative(value)) return 'affirmative'
-    if (/איך\s+זה\s+עובד|מה\s+מקבלים|איך\s+האורחים|איך\s+מתחילים/.test(value)) return 'process'
+    if (/איך\s+(?:זה\s+עובד|עובד\s+ה?ספר)|מה\s+מקבלים|איך\s+האורחים|איך\s+מתחילים/.test(value)) return 'process'
     // "בר מצווה", "חתונה בפברואר": the answer to the one question the
     // opening asked. Until 29.9 the model answered it with another
     // explanation and another question, and the customer left. Now it
@@ -706,7 +706,7 @@ function firstTouchOffer({ parsed, lead, incomingText }) {
 }
 
 const ASKS_TO_LOOK = /דוגמ|סרטון|וידאו|לראות|איך\s+זה\s+נראה/
-const ASKS_HOW = /איך\s+זה\s+עובד|מה\s+מקבלים|איך\s+האורחים/
+const ASKS_HOW = /איך\s+(?:זה\s+עובד|עובד\s+ה?ספר)|מה\s+מקבלים|איך\s+האורחים/
 
 // The first reply where the free book is offered: the approved words, plus only what was asked.
 function firstTouchFree({ parsed, lead, incomingText }) {

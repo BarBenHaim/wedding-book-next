@@ -57,6 +57,24 @@ describe('the ad button pressed again', () => {
     })
 })
 
+// The birthday ad's ready-made question has no "זה" in it, and was read as a general question:
+// the link then hung on the model, and without a model the reply had none.
+describe('«איך עובד ספר ברכות» is the same question as «איך זה עובד»', () => {
+    it.each([
+        ['איך עובד ספר ברכות ליום הולדת?', 'איך זה עובד ליום הולדת?'],
+        ['איך עובד ספר ברכות?', 'איך זה עובד?'],
+        ['איך עובד הספר?', 'איך זה עובד?'],
+    ])('«%s» as a first message', (text, same) => {
+        const out = reply(fresh(), text)
+        expect(out.messages).toEqual(reply(fresh(), same).messages)
+        expect(times(out.text, LINK)).toBe(1)
+    })
+
+    it('how delivery works is not how the book works', () => {
+        expect(decideSalesTurn({ lead: fresh(), incomingText: 'איך עובד המשלוח?' }).intent).not.toBe('process')
+    })
+})
+
 // A first message that is a question goes to the model, so the link must not hang on the model
 // remembering it: naming the event brings it, in the approved words.
 describe('a lead who opened with a question', () => {
