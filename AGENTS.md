@@ -25,7 +25,8 @@ app. `utm_source` / `utm_campaign` / `utm_content` are saved on the event as `ut
 This pixel has automatic advanced matching ON at Meta, which sends a hash of a typed
 e-mail: keep `autoConfig false` before `init`, and `disablePushState` (later addresses
 include private book links). A redesign of `StartWizard.jsx` must keep its two calls
-(`tests/startMeasure.test.js` fails otherwise). `/privacy` does not mention the pixel yet.
+(`tests/startMeasure.test.js` fails otherwise). `/privacy` describes it ("מדידת פרסום באתר"):
+change what is sent and that wording has to change with it.
 
 ## 8.12 late — the first reply is a picture of the book with the words under it
 
