@@ -93,7 +93,7 @@ describe('what is not a goodbye', () => {
 describe('wanting to order, in the plural', () => {
     it.each(['אנחנו רוצים להזמין', 'אנחנו רוצות להזמין'])('"%s" leads to the link', words => {
         const say = chat({ stage: 'offer_sent' })
-        // 8.12.2026: a free book is paid inside it
-        expect(say(words).text).toContain('https://app.weddingtales.co.il/login')
+        // 8.12.2026: a free book is opened first and paid inside it
+        expect(say(words).text).toContain('https://app.weddingtales.co.il/start')
     })
 })

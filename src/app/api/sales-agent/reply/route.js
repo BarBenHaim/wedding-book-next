@@ -1830,7 +1830,10 @@ function hotLeadPing(phone, parsed, lead, extra = {}) {
     const gotConcession = (parsed?.messages || []).some(m => /במתנה/.test(String(m || '')))
     if (!becameReady && !gotConcession) return null
     const lines = [
-        becameReady ? '🔥 ליד חם: קיבל קישור תשלום' : '🔥 ליד חם: קיבל את ההצעה עם התאריך',
+        !becameReady ? '🔥 ליד חם: קיבל את ההצעה עם התאריך'
+            : (parsed?.messages || []).some(m => String(m || '').includes('app.weddingtales.co.il/login'))
+                ? '🔥 ליד חם: שאלו על תשלום, קיבלו את הדרך לשלם מתוך הספר'
+                : '🔥 ליד חם: קיבל קישור תשלום',
         `טלפון: ${phone}`,
         extra.name ? `שם: ${extra.name}` : null,
         lead?.eventType ? `אירוע: ${lead.eventType}${lead?.eventDate ? ` · ${lead.eventDate}` : ''}` : null,

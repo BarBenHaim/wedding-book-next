@@ -38,7 +38,8 @@ const PRINT_REQUEST = 'היי, פתחתי ספר ברכות באתר ואשמח 
 export const isPrintRequest = text => String(text || '').trim().startsWith(PRINT_REQUEST)
 // A book that exists is paid for from inside it (lib/printPayment): the personal area has a step with
 // this title. A shop order would open a second, empty book.
-export const PRINT_IN_BOOK_REPLY = `בשמחה 😊 משלמים רק כשהספר מוכן, מתוך הספר עצמו: נכנסים עם המייל שאיתו פתחתם ולוחצים על "מאשרים ומדפיסים".\nhttps://app.weddingtales.co.il/login\n${PRINT_PRICE} ₪, כריכה קשה ומשלוח עד הבית כלולים.`
+export const PRINT_STEP = 'מאשרים ומדפיסים'
+export const PRINT_IN_BOOK_REPLY = `בשמחה 😊 משלמים רק כשהספר מוכן, מתוך הספר עצמו: נכנסים עם המייל שאיתו פתחתם ולוחצים על "${PRINT_STEP}".\nhttps://app.weddingtales.co.il/login\n${PRINT_PRICE} ₪, כריכה קשה ומשלוח עד הבית כלולים.`
 // A brit has no free book, so there a person still sends the payment link.
 export const PRINT_REQUEST_REPLY = `מעולה! הספר המודפס, בכריכה קשה עד הבית, עולה ${PRINT_PRICE} ₪. נחזור אליך כאן עם קישור לתשלום 🙏`
 export const printRequestLink = title =>

@@ -2695,7 +2695,8 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         ['negative exit', 'לא תודה', 'closed_lost'],
         ['unverified policy', 'מה מדיניות הביטול?', 'handoff'],
         ['customer timing', 'לא עכשיו, אחזור אליכם', 'commit_later'],
-        ['order request', 'אני רוצה להזמין', 'ready_to_pay'],
+        // 8.12.2026: nobody who has not opened a book yet is ready to pay
+        ['order request', 'אני רוצה להזמין', 'engaged'],
         ['two-book scope', 'כמה יעלו שני ספרים', 'engaged'],
         ['question before checkout', 'רוצה להזמין אבל מתי הספר מגיע?', 'engaged'],
     ])('does not append an opening bundle after a first-message %s', async (_label, text, stage, pictures = 0) => {
@@ -2713,6 +2714,20 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         expect(`${result.body.sendText}${result.body.sendImageCaption || ''}`).not.toContain('app.weddingtales.co.il/demo')
         expect(mocks.buildOpeningPlan).not.toHaveBeenCalled()
         expect(mocks.completeSuccessfulExchange).toHaveBeenCalledTimes(1)
+    })
+
+    it('tells a lead with a free book where to pay, even when the model asks for a person', async () => {
+        await realOpeningPath()
+        const turns = [{ role: 'assistant', text: 'פותחים כאן: https://app.weddingtales.co.il/start' }]
+        mocks.getLead.mockResolvedValue({ ...lead, eventType: 'bar_mitzvah', turns })
+        mocks.parseAgentJson.mockReturnValue({ malformed: false, messages: ['בודקים'], stage: 'handoff', handoff: true, handoffReason: 'x', image: null })
+
+        const result = await post(inbound({ text: 'איך משלמים?' }))
+
+        expect(result.body.handoff).toBe(false)
+        expect(result.body.sendText).toContain('https://app.weddingtales.co.il/login')
+        expect(result.body.notifyOwner).toContain('קיבלו את הדרך לשלם מתוך הספר')
+        expect(mocks.setHuman).not.toHaveBeenCalled()
     })
 
     it('does not repeat event or date facts captured in the current first message', async () => {

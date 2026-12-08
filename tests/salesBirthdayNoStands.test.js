@@ -62,7 +62,8 @@ describe('a birthday book comes without stands', () => {
 
     it('shows the way to pay without promising them', () => {
         const sent = reply('כן', { ...BIRTHDAY, stage: 'offer_sent', turns: [{ role: 'assistant', text: PAY_ASK }] })
-        expect(sent).toContain('https://app.weddingtales.co.il/login')
+        expect(sent).toContain('https://app.weddingtales.co.il/start')
+        expect(sent).toContain('690 ₪')
         expect(sent).not.toContain(SALES_LINKS.page)
         expect(sent).not.toContain('מעמד')
     })

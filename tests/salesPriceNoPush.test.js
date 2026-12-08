@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildDeterministicSalesReply, decideSalesTurn } from '@/lib/salesAgent/decisionPolicy'
 import { DEMO, SALES_LINKS } from '@/lib/salesAgent/catalog'
-import { PRINT_IN_BOOK_REPLY } from '@/lib/onboarding'
 
 // 8.12.2026: the soft line is the way to open the book free. A brit keeps the sample cover.
 const START = 'https://app.weddingtales.co.il/start'
@@ -105,11 +104,11 @@ describe('the door to ordering is always open', () => {
         const decision = decideSalesTurn({ lead: known, incomingText, todayISO: '2026-12-02' })
         return { decision, said: text(buildDeterministicSalesReply({ parsed: {}, decision, lead: known, incomingText })) }
     }
-    it.each(['איך מזמינים?', 'איך מתחילים?', 'מה עכשיו?', 'שלח לי קישור', 'אפשר לשלם עכשיו?', 'רוצה להזמין'])('"%s" gets the way to pay at once', words => {
+    // 8.12.2026: a free book is opened first and paid inside it. This chat never got the link.
+    it.each(['איך מזמינים?', 'איך מתחילים?', 'מה עכשיו?', 'שלח לי קישור', 'אפשר לשלם עכשיו?', 'רוצה להזמין'])('"%s" gets the way in at once', words => {
         const { decision, said } = reply(words)
-        // 8.12.2026: for a free book the way to pay is inside the book
         expect(decision.nextBestAction).toBe('free_print')
-        expect(said).toContain(PRINT_IN_BOOK_REPLY)
+        expect(said).toContain(START)
         expect(said).not.toContain(SALES_LINKS.page)
         expect(said).not.toContain('לשלוח קישור לתשלום?')
     })

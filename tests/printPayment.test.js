@@ -100,7 +100,7 @@ describe('the payment of a free book', () => {
         expect(store.closed).toEqual([expect.objectContaining({ phone: '0500000000', orderId: '8001', weddingId: 'freebook', amount: 690 })])
         expect(toOwner().subject).toContain('ספר שנפתח בחינם שולם')
         expect(toCustomer().subject).toContain('התשלום התקבל')
-        expect(toCustomer().subject).not.toContain('יתרה')
+        expect(`${toCustomer().subject} ${toCustomer().text} ${toCustomer().html}`).not.toContain('יתרה')
     })
 
     it('says so when less than the price arrived', async () => {

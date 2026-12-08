@@ -91,8 +91,10 @@ function standsIntent(value, lead) {
 }
 const PRINT_OWN = /(?:רוצ(?:ה|ים|ות)|אשמח|נשמח|אפשר|מעוניינ(?:ת|ים|ות)?|בואו|יאללה)\s+(?:כבר\s+|גם\s+)?להדפיס|איך\s+מדפיסים|להדפיס\s+את\s+(?:ה)?ספר|^להדפיס[\s!.]*$/
 const PRINT_OTHER = /לא\s+(?:רוצ|צריכ|מעוניינ)|שלט|qr|קובץ|לבד|בבית|בעצמ|מתי|כמה/
+// Someone who opened one on the site never got the link in this chat, and says so.
+const SAYS_OPENED = /פתח(?:תי|נו)/
 function asksToPrintOwnBook(value, lead) {
-    if (!asked(lead, FREE_LINK_SENT) && !asked(lead, OPENED_ASK)) return false
+    if (!asked(lead, FREE_LINK_SENT) && !asked(lead, OPENED_ASK) && !SAYS_OPENED.test(value)) return false
     if (OPENED_ASK.test(lastAssistantText(lead)) && /^(?:כן[\s,.!]*)?(?:כבר\s+)?(?:פתחתי|פתחנו)|^כן[\s!.]*$/.test(value)) return true
     return PRINT_OWN.test(value) && !PRINT_OTHER.test(value)
 }
@@ -915,19 +917,37 @@ const refusesPrint = text => {
     return /לא\s+(?:רוצ[הים]+\s+)?(?:להזמין\s+|להדפיס|(?:את\s+)?ה?מודפס)|בלי\s+הדפסה/.test(value)
         || (/דיגיטלי/.test(value) && !/מודפס|להדפיס|הדפסה/.test(value))
 }
-const explicitOrder = (intent, text) => ['payment_intent', 'print_own_book'].includes(intent) && !refusesPrint(text)
+// "איך מתחילים?" and "שלח לי קישור" ask for the way in. With a word about money or print they ask to pay.
+const START_ASK = /איך\s+מתחיל|איך\s+(?:ממשיכ|מתקדמ)|מה\s+עכשיו|(?:שלח|תשלח|שלחו|תשלחו)(?:\s+לי)?(?:\s+את)?(?:\s+ה)?\s*(?:קישור|לינק)/
+const PAY_WORDS = /תשלום|לשלם|משלמ|אשלם|נשלם|אעביר|נעביר|להזמין|מזמינ|להדפיס|מדפיס|הדפסה|לסגור/
 
-function freePrintMessage({ decision, lead, incomingText }) {
-    const sent = asked(lead, FREE_LINK_SENT)
-    if (decision.intent === 'affirmative' && OPEN_ASK.test(lastAssistantRequest(lead))) {
-        return sent ? 'בשמחה 😊 הקישור לפתיחה בחינם נמצא למעלה.' : `בשמחה 😊 ${freeStartDoor()}`
+// What a turn about ordering is really about: the way in, a book still to open, or paying for one.
+function freePrintKind({ decision, lead, incomingText }) {
+    const value = normalizedText(incomingText)
+    if (decision.intent === 'affirmative' && OPEN_ASK.test(lastAssistantRequest(lead))) return 'yes'
+    if (refusesPrint(value)) return 'free'
+    if (START_ASK.test(value) && !PAY_WORDS.test(value)) return 'start'
+    if (SAYS_OPENED.test(value)) return 'opened'
+    return asked(lead, FREE_LINK_SENT) ? 'sent' : 'unopened'
+}
+
+function freePrintMessage(turn) {
+    const kind = freePrintKind(turn)
+    const sent = asked(turn.lead, FREE_LINK_SENT)
+    if (kind === 'yes' && sent) return 'בשמחה 😊 הקישור לפתיחה בחינם נמצא למעלה.'
+    if (kind === 'yes' || kind === 'start') return `בשמחה 😊 ${freeStartDoor()}`
+    if (kind === 'opened') return PRINT_IN_BOOK_REPLY
+    if (kind === 'unopened') {
+        return `בשמחה 😊 קודם פותחים את הספר, בחינם:\n${FREE_START.link}\nכשהוא מוכן, מדפיסים אותו מתוך הספר עצמו: ${price('printed')} ₪, כריכה קשה ומשלוח עד הבית כלולים.`
     }
     const door = sent ? 'עוד לא פתחתם ספר? הקישור לפתיחה בחינם נמצא למעלה.' : `עוד לא פתחתם ספר? פותחים בחינם:\n${FREE_START.link}`
-    if (refusesPrint(incomingText)) {
-        return `הספר עצמו נפתח בחינם, ומשלמים רק אם מדפיסים אותו: ${price('printed')} ₪, כריכה קשה ומשלוח עד הבית.\n${door}`
-    }
+    if (kind === 'free') return `הספר עצמו נפתח בחינם, ומשלמים רק אם מדפיסים אותו: ${price('printed')} ₪, כריכה קשה ומשלוח עד הבית.\n${door}`
     return `${PRINT_IN_BOOK_REPLY}\n${door}`
 }
+
+// Only whoever asks to pay for a book they have is a hot lead.
+const readyToPay = turn => ['payment_intent', 'print_own_book'].includes(turn.decision.intent)
+    && ['opened', 'sent'].includes(freePrintKind(turn))
 
 function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'free_print') return freePrintMessage({ decision, lead, incomingText })
@@ -1194,7 +1214,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     const unresolvedCheckoutQuestion = decision.intent === 'question_before_checkout'
         && (!(parsed.messages || []).length || hasCheckoutLink((parsed.messages || []).join(' ')))
     if ((parsed.handoff === true || decision.nextBestAction === 'handoff_question' || unresolvedCheckoutQuestion)
-        && !['close_lost', 'handoff_own_print', 'answer_stands', 'handoff_stands'].includes(decision.nextBestAction)) {
+        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'handoff_stands'].includes(decision.nextBestAction)) {
         return applyCustomerTiming({ result: {
             ...parsed,
             messages: ['השאלה הזו צריכה בדיקה של הצוות. אני מעבירה אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'],
@@ -1346,8 +1366,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         if (decision.nextBestAction === 'first_touch') result.stage = mentionsPrice(incomingText) ? 'offer_sent' : 'engaged'
         // A model that asked for a person must not pause the chat over a question already answered.
         if (['answer_stands', 'answer_pages'].includes(decision.nextBestAction)) result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
-        // Whoever asked to order is a hot lead; a yes to opening the book is not.
-        if (decision.nextBestAction === 'free_print') result.stage = explicitOrder(decision.intent, incomingText) ? 'ready_to_pay' : lead.stage || 'engaged'
+        if (decision.nextBestAction === 'free_print') result.stage = readyToPay({ decision, lead, incomingText }) ? 'ready_to_pay' : lead.stage || 'engaged'
         // No offer goes out with the date any more (3.12.2026), so it is not an "offer_sent" chat.
         if (decision.nextBestAction === 'offer_open') result.stage = ['offer_sent', 'objection', 'commit_later'].includes(lead.stage) ? lead.stage : 'engaged'
         if (['first_touch', 'offer_open'].includes(decision.nextBestAction) && !isCustomerDeferral(incomingText)) {
