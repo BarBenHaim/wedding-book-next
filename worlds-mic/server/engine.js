@@ -152,6 +152,29 @@ export class Engine {
     this.db.prepare("INSERT INTO daily_questions(id,day,text,source,created_ms) VALUES(?,?,?,?,?) ON CONFLICT(day) DO UPDATE SET text=excluded.text, source=excluded.source").run('q_' + day, day, text, source, this.now());
     this.touch(); return { ok: true };
   }
+  questionComments(userId) {
+    const q = this.dailyQuestion();
+    const items = this.db.prepare(`SELECT c.id, c.text, c.created_ms at, c.user_id uid, u.name, u.city, u.avatar_emoji emoji, u.avatar_hue hue, u.has_photo photo
+      FROM question_comments c JOIN users u ON u.id=c.user_id WHERE c.question_id=? ORDER BY c.id DESC LIMIT 100`).all(q.id)
+      .map((r) => ({ id: r.id, text: r.text, at: r.at, mine: r.uid === userId, user: { id: r.uid, name: r.name, city: r.city, emoji: r.emoji, hue: r.hue, photo: !!r.photo } }));
+    return { ok: true, questionId: q.id, items };
+  }
+  async addQuestionComment(userId, text) {
+    const u = this.user(userId); if (!u?.name) return fail('need_profile', 'כדי להגיב צריך שם.');
+    text = String(text || '').replace(/\s+/g, ' ').trim();
+    if (text.length < 2) return fail('too_short', 'כתבו משהו קצר.');
+    if (text.length > 280) return fail('too_long', 'עד 280 תווים.');
+    if (!(await this.moderation.questionOk(text))) return fail('unsafe', 'התגובה לא עברה בדיקה. נסחו אחרת.');
+    const q = this.dailyQuestion();
+    const last = this.db.prepare('SELECT text FROM question_comments WHERE question_id=? AND user_id=? ORDER BY id DESC LIMIT 1').get(q.id, userId);
+    if (last?.text === text) return fail('duplicate', 'כבר כתבתם את זה.');
+    this.db.prepare('INSERT INTO question_comments(question_id,user_id,text,created_ms) VALUES(?,?,?,?)').run(q.id, userId, text, this.now());
+    this.touch(); return { ok: true };
+  }
+  deleteQuestionComment(userId, id) {
+    const r = this.db.prepare('DELETE FROM question_comments WHERE id=? AND user_id=?').run(Number(id), userId);
+    if (r.changes) this.touch(); return { ok: !!r.changes };
+  }
   toggleQuestionSub(userId, on) {
     const q = this.dailyQuestion();
     if (on) this.db.prepare('INSERT OR IGNORE INTO question_subs(user_id,question_id,notified) VALUES(?,?,0)').run(userId, q.id);
@@ -503,7 +526,7 @@ export class Engine {
     const snap = {
       serverNow: now, config: { slotMs: this.S, freeEvery: this.cfg.freeEvery, free: this.cfg.freeEvery === 1, demo: this.cfg.demo, payments: this.payments.kind, moderation: this.moderation.kind, minIncrementCents: this.cfg.minIncrementCents, startPriceCents: this.cfg.startPriceCents, maxRecordingMs: this.cfg.maxRecordingMs, stripeKey: this.cfg.stripePublishableKey || null },
       now: nowView, next, record: this.recordHolder(), queue: this.queueList(userId),
-      question: { id: dq.id, text: dq.text, answered: this.db.prepare("SELECT COUNT(*) n FROM slots s JOIN recordings r ON r.id=s.recording_id WHERE r.question_id=?").get(dq.id).n,
+      question: { id: dq.id, text: dq.text, comments: this.db.prepare('SELECT COUNT(*) n FROM question_comments WHERE question_id=?').get(dq.id).n, answered: this.db.prepare("SELECT COUNT(*) n FROM slots s JOIN recordings r ON r.id=s.recording_id WHERE r.question_id=?").get(dq.id).n,
         subscribed: userId ? !!this.db.prepare('SELECT 1 FROM question_subs WHERE user_id=? AND question_id=?').get(userId, dq.id) : false },
       topics: TOPICS,
     };

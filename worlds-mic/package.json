@@ -2,7 +2,7 @@
   "name": "worlds-mic",
   "version": "0.1.0",
   "private": true,
-  "description": "המיקרופון של העולם — The World's Mic",
+  "description": "קול — Kol, one microphone for the whole world",
   "type": "module",
   "engines": {
     "node": ">=22.13"

@@ -13,7 +13,7 @@
 @font-face{font-family:'Noto Serif Hebrew';font-weight:600;font-style:normal;font-display:swap;src:url(fonts/noto-serif-hebrew-hebrew-600-normal.woff2) format('woff2');unicode-range:U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
 @font-face{font-family:'Noto Serif Hebrew';font-weight:600;font-style:normal;font-display:swap;src:url(fonts/noto-serif-hebrew-latin-600-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 /* ==========================================================================
-   The World's Mic — design language "Studio at night"
+   Kol — design language "Studio at night"
    One rule: the page is graphite and ivory; colour only ever means a voice
    (whoever is on air, or you while you record). Nothing else is tinted.
    Type: IBM Plex Sans Hebrew for the interface, Noto Serif Hebrew for names and the words people say.
@@ -62,7 +62,7 @@ bdi,.num{font-variant-numeric:tabular-nums}
 .glow.g2{display:none}
 
 .top{flex:none;display:flex;align-items:center;justify-content:space-between;height:calc(62px + var(--safe-t));padding:var(--safe-t) 18px 0 24px}
-.brand{display:flex;align-items:center;gap:10px;font:500 13.5px/1 var(--f-ui);letter-spacing:.03em;color:var(--ink-2)}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink)}.wordmark{font:600 25px/1 var(--f-serif);letter-spacing:-.01em}
 .mark{width:20px;height:20px;color:var(--ink)}.mark .i{width:20px;height:20px}
 .icon-btn{position:relative;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;transition:background .2s,transform .15s var(--ease-out)}
 .icon-btn::after{content:"";position:absolute;inset:-3px}
@@ -316,3 +316,18 @@ input[type=text],input:not([type]),input[type=password],textarea{width:100%;padd
 .banner{position:absolute;z-index:6;top:calc(66px + var(--safe-t));inset-inline:0;margin:0 auto;width:max-content;max-width:calc(100% - 32px);padding:9px 18px;border-radius:99px;font:500 14px/1.2 var(--f-ui);color:var(--ink);background:rgba(246,242,236,.1);box-shadow:0 0 0 .5px rgba(246,242,236,.18);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);animation:bannerIn .5s var(--ease-out) both}
 .banner[hidden]{display:none}
 @keyframes bannerIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+
+/* the question's comments */
+.intro-brand{display:flex;align-items:center;gap:14px}.intro-brand .big-mark{width:52px;height:52px;display:block}.intro-brand b{font:600 40px/1 var(--f-serif)}
+.composer{display:flex;flex-direction:column;gap:8px}
+.composer input,.composer textarea{width:100%;font:400 16px/1.4 var(--f-ui);color:var(--ink);background:var(--fill);border:0;border-radius:var(--r-m);padding:13px 16px;outline:none;box-shadow:inset 0 0 0 .5px var(--hair-2);resize:none}
+.composer input::placeholder,.composer textarea::placeholder{color:var(--ink-3)}.composer textarea:focus,.composer input:focus{box-shadow:inset 0 0 0 1px var(--ink-3)}
+.cf-row{display:flex;gap:10px;align-items:flex-end}.cf-row textarea{flex:1;min-height:48px;max-height:120px;overflow:auto;border-radius:24px}
+.cf-send{flex:none;width:48px;height:48px;border-radius:50%;border:0;display:grid;place-items:center;color:#111;background:var(--ink);cursor:pointer;transition:opacity .2s,transform .2s var(--ease)}
+.cf-send:disabled{opacity:.28;cursor:default}.cf-send:active:not(:disabled){transform:scale(.92)}.cf-send .i{width:22px;height:22px}
+.cms{display:flex;flex-direction:column;gap:2px;min-height:60px}
+.cm{display:flex;gap:12px;padding:14px 2px;border-bottom:.5px solid var(--hair)}.cm:last-child{border-bottom:0}
+.cm .avatar{--sz:34px;flex:none}.cm-b{flex:1;min-width:0}
+.cm-h{display:flex;align-items:baseline;gap:8px;font-size:14px}.cm-h b{font-weight:600}.cm-h small,.cm-h time{color:var(--ink-3);font-size:12.5px}.cm-h time{margin-inline-start:auto}
+.cm p{margin:3px 0 0;font-size:15.5px;line-height:1.45;color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
+.cm-x{border:0;background:none;color:var(--ink-3);padding:0 2px;cursor:pointer;line-height:0}.cm-x .i{width:15px;height:15px}

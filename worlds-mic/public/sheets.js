@@ -45,12 +45,35 @@ export function openLine() {
 }
 
 export function openQuestion() {
-  const sh = sheet('שאלת היום');
-  const q = S.snap.question;
-  sh.body.innerHTML = `<div class="qbig">${esc(q.text)}</div>
-    <div class="muted c">${q.answered ? `${q.answered} כבר ענו בשידור.` : 'עוד לא ענו. אפשר להיות הראשונים.'}</div>
-    <button class="btn block" id="ans">${I.mic}<span>להשיב בהקלטה</span></button>`;
+  const sh = sheet('שאלת היום'); const q0 = S.snap.question; let items = []; let seen = -1; let busy = false;
+  const timeAgo = (ms) => { const d = Math.max(0, serverNow() - ms); if (d < 60000) return 'עכשיו'; if (d < 3600000) return `לפני ${Math.round(d / 60000)} דק׳`; if (d < 86400000) return `לפני ${Math.round(d / 3600000)} שע׳`; return 'אתמול'; };
+  const need = () => !S.snap.me?.hasProfile;
+  const list = () => items.length ? items.map((c) => `<div class="cm ${c.mine ? 'mine' : ''}">${avatarHtml(c.user, 'xs')}<div class="cm-b"><div class="cm-h"><b>${esc(c.user.name)}</b>${c.user.city ? `<small>${esc(c.user.city)}</small>` : ''}<time>${timeAgo(c.at)}</time>${c.mine ? `<button class="cm-x" data-del="${c.id}" aria-label="מחיקה">${I.close}</button>` : ''}</div><p>${esc(c.text)}</p></div></div>`).join('') : '<div class="empty-row"><b>עוד אין תגובות</b><span>היו הראשונים להגיב.</span></div>';
+  sh.body.innerHTML = `<div class="qbig">${esc(q0.text)}</div>
+    <form class="composer" id="cf" autocomplete="off">${need() ? '<input type="text" id="cname" maxlength="30" placeholder="איך לקרוא לכם?" aria-label="שם">' : ''}<div class="cf-row"><textarea id="ctext" rows="1" maxlength="280" placeholder="כתבו תגובה…" aria-label="תגובה"></textarea><button class="cf-send" id="csend" type="submit" aria-label="שליחה" disabled>${I.send}</button></div><div class="err" id="cerr" hidden role="alert"></div></form>
+    <div class="cms" id="cms" aria-live="polite"></div>
+    <button class="btn ghost block" id="ans">${I.mic}<span>או להשיב בהקלטה</span></button>`;
+  const box = $('#cms', sh.body); const ta = $('#ctext', sh.body); const send = $('#csend', sh.body); const err = $('#cerr', sh.body);
+  const paint = () => { box.innerHTML = list(); };
+  const load = async () => { const r = await api('/api/question/comments'); if (r.ok) { items = r.items; seen = S.snap.question.comments; paint(); } };
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; send.disabled = busy || ta.value.trim().length < 2; };
+  ta.addEventListener('input', grow); ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#cf', sh.body).requestSubmit(); } });
+  $('#cf', sh.body).onsubmit = async (e) => {
+    e.preventDefault(); const text = ta.value.trim(); if (text.length < 2 || busy) return; busy = true; err.hidden = true; send.disabled = true;
+    if (need()) {
+      const name = ($('#cname', sh.body)?.value || '').trim(); if (name.length < 2) { busy = false; err.hidden = false; err.textContent = 'איך לקרוא לכם? הוסיפו שם או כינוי.'; $('#cname', sh.body)?.focus(); return; }
+      const pr = await api('/api/me', { method: 'PUT', body: { name, city: '', bio: '', emoji: 'a0' + (1 + Math.floor(Math.random() * 9)) } });
+      if (!pr.ok) { busy = false; err.hidden = false; err.textContent = pr.message || 'לא הצלחנו לשמור את השם'; return; }
+      S.snap.me = { ...S.snap.me, ...pr.state, hasProfile: true }; $('#cname', sh.body)?.remove();
+    }
+    const r = await api('/api/question/comments', { method: 'POST', body: { text } }); busy = false;
+    if (!r.ok) { err.hidden = false; err.textContent = r.message || 'לא הצלחנו לשלוח'; grow(); return; }
+    haptic(10); ta.value = ''; grow(); await load();
+  };
+  box.addEventListener('click', async (e) => { const b = e.target.closest('[data-del]'); if (!b) return; await api('/api/question/comments/' + b.dataset.del, { method: 'DELETE' }); load(); });
   $('#ans', sh.body).onclick = () => { sh.close(); openBooth({ daily: true }); };
+  on('state', () => { if (sh.el.isConnected && S.snap.question.comments !== seen) load(); });
+  load(); setTimeout(() => ta.focus({ preventScroll: true }), 350);
 }
 
 const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
@@ -96,9 +119,9 @@ export function openResult(r) {
 // the first thing a newcomer sees: what this place is, in three lines
 export function openIntro({ first = false } = {}) {
   if (document.querySelector('.intro')) return;
-  const el = document.createElement('div'); el.className = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'מה זה המיקרופון של העולם');
+  const el = document.createElement('div'); el.className = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'מה זה קול');
   el.innerHTML = `<img class="intro-art" alt="" src="/art/ribbons.webp"><i class="bloom"></i><button class="booth-x" aria-label="סגירה">${I.close}</button><div class="booth-in">
-    <div class="big-mark">${I.mark}</div>
+    <div class="intro-brand"><span class="big-mark">${I.mark}</span><b>קול</b></div>
     <h2 class="booth-h">מיקרופון אחד.<br><span>כל העולם מקשיב.</span></h2>
     <div class="feats">
       <div class="feat"><span class="ico">${I.mic}</span><div><b>מקליטים עד דקה</b><span>ברכה, סיפור, שאלה או שיר. מה שבא לכם.</span></div></div>

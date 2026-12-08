@@ -48,6 +48,8 @@ CREATE TABLE IF NOT EXISTS listens (slot_idx INTEGER, user_id TEXT, first_ms INT
 CREATE TABLE IF NOT EXISTS follows (follower_id TEXT, speaker_id TEXT, created_ms INTEGER, slot_idx INTEGER, PRIMARY KEY (follower_id, speaker_id));
 CREATE TABLE IF NOT EXISTS topic_subs (user_id TEXT, topic TEXT, PRIMARY KEY (user_id, topic));
 CREATE TABLE IF NOT EXISTS question_subs (user_id TEXT, question_id TEXT, notified INTEGER DEFAULT 0, PRIMARY KEY (user_id, question_id));
+CREATE TABLE IF NOT EXISTS question_comments (id INTEGER PRIMARY KEY AUTOINCREMENT, question_id TEXT NOT NULL, user_id TEXT NOT NULL, text TEXT NOT NULL, created_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_qc ON question_comments(question_id, id);
 CREATE TABLE IF NOT EXISTS daily_questions (id TEXT PRIMARY KEY, day TEXT UNIQUE, text TEXT NOT NULL, source TEXT, created_ms INTEGER);
 CREATE TABLE IF NOT EXISTS reports (
   id INTEGER PRIMARY KEY AUTOINCREMENT, slot_idx INTEGER, user_id TEXT, reason TEXT, created_ms INTEGER, status TEXT DEFAULT 'open'

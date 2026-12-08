@@ -126,6 +126,9 @@ export async function createApp(overrides = {}, deps = {}) {
     if (path === '/api/rate' && m === 'POST') return out(engine.rate(u.id, Number(body.slotIdx), body.stars));
     if (path === '/api/follow' && m === 'POST') return out(engine.follow(u.id, body.speakerId, body.on !== false, Number.isFinite(Number(body.slotIdx)) ? Number(body.slotIdx) : null));
     if (path === '/api/topics' && m === 'PUT') return out(engine.setTopics(u.id, body.topics));
+    if (path === '/api/question/comments' && m === 'GET') return out(engine.questionComments(u.id));
+    if (path === '/api/question/comments' && m === 'POST') { if (limited(u.id, 'qc', 6, 60000)) return json(res, 429, { ok: false, message: 'לאט יותר 🙂' }); return out(await engine.addQuestionComment(u.id, body.text)); }
+    const qcM = path.match(/^\/api\/question\/comments\/(\d+)$/); if (qcM && m === 'DELETE') return out(engine.deleteQuestionComment(u.id, qcM[1]));
     if (path === '/api/question/subscribe' && m === 'POST') return out(engine.toggleQuestionSub(u.id, body.on !== false));
     if (path === '/api/report' && m === 'POST') return out(engine.report(u.id, Number(body.slotIdx), body.reason));
     return json(res, 404, { ok: false, message: 'לא נמצא' });

@@ -98,7 +98,7 @@ function updateStage(snap) {
   if (k === shown.key) { shown.snap = snap; setNum($('#ears-n'), n.listeners); renderReacts(n); return; }
   if (!shown.key) { shown = { key: k, idx: n.idx, snap }; fillStage(n); orb.hue = orb.hueT; orb.sat = orb.satT; return; }
   const prev = shown.snap?.now; stage.classList.add('handoff'); clearTimeout(handoffT);
-  handoffT = setTimeout(() => { const cur = S.snap; shown = { key: stageKey(cur.now), idx: cur.now.idx, snap: cur }; fillStage(cur.now); stage.classList.remove('handoff'); document.title = cur.now.status === 'live' ? `${cur.now.speaker.name} · המיקרופון של העולם` : 'המיקרופון של העולם'; goLive(cur.now); }, reduce ? 0 : 320);
+  handoffT = setTimeout(() => { const cur = S.snap; shown = { key: stageKey(cur.now), idx: cur.now.idx, snap: cur }; fillStage(cur.now); stage.classList.remove('handoff'); document.title = cur.now.status === 'live' ? `${cur.now.speaker.name} · קול` : 'קול'; goLive(cur.now); }, reduce ? 0 : 320);
 }
 
 // ======== reactions ========
@@ -116,8 +116,8 @@ function renderReacts(n) {
   lastCnt.idx = idx;
 }
 async function share() {
-  const n = shown.snap?.now || S.snap.now; const url = location.origin + '/?slot=' + n.idx; const text = n.status === 'live' ? `${n.speaker.name}: “${n.recording.title}” · בשידור חי עכשיו במיקרופון של העולם` : 'המיקרופון של העולם: מיקרופון אחד, כל העולם מקשיב'; haptic(8);
-  try { if (navigator.share) { await navigator.share({ title: 'המיקרופון של העולם', text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  const n = shown.snap?.now || S.snap.now; const url = location.origin + '/?slot=' + n.idx; const text = n.status === 'live' ? `${n.speaker.name}: “${n.recording.title}” · בשידור חי עכשיו ב״קול״` : 'קול: מיקרופון אחד, כל העולם מקשיב'; haptic(8);
+  try { if (navigator.share) { await navigator.share({ title: 'קול', text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(url); toast('הקישור הועתק', { kind: 'good', ms: 1800 }); } catch { toast(esc(url), { ms: 5000 }); }
 }
 $('#reacts').addEventListener('click', async (e) => {

@@ -268,3 +268,22 @@ test('queue-only mode: real people go before demo voices, whenever they arrive',
   const R = await env.speaker('אמיתי'); env.clock.t += 5000;
   assert.equal(engine.queueInfo(R.id).position, 1); assert.equal(engine.queueInfo(D.id).position, 2);
 });
+
+test('question of the day: people with a name can comment; empty, long, abusive and repeated comments are refused; only the author can delete', async () => {
+  const env = make(); const { engine } = env;
+  const a = engine.createUser().id, b = engine.createUser().id;
+  assert.equal((await engine.addQuestionComment(a, 'שלום לכולם')).code, 'need_profile');
+  engine.setProfile(a, { name: 'דנה', city: 'חיפה' }); engine.setProfile(b, { name: 'רון', city: '' });
+  assert.equal((await engine.addQuestionComment(a, ' ')).code, 'too_short');
+  assert.equal((await engine.addQuestionComment(a, 'x'.repeat(281))).code, 'too_long');
+  assert.equal((await engine.addQuestionComment(a, 'I am going to kill you')).code, 'unsafe');
+  assert.equal((await engine.addQuestionComment(a, 'תשובה יפה ומעניינת')).ok, true);
+  assert.equal((await engine.addQuestionComment(a, 'תשובה יפה ומעניינת')).code, 'duplicate');
+  assert.equal((await engine.addQuestionComment(b, 'גם אני חושב ככה')).ok, true);
+  const list = engine.questionComments(b).items;
+  assert.deepEqual(list.map((c) => [c.user.name, c.mine]), [['רון', true], ['דנה', false]]);   // newest first
+  assert.equal(engine.snapshot(b).question.comments, 2);
+  assert.equal(engine.deleteQuestionComment(b, list[1].id).ok, false);                           // not yours
+  assert.equal(engine.deleteQuestionComment(b, list[0].id).ok, true);
+  assert.equal(engine.snapshot(b).question.comments, 1);
+});

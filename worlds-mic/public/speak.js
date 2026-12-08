@@ -153,7 +153,7 @@ export function openBooth({ daily = false, view = null } = {}) {
     $('#more', box)?.addEventListener('click', () => { flow.recId = null; flow.title = ''; go('rec'); });
     $('#leave', box)?.addEventListener('click', async () => { await api('/api/queue', { method: 'DELETE' }); toast('יצאתם מהתור<span class="sub">ההקלטה נשמרה</span>', { ms: 2200 }); });
     $('#notify', box)?.addEventListener('click', () => window.__settings?.());
-    $('#share', box)?.addEventListener('click', async () => { const data = { title: 'המיקרופון של העולם', text: 'מיקרופון אחד, כל העולם מקשיב. אני בתור לדבר. בואו להקשיב!', url: location.origin }; try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(location.origin); toast('הקישור הועתק', { kind: 'good', ms: 1800 }); } catch { toast(esc(location.origin)); } });
+    $('#share', box)?.addEventListener('click', async () => { const data = { title: 'קול', text: 'מיקרופון אחד, כל העולם מקשיב. אני בתור לדבר. בואו להקשיב!', url: location.origin }; try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(location.origin); toast('הקישור הועתק', { kind: 'good', ms: 1800 }); } catch { toast(esc(location.origin)); } });
   }
   go(view === 'status' ? 'status' : 'rec');
 }
