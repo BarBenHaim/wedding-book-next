@@ -124,7 +124,7 @@ describe('what the add-on answer cannot settle goes to a person', () => {
 
     // Someone who wants them is told so plainly, not that a "question" is being checked.
     it.each([
-        ['כן', offered], ['כן, בבקשה', offered], ['אשמח', offered],
+        ['כן', offered], ['כן, בבקשה', offered], ['תוסיפו אותם', offered],
         ['אנחנו רוצים גם מעמדים', lead => lead], ['תוסיפו לי מעמדים', lead => lead],
     ])('«%s» is passed on to add them', (said, chat) => {
         const { decision, result } = turn(said, chat(running('bar_mitzvah')))
@@ -135,9 +135,42 @@ describe('what the add-on answer cannot settle goes to a person', () => {
         expect(result.image).toBeNull()
     })
 
+    // An "ok" is not an order: it would pause the chat and ask the owner to charge 300.
+    it.each(['סבבה', 'סבבה תודה', 'בטח', 'תודה', 'כן הבנתי', 'כן תודה', 'אשמח לדוגמה', 'רוצה לראות דוגמה'])('«%s» after the add-on is not an order', said => {
+        expect(turn(said, offered(running('bar_mitzvah'))).decision.nextBestAction).not.toBe('handoff_stands')
+    })
+
+    // The first reply also carries the free link, so a bare "yes" there is about the book.
+    it('a «כן» after a first reply with the free link is not an order', () => {
+        const first = turn('יש מעמדים?', fresh(null)).result
+        const lead = { isNew: false, stage: 'engaged', turns: [{ role: 'user', text: 'יש מעמדים?' }, { role: 'assistant', text: first.messages[0] }] }
+        expect(turn('כן', lead).decision.nextBestAction).not.toBe('handoff_stands')
+    })
+
+    // A birthday is written from home through a link, so the bot does not sell it table stands.
+    it('a birthday lead who asks', () => {
+        expect(turn('יש מעמדים?', running('birthday')).decision.nextBestAction).toBe('handoff_question')
+    })
+
     // The same word is also "the occasion", and "we do not need them" asks nothing.
     it.each(['זה מעמד מרגש מאוד', 'הספר יהיה גם ממעמד הנחת תפילין?', 'לא צריך מעמדים'])('but not «%s»', said => {
         expect(turn(said, running('bar_mitzvah')).decision.nextBestAction).not.toMatch(/handoff_question|handoff_stands|answer_stands/)
+    })
+})
+
+describe('the total with the add-on', () => {
+    const after = () => {
+        const first = turn('יש מעמדים?', running('bar_mitzvah')).result
+        return { ...running('bar_mitzvah'), turns: [...running('bar_mitzvah').turns, { role: 'assistant', text: first.messages[0] }] }
+    }
+    it.each(['כמה יוצא סה״כ?', 'כמה זה עולה ביחד?', 'אז 990 ביחד?'])('«%s»', asked => {
+        const { result } = turn(asked, after(), '690 ₪')
+        expect(result.messages.join('\n')).toBe('ביחד 990 ₪: 690 ₪ לספר ו-300 ₪ ל-12 מעמדים שולחניים.\nכדי להוסיף אותם, כתבו לי.')
+        expect(result.handoff).toBe(false)
+    })
+
+    it('«כמה עולה הכל ביחד עם המעמדים?» with nothing said before', () => {
+        expect(turn('כמה עולה הכל ביחד עם המעמדים?', running('wedding')).result.messages[0]).toContain('ביחד 990 ₪')
     })
 })
 

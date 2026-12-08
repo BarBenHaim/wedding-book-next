@@ -64,13 +64,20 @@ const STANDS_QUESTION = /מעמדים|מעמד\s+(?:\S+\s+)?ל(?:ה)?(?:שלט|�
 const STANDS_DECLINED = /(?:לא|בלי)\s+(?:(?:צריך|צריכה|צריכים|רוצה|רוצים|מעוניינת|מעוניין|מעוניינים)\s+)?(?:את\s+)?ה?מעמד/
 const STANDS_DETAIL = /מתי|מגיע|משלוח|נרא|תמונ|גודל|חומר|קיבל/
 const STANDS_ASK = /כמה|(?<![א-ת])[והש]?עול(?:ה|ים|ות)(?![א-ת])|מחיר|עלות|(?<![א-ת])(?:יש|מה)(?![א-ת])|אילו|איזה|מדובר|כלול|כולל|אפשר/
-const STANDS_YES = /^(?:כן|בטח|אשמח|נשמח|רוצה|רוצים|מעוניינים|מעוניינת|תוסיפו|תוסיף|יאללה|סבבה)(?![א-ת])/
-const STANDS_OFFERED = /מעמדים שולחניים, בתוספת/
+// The whole message, or it is not an order: "סבבה", "כן הבנתי" and "רוצה לראות דוגמה" are not.
+const STANDS_YES = /^(?:כן(?:[\s,]+(?:בבקשה|תוסיפו|תוסיף))?|(?:כן[\s,]+)?(?:תוסיפו|תוסיף|נוסיף|(?:(?:אני|אנחנו)\s+)?(?:רוצה|רוצים|מעוניינים|מעוניינת))(?:\s+(?:להוסיף|אותם|גם|את\s+זה))*)[\s!.]*$/
+// Only the reply that ends this way offers to add them; a first reply carries the free link instead.
+const STANDS_OFFERED = /כדי להוסיף אותם, כתבו לי/
+const STANDS_TOTAL = /ביחד|סה["״']?כ|בסך\s+הכ|סך\s+הכל/
 const STANDS_PROMISED = /מעמדים\s+מוכנים|כולל(?:ת)?[^.!?\n]{0,30}מעמד|עם\s+מעמדים/
 const STANDS_WANT = /רוצה|רוצים|מעוניינ|תוסיפ|תוסיף|אקח|ניקח|נקח|מזמינ/
 function standsIntent(value, lead) {
-    if (STANDS_OFFERED.test(lastAssistantText(lead)) && STANDS_YES.test(value) && !value.includes('?')) return 'stands_add'
+    const offered = STANDS_OFFERED.test(lastAssistantText(lead))
+    if (offered && STANDS_YES.test(value)) return 'stands_add'
+    if (offered && STANDS_TOTAL.test(value)) return 'stands_question'
     if (!STANDS_QUESTION.test(value) || STANDS_DECLINED.test(value)) return null
+    // A birthday is written from home through a link: a person decides about table stands there.
+    if (recordedEvent(lead?.eventType, eventTypeOf(value)) === 'birthday') return 'needs_verified_answer'
     if (assistantTexts(lead).some(text => STANDS_PROMISED.test(text)) || STANDS_DETAIL.test(value)) return 'needs_verified_answer'
     if (!STANDS_ASK.test(value)) return STANDS_WANT.test(value) ? 'stands_add' : 'needs_verified_answer'
     return 'stands_question'
@@ -742,6 +749,9 @@ const FREE_TERMS = 'מתחילים בחינם, בלי כרטיס אשראי, ו�
 
 function standsMessage({ parsed, lead, incomingText }) {
     const line = `יש ${STANDS.name}, בתוספת ${STANDS.price} ₪ על מחיר הספר (${price('printed')} ₪).`
+    if (STANDS_TOTAL.test(normalizedText(incomingText))) {
+        return `ביחד ${price('printed') + STANDS.price} ₪: ${price('printed')} ₪ לספר ו-${STANDS.price} ₪ ל-${STANDS.name}.\nכדי להוסיף אותם, כתבו לי.`
+    }
     // A first message about them still gets the free book.
     if (lead?.isNew === true && startsFree(soldFor({ parsed, lead, incomingText }))) return `היי 😊 ${line}\n${freeStartDoor()}`
     return `${line}\nכדי להוסיף אותם, כתבו לי.`

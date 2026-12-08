@@ -18,7 +18,8 @@ what is sold. `startsFree` covers every event but a brit, which `/start` does no
 Stands are no longer part of an order. They are a paid add-on (`STANDS`: 12 table
 stands, 300), said only to whoever asks (`answer_stands`); wanting them goes to a person
 (`handoff_stands`), and so does anything else about them, including a lead who was told
-they are included. `withoutStandsClaim` drops a model sentence that promises them. A free
+they are included, and a birthday. Only a whole-message "yes / add them" after the add-on
+line counts as an order. `withoutStandsClaim` drops a model sentence that promises them. A free
 book is quoted without a deposit: pay when it is ready. A shop order still charges
 90 + 600, and the payment-link reply says so. The shop site and the terms page were not
 changed, and the checkout has no stands add-on that this code knows of.
