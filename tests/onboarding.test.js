@@ -8,7 +8,14 @@ import {
     FREE_EVENT_LIMIT,
     MAX_EVENTS_PER_USER,
     isFreePlan,
+    throwawayPassword,
+    PRINT_PRICE,
+    printRequestLink,
+    isPrintRequest,
 } from '../src/lib/onboarding'
+import { PACKAGES } from '../src/lib/salesAgent/catalog'
+import { autoBookDesign } from '../src/lib/autoDesign'
+import { signatureDesign } from '../src/lib/guestSignature'
 
 describe('cleanName', () => {
     it('trims, collapses whitespace, strips control chars, caps length', () => {
@@ -94,6 +101,51 @@ describe('buildWeddingDoc', () => {
         expect(doc.brideName).toBeUndefined()
         const noAge = buildWeddingDoc(validateNewEvent({ eventType: 'bar_mitzvah', celebrantName: 'נועם' }).value, {})
         expect('age' in noAge).toBe(false)
+    })
+})
+
+describe('a free book is born looking finished', () => {
+    // The start page no longer asks for a design, so the book gets the same look a paid one does.
+    it.each(PUBLIC_EVENT_TYPES)('%s: dressed pages, the house guest page, whole photos', eventType => {
+        const doc = buildWeddingDoc({ eventType, celebrantName: 'נועם', brideName: 'א', groomName: 'ב', themeColor: 'gold' }, { uid: 'u' })
+        expect(doc.bookDesign).toEqual(autoBookDesign(eventType))
+        expect(doc.guestDesign).toEqual(signatureDesign(eventType))
+        expect(doc.noPhotoCrop).toBe(true)
+        expect(doc.coverDesign).toBeUndefined() // the finished default cover stays
+        expect(doc.designVariant).toBeUndefined() // the straight-into-the-book guest page is still untried
+    })
+})
+
+describe('throwawayPassword', () => {
+    // Nobody types or sees it: signing in later is by the e-mailed link.
+    it('is long, different every time, and accepted by Firebase', () => {
+        const many = new Set(Array.from({ length: 50 }, () => throwawayPassword()))
+        expect(many.size).toBe(50)
+        for (const p of many) expect(p).toMatch(/^[A-Za-z0-9_-]{32,}$/)
+    })
+})
+
+describe('the price a free book is offered in print', () => {
+    // The owner, 8.12.2026: the book is free, the printed one is what is sold.
+    it('is the price the bot quotes', () => {
+        expect(PRINT_PRICE).toBe(690)
+        expect(PRINT_PRICE).toBe(PACKAGES.find(p => p.id === 'printed').price)
+    })
+})
+
+describe('asking to print a book that was opened on the site', () => {
+    it('opens WhatsApp to the business with a line the bot knows, naming the book', () => {
+        const url = new URL(printRequestLink('רות'))
+        expect(url.origin + url.pathname).toBe('https://wa.me/972515350253')
+        const text = url.searchParams.get('text')
+        expect(text).toContain('הספר של רות')
+        expect(isPrintRequest(text)).toBe(true)
+    })
+
+    it('does not mistake an ordinary first message for it', () => {
+        expect(isPrintRequest('היי אשמח לשמוע פרטים נוספים על ספר הברכות בשביל')).toBe(false)
+        expect(isPrintRequest('אפשר להדפיס ספר?')).toBe(false)
+        expect(isPrintRequest(undefined)).toBe(false)
     })
 })
 

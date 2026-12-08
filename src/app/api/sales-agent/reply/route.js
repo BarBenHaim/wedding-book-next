@@ -71,6 +71,7 @@ import { normalizeProviderError, INBOUND_ROUTE_DEADLINE_MS, INBOUND_HEARTBEAT_BU
 import { decideInboundAge } from '@/lib/salesAgent/transportPolicy'
 import { buildDeterministicSalesReply, decideSalesTurn, enforceSalesReply, liftInlineImageMarkers } from '@/lib/salesAgent/decisionPolicy'
 import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
+import { isPrintRequest, PRINT_PRICE } from '@/lib/onboarding'
 import { buildOpeningOnlyPlan } from '@/lib/salesAgent/openingOnly'
 import { prepareOpeningRuntime, openingNoteFor } from '@/lib/salesAgent/openingRuntime'
 import { prepareBirthdayRuntime } from '@/lib/salesAgent/birthdayExperiment'
@@ -105,6 +106,7 @@ const AI_OUTAGE_REASON = 'תקלה בשירות ה-AI'
 // answer already helps with the question they most often have (where is my link / how do
 // I get in), and the message still goes to a person.
 const CUSTOMER_REPLY = `היי! אם אתם מחפשים את הקישור לספר או את הכניסה לאזור האישי: https://app.weddingtales.co.il/login (כותבים את המייל ומקבלים קישור כניסה). את ההודעה עצמה העברתי ל${BUSINESS.ownerName || 'צוות'}, נחזור אליך בקרוב 🙏`
+const PRINT_REQUEST_REPLY = `מעולה! הספר המודפס, בכריכה קשה עד הבית, עולה ${PRINT_PRICE} ₪. נחזור אליך כאן עם קישור לתשלום 🙏`
 
 // The owner's own WhatsApp number, in 972… form. When set, messages
 // arriving FROM it are treated as commands rather than as a customer,
@@ -688,14 +690,18 @@ export async function POST(req) {
     // document, so 48 hours later they looked like an ordinary lead and
     // were sold to.
     let customer = null
+    // A third way: "print my book" from the start page. A person answers it with a payment link.
+    const wantsPrint = isPrintRequest(text)
     if (lead.stage === 'closed_won') {
         customer = { weddingId: lead.weddingId || null, ownerName: lead.name || null }
+    } else if (wantsPrint) {
+        customer = { weddingId: null, ownerName: lead.name || null }
     } else if (!testing) {
         customer = await findCustomerByPhone(phone)
     }
     if (customer) {
         try {
-            await setHuman(phone, true, 'לקוח קיים כתב')
+            await setHuman(phone, true, wantsPrint ? 'בקשה להדפסה מספר שנפתח באתר' : 'לקוח קיים כתב')
         } catch {
             console.error('[sales-agent] customer mute failed')
         }
@@ -716,13 +722,14 @@ export async function POST(req) {
                 }),
             })
         }
+        const answer = wantsPrint ? PRINT_REQUEST_REPLY : CUSTOMER_REPLY
         return complete({
             ok: true,
-            send: [CUSTOMER_REPLY],
-            sendText: CUSTOMER_REPLY,
+            send: [answer],
+            sendText: answer,
             handoff: true,
             customer: true,
-            notifyOwner: ownerPing(phone, 'לקוח קיים כתב — הבוט לא מכר לו, השיחה שלך', {
+            notifyOwner: ownerPing(phone, wantsPrint ? 'בקשה להדפסת ספר מהאתר — לשלוח קישור לתשלום' : 'לקוח קיים כתב — הבוט לא מכר לו, השיחה שלך', {
                 name: customer.ownerName || lead.name,
                 stage: lead.stage,
                 lastText: text,

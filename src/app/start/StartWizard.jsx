@@ -1,27 +1,17 @@
 'use client'
 
-// StartWizard v2 — the self-serve "open your blessing book" experience,
-// designed to feel like a gift being unwrapped rather than a form.
+// The self-serve "open your blessing book" page: two screens.
 //
-//   • Real portfolio covers fan out on the opening screen — proof, not
-//     promises. (Same images the landing page uses.)
-//   • The accent color of the WHOLE wizard follows the chosen event
-//     type (wedding gold, bar mitzvah blue, bat mitzvah rose, birthday
-//     coral) via CSS variables — buttons, rings, dots, frames.
-//   • A live 3D book builds itself as you type; presets re-skin it.
-//   • Micro-interactions everywhere: staggered card entrances, shine
-//     sweeps on CTAs, popping selection badges, skeleton shimmer while
-//     presets load, a gentle shake on errors, confetti on success.
-//   • Success screen leads with SHARING (WhatsApp + link) — never with
-//     an upsell; the packages get one quiet line at the bottom.
-//   • The server seeds a welcome blessing, so the book is born with a
-//     first page — "הברכה הראשונה כבר בפנים".
+//   1. Which event.
+//   2. Names, an optional cover photo and an e-mail. No password on the web: the account gets
+//      one nobody sees (lib/onboarding.throwawayPassword), the person stays signed in here and
+//      comes back through the e-mailed link (/api/auth/enter-link). An address that already has
+//      an account is never signed in on its say-so; it gets that link.
 //
-// Logic is unchanged from v1: auth (signup/login/already-in), session
-// cookie via /api/login, create-event API, postMessage to the mobile
-// app's WebView on completion.
+// Inside the mobile app's WebView the password stays, because the native sign-in needs it.
+// The book is dressed by the server side (lib/onboarding.buildWeddingDoc), so no design step.
+// After it opens, the first thing offered is writing the first blessing.
 
-import { nameFontPercent } from '@/lib/fontFit'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -38,8 +28,8 @@ import {
 import { auth, db } from '@/lib/firebaseClient'
 import { setExpiryWeek } from '@/lib/sessionExpiry'
 import { collection, getDocs, query, where } from 'firebase/firestore'
-import { listPresets, resolvePreset } from '@/lib/studioPresets'
-import { PUBLIC_EVENT_TYPES, EVENT_TYPE_META, validateNewEvent, eventDisplayTitle } from '@/lib/onboarding'
+import { PUBLIC_EVENT_TYPES, EVENT_TYPE_META, validateNewEvent, eventDisplayTitle, throwawayPassword, PRINT_PRICE, printRequestLink } from '@/lib/onboarding'
+import { logEvent } from '@/lib/logEvent'
 import { frankRuhl } from '@/app/fonts'
 import { EVENT_PNG_ICON } from './EventTypeIcons'
 import { bakeCoverPhoto } from '@/lib/coverPhotoBake'
@@ -47,9 +37,8 @@ import { jerusalemSerif } from '@/app/admin/ui/font'
 import './start-hall.css'
 
 const AUTO_THEME = { wedding: 'gold', birthday: 'pink', bar_mitzvah: 'blue', bat_mitzvah: 'blue' }
-const STEP_LABELS = ['סוג האירוע', 'הפרטים', 'העיצוב', 'יוצאים לדרך']
+const STEP_LABELS = ['סוג האירוע', 'פותחים']
 const DEFAULT_COVER = { backgroundColor: '#f7f1e3', texture: '/textures/tex9.png' }
-const WA = 'https://wa.link/0sesxc'
 // Paste a Grow/Meshulam/PayPlus payment-page URL to turn the upsell
 // into self-serve checkout; empty = WhatsApp conversation.
 const PAY_LINK_BASIS = ''
@@ -88,113 +77,15 @@ function weddingTitle(w) {
 }
 
 // ── Live book preview ────────────────────────────────────────────────
-function BookPreview({ data, presetValues, mode = 'cover' }) {
-    const v = presetValues || DEFAULT_COVER
+function BookPreview({ data }) {
+    const v = DEFAULT_COVER
     const title = eventDisplayTitle(data)
     const meta = data.eventType ? EVENT_TYPE_META[data.eventType] : null
     const titleFont = v.nameFontClass || v.fontClass || frankRuhl.className
 
-    // Interior page — a 1:1 replica of the studio's CLASSIC page
-    // template: guest name on top, the 4:3-locked photo (preset width,
-    // radius, margins), then the blessing text — square page with the
-    // preset's background, texture, frame and fonts. Sizes follow the
-    // template's percent system with small legibility floors.
-    if (mode === 'page') {
-        const PAGE = 290
-        const pct = x => (PAGE * (Number(x) || 0)) / 100
-        const imgW = PAGE * ((Number(v.imageStyle?.width) || 80) / 100)
-        const imgH = imgW * 0.75 // the book's 4:3 photo lock
-        const textSize = pct(v.fontSizePercent ?? 3)
-        const nameSize = pct(nameFontPercent(v))
-        const bodyFont = v.fontClass || frankRuhl.className
-        return (
-            <div className='pp'>
-                <div
-                    className='ppPage'
-                    key={(v.__id || 'default') + '-page'}
-                    style={{
-                        backgroundColor: v.backgroundColor || '#fffdf6',
-                        backgroundImage: v.texture ? `url(${v.texture})` : 'none',
-                        backgroundRepeat: 'repeat',
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center',
-                        borderRadius: pct(v.borderRadius || 0),
-                        padding: pct(v.pagePadding ?? 4),
-                    }}
-                >
-                    {v.frame ? <img src={v.frame} alt='' className='ppFrameImg' /> : null}
-                    <div
-                        className={`ppName ${v.nameFontClass || bodyFont}`}
-                        style={{
-                            fontSize: nameSize,
-                            fontWeight: v.nameFontWeight ?? v.fontWeight,
-                            color: v.nameColor ?? v.fontColor ?? '#3a2d1a',
-                            marginTop: pct(v.nameMarginTop ?? 1),
-                            marginBottom: pct(v.nameMarginBottom ?? 1),
-                            maxWidth: '60%',
-                        }}
-                    >
-                        משפחת לוי
-                    </div>
-                    <img
-                        src='/start-assets/sample-page.webp'
-                        alt=''
-                        className='ppPhoto'
-                        style={{
-                            width: imgW,
-                            height: imgH,
-                            borderRadius: v.imageStyle?.borderRadius ?? '12px',
-                            marginTop: pct(v.imageMarginTop ?? 2),
-                            marginBottom: pct(v.imageMarginBottom ?? 2),
-                        }}
-                    />
-                    <div className='ppTextWrap' style={{ maxWidth: `${v.textMaxWidth ?? 85}%`, marginTop: pct(v.textMarginTop ?? 0) }}>
-                        <p
-                            className={bodyFont}
-                            style={{
-                                fontSize: textSize,
-                                fontWeight: v.fontWeight,
-                                color: v.fontColor ?? '#3a2d1a',
-                                lineHeight: v.textLineHeight ?? 1.5,
-                            }}
-                        >
-                            מזל טוב! מאחלים לכם חיים של אושר, צחוק ואהבה. היה ערב בלתי נשכח 💛
-                        </p>
-                    </div>
-                    <div className='ppShine' />
-                </div>
-                <div className='ppShadow' />
-                <style jsx>{`
-                    .pp { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-                    .ppPage {
-                        position: relative; width: 290px; aspect-ratio: 1 / 1; overflow: hidden;
-                        box-sizing: border-box; text-align: center;
-                        display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-                        box-shadow: 0 24px 48px -18px rgba(48, 34, 12, 0.45), 0 4px 14px rgba(48, 34, 12, 0.16);
-                        animation: ppFloat 5.5s ease-in-out infinite, ppIn 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-                    }
-                    .ppFrameImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; z-index: 10; }
-                    .ppName { position: relative; z-index: 5; opacity: 0.85; max-width: 60%; word-wrap: break-word; }
-                    .ppPhoto { position: relative; z-index: 5; object-fit: cover; display: block; }
-                    .ppTextWrap { position: relative; z-index: 5; }
-                    .ppTextWrap p { margin: 0; white-space: pre-line; word-wrap: break-word; }
-                    .ppShine {
-                        position: absolute; inset: 0; pointer-events: none; z-index: 12;
-                        background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.35) 46%, transparent 60%);
-                        transform: translateX(-120%); animation: ppSweep 0.9s ease 0.15s forwards;
-                    }
-                    .ppShadow { width: 220px; height: 16px; border-radius: 50%; background: radial-gradient(closest-side, rgba(48, 34, 12, 0.22), transparent); }
-                    @keyframes ppFloat { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
-                    @keyframes ppIn { from { opacity: 0; scale: 0.94; } to { opacity: 1; scale: 1; } }
-                    @keyframes ppSweep { to { transform: translateX(120%); } }
-                `}</style>
-            </div>
-        )
-    }
-
     return (
         <div className='bp'>
-            <div className='bpBook' key={v.__id || 'default'}>
+            <div className='bpBook'>
                 <div className='bpCover' style={{ background: v.backgroundColor || '#f7f1e3' }}>
                     {v.texture ? <img src={v.texture} alt='' className='bpTex' /> : null}
                     {data.coverPhoto ? <img src={data.coverPhoto} alt='' className='bpPhoto' /> : null}
@@ -346,8 +237,6 @@ export default function StartWizard() {
         eventType: null, brideName: '', groomName: '', celebrantName: '', age: '', weddingDate: '', themeColor: null,
         coverPhoto: '', // baked (alpha-faded) data-URL PNG — see lib/coverPhotoBake.js
     })
-    const [presets, setPresets] = useState(null) // null = loading, [] = none
-    const [presetId, setPresetId] = useState(null)
     const [account, setAccount] = useState({ mode: 'signup', name: '', email: '', password: '', show: false })
     const [user, setUser] = useState(null)
     const [authReady, setAuthReady] = useState(false)
@@ -358,6 +247,7 @@ export default function StartWizard() {
     const [created, setCreated] = useState(null)
     const [copied, setCopied] = useState('')
     const [maxStep, setMaxStep] = useState(0)
+    const [linkSent, setLinkSent] = useState('') // the address an enter link went to
     const [myEvents, setMyEvents] = useState(null)
     // Inside the mobile app's WebView (/onboard) the web portal is the
     // wrong destination — everything closes back into the native app.
@@ -410,6 +300,8 @@ export default function StartWizard() {
     const stepRef = useRef(null)
 
     useEffect(() => { setMaxStep(m => Math.max(m, step)) }, [step])
+    // A correction is being typed: the old complaint about it goes.
+    useEffect(() => { setFieldErrs({}) }, [data.celebrantName, data.brideName, data.groomName])
 
     async function loadMyEvents(u) {
         try {
@@ -424,36 +316,11 @@ export default function StartWizard() {
 
     useEffect(() => onAuthStateChanged(auth, u => { setUser(u); setAuthReady(true) }), [])
 
-    // Presets for the chosen event type (generic ones included by the lib).
-    useEffect(() => {
-        if (step !== 2 || !data.eventType) return
-        let live = true
-        setPresets(null)
-        listPresets({ eventType: data.eventType })
-            .then(list => { if (live) setPresets(Array.isArray(list) ? list : []) })
-            .catch(() => { if (live) setPresets([]) })
-        return () => { live = false }
-    }, [step, data.eventType])
-
     const mountedRef = useRef(false)
     useEffect(() => {
         if (!mountedRef.current) { mountedRef.current = true; return }
         try { window.scrollTo({ top: 0, behavior: 'smooth' }) } catch {}
     }, [step])
-
-    const selectedPreset = useMemo(
-        () => (presetId && Array.isArray(presets) ? presets.find(p => p.id === presetId) || null : null),
-        [presetId, presets],
-    )
-    const previewValues = useMemo(() => {
-        if (!selectedPreset) return null
-        try {
-            const rv = resolvePreset(selectedPreset)
-            return { ...(rv?.values || {}), __id: selectedPreset.id }
-        } catch {
-            return { ...(selectedPreset.values || {}), __id: selectedPreset.id }
-        }
-    }, [selectedPreset])
 
     const themeId = data.themeColor || AUTO_THEME[data.eventType] || 'gold'
     const meta = data.eventType ? EVENT_TYPE_META[data.eventType] : null
@@ -466,21 +333,12 @@ export default function StartWizard() {
         setTimeout(() => setStep(1), 260)
     }
 
-    function next1(e) {
-        e?.preventDefault?.()
-        const r = validateNewEvent({ ...data, age: data.age === '' ? undefined : data.age })
-        const relevant = {}
-        for (const k of ['brideName', 'groomName', 'celebrantName', 'age', 'weddingDate']) {
-            if (r.errors[k]) relevant[k] = r.errors[k]
-        }
-        setFieldErrs(relevant)
-        if (Object.keys(relevant).length === 0) setStep(2)
-    }
-
     async function submit(e) {
         e?.preventDefault?.()
         if (busy) return
         setErr('')
+        setLinkSent('')
+        setFieldErrs({})
         setBusy(true)
         try {
             const payload = {
@@ -488,8 +346,6 @@ export default function StartWizard() {
                 brideName: data.brideName,
                 groomName: data.groomName,
                 celebrantName: data.celebrantName,
-                age: data.age === '' ? undefined : data.age,
-                weddingDate: data.weddingDate || undefined,
                 themeColor: themeId,
                 ownerName: account.name,
             }
@@ -502,7 +358,28 @@ export default function StartWizard() {
 
             // 1. Make sure we have a signed-in user.
             let u = user
-            if (!u) {
+            if (!u && !inApp && account.mode === 'signup') {
+                const email = account.email.trim().toLowerCase()
+                if (!/^\S+@\S+\.\S+$/.test(email)) { setErr('כתובת אימייל לא תקינה'); return }
+                await setPersistence(auth, browserLocalPersistence)
+                try {
+                    u = (await createUserWithEmailAndPassword(auth, email, throwawayPassword())).user
+                } catch (ex) {
+                    if (ex?.code === 'auth/email-already-in-use') {
+                        const sent = await fetch('/api/auth/enter-link', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ email }),
+                        }).then(r => r.ok).catch(() => false)
+                        if (sent) setLinkSent(email)
+                        else setErr('יש כבר חשבון עם המייל הזה. אפשר להיכנס מעמוד הכניסה.')
+                    } else if (ex?.code === 'auth/invalid-email') setErr('כתובת אימייל לא תקינה')
+                    else if (ex?.code === 'auth/too-many-requests') setErr('יותר מדי ניסיונות, מחכים רגע ומנסים שוב')
+                    else setErr('לא הצלחנו לפתוח חשבון, נסו שוב')
+                    return
+                }
+                setUser(u)
+            } else if (!u) {
                 const email = account.email.trim()
                 const password = account.password
                 if (!/^\S+@\S+\.\S+$/.test(email)) { setErr('כתובת אימייל לא תקינה'); return }
@@ -561,15 +438,12 @@ export default function StartWizard() {
             } catch {}
 
             // 3. Create the event.
-            const design = previewValues ? (() => { const { __id, ...rest } = previewValues; return rest })() : undefined
             const res = await fetch('/api/onboarding/create-event', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({
                     ...payload,
-                    design,
                     coverPhoto: data.coverPhoto || undefined,
-                    presetId: presetId || undefined,
                 }),
             })
             const json = await res.json().catch(() => ({}))
@@ -627,7 +501,8 @@ export default function StartWizard() {
         } catch {}
     }
 
-    const showPreview = step >= 1 && step <= 3
+    const showPreview = step === 1
+    const askPassword = inApp || account.mode === 'login'
     const doneTitle = created ? eventDisplayTitle({ ...data, eventType: data.eventType }) : ''
 
     return (
@@ -674,8 +549,8 @@ export default function StartWizard() {
             <main className={`body ${showPreview ? 'withSide' : 'noSide'}`} ref={stepRef}>
                 {showPreview && (
                     <aside className='previewCol'>
-                        <BookPreview data={data} presetValues={previewValues} mode={step === 2 ? 'page' : 'cover'} />
-                        <p className='previewHint'>{step === 1 ? 'הספר נבנה תוך כדי שאתם כותבים ✍️' : step === 2 ? 'ככה נראה עמוד ברכה בעיצוב שבחרתם' : 'זה הספר שלכם — עוד צעד אחד'}</p>
+                        <BookPreview data={data} />
+                        <p className='previewHint'>הספר נבנה תוך כדי שכותבים</p>
                     </aside>
                 )}
 
@@ -748,9 +623,8 @@ export default function StartWizard() {
                     )}
 
                     {step === 1 && meta && (
-                        <form className='card' onSubmit={next1}>
-                            <h1 className='h1'>{meta.emoji} מי החוגגים?</h1>
-                            <p className='sub'>השמות יופיעו על כריכת הספר — אפשר לשנות בכל רגע.</p>
+                        <form className='card' onSubmit={submit} noValidate>
+                            <h1 className='h1'>{meta.emoji} למי הספר?</h1>
 
                             {data.eventType === 'wedding' ? (
                                 <div className='row2'>
@@ -790,30 +664,8 @@ export default function StartWizard() {
                                         />
                                         {fieldErrs.celebrantName && <em>{fieldErrs.celebrantName}</em>}
                                     </label>
-                                    {data.eventType === 'birthday' && (
-                                        <label className='field ageField'>
-                                            <span>גיל (לא חובה)</span>
-                                            <input
-                                                value={data.age}
-                                                onChange={e => setData(d => ({ ...d, age: e.target.value.replace(/\D/g, '').slice(0, 3) }))}
-                                                placeholder='90'
-                                                inputMode='numeric'
-                                            />
-                                            {fieldErrs.age && <em>{fieldErrs.age}</em>}
-                                        </label>
-                                    )}
                                 </div>
                             )}
-
-                            <label className='field'>
-                                <span>תאריך האירוע <b className='opt'>(אפשר גם אחר כך)</b></span>
-                                <input
-                                    type='date'
-                                    value={data.weddingDate}
-                                    onChange={e => setData(d => ({ ...d, weddingDate: e.target.value }))}
-                                />
-                                {fieldErrs.weddingDate && <em>{fieldErrs.weddingDate}</em>}
-                            </label>
 
                             <label className='field'>
                                 <span>תמונה לכריכה <b className='opt'>(לא חובה — תשתלב במרכז הכריכה)</b></span>
@@ -840,67 +692,6 @@ export default function StartWizard() {
                                 </div>
                             </label>
 
-                            <button className='cta' type='submit'>ממשיכים לעיצוב ←</button>
-                        </form>
-                    )}
-
-                    {step === 2 && (
-                        <div className='card'>
-                            <h1 className='h1'>🎨 איזה עיצוב מדבר אליכם?</h1>
-                            <p className='sub'>העיצובים האמיתיים מהסטודיו שלנו, מותאמים ל{meta?.label}. מקישים — והספר משמאל מתחלף.</p>
-
-                            {presets === null && (
-                                <div className='presetGrid'>
-                                    {[0, 1, 2, 3].map(i => (
-                                        <div key={i} className='skel' style={{ animationDelay: `${i * 0.12}s` }} />
-                                    ))}
-                                </div>
-                            )}
-
-                            {Array.isArray(presets) && (
-                                <div className='presetGrid'>
-                                    <button
-                                        className={`presetCard ${presetId === null ? 'sel' : ''}`}
-                                        onClick={() => setPresetId(null)}
-                                    >
-                                        {presetId === null && <span className='pBadge'>✓</span>}
-                                        <span className='pSwatch' style={{ background: DEFAULT_COVER.backgroundColor }}>
-                                            <img src={DEFAULT_COVER.texture} alt='' />
-                                            <b className={frankRuhl.className}>א</b>
-                                        </span>
-                                        <span className='pName'>קלאסי</span>
-                                        <span className='pTag'>ברירת המחדל שלנו</span>
-                                    </button>
-                                    {presets.map(p => {
-                                        const v = p.values || {}
-                                        return (
-                                            <button
-                                                key={p.id}
-                                                className={`presetCard ${presetId === p.id ? 'sel' : ''}`}
-                                                onClick={() => setPresetId(p.id)}
-                                            >
-                                                {presetId === p.id && <span className='pBadge'>✓</span>}
-                                                <span className='pSwatch' style={{ background: v.backgroundColor || '#fff' }}>
-                                                    {v.texture ? <img src={v.texture} alt='' /> : null}
-                                                    <b className={frankRuhl.className}>א</b>
-                                                </span>
-                                                <span className='pName'>{p.name || 'עיצוב'}</span>
-                                                <span className='pTag'>{presetId === p.id ? 'נבחר' : 'הקישו לתצוגה'}</span>
-                                            </button>
-                                        )
-                                    })}
-                                </div>
-                            )}
-
-                            <button className='cta' onClick={() => setStep(3)}>כמעט שם ←</button>
-                        </div>
-                    )}
-
-                    {step === 3 && (
-                        <form className='card' onSubmit={submit}>
-                            <h1 className='h1'>עוד רגע וזה שלכם 💛</h1>
-                            <p className='sub'>חשבון חינמי כדי לשמור את הספר, לצפות בברכות ולנהל הכול ממקום אחד.</p>
-
                             {authReady && user ? (
                                 <div className='meBox'>
                                     <p>מחוברים בתור <b dir='ltr'>{user.email}</b></p>
@@ -910,19 +701,8 @@ export default function StartWizard() {
                                 </div>
                             ) : (
                                 <>
-                                    {account.mode === 'signup' && (
-                                        <label className='field'>
-                                            <span>איך קוראים לכם? <b className='opt'>(לא חובה)</b></span>
-                                            <input
-                                                value={account.name}
-                                                onChange={e => setAccount(a => ({ ...a, name: e.target.value }))}
-                                                placeholder='דור לוי'
-                                                maxLength={60}
-                                            />
-                                        </label>
-                                    )}
                                     <label className='field'>
-                                        <span>אימייל</span>
+                                        <span>אימייל <b className='opt'>(לשם נשלח את הספר)</b></span>
                                         <input
                                             type='email'
                                             dir='ltr'
@@ -932,33 +712,40 @@ export default function StartWizard() {
                                             autoComplete='email'
                                         />
                                     </label>
-                                    <label className='field'>
-                                        <span>סיסמה</span>
-                                        <div className='pwWrap'>
-                                            <input
-                                                type={account.show ? 'text' : 'password'}
-                                                dir='ltr'
-                                                value={account.password}
-                                                onChange={e => setAccount(a => ({ ...a, password: e.target.value }))}
-                                                placeholder={account.mode === 'signup' ? 'לפחות 6 תווים' : '••••••••'}
-                                                autoComplete={account.mode === 'signup' ? 'new-password' : 'current-password'}
-                                            />
-                                            <button type='button' className='pwEye' onClick={() => setAccount(a => ({ ...a, show: !a.show }))}>
-                                                {account.show ? '🙈' : '👁️'}
-                                            </button>
-                                        </div>
-                                    </label>
+                                    {askPassword && (
+                                        <label className='field'>
+                                            <span>סיסמה</span>
+                                            <div className='pwWrap'>
+                                                <input
+                                                    type={account.show ? 'text' : 'password'}
+                                                    dir='ltr'
+                                                    value={account.password}
+                                                    onChange={e => setAccount(a => ({ ...a, password: e.target.value }))}
+                                                    placeholder={account.mode === 'signup' ? 'לפחות 6 תווים' : '••••••••'}
+                                                    autoComplete={account.mode === 'signup' ? 'new-password' : 'current-password'}
+                                                />
+                                                <button type='button' className='pwEye' onClick={() => setAccount(a => ({ ...a, show: !a.show }))}>
+                                                    {account.show ? '🙈' : '👁️'}
+                                                </button>
+                                            </div>
+                                        </label>
+                                    )}
                                     <button
                                         type='button'
                                         className='linkBtn'
-                                        onClick={() => { setErr(''); setAccount(a => ({ ...a, mode: a.mode === 'signup' ? 'login' : 'signup' })) }}
+                                        onClick={() => { setErr(''); setLinkSent(''); setAccount(a => ({ ...a, mode: a.mode === 'signup' ? 'login' : 'signup' })) }}
                                     >
-                                        {account.mode === 'signup' ? 'כבר יש לכם חשבון? התחברו' : 'אין חשבון? נרשמים בשנייה'}
+                                        {account.mode === 'signup' ? 'כבר יש לכם סיסמה? התחברו' : 'פתיחה חדשה, בלי סיסמה'}
                                     </button>
                                 </>
                             )}
 
                             {err && <div className='errBox'>{err}</div>}
+                            {linkSent && (
+                                <div className='meBox' role='status'>
+                                    <p>כבר יש חשבון עם <b dir='ltr'>{linkSent}</b>. שלחנו לשם קישור כניסה, לוחצים עליו ונכנסים.</p>
+                                </div>
+                            )}
 
                             {Array.isArray(myEvents) && myEvents.length > 0 && (
                                 <div className='mineBox'>
@@ -982,26 +769,36 @@ export default function StartWizard() {
                                 </div>
                             )}
 
-                            <button className='cta big' type='submit' disabled={busy}>
-                                {busy ? 'פותחים את הספר…' : 'פתחו את הספר שלי 🎉'}
+                            <button className='cta big' type='submit' disabled={busy || coverBusy}>
+                                {busy ? 'פותחים את הספר…' : 'פותחים את הספר בחינם 🎉'}
                             </button>
-                            <p className='trust'>✓ אירוע ראשון במתנה&nbsp;&nbsp;·&nbsp;&nbsp;✓ בלי כרטיס אשראי&nbsp;&nbsp;·&nbsp;&nbsp;✓ מוכן תוך דקה</p>
+                            <p className='trust'>✓ חינם&nbsp;&nbsp;·&nbsp;&nbsp;✓ בלי כרטיס אשראי</p>
                         </form>
                     )}
 
                     {step === 4 && created && (
                         <div className='card doneCard'>
                             <Confetti />
-                            <h1 className='h1'>🎉 מזל טוב! הספר של {doneTitle} באוויר</h1>
-                            <p className='sub'>הברכה הראשונה כבר מחכה בפנים — מעכשיו הבמה של האורחים. שלחו להם את הקישור וצפו בספר מתמלא.</p>
+                            <h1 className='h1'>🎉 הספר של {doneTitle} פתוח</h1>
+                            <p className='sub'>כותבים עכשיו את הברכה הראשונה ורואים איך נראה עמוד. אחר כך שולחים לכולם.</p>
 
                             <a
-                                className='waBig'
-                                href={`https://wa.me/?text=${encodeURIComponent('כותבים לנו ברכה לספר? 💛 ' + (created.links?.guest || ''))}`}
+                                className='cta big firstBlessing'
+                                href={created.links?.guest}
                                 target='_blank'
                                 rel='noopener noreferrer'
                             >
-                                שתפו עם האורחים בוואטסאפ 💬
+                                ✍️ כתבו את הברכה הראשונה
+                            </a>
+
+                            <a
+                                className='waBig'
+                                href={`https://wa.me/?text=${encodeURIComponent('כותבים ברכה לספר של ' + doneTitle + '? 💛 ' + (created.links?.guest || ''))}`}
+                                target='_blank'
+                                rel='noopener noreferrer'
+                                onClick={() => logEvent(created.weddingId, 'link_shared')}
+                            >
+                                שולחים לכולם בוואטסאפ 💬
                             </a>
 
                             <div className='linkRow'>
@@ -1031,10 +828,8 @@ export default function StartWizard() {
                             )}
 
                             <p className='quietUp'>
-                                רוצים גם עמדת QR מעוצבת לאולם וכריכה אישית?{' '}
-                                <a href={PAY_LINK_BASIS || WA} target='_blank' rel='noopener noreferrer'>
-                                    {PAY_LINK_BASIS ? 'חבילת הבסיס — לרכישה מאובטחת 💳' : 'חבילת הבסיס — דברו איתנו'}
-                                </a>
+                                רוצים אותו מודפס, בכריכה קשה עד הבית? {PRINT_PRICE} ₪.{' '}
+                                <a href={PAY_LINK_BASIS || printRequestLink(doneTitle)} target='_blank' rel='noopener noreferrer'>דברו איתנו</a>
                             </p>
                         </div>
                     )}
@@ -1042,6 +837,7 @@ export default function StartWizard() {
             </main>
 
             <style jsx>{`
+                .firstBlessing { display: block; text-align: center; text-decoration: none; margin-bottom: 10px; }
                 .wiz {
                     height: 100dvh; position: relative; overflow: hidden;
                     display: flex; flex-direction: column;
@@ -1145,6 +941,15 @@ export default function StartWizard() {
                     .body.noSide { max-width: 760px; padding-top: 18px; }
                     .previewCol { order: 2; position: sticky; top: 96px; }
                     .formCol { order: 1; }
+                }
+                /* On a phone the form is the point: the cover stays a small preview above it. */
+                @media (max-width: 919px) {
+                    .previewCol { padding-top: 0; }
+                    .previewCol :global(.bpBook) { width: 124px; }
+                    .previewCol :global(.bpShadow) { width: 100px; height: 10px; }
+                    .previewCol :global(.bpInner) { gap: 4px; padding: 10px 8px; }
+                    .previewCol :global(.bpTitle) { font-size: 17px; }
+                    .previewCol :global(.bpKicker), .previewCol :global(.bpDate), .previewHint { display: none; }
                 }
 
                 .card {

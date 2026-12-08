@@ -2364,6 +2364,20 @@ describe('silent terminal outcomes keep their real meaning', () => {
         expectNoProviderWork()
     })
 
+    it('hands over a print request from a book opened on the site, and does not sell to them again', async () => {
+        mocks.getLead.mockResolvedValue({ ...lead, isNew: true })
+
+        const result = await post(inbound({ text: 'היי, פתחתי ספר ברכות באתר ואשמח להדפיס אותו (הספר של רות)' }))
+
+        expect(result.body).toMatchObject({ handoff: true })
+        expect(result.body.sendText).toContain('690')
+        expect(result.body.sendText).toContain('קישור לתשלום')
+        expect(result.body.notifyOwner).toBeTruthy()
+        expect(mocks.setHuman).toHaveBeenCalledWith('test-phone-token', true, 'בקשה להדפסה מספר שנפתח באתר')
+        expect(mocks.callClaude).not.toHaveBeenCalled()
+        expectNoProviderWork()
+    })
+
     it('keeps an existing customer ahead of media handoff', async () => {
         mocks.getLead.mockResolvedValue({ ...lead, isNew: true })
         mocks.findCustomerByPhone.mockResolvedValue({ ownerName: 'לקוח קיים' })

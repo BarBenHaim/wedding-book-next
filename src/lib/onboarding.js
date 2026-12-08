@@ -5,6 +5,9 @@
 // The wizard exposes only the mainstream event types; poker/travel and
 // future types remain super-admin territory (/admin creates them).
 
+import { autoBookDesign } from './autoDesign'
+import { signatureDesign } from './guestSignature'
+
 export const PUBLIC_EVENT_TYPES = ['wedding', 'bar_mitzvah', 'bat_mitzvah', 'birthday']
 
 export const EVENT_TYPE_META = {
@@ -23,12 +26,28 @@ const DEFAULT_THEME = { wedding: 'gold', birthday: 'pink', bar_mitzvah: 'blue', 
 // customers have no plan field at all, so they resolve as paid.
 export const FREE_EVENT_LIMIT = 1
 export const MAX_EVENTS_PER_USER = 3
+// The printed hard-cover book, delivered. The book itself opens free. Same figure the bot
+// quotes (salesAgent/catalog); a test keeps the two together.
+export const PRINT_PRICE = 690
+
+// "Talk to us" on the start page opens WhatsApp with this line. A book opened on the site
+// carries no phone number, so the line is how the bot knows not to sell them a book again.
+const PRINT_REQUEST = 'היי, פתחתי ספר ברכות באתר ואשמח להדפיס אותו'
+export const isPrintRequest = text => String(text || '').trim().startsWith(PRINT_REQUEST)
+export const printRequestLink = title =>
+    `https://wa.me/972515350253?text=${encodeURIComponent(title ? `${PRINT_REQUEST} (הספר של ${title})` : PRINT_REQUEST)}`
 
 export function isFreePlan(w) {
     return ((w && w.plan) || '') === 'free'
 }
 
 const NAME_MAX = 40
+
+// A new account on the web gets a password nobody ever sees: the person stays signed in on
+// this device and comes back with the e-mailed link (/api/auth/enter-link).
+export function throwawayPassword() {
+    return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('')
+}
 
 // Strip control chars, collapse inner whitespace, trim, cap length.
 export function cleanName(raw, max = NAME_MAX) {
@@ -123,6 +142,11 @@ export function buildWeddingDoc(value, owner = {}, via = 'self_serve') {
         locale: 'he',
         eventType: value.eventType,
         themeColor: value.themeColor,
+        // The same finished look a paid order gets (api/createWedding): the start page does not
+        // ask for a design. A client that does send one (the mobile app) replaces bookDesign.
+        bookDesign: autoBookDesign(value.eventType),
+        guestDesign: signatureDesign(value.eventType),
+        noPhotoCrop: true,
     }
     if (value.eventType === 'wedding') {
         doc.brideName = value.brideName
