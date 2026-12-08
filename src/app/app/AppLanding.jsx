@@ -31,7 +31,7 @@ const STORE_LINKS = {
 
 const START = '/start'
 
-// The five screenshots that are live on the App Store listing, resized
+// Four of the five App Store screenshots (the sign-up one showed a retired book), resized
 // to web (-sm = 440w for the phone mock, -lg = 760w for the gallery).
 const SHOTS = [
     {
@@ -51,12 +51,6 @@ const SHOTS = [
         title: 'ברכות מרגשות מהאורחים',
         body: 'כל ברכה נכנסת עם התמונה שצורפה אליה ומקבלת עמוד מעוצב משלה. אתם פשוט מדפדפים — ומתרגשים מחדש.',
         chip: 'עמוד ברכה',
-    },
-    {
-        id: '04_create',
-        title: 'יצירת ספר תוך דקות',
-        body: 'בוחרים סוג אירוע — חתונה, בר/בת מצווה, יום הולדת — ואשף קצר בונה לכם את הספר. אירוע ראשון בחינם, בלי כרטיס אשראי.',
-        chip: 'הקמת ספר',
     },
     {
         id: '05_manage',

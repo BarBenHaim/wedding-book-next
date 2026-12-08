@@ -280,7 +280,9 @@ function BookViewerInner({ onLocaleDiscovered }) {
         const params = new URLSearchParams(window.location.search)
         setAutoExportFormatId(params.get('autoExport'))
     }, [])
-    const autoExportFormat = autoExportFormatId ? BOOK_FORMATS[autoExportFormatId] : null
+    // Printing is what is paid for: the print files come out for the super-admin only (the
+    // links are in /admin). Anyone could add ?autoExport= to a book's address before this.
+    const autoExportFormat = isAdmin && autoExportFormatId ? BOOK_FORMATS[autoExportFormatId] : null
     const [exportStatus, setExportStatus] = useState('idle') // 'idle' | 'generating' | 'done' | 'error'
     const [exportMessage, setExportMessage] = useState('')
     const exportTriggeredRef = useRef(false)
