@@ -7,11 +7,13 @@ import { DEMO, SALES_LINKS } from '@/lib/salesAgent/catalog'
 import { decideSalesTurn, enforceSalesReply } from '@/lib/salesAgent/decisionPolicy'
 import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
 
-const PRODUCT = 'האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים ספר בכריכה קשה.'
-const SHOW = `הכי קל לראות: ${DEMO.link}`
+// 8.12.2026, the owner: every first reply is the free book to open now (a brit is the exception).
+const START = 'https://app.weddingtales.co.il/start'
+const PRINT_LINE = 'כשתרצו אותו מודפס בכריכה קשה, כתבו לי.'
+const FIRST = `היי 😊 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\n${START}\n${PRINT_LINE}`
+const TERMS = 'פתיחת הספר בחינם. להזמנה עם מעמדים: 90 ₪, ו-600 ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.'
 // 3.12 evening, the owner: after the date the bot gives one planning tip, it does not ask for payment.
 const TIP = 'אחרי ההזמנה מקבלים במייל שלט QR להדפסה וקישור לאורחים.'
-const DOOR = 'אפשר לראות איך זה ייראה אצלכם: שלחו שם ותמונה של החוגג/ת ואכין כריכה לדוגמה, בחינם ובלי התחייבות.\nכשתרצו להזמין, כתבו לי.'
 
 const library = Object.fromEntries(['book_bar_mitzvah', 'cover_personalised', 'book_open_spread', 'upload_screen']
     .map(key => [key, { kind: 'image', url: `https://media.test/${key}.jpg`, caption: key }]))
@@ -40,8 +42,8 @@ describe('the approved conversation', () => {
     const date = c.say('חצי שנה', 'מעולה, נחזור בהמשך.', { stage: 'commit_later', customerDeferred: true })
     const yes = c.say('כן')
 
-    it('opens with one message: what it is, the demo, one question', () => {
-        expect(first.result.messages).toEqual([`היי 😊 ${PRODUCT}\n${SHOW}\nלאיזה אירוע זה?`])
+    it('opens with one message: the free book to open now', () => {
+        expect(first.result.messages).toEqual([FIRST])
         // Every general picture we have is of a bar mitzvah, so none goes before the event is named.
         expect(first.plan.eligible).toBe(false)
         expect(first.result.image).toBeNull()
@@ -50,12 +52,12 @@ describe('the approved conversation', () => {
         expect(event.result.image).toBe('book_bar_mitzvah')
         expect([price.result.image, date.result.image]).toEqual([null, null])
     })
-    it('gives the price in shekels and does not ask for the event again', () => {
-        expect(price.result.messages).toEqual(['690 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.\nהיום משלמים 90 ₪, ו-600 ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.\n' + DOOR])
+    it('gives the price in shekels, without the link again, and asks for the event', () => {
+        expect(price.result.messages).toEqual([`690 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.\n${TERMS}\nלאיזה אירוע זה?`])
         expect(price.result.image).toBeNull()
     })
-    it('congratulates on the event and asks the date, without the demo again', () => {
-        expect(event.result.messages).toEqual(['מזל טוב! 🎉 מתי האירוע?'])
+    it('congratulates on the event, shows the example for the first time and asks the date', () => {
+        expect(event.result.messages).toEqual([`מזל טוב! 🎉\nאפשר לראות ספר לדוגמה כאן: ${DEMO.link}\nמתי האירוע?`])
         expect(event.result.eventType).toBe('bar_mitzvah')
     })
     it('answers the date with what comes after ordering, no offer, and keeps the lead open', () => {
@@ -77,14 +79,14 @@ describe('the approved conversation', () => {
 })
 
 describe('other first messages', () => {
-    it('greets the ad button, which names the event, with the offer and no question', () => {
+    it('greets the ad button, which names the event, with the free book and no question', () => {
         const { result, plan } = chat().say('מעניין אותי ספר ברכות לבר מצווה')
-        expect(result.messages).toEqual([`היי, מזל טוב! 🎉 שלחו שם ותמונה של החוגג, ואכין בחינם כריכה לדוגמה. התמונה רק לדוגמה.\nהאורחים סורקים QR וכותבים ברכה, ואתם מקבלים ספר בכריכה קשה.\n690 ₪ כולל מעמדים ומשלוח: 90 ₪ היום, ו-600 ₪ רק כשהספר מאושר.\n${SHOW}`])
+        expect(result.messages).toEqual([FIRST])
         expect(plan.mediaParts.map(part => part.key)).toEqual(['book_bar_mitzvah'])
     })
-    it('answers a first price question with the price, the demo and the event question', () => {
+    it('answers a first price question with the price and the way to open free', () => {
         const { result } = chat().say('כמה עולה?')
-        expect(result.messages).toEqual([`היי 😊 הספר עולה 690 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית: 90 ₪ היום, ו-600 ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.\n${SHOW}\nלאיזה אירוע זה?`])
+        expect(result.messages).toEqual([`היי 😊 הספר המודפס עולה 690 ₪ כולל מעמדים מוכנים לאירוע ומשלוח עד הבית.\n${TERMS}\nפותחים כאן, כבר עכשיו:\n${START}\n${PRINT_LINE}`])
         expect(result.stage).toBe('offer_sent')
     })
     it.each(['יש משלוח לאילת?', 'אני צלמת ורוצה לשתף פעולה', 'קיבלתם את התמונות ששלחתי'])('does not answer "%s" with the opening message', incomingText => {
@@ -108,7 +110,9 @@ describe('later replies', () => {
     const running = () => { const c = chat(); c.say('היי אשמח לפרטים'); return c }
 
     it('cuts a question the bot already asked out of a free answer', () => {
-        expect(running().say('יש משלוח?', 'כן, המשלוח עד הבית כלול. לאיזה אירוע זה?').text).toBe('כן, המשלוח עד הבית כלול.')
+        const c = running()
+        expect(c.say('מה המחיר').text).toContain('לאיזה אירוע זה?')
+        expect(c.say('יש משלוח?', 'כן, המשלוח עד הבית כלול. לאיזה אירוע זה?').text).toBe('כן, המשלוח עד הבית כלול.')
     })
     it.each([
         ['an empty answer', ''],

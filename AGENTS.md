@@ -11,6 +11,17 @@ the ones that touch what you are about to change.
 
 ---
 
+## 8.12 — every lead is offered the free book (not a sample cover)
+
+The owner's call: whoever writes gets the free `/start` link, and the printed book is
+what is sold. `offersFreeStart` (who gets the link: all but a brit, which `/start`
+does not have) is separate from `startsFree` (who pays nothing up front: a birthday).
+The first reply is wording the owner approved word for word; do not add to it. A shop
+order always opens a NEW book (`api/createWedding`), so someone who has a free book and
+wants it printed goes to a person (`handoff_own_print`), and "I want to order" after the
+link warns them first. Upgrading a free book on payment is not built. The follow-ups,
+the Make template and the live settings were not changed.
+
 ## 7.12 — the design studio is the super-admin's only (API and both rulesets)
 
 Until now any signed-in person (anybody can open an account) could rewrite or delete

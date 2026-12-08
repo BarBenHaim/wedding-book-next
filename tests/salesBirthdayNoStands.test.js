@@ -28,27 +28,27 @@ describe('a birthday book comes without stands', () => {
         const quote = reply('כמה זה עולה?')
         expect(quote).toContain('https://app.weddingtales.co.il/start')
         expect(quote).toContain('משלמים רק כשהספר מוכן')
-        expect(quote).toContain('כשתרצו להזמין הדפסה, כתבו לי.')
+        expect(quote).toContain('כשתרצו אותו מודפס בכריכה קשה, כתבו לי.')
         expect(quote).not.toContain('כריכה לדוגמה')
         expect(quote.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
     })
 
     it('says the start page once in a chat', () => {
-        const turns = [{ role: 'user', text: 'כמה זה עולה?' }, { role: 'assistant', text: 'x\nכשתרצו להזמין הדפסה, כתבו לי.' }]
-        expect(reply('כמה זה עולה שוב?', { ...BIRTHDAY, turns })).not.toContain('פותחים את הספר כאן')
+        const turns = [{ role: 'user', text: 'כמה זה עולה?' }, { role: 'assistant', text: 'x\nhttps://app.weddingtales.co.il/start' }]
+        expect(reply('כמה זה עולה שוב?', { ...BIRTHDAY, turns })).not.toContain('app.weddingtales.co.il/start')
     })
 
-    it('still gives the other events the deposit and the cover sample', () => {
+    it('still takes a deposit from the other events, which open free the same way', () => {
         const quote = reply('כמה זה עולה?', { ...BIRTHDAY, eventType: 'bar_mitzvah' })
         expect(quote).toContain('90 ₪')
-        expect(quote).toContain('כריכה לדוגמה')
-        expect(quote).not.toContain('app.weddingtales.co.il/start')
+        expect(quote).toContain('600 ₪')
+        expect(quote).toContain('app.weddingtales.co.il/start')
+        expect(quote).not.toContain('כריכה לדוגמה')
     })
-
 
     it('says the first price without them, when the first message names the birthday', () => {
         const first = reply('כמה עולה ספר ליום הולדת?', { isNew: true, stage: 'new', turns: [] })
-        expect(first).toContain('הספר עולה 690 ₪ כולל משלוח עד הבית')
+        expect(first).toContain('הספר המודפס עולה 690 ₪ כולל משלוח עד הבית')
         expect(first).not.toContain('מעמד')
         expect(first.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
     })

@@ -11,33 +11,34 @@ const reply = (lead, incomingText) => {
     return Array.isArray(out) ? out.join('\n') : (out?.messages || [out]).join('\n')
 }
 
+// 8.12.2026: the first answer is the same free book for everyone. The birthday words and the
+// birthday sample come when the lead asks how it works.
+const FIRST = 'היי 😊 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\nhttps://app.weddingtales.co.il/start\nכשתרצו אותו מודפס בכריכה קשה, כתבו לי.'
+
 describe('a lead who writes about a birthday', () => {
-    const first = reply({ isNew: true, turns: [] }, 'היי, מעניין אותי ספר ברכות ליום הולדת')
-    it('is not told about scanning a QR at an event', () => {
-        expect(first).not.toContain('סורקים QR')
+    const fresh = () => ({ isNew: true, turns: [] })
+    it('gets the free book to open now, with nothing about a QR at an event', () => {
+        const first = reply(fresh(), 'היי, מעניין אותי ספר ברכות ליום הולדת')
+        expect(first).toBe(FIRST)
+        expect(first).not.toContain('QR')
         expect(first).not.toContain('באירוע')
-        expect(first).toContain('כולם כותבים מהבית')
     })
-    it('is told there are no stands, that one link goes to everyone, and gets the start page and the birthday sample', () => {
-        expect(first).toContain('בלי מעמדים ובלי QR')
-        expect(first).toContain('בקישור אחד')
-        expect(first).toContain('https://app.weddingtales.co.il/start')
-        expect(first).toContain('https://app.weddingtales.co.il/birthday')
-        expect(first).not.toContain('app.weddingtales.co.il/demo')
+    it('who asks how it works is told there are no stands and gets the birthday sample', () => {
+        const how = reply(fresh(), 'היי, איך זה עובד בספר ליום הולדת?')
+        expect(how).toContain('בלי מעמדים ובלי QR')
+        expect(how).toContain('קישור פשוט אחד')
+        expect(how).toContain('https://app.weddingtales.co.il/start')
+        expect(how).toContain('https://app.weddingtales.co.il/birthday')
+        expect(how).not.toContain('app.weddingtales.co.il/demo')
     })
-    it('gets the price and the free start in the first answer, not a question, and it fits one bubble', () => {
-        expect(first).toContain('690 ₪')
-        expect(first).toContain('מתחילים בחינם')
-        expect(first).not.toContain('?')
-        expect(first.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
+    it('who asks the price gets it with the free start, not a question, and it fits one bubble', () => {
+        const priced = reply(fresh(), 'כמה עולה ספר ליום הולדת?')
+        expect(priced).toContain('690 ₪')
+        expect(priced).toContain('מתחילים בחינם')
+        expect(priced.split('\n').filter(line => !line.includes('http')).join(' ')).not.toContain('?')
+        expect(priced.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
     })
-    it('a bar mitzvah lead gets the price, the free cover and the example, in one bubble', () => {
-        const other = reply({ isNew: true, turns: [] }, 'מעניין אותי ספר ברכות לבר מצווה')
-        expect(other).toContain('690 ₪')
-        expect(other).toContain('90 ₪ היום')
-        expect(other).toContain('כריכה לדוגמה')
-        expect(other).toContain('app.weddingtales.co.il/demo')
-        expect(other).not.toContain('?')
-        expect(other.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
+    it('a bar mitzvah lead gets the same free book', () => {
+        expect(reply(fresh(), 'מעניין אותי ספר ברכות לבר מצווה')).toBe(FIRST)
     })
 })

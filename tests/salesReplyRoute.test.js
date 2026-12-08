@@ -2595,7 +2595,7 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         expect(mocks.buildOpeningPlan).toHaveBeenCalledWith(expect.objectContaining({
             lead: expect.objectContaining({ eventType: 'bar_mitzvah', eventDate: '2026-12-15' }),
         }))
-        expect(result.body.sendText).toContain('app.weddingtales.co.il/demo')
+        expect(result.body.sendText).toContain('app.weddingtales.co.il/start')
         expect(result.body.sendText).not.toMatch(/לאיזה אירוע|מתי האירוע|מתי הוא מתקיים/)
         expect(result.body.postOpeningText).toBe('')
         expect(result.body.openingSequenceParts.map(part => part.kind)).toEqual(['text', 'image'])

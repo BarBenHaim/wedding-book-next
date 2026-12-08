@@ -496,11 +496,12 @@ describe('system prompt — what actually reaches the model', () => {
         expect(prompt).not.toContain('1490')
     })
 
-    it('carries the 4.12.2026 offer: all-in price, free sample cover first, deposit only if they liked it', () => {
-        const prompt = buildSystemPrompt({}, '2026-12-04')
+    it('carries the 8.12.2026 offer: open free, pay the all-in price for the printed book, deposit for stands', () => {
+        const prompt = buildSystemPrompt({}, '2026-12-08')
         expect(prompt).toContain('## ההצעה והצעד הבא')
-        expect(prompt).toMatch(/כריכה אישית לדוגמה, בחינם ובלי התחייבות/)
+        expect(prompt).toContain('פותחים ספר ברכות בחינם ובלי כרטיס אשראי בקישור https://app.weddingtales.co.il/start')
         expect(prompt).toContain('₪690 הכול כלול')
+        expect(prompt).toContain('מקדמה של ₪90')
         // ₪190 alone is the express add-on; the deposit is 90 and the balance 600.
         expect(prompt).not.toMatch(/מקדמה[^.\n]*₪190|₪800/)
     })

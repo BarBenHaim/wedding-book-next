@@ -6,7 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { buildDeterministicSalesReply, decideSalesTurn } from '@/lib/salesAgent/decisionPolicy'
 import { DEMO, SALES_LINKS } from '@/lib/salesAgent/catalog'
 
-const DOOR = 'אפשר לראות איך זה ייראה אצלכם: שלחו שם ותמונה של החוגג/ת ואכין כריכה לדוגמה, בחינם ובלי התחייבות.\nכשתרצו להזמין, כתבו לי.'
+// 8.12.2026: the soft line is the way to open the book free. A brit keeps the sample cover.
+const START = 'https://app.weddingtales.co.il/start'
+const DOOR = `פותחים כאן, כבר עכשיו:\n${START}\nכשתרצו אותו מודפס בכריכה קשה, כתבו לי.`
 const lead = (over = {}) => ({
     isNew: false, stage: 'engaged', eventType: 'bar_mitzvah',
     turns: [
@@ -39,27 +41,28 @@ describe('the price answer', () => {
 
     it('says the soft line once in a chat', () => {
         const turns = [...lead().turns, { role: 'user', text: 'כמה עולה' }, { role: 'assistant', text: `690 ₪ כולל משלוח.\n${DOOR}` }]
-        expect(text(answer({ turns }, 'כמה זה עולה שוב'))).not.toContain(DOOR)
+        expect(text(answer({ turns }, 'כמה זה עולה שוב'))).not.toContain(START)
     })
 
     it('stays plain for a lead who asked to continue later', () => {
         const said = text(answer({ customerDeferred: true }, 'כמה עולה? נדבר בהמשך'))
         expect(said).not.toMatch(NO_PUSH)
-        expect(said).not.toContain(DOOR)
+        expect(said).not.toContain(START)
     })
 })
 
 // 4.12.2026 (the owner): a price nobody can refuse, and a first step that costs nothing.
-describe('the offer: 690 all-in, a free personal cover first, 90 to start', () => {
+describe('the offer: 690 all-in, a free book first, 90 for an event with stands', () => {
     it('states 690 in total, 90 today and 600 on print approval', () => {
         const said = text(answer())
         expect(said).toMatch(/690[\s\S]*90[\s\S]*600/)
         expect(said).not.toMatch(/990|190|800/)
     })
 
-    it('offers the free sample cover before any request to order or pay', () => {
+    it('offers the free book before any request to order or pay', () => {
         const said = text(answer())
-        expect(said).toMatch(/כריכה לדוגמה[^.\n]*בחינם ובלי התחייבות/)
+        expect(said).toContain('פתיחת הספר בחינם')
+        expect(said).toContain(START)
         expect(said).not.toMatch(/להזמין עכשיו|לשלוח קישור|מקדמה היום/)
     })
 
@@ -114,16 +117,16 @@ describe('the door to ordering is always open', () => {
     })
 })
 
-describe('the free cover is asked for in the right words for the event', () => {
+describe('who is asked for a name and a photo', () => {
     const said = eventType => text(answer({ eventType, turns: [{ role: 'user', text: 'שלום' }, { role: 'assistant', text: 'היי 😊' }] }))
-    it('asks a wedding lead for the couple, not for "the celebrant"', () => {
-        expect(said('wedding')).toContain('שם ותמונה של החתן והכלה')
-        expect(said('wedding')).not.toContain('החוגג/ת')
-    })
-    it('asks a brit lead for the baby', () => {
+    it('only a brit: the start page does not have it, so it keeps the free sample cover', () => {
         expect(said('brit')).toContain('שם ותמונה של התינוק')
+        expect(said('brit')).not.toContain(START)
     })
-    it('keeps the generic words for a bar mitzvah, a bat mitzvah and the rest', () => {
-        for (const type of ['bar_mitzvah', 'bat_mitzvah', 'other']) expect(said(type), type).toContain('שם ותמונה של החוגג/ת')
+    it('every other event gets the start page instead', () => {
+        for (const type of ['wedding', 'bar_mitzvah', 'bat_mitzvah', 'birthday', 'other']) {
+            expect(said(type), type).toContain(START)
+            expect(said(type), type).not.toContain('שם ותמונה')
+        }
     })
 })

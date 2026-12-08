@@ -2,7 +2,8 @@
 // move. This policy turns the current message and durable lead facts into
 // one small, testable instruction before any provider is called.
 
-import { PACKAGES, standsWith, standsEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, startsFree, proofLine } from './catalog'
+import { PACKAGES, standsWith, standsEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, offersFreeStart, startsFree, proofLine } from './catalog'
+import { PRINT_REQUEST_REPLY } from '../onboarding'
 import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
 import { isCustomerDeferral, customerWillReturn, applyCustomerTiming } from './journeyMemory'
@@ -41,15 +42,27 @@ const ORDER_REQUEST = /רוצ(?:ה|ים|ות)\s+להזמין|רוצ[הים]\s+ל
 const ORDER_REQUEST_ALL = new RegExp(ORDER_REQUEST.source, 'g')
 const isOrderRequest = text => ORDER_REQUEST.test(text)
 // The one soft line at the end of a price answer: the door, not a push.
-// 4.12.2026 (the owner): the offer is the free personal cover first, then the book. One step, no push.
-// Who the sample cover is for: the same sentence, the right words for the event.
-const DOOR_WHO = { wedding: 'שם ותמונה של החתן והכלה', brit: 'שם ותמונה של התינוק' }
-const doorLine = type => `אפשר לראות איך זה ייראה אצלכם: שלחו ${DOOR_WHO[type] || 'שם ותמונה של החוגג/ת'} ואכין כריכה לדוגמה, בחינם ובלי התחייבות.
+// A brit is the one event the start page does not have, so it keeps the 4.12.2026 sample cover.
+const COVER_DOOR = `אפשר לראות איך זה ייראה אצלכם: שלחו שם ותמונה של התינוק ואכין כריכה לדוגמה, בחינם ובלי התחייבות.
 כשתרצו להזמין, כתבו לי.`
-const DOOR_ASKED = /כשתרצו\s+להזמין(?:\s+הדפסה)?,\s+כתבו\s+לי/
-// A birthday starts free (catalog.startsFree): the book opens on the start page, nothing is paid until the
-// family approves it for print. The cover sample is for the other events.
-const freeStartDoor = () => `פותחים את הספר כאן: ${FREE_START.link}\nכשתרצו להזמין הדפסה, כתבו לי.`
+const COVER_ASKED = /כשתרצו\s+להזמין,\s+כתבו\s+לי/
+// 8.12.2026, the owner: everyone who writes may open a book free (catalog.offersFreeStart). The first
+// reply is the wording he approved; the same link and closing line follow a price when it was not sent yet.
+const PRINT_LINE = 'כשתרצו אותו מודפס בכריכה קשה, כתבו לי.'
+const firstFree = () => `היי 😊 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\n${FREE_START.link}\n${PRINT_LINE}`
+const freeStartDoor = () => `פותחים כאן, כבר עכשיו:\n${FREE_START.link}\n${PRINT_LINE}`
+const FREE_LINK_SENT = /app\.weddingtales\.co\.il\/start/
+const OPENED_ASK = /כבר\s+פתחתם\s+ספר\s+בחינם/
+const OPENED_LINE = 'כבר פתחתם ספר בחינם? כתבו לי לפני התשלום, כדי שלא ייפתח ספר שני.'
+// "I want to print it" from someone who has the free book. Printing a sign or at home is another
+// question, a file of their own is print_only, and "when" or "how much" is answered first.
+const PRINT_OWN = /(?:רוצ(?:ה|ים|ות)|אשמח|נשמח|אפשר|מעוניינ(?:ת|ים|ות)?|בואו|יאללה)\s+(?:כבר\s+|גם\s+)?להדפיס|איך\s+מדפיסים|להדפיס\s+את\s+(?:ה)?ספר|^להדפיס[\s!.]*$/
+const PRINT_OTHER = /לא\s+(?:רוצ|צריכ|מעוניינ)|שלט|qr|קובץ|לבד|בבית|בעצמ|מתי|כמה/
+function asksToPrintOwnBook(value, lead) {
+    if (!asked(lead, FREE_LINK_SENT) && !asked(lead, OPENED_ASK)) return false
+    if (OPENED_ASK.test(lastAssistantText(lead)) && /^(?:כן[\s,.!]*)?(?:כבר\s+)?(?:פתחתי|פתחנו)|^כן[\s!.]*$/.test(value)) return true
+    return PRINT_OWN.test(value) && !PRINT_OTHER.test(value)
+}
 // A time, not a topic: "משנה" and "ראשון" alone are not one.
 const TIME_WORDS = /(?:^|[\s,])(?:ב|ו|ל)?(?:עוד\s+)?(?:חצי\s+שנה|שנה|שנתיים|חודשיים|חודשים|חודש|שבועיים|שבועות|שבוע|ימים|מחר|ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|קיץ|חורף|אביב|סתיו|פסח|סוכות|חנוכה|שבועות)(?=$|[\s,.!])|\d{1,2}[./]\d{1,2}/
 function asked(lead, pattern) {
@@ -202,6 +215,7 @@ export function detectSalesIntent(text = '', lead = null) {
     // "I have a file, just print it" is not a product we sell, and on 22.9
     // the model quoted the full package price for it as if it were. A
     // person from the team has to price that, so it is a handoff.
+    if (asksToPrintOwnBook(value, lead)) return 'print_own_book'
     if (/רק\s+(?:רוצה\s+)?להדפיס|יש\s+ל[ינ]ו?\s+(?:כבר\s+)?קובץ|קובץ\s+מוכן|להדפיס\s+(?:לי\s+)?קובץ|הדפסה\s+בלבד|רק\s+הדפסה/.test(value)) return 'print_only'
 
     // asksPrice carries the full "how much" vocabulary ("כמה זה יוצא",
@@ -392,6 +406,7 @@ function nextAction(intent, lead, incomingText) {
     }
     if (intent === 'ad_cta_repeat') return 'send_demo'
     if (intent === 'print_only') return 'handoff_print'
+    if (intent === 'print_own_book') return 'handoff_own_print'
     if (intent === 'price') {
         if (needsQuantityScope(incomingText, lead)) return 'clarify_quantity'
         if (/ספר\s+נפרד|ספרים\s+נפרדים|שני\s+אירועים/.test(normalizedText(incomingText))) return 'handoff_question'
@@ -654,32 +669,42 @@ function mentionsPrice(text) {
 // price, the free first step, the example. Nothing to answer, nothing to type.
 function firstTouchOffer({ parsed, lead, incomingText }) {
     const type = knownEvent({ parsed, lead, incomingText })
-    if (type === 'birthday') {
-        return ['היי 🙂 איזה רעיון יפה למתנה. כולם כותבים מהבית בקישור אחד, בלי מעמדים ובלי QR.',
-            `${price('printed')} ₪ כולל משלוח עד הבית: מתחילים בחינם, ומשלמים רק כשמאשרים להדפסה.`,
-            `פותחים כאן: ${FREE_START.link}`,
-            `אפשר לראות דוגמה: ${demoLinkFor(type)}`].join('\n')
-    }
     const covered = standsWith(soldFor({ parsed, lead, incomingText })) ? 'מעמדים ומשלוח' : 'משלוח'
-    // 4.12.2026 evening, the owner: the leads who went furthest were the two who got a cover and a sign with
-    // their child's name; most others asked "how much" before they knew what they were buying. So the one ask
-    // comes first, as a statement (one question per reply): a name and a photo, for a free sample of their own.
+    // A brit, the one event the start page does not have. 4.12.2026 evening, the owner: the one ask comes
+    // first, as a statement (one question per reply): a name and a photo, for a free sample of their own.
     return ['היי, מזל טוב! 🎉 שלחו שם ותמונה של החוגג, ואכין בחינם כריכה לדוגמה. התמונה רק לדוגמה.',
         'האורחים סורקים QR וכותבים ברכה, ואתם מקבלים ספר בכריכה קשה.',
         `${price('printed')} ₪ כולל ${covered}: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מאושר.`,
         `הכי קל לראות: ${demoLinkFor(type)}`].join('\n')
 }
 
-// One message: what it is, the demo, one question.
+const ASKS_TO_LOOK = /דוגמ|סרטון|וידאו|לראות|איך\s+זה\s+נראה/
+const ASKS_HOW = /איך\s+זה\s+עובד|מה\s+מקבלים|איך\s+האורחים/
+
+// The first reply where the free book is offered: the approved words, plus only what was asked.
+function firstTouchFree({ parsed, lead, incomingText }) {
+    const type = knownEvent({ parsed, lead, incomingText })
+    const value = normalizedText(incomingText)
+    const size = /גודל|מידות/.test(value) ? 'הספר בגודל 22x22 ס״מ.' : ''
+    if (mentionsPrice(incomingText)) {
+        const hello = type === 'birthday' ? 'היי 🙂 איזה רעיון יפה למתנה.' : type ? 'היי, מזל טוב! 🎉' : 'היי 😊'
+        return [`${hello} הספר המודפס עולה ${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית.`,
+            FREE_TERMS(type), size, freeStartDoor()].filter(Boolean).join('\n')
+    }
+    const how = ASKS_HOW.test(value) ? (type === 'birthday' ? PRODUCT_BIRTHDAY : PRODUCT) : ''
+    const demo = how || ASKS_TO_LOOK.test(value) ? `אפשר לראות דוגמה: ${demoLinkFor(type)}` : ''
+    return [firstFree(), how, size, demo].filter(Boolean).join('\n')
+}
+
+// The free book where the start page has the event; a brit gets the sample cover instead.
 function firstTouchMessage({ parsed, lead, incomingText }) {
     const type = knownEvent({ parsed, lead, incomingText })
-    if (type && !mentionsPrice(incomingText)) return firstTouchOffer({ parsed, lead, incomingText })
-    const about = mentionsPrice(incomingText)
-        ? `הספר עולה ${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית: ${startsFree(type) ? 'מתחילים בחינם, ומשלמים רק כשהוא מוכן ואישרתם אותו להדפסה.' : `${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`}`
-        : type === 'birthday' ? PRODUCT_BIRTHDAY : PRODUCT
-    const question = !type ? 'לאיזה אירוע זה?' : dateIsKnown({ parsed, lead, incomingText }) ? '' : dateQuestion(type)
+    if (offersFreeStart(type)) return firstTouchFree({ parsed, lead, incomingText })
+    if (!mentionsPrice(incomingText)) return firstTouchOffer({ parsed, lead, incomingText })
+    const about = `הספר עולה ${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהוא מוכן ואישרתם אותו להדפסה.`
+    const question = dateIsKnown({ parsed, lead, incomingText }) ? '' : dateQuestion(type)
     const size = /גודל|מידות/.test(normalizedText(incomingText)) ? ' הספר בגודל 22x22 ס״מ.' : ''
-    return [`${type === 'birthday' ? 'היי 🙂 איזה רעיון יפה למתנה.' : type ? 'היי, מזל טוב! 🎉' : 'היי 😊'} ${about}${size}`, `הכי קל לראות: ${demoLinkFor(type)}`, question].filter(Boolean).join('\n')
+    return [`היי, מזל טוב! 🎉 ${about}${size}`, `הכי קל לראות: ${demoLinkFor(type)}`, question].filter(Boolean).join('\n')
 }
 
 // The next thing not yet asked, in the order a sale goes: event, date, order.
@@ -688,20 +713,26 @@ function nextQuestion({ parsed, lead, incomingText }) {
     if (!dateIsKnown({ parsed, lead, incomingText }) && !asked(lead, DATE_ASK)) return dateQuestion(knownEvent({ parsed, lead, incomingText }))
     // 3.12.2026 (evening), the owner: the bot gives value and does not push for
     // payment. Nothing is open once event and date are known; the price answer
-    // carries its own soft door line (doorLine), the link comes when they ask.
+    // carries its own soft door line, the payment link comes when they ask.
     return ''
 }
+
+// How a free book is paid for: a birthday only when it is approved, an event with stands before it.
+const FREE_TERMS = eventType => (startsFree(eventType)
+    ? 'מתחילים בחינם, בלי כרטיס אשראי, ומשלמים רק כשהספר מוכן ואישרתם אותו להדפסה.'
+    : `פתיחת הספר בחינם. להזמנה עם מעמדים: ${DEPOSIT.amount} ₪, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.`)
 
 function quotePriceMessage({ parsed, lead, incomingText }) {
     const deferred = isCustomerDeferral(incomingText) || lead.customerDeferred === true
     const type = knownEvent({ parsed, lead, incomingText })
-    const free = startsFree(type)
+    const free = offersFreeStart(type)
+    const door = free
+        ? (asked(lead, FREE_LINK_SENT) ? '' : freeStartDoor())
+        : (asked(lead, COVER_ASKED) ? '' : COVER_DOOR)
     return [
         `${price('printed')} ₪ כולל ${COVERED(soldFor({ parsed, lead, incomingText }))} עד הבית.`,
-        free
-            ? 'מתחילים בחינם, בלי כרטיס אשראי, ומשלמים רק כשהספר מוכן ואישרתם אותו להדפסה.'
-            : `היום משלמים ${DEPOSIT.amount} ₪, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.`,
-        deferred ? 'נוכל להמשיך בזמן שמתאים לכם.' : (asked(lead, DOOR_ASKED) ? '' : (free ? freeStartDoor() : doorLine(type))),
+        free ? FREE_TERMS(type) : `היום משלמים ${DEPOSIT.amount} ₪, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ואישרתם אותו להדפסה.`,
+        deferred ? 'נוכל להמשיך בזמן שמתאים לכם.' : door,
         deferred ? '' : nextQuestion({ parsed, lead, incomingText }),
     ].filter(Boolean).join('\n')
 }
@@ -797,13 +828,16 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.intent === 'not_our_product') return 'הבנתי, ספר אורחים לכתיבה ביד זה לא מה שאנחנו עושים, אצלנו האורחים כותבים מהטלפון ומצרפים תמונה. בהצלחה באירוע, ואם תרצו בכל זאת, אני כאן.'
     if (decision.nextBestAction === 'close_lost') return 'תודה שעדכנת, שמחתי לעזור. אם זה יחזור להיות רלוונטי, אנחנו כאן.'
     if (decision.nextBestAction === 'diagnose_checkout') return 'איפה זה נתקע לך, בפתיחת הקישור או בשלב התשלום?'
+    if (decision.nextBestAction === 'handoff_own_print') return PRINT_REQUEST_REPLY
     if (decision.nextBestAction === 'send_payment_link') {
         const selected = packageFor({ parsed, lead, incomingText })
         const stands = standsWith(soldFor({ parsed, lead, incomingText })) ? ' מעמדים מוכנים מגיעים אליכם עד הבית.' : ''
         const afterPayment = `אחרי התשלום מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.${stands}`
         // The printed book: the sales page, where they type the name that
         // names the book, then pay the deposit.
-        return `הספר המודפס, ${selected.price} ₪: מקדמה של ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה. עד האישור אפשר לקבל החזר מלא. מתחילים כאן: ${selected.checkout}\n${afterPayment}`
+        // A shop order opens a new book (api/createWedding): whoever got the free link is asked first.
+        const tail = asked(lead, FREE_LINK_SENT) ? OPENED_LINE : afterPayment
+        return `הספר המודפס, ${selected.price} ₪: מקדמה של ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה. עד האישור אפשר לקבל החזר מלא. מתחילים כאן: ${selected.checkout}\n${tail}`
     }
     if (decision.nextBestAction === 'present_offer') return presentOfferMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'quote_price') return quotePriceMessage({ parsed, lead, incomingText })
@@ -811,6 +845,7 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'send_demo') {
         // A second tap on the ad button. Everything is already above; the
         // only useful move is the one question that starts a real chat.
+        if (asked(lead, FREE_LINK_SENT)) return `הקישור לפתיחה בחינם נמצא למעלה 🙂 ואפשר לראות ספר לדוגמה כאן: ${demoLinkFor(knownEvent({ parsed, lead, incomingText }))}`
         return asked(lead, EVENT_ASK) ? 'הכל למעלה, איך זה עובד והמחירים.' : 'הכל למעלה, איך זה עובד והמחירים. לאיזה אירוע זה אצלכם?'
     }
     if (decision.nextBestAction === 'handoff_print') return 'הדפסה של קובץ מוכן זה משהו שמישהו מהצוות מתמחר בנפרד. אני מעבירה אליו, והוא יחזור אלייך כאן בשעות הפעילות.'
@@ -1030,7 +1065,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     const unresolvedCheckoutQuestion = decision.intent === 'question_before_checkout'
         && (!(parsed.messages || []).length || hasCheckoutLink((parsed.messages || []).join(' ')))
     if ((parsed.handoff === true || decision.nextBestAction === 'handoff_question' || unresolvedCheckoutQuestion)
-        && decision.nextBestAction !== 'close_lost') {
+        && !['close_lost', 'handoff_own_print'].includes(decision.nextBestAction)) {
         return applyCustomerTiming({ result: {
             ...parsed,
             messages: ['השאלה הזו צריכה בדיקה של הצוות. אני מעבירה אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'],
@@ -1066,6 +1101,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         || decision.nextBestAction === 'send_payment_link'
         || decision.nextBestAction === 'send_demo'
         || decision.nextBestAction === 'handoff_print'
+        || decision.nextBestAction === 'handoff_own_print'
         || decision.nextBestAction === 'present_offer'
         || SCRIPTED_ACTIONS.has(decision.nextBestAction)
         || decision.nextBestAction === 'quote_price'
@@ -1222,6 +1258,13 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     if (decision.nextBestAction === 'handoff_print') {
         result.handoff = true
         result.handoffReason = result.handoffReason || 'הלקוח רוצה להדפיס קובץ מוכן - צריך תמחור ידני'
+        result.image = null
+        result.openingMediaKeys = []
+    }
+    if (decision.nextBestAction === 'handoff_own_print') {
+        result.handoff = true
+        result.handoffReason = 'מבקשים להדפיס ספר שנפתח בחינם: לשלוח קישור לתשלום, לא את עמוד המכירה'
+        result.stage = 'handoff'
         result.image = null
         result.openingMediaKeys = []
     }

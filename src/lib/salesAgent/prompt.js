@@ -17,7 +17,7 @@
 //    Splitting those into a second model call would double the cost and
 //    let the two answers disagree.
 
-import { BUSINESS, DEMO, DEPOSIT, SALES_LINKS, PACKAGES, ADDONS, CONCESSION, MEDIA, packagesFor, factsFor, standsEvent, FREE_START } from './catalog'
+import { BUSINESS, DEMO, DEPOSIT, SALES_LINKS, PACKAGES, ADDONS, CONCESSION, MEDIA, packagesFor, factsFor, standsEvent, FREE_START, offersFreeStart, startsFree } from './catalog'
 import { eventTypeOf } from './eventType'
 import { findActiveVariant, shouldApplyOpening } from './experiments'
 import { journeyBlock, pickValueTip, LANGUAGE_RULES } from './journey'
@@ -43,6 +43,30 @@ function renderPackages(eventType) {
             : `קישור תשלום: ${p.checkout}`
         return `${head}\n${body}${terms}\n  ${where}`
     }).join('\n')
+}
+
+// The offer and the one next step. Everyone is offered the free book (the owner, 8.12.2026); a brit,
+// which the start page does not have, keeps the hand-made sample cover of 4.12.2026.
+function offerSection(eventType) {
+    const printed = PACKAGES.find(p => p.id === 'printed') || {}
+    const common = `- אם שאלו על המחיר: אומרים את המחיר ואיך משלמים, ואין להוריד מחיר נוסף או להמציא מבצע.
+- מקדימים את ההצעה במחיר הקודם רק אם שאלו על הנחה: "עד עכשיו הספר עלה ${ils(printed.wasPrice || 0)}".`
+    if (!offersFreeStart(eventType)) {
+        return `## ההצעה והצעד הבא (4.12.2026, החלטת הבעלים)
+ההצעה: ${ils(printed.price || 0)} הכול כלול, ולא נדרש כסף כדי להתחיל. הצעד הראשון הוא כריכה אישית לדוגמה, בחינם ובלי התחייבות: הליד שולח שם החוגג/ת ותמונה, ובעל העסק חוזר אליו עם כריכה מוכנה. רק אם אהבו, משלמים מקדמה של ${ils(DEPOSIT.amount)}, ועד אישור ההדפסה אפשר לקבל החזר מלא.
+- מציעים את הכריכה לדוגמה פעם אחת בלבד, אחרי שענית על מה ששאלו. זה הצעד היחיד שמבקשים, בלי לחץ ובלי להזכיר תשלום.
+- כשהליד שולח שם ותמונה: מאשרים בשורה אחת שהתקבל, ואומרים שחוזרים אליו עם כריכה. לא מבטיחים שעה מדויקת ולא מבטיחים עיצוב מסוים.
+${common}`
+    }
+    const pay = startsFree(eventType)
+        ? 'ליום הולדת אין מעמדים ואין מקדמה: משלמים את המחיר המלא רק כשהמשפחה אישרה את הספר להדפסה.'
+        : `מי שמזמין עם מעמדים לאירוע משלם מקדמה של ${ils(DEPOSIT.amount)} לפני האירוע, ואת היתרה, ${ils(DEPOSIT.balance)}, רק כשהספר מוכן ואושר להדפסה. עד אישור ההדפסה אפשר לקבל החזר מלא.`
+    return `## ההצעה והצעד הבא (8.12.2026, החלטת הבעלים)
+ההצעה: פותחים ספר ברכות בחינם ובלי כרטיס אשראי בקישור ${FREE_START.link}, ואוספים ברכות כבר עכשיו. משלמים על הספר המודפס: ${ils(printed.price || 0)} הכול כלול.
+- ${pay}
+- שולחים את קישור הפתיחה פעם אחת בלבד, אחרי שענית על מה ששאלו. זה הצעד היחיד שמבקשים, בלי לחץ.
+- מי שכבר פתח ספר בחינם ורוצה להדפיס אותו: לא שולחים לו קישור תשלום ולא את עמוד המכירה, כי הזמנה שם פותחת ספר חדש וריק. אומרים בשורה אחת שחוזרים אליו עם קישור לתשלום ומעבירים לאדם.
+${common}`
 }
 
 /**
@@ -162,13 +186,7 @@ ${renderPackages(eventType)}
 
 תוספות: ${ADDONS.map(a => `${a.name} ${ils(a.price)}`).join(' · ')}
 
-## ההצעה והצעד הבא (4.12.2026, החלטת הבעלים)
-ההצעה: ${ils(PACKAGES.find(p => p.id === 'printed')?.price || 0)} הכול כלול, ולא נדרש כסף כדי להתחיל. הצעד הראשון הוא כריכה אישית לדוגמה, בחינם ובלי התחייבות: הליד שולח שם החוגג/ת ותמונה, ובעל העסק חוזר אליו עם כריכה מוכנה. רק אם אהבו, משלמים מקדמה של ${ils(DEPOSIT.amount)}, ועד אישור ההדפסה אפשר לקבל החזר מלא.
-- יום הולדת הוא היוצא מן הכלל: אין בו מעמדים ואין כריכה לדוגמה, והצעד הראשון הוא לפתוח את הספר בחינם ובלי כרטיס אשראי בקישור ${FREE_START.link}. כל המשפחה והחברים כותבים, ומשלמים את המחיר המלא רק כשהמשפחה אישרה את הספר להדפסה. ליום הולדת לא מציעים מקדמה ולא כריכה לדוגמה.
-- מציעים את הכריכה לדוגמה פעם אחת בלבד, אחרי שענית על מה ששאלו. זה הצעד היחיד שמבקשים, בלי לחץ ובלי להזכיר תשלום.
-- כשהליד שולח שם ותמונה: מאשרים בשורה אחת שהתקבל, ואומרים שחוזרים אליו עם כריכה. לא מבטיחים שעה מדויקת ולא מבטיחים עיצוב מסוים.
-- אם שאלו על המחיר: אומרים את המחיר והמקדמה, ובהמשך מציעים את הכריכה לדוגמה. אין להוריד מחיר נוסף או להמציא מבצע.
-- מקדימים את ההצעה במחיר הקודם רק אם שאלו על הנחה: "עד עכשיו הספר עלה ${ils(PACKAGES.find(p => p.id === 'printed')?.wasPrice || 0)}".
+${offerSection(eventType)}
 מי שמבקש ספר דיגיטלי בלבד: מסבירים במשפט אחד שהדיגיטלי כלול במודפס ואין מוצר נפרד.
 
 ## עובדות שמותר לך למסור

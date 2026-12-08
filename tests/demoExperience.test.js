@@ -42,14 +42,14 @@ describe('the first answer to the ad button', () => {
         expect(decision.nextBestAction).toBe(lead.isNew ? 'first_touch' : 'show_workflow')
         return buildDeterministicSalesReply({ decision, lead, incomingText }).messages
     }
-    it('greets a new lead, says what the product is, gives the offer and links the demo', () => {
+    // 8.12.2026: the first answer is the free book to open now; the example follows in the chat.
+    it('greets a new lead with the free book to open now, and says it can be printed in hard cover', () => {
         const [message, ...rest] = answer({ isNew: true })
         expect(rest).toEqual([])
         expect(message).toMatch(/^היי/)
-        expect(message).toContain('QR')
+        expect(message).toContain('בחינם')
+        expect(message).toContain('https://app.weddingtales.co.il/start')
         expect(message).toContain('כריכה קשה')
-        expect(message).toContain(DEMO.link)
-        expect(message).toContain('690 ₪')
         expect(message).not.toContain('?')
         expect(message.length).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
     })

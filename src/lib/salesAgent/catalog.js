@@ -27,10 +27,14 @@ export const SALES_LINKS = Object.freeze({
     depositCheckout: 'https://weddingtales.co.il/checkout/?add-to-cart=6271&wt_dep=1',
 })
 
-// 4.12.2026 (the owner), birthday only: the book opens free, with no card, on the app's own start page.
-// Everyone writes; payment (the 690) comes only when the family approves the book for print. A birthday has
-// no stands and nothing ships before print, so nothing is spent before then. One constant, one address.
+// The book opens free, with no card, on the app's own start page. One constant, one address.
+// Two different questions are asked about it:
+// - offersFreeStart: who is sent the link (the owner, 8.12.2026: everyone who writes). Not a brit,
+//   which the start page does not have; a brit keeps the hand-made sample cover.
+// - startsFree: who pays nothing up front. A birthday only (4.12.2026): no stands and nothing ships
+//   before print. The other events pay the deposit before the event, for the stands.
 export const FREE_START = Object.freeze({ link: 'https://app.weddingtales.co.il/start' })
+export const offersFreeStart = eventType => eventType !== 'brit'
 export const startsFree = eventType => eventType === 'birthday'
 
 // The printed book is paid in two steps: a deposit today, the balance only
@@ -133,6 +137,11 @@ export const standsEvent = (recorded, ...named) => (recorded && recorded !== 'ot
 const STANDS_FACT = 'כל הזמנה כוללת גם מעמדים מוכנים עם שלט ה-QR, שמגיעים עד הבית. כמה מעמדים מקבלים ומתי הם מגיעים עדיין לא ידוע לך: לא מנחשים כמות או מועד.'
 const NO_STANDS_FACT = 'בספר ליום הולדת אין מעמדים: שולחים קישור, כל אחד כותב מהטלפון ומוסיף תמונה, ומקבלים ספר מעוצב עד הבית. לא מציעים ולא מבטיחים מעמדים.'
 
+// The owner, 4.12.2026: the first step costs nothing. Whoever sends the celebrant's name and a photo gets a
+// personal sample cover, free and without commitment. Bar sends it himself: no time is promised.
+// Since 8.12.2026 only where the free book is not offered (offersFreeStart).
+const COVER_FACT = 'אפשר לקבל בחינם, בלי התחייבות, כריכה אישית לדוגמה: שולחים שם החוגג/ת ותמונה, וחוזרים אליכם עם כריכה מוכנה. לא מבטיחים שעה מדויקת.'
+
 // Answers to the questions that actually come up. The agent may quote
 // these; anything outside this list is a handoff, not a guess.
 export const FACTS = [
@@ -140,9 +149,7 @@ export const FACTS = [
     'אין הגבלה על מספר הברכות והתמונות, גם באירוע של 500 אורחים.',
     'יש פאנל ניהול: מאשרים כל ברכה, מתקנים שגיאות כתיב, בוחרים תמונות ומסדרים את הסדר — ורק אז לדפוס.',
     `הספר המודפס עולה ${PACKAGES[0].price} ₪ בסך הכול (עד ה-4.12.2026 הוא עלה ${PACKAGES[0].wasPrice} ₪). משלמים מקדמה של ${DEPOSIT.amount} ₪ היום, ואת ${DEPOSIT.balance} ₪ הנוספים רק כשהספר מוכן והלקוח אישר אותו להדפסה.`,
-    // The owner, 4.12.2026: the first step costs nothing. Whoever sends the celebrant's name and a photo gets a
-    // personal sample cover, free and without commitment. Bar sends it himself: no time is promised.
-    'אפשר לקבל בחינם, בלי התחייבות, כריכה אישית לדוגמה: שולחים שם החוגג/ת ותמונה, וחוזרים אליכם עם כריכה מוכנה. לא מבטיחים שעה מדויקת.',
+    COVER_FACT,
     'עד אישור ההדפסה אפשר לקבל החזר מלא. הספר הדיגיטלי כלול בספר המודפס.',
     'בונים את הספר באתר: בוחרים סוג אירוע, מקלידים את השם, ועוברים לתשלום.',
     'אחרי התשלום הכול אוטומטי: מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.',
@@ -162,9 +169,12 @@ export const packagesFor = eventType => (standsWith(eventType)
     ? PACKAGES
     : PACKAGES.map(p => ({ ...p, includes: p.includes.filter(line => !line.startsWith('מעמדים')) })))
 const FREE_START_FACT = `ליום הולדת אפשר להתחיל בחינם ובלי כרטיס אשראי: פותחים את הספר כאן ${FREE_START.link}, כל המשפחה והחברים כותבים ברכה ומוסיפים תמונה, ומשלמים ${PACKAGES[0].price} ₪ רק כשהספר מוכן והמשפחה אישרה אותו להדפסה.`
-export const factsFor = eventType => (standsWith(eventType)
-    ? FACTS
-    : [...FACTS.map(fact => (fact === STANDS_FACT ? NO_STANDS_FACT : fact)), ...(startsFree(eventType) ? [FREE_START_FACT] : [])])
+const FREE_BOOK_FACT = `אפשר לפתוח ספר ברכות בחינם ובלי כרטיס אשראי כאן ${FREE_START.link} ולהתחיל לאסוף ברכות כבר עכשיו. משלמים על הספר המודפס, והמעמדים מוזמנים לפני האירוע.`
+export const factsFor = eventType => FACTS.map(fact => {
+    if (fact === STANDS_FACT && !standsWith(eventType)) return NO_STANDS_FACT
+    if (fact === COVER_FACT && offersFreeStart(eventType)) return startsFree(eventType) ? FREE_START_FACT : FREE_BOOK_FACT
+    return fact
+})
 
 // ── Images the agent is allowed to send ─────────────────────────────
 //
