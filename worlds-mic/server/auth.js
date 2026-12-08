@@ -1,7 +1,7 @@
 // Accounts: Google (ID-token sign-in) and e-mail + password. An account is only a way back to the same user row:
 // everyone starts as an anonymous user with a token; signing up attaches an identity to that user (so nothing they
 // recorded is lost), and signing in on another device hands that device a new token for the account's user.
-import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual, createHash, createPublicKey, verify as cverify } from 'node:crypto';
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const fail = (code, message, status) => ({ ok: false, code, message, status });
@@ -15,7 +15,7 @@ export const checkPassword = (pw, stored) => {
 
 export class Auth {
   constructor({ db, engine, cfg, fetchImpl = fetch }) { Object.assign(this, { db, engine, cfg, fetch: fetchImpl }); }
-  config() { return { google: this.cfg.googleClientId || null }; }
+  config() { return { google: this.cfg.googleClientId || null, apple: this.cfg.appleClientId || null }; }
 
   // who ends up holding the account: the current anonymous user if it has no account yet, otherwise a fresh user
   _attachTarget(currentUserId) {
@@ -70,6 +70,32 @@ export class Auth {
     const row = this.db.prepare("SELECT * FROM identities WHERE provider='google' AND subject=?").get(g.sub);
     if (row) return this._finish(row.user_id, currentUserId, { created: false });
     const { uid } = this._link('google', g.sub, g.email, null, currentUserId, { name: g.name });
+    return this._finish(uid, currentUserId, { created: true });
+  }
+
+  // Sign in with Apple: the app hands us Apple's identity token (an RS256 JWT); we check the signature against Apple's published keys.
+  async _appleKeys() {
+    if (this._ak && Date.now() - this._ak.at < 3600000) return this._ak.keys;
+    const r = await this.fetch('https://appleid.apple.com/auth/keys', { signal: AbortSignal.timeout(6000) }).catch(() => null);
+    const j = r?.ok ? await r.json().catch(() => null) : null; if (!j?.keys) return this._ak?.keys || [];
+    this._ak = { at: Date.now(), keys: j.keys }; return j.keys;
+  }
+  async verifyApple(identityToken) {
+    const parts = String(identityToken).split('.'); if (parts.length !== 3) return null;
+    let head, body; try { head = JSON.parse(Buffer.from(parts[0], 'base64url').toString()); body = JSON.parse(Buffer.from(parts[1], 'base64url').toString()); } catch { return null; }
+    if (head.alg !== 'RS256' || !head.kid) return null;
+    const jwk = (await this._appleKeys()).find((k) => k.kid === head.kid); if (!jwk) return null;
+    let ok = false; try { ok = cverify('RSA-SHA256', Buffer.from(parts[0] + '.' + parts[1]), createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(parts[2], 'base64url')); } catch { return null; }
+    if (!ok || body.iss !== 'https://appleid.apple.com' || body.aud !== this.cfg.appleClientId || !body.sub) return null;
+    if (Number(body.exp) * 1000 < Date.now() - 60000) return null;
+    return { sub: String(body.sub), email: String(body.email || '').toLowerCase() };
+  }
+  async appleAuth(currentUserId, { identityToken, name }) {
+    if (typeof identityToken !== 'string' || identityToken.length < 50 || identityToken.length > 6000) return fail('bad_token', 'ההתחברות עם Apple לא הצליחה.', 400);
+    const a = await this.verifyApple(identityToken); if (!a) return fail('bad_token', 'ההתחברות עם Apple לא הצליחה. נסו שוב.', 401);
+    const row = this.db.prepare("SELECT * FROM identities WHERE provider='apple' AND subject=?").get(a.sub);
+    if (row) return this._finish(row.user_id, currentUserId, { created: false });
+    const { uid } = this._link('apple', a.sub, a.email, null, currentUserId, { name: String(name || '').slice(0, 30) });
     return this._finish(uid, currentUserId, { created: true });
   }
   logout(token) { if (token) this.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha(token)); return { ok: true }; }

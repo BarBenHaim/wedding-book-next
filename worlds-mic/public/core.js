@@ -1,6 +1,10 @@
 // shared client plumbing: session, server clock, API, SSE, tiny UI helpers
 import { I } from './icons.js';
 export const S = { token: localStorage.getItem('wm_token') || '', userId: localStorage.getItem('wm_uid') || '', snap: null, offset: 0, es: null };
+// In the iOS app the files are bundled (capacitor://localhost) and everything else lives on the server: API is that server's origin ('' on the web).
+export const NATIVE = !!window.Capacitor?.isNativePlatform?.();
+export const API = String(window.__KOL_API || '').replace(/\/$/, '');
+export const url = (p) => API + p;
 const bus = new EventTarget();
 export const on = (ev, fn) => bus.addEventListener(ev, (e) => fn(e.detail));
 export const emit = (ev, d) => bus.dispatchEvent(new CustomEvent(ev, { detail: d }));
@@ -19,26 +23,26 @@ export async function api(path, { method = 'GET', body, raw, headers = {} } = {}
   let payload = raw;
   if (body !== undefined) { h['content-type'] = 'application/json'; payload = JSON.stringify(body); }
   try {
-    const r = await fetch(path, { method, headers: h, body: payload });
+    const r = await fetch(url(path), { method, headers: h, body: payload });
     const j = await r.json().catch(() => ({ ok: false, message: 'שגיאה' }));
     if (r.status === 401 && j.code === 'no_session' && !path.includes('session')) { await newSession(); return api(path, { method, body, raw, headers }); }
     return j;
   } catch { return { ok: false, code: 'network', message: 'אין חיבור. נסו שוב בעוד רגע.' }; }
 }
 async function newSession() {
-  const r = await fetch('/api/session', { method: 'POST' }).then((x) => x.json());
+  const r = await fetch(url('/api/session'), { method: 'POST' }).then((x) => x.json());
   S.token = r.token; S.userId = r.id; localStorage.setItem('wm_token', r.token); localStorage.setItem('wm_uid', r.id);
 }
 export async function ensureSession() {
   if (!S.token) { await newSession(); return; }
-  const j = await fetch('/api/state?token=' + encodeURIComponent(S.token)).then((x) => x.json()).catch(() => null);
+  const j = await fetch(url('/api/state?token=' + encodeURIComponent(S.token))).then((x) => x.json()).catch(() => null);
   if (j && !j.me) await newSession();   // server forgot us (fresh database): start over quietly
 }
 export async function syncClock(rounds = 5) {
   let best = null;
   for (let i = 0; i < rounds; i++) {
     const t0 = performance.now(); const wall0 = Date.now();
-    const j = await fetch('/api/time', { cache: 'no-store' }).then((r) => r.json()).catch(() => null); if (!j) continue;
+    const j = await fetch(url('/api/time'), { cache: 'no-store' }).then((r) => r.json()).catch(() => null); if (!j) continue;
     const rtt = performance.now() - t0; const off = j.now - (wall0 + rtt / 2);
     if (!best || rtt < best.rtt) best = { rtt, off };
   }
@@ -46,14 +50,14 @@ export async function syncClock(rounds = 5) {
 }
 export function connect() {
   if (S.es) S.es.close();
-  const es = new EventSource('/api/stream?token=' + encodeURIComponent(S.token)); S.es = es;
+  const es = new EventSource(url('/api/stream?token=' + encodeURIComponent(S.token))); S.es = es;
   for (const ev of ['state', 'bid', 'recording', 'results', 'notification', 'queue']) es.addEventListener(ev, (e) => { const d = JSON.parse(e.data); if (ev === 'state') S.snap = d; emit(ev, d); });
   es.onerror = () => emit('conn', false); es.onopen = () => emit('conn', true);
   // some hosts buffer or cut event streams: if nothing arrived for a while, ask for the state directly
   S.lastState = Date.now(); es.addEventListener('state', () => { S.lastState = Date.now(); });
   if (!S.poller) S.poller = setInterval(async () => {
     if (Date.now() - S.lastState < 6000) return;
-    const j = await fetch('/api/state?token=' + encodeURIComponent(S.token), { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+    const j = await fetch(url('/api/state?token=' + encodeURIComponent(S.token)), { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
     if (j?.now) { S.snap = j; S.lastState = Date.now(); emit('state', j); }
   }, 2500);
 }
@@ -101,5 +105,5 @@ function dragDismiss(el, back, close) {
 export const AVATARS = ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'a11', 'a12'];
 export const AVATAR_NAMES = { a01: 'שועל', a02: 'תמנון', a03: 'קקטוס', a04: 'גל', a05: 'להבה', a06: 'ינשוף', a07: 'ירח', a08: 'לימון', a09: 'עפיפון', a10: 'מצפן', a11: 'סקסופון', a12: 'מטוס נייר' };
 const isArt = (e) => /^a\d\d$/.test(e || '');
-export const avatarHtml = (u, cls = '') => !u ? '' : `<span class="avatar ${cls}" style="--h:${u.hue ?? 30}">${u.photo ? `<img alt="" src="/media/avatar/${u.id}?v=${S.snap?.serverNow ? Math.floor(S.snap.serverNow / 60000) : 0}">` : isArt(u.emoji) ? `<img alt="" src="/avatars/${u.emoji}.webp">` : esc(u.emoji || '') || `<img alt="" src="/avatars/a07.webp">`}</span>`;
+export const avatarHtml = (u, cls = '') => !u ? '' : `<span class="avatar ${cls}" style="--h:${u.hue ?? 30}">${u.photo ? `<img alt="" src="${API}/media/avatar/${u.id}?v=${S.snap?.serverNow ? Math.floor(S.snap.serverNow / 60000) : 0}">` : isArt(u.emoji) ? `<img alt="" src="/avatars/${u.emoji}.webp">` : esc(u.emoji || '') || `<img alt="" src="/avatars/a07.webp">`}</span>`;
 export const TEST_CARD_LABELS = { ok: ['כרטיס תקין', 'Visa •••• 4242'], declined: ['כרטיס שנדחה', 'Visa •••• 0002 · נדחה'], capture_fail: ['תקין בהצעה, נכשל בחיוב', 'Visa •••• 9995 · נכשל בחיוב'] };

@@ -1,5 +1,5 @@
 // The speaker side: a full-screen "booth" (record -> review -> in line -> your place), and a small "me" sheet (profile + recordings)
-import { S, $, $$, on, api, esc, clock, serverNow, toast, sheet, hm, AVATARS, AVATAR_NAMES, avatarHtml } from './core.js';
+import { S, $, $$, on, api, esc, clock, serverNow, toast, sheet, hm, AVATARS, AVATAR_NAMES, avatarHtml, url } from './core.js';
 import { I } from './icons.js';
 import { haptic } from './fx.js';
 
@@ -200,12 +200,15 @@ function list() {
   parts.push(`<div class="sec"><h3>ההקלטות שלי</h3><div class="list">${recs.length ? recs.map(recCard).join('') : '<div class="card empty-state">אין הקלטות עדיין. הקליטו עד דקה ואתם בתור.</div>'}</div></div>`);
   const un = m.unread || 0;
   parts.push(`<div class="group"><button class="act" id="go-notif">${I.bell}<span class="grow">התראות</span>${un ? `<span class="status approved">${un}</span>` : ''}</button><button class="act" id="go-how">${I.info}<span class="grow">איך זה עובד</span></button>${m.account ? `<div class="act static">${I.check}<span class="grow">מחוברים · <bdi dir="ltr">${esc(m.account.email || 'Google')}</bdi></span></div>` : `<button class="act" id="go-auth">${I.user}<span class="grow">התחברות או הרשמה</span></button>`}<button class="act" id="edit-prof">${I.user}<span class="grow">עריכת פרופיל</span></button>${m.account ? `<button class="act" id="go-out">${I.out}<span class="grow">התנתקות</span></button>` : ''}</div>`);
+  parts.push(`<div class="group" style="margin-top:18px"><button class="act" id="go-blk">${I.block}<span class="grow">משתמשים חסומים</span>${(m.blocked || []).length ? `<span class="status approved">${m.blocked.length}</span>` : ''}</button><a class="act" href="${url('/terms')}" target="_blank" rel="noopener">${I.info}<span class="grow">תנאי שימוש</span></a><a class="act" href="${url('/privacy')}" target="_blank" rel="noopener">${I.info}<span class="grow">מדיניות פרטיות</span></a><a class="act" href="${url('/support')}" target="_blank" rel="noopener">${I.info}<span class="grow">תמיכה</span></a><button class="act danger" id="go-del">${I.trash}<span class="grow">מחיקת חשבון</span></button></div>`);
   sh.body.innerHTML = parts.join('');
   $('#new-rec', sh.body).onclick = () => { sh.close(); openBooth(); };
   $('#edit-prof', sh.body).onclick = () => { view = 'profile'; drawMe(); };
   $('#go-notif', sh.body).onclick = () => { sh.close(); window.__settings?.(); };
   $('#go-auth', sh.body)?.addEventListener('click', () => { sh.close(); window.__auth?.({ onDone: () => setTimeout(openMe, 300) }); });
   $('#go-out', sh.body)?.addEventListener('click', () => window.__signOut?.());
+  $('#go-blk', sh.body).onclick = () => window.__blocked?.();
+  $('#go-del', sh.body).onclick = () => window.__deleteAccount?.();
   $('#go-how', sh.body).onclick = () => { sh.close(); window.__intro?.(); };
   $('#q-leave', sh.body)?.addEventListener('click', async () => { await api('/api/queue', { method: 'DELETE' }); toast('יצאתם מהתור', { ms: 1500 }); });
   sh.body.onclick = async (e) => {

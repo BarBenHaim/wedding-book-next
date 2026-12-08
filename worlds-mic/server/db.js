@@ -59,6 +59,10 @@ CREATE TABLE IF NOT EXISTS daily_questions (id TEXT PRIMARY KEY, day TEXT UNIQUE
 CREATE TABLE IF NOT EXISTS reports (
   id INTEGER PRIMARY KEY AUTOINCREMENT, slot_idx INTEGER, user_id TEXT, reason TEXT, created_ms INTEGER, status TEXT DEFAULT 'open'
 );
+CREATE TABLE IF NOT EXISTS blocks (user_id TEXT NOT NULL, blocked_id TEXT NOT NULL, created_ms INTEGER NOT NULL, PRIMARY KEY (user_id, blocked_id));
+CREATE TABLE IF NOT EXISTS ugc_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, reporter_id TEXT NOT NULL, target_id TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT, reason TEXT, created_ms INTEGER NOT NULL, status TEXT DEFAULT 'open'
+);
 CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_id TEXT, json TEXT);
 CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, kind TEXT, title TEXT, body TEXT, slot_idx INTEGER, created_ms INTEGER, read INTEGER DEFAULT 0

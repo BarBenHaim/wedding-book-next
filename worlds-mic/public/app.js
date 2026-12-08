@@ -1,8 +1,8 @@
-import { S, $, $$, on, api, esc, clock, serverNow, toast, avatarHtml, ensureSession, syncClock, connect } from './core.js';
+import { S, $, $$, on, api, esc, clock, serverNow, toast, avatarHtml, ensureSession, syncClock, connect, NATIVE } from './core.js';
 import { Player } from './player.js';
 import { I, paintIcons } from './icons.js';
 import { openBooth, openMe } from './speak.js';
-import { openProfile, openSettings, openLine, openResult, openIntro, openAuth, signOut } from './sheets.js';
+import { openProfile, openSettings, openLine, openResult, openIntro, openAuth, signOut, openBlocked, openDeleteAccount } from './sheets.js';
 import { haptic, bump, setNum, chime } from './fx.js';
 paintIcons();
 
@@ -78,7 +78,8 @@ function fillStage(n) {
   if (live) {
     const sp = n.speaker; disc.innerHTML = avatarHtml(sp);
     who.innerHTML = `<button class="who-btn" data-sp="${esc(sp.id)}" aria-label="הפרופיל של ${esc(sp.name)}"><b>${esc(sp.name)}</b>${sp.city ? `<small>${esc(sp.city)}</small>` : ''}</button>`;
-    quote.className = 'quote'; quote.textContent = n.recording.title;
+    const muted = (S.snap?.me?.blocked || []).includes(sp.id);
+    quote.className = 'quote' + (muted ? ' q-empty' : ''); quote.textContent = muted ? 'חסמתם את הדובר/ת הזה. לא תשמעו אותם.' : n.recording.title;
     $('#onair-lbl').textContent = 'ON AIR';
   } else if (n.status === 'empty') {
     disc.innerHTML = IDLE_DISC;
@@ -91,7 +92,7 @@ function goLive(n) {
   const me = n.speaker.id === S.userId; haptic(me ? [30, 60, 30, 60, 90] : [14, 40, 14]); chime(player.ctx, me ? 'win' : 'go');
   if (me) toast(`התור שלכם<span class="sub">כל העולם מקשיב</span>`, { kind: 'good', ms: 4600 });
 }
-const stageKey = (n) => `${n.idx}:${n.status}:${n.speaker?.id || ''}:${n.recording?.id || ''}`;
+const stageKey = (n) => `${n.idx}:${n.status}:${n.speaker?.id || ''}:${n.recording?.id || ''}:${(S.snap?.me?.blocked || []).includes(n.speaker?.id) ? 'b' : ''}`;
 function updateStage(snap) {
   const n = snap.now; const k = stageKey(n); orb.listeners = n.listeners;
   if (n.status === 'settling' && shown.key) return;
@@ -175,7 +176,7 @@ async function setListening(want) {
 }
 $('#sw').addEventListener('click', () => { haptic(8); setListening(!player.enabled); });
 if (localStorage.getItem('wm_listen') === '1') document.addEventListener('pointerdown', () => { if (!player.enabled) setListening(true); }, { once: true });
-window.__listen = setListening; window.__settings = () => openSettings(); window.__intro = () => openIntro(); window.__auth = (o) => openAuth(o); window.__signOut = () => signOut();
+window.__listen = setListening; window.__settings = () => openSettings(); window.__intro = () => openIntro(); window.__auth = (o) => openAuth(o); window.__signOut = () => signOut(); window.__blocked = () => openBlocked(); window.__deleteAccount = () => openDeleteAccount();
 
 // ======== openers ========
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-sp]'); if (b) openProfile(b.dataset.sp); });
@@ -185,7 +186,7 @@ $('#btn-me').onclick = () => openMe();
 // ======== stream events ========
 function onState(s) {
   renderTop(s); updateStage(s); renderLine(s); paintBanner();
-  const res = player.sync(s.now); res?.then?.((r) => { if (r === 'failed') toast('לא הצלחנו לטעון את ההקלטה', { kind: 'bad' }); updateListenLabel(); });
+  const res = player.sync((s.me?.blocked || []).includes(s.now.speaker?.id) ? { ...s.now, recording: null } : s.now); res?.then?.((r) => { if (r === 'failed') toast('לא הצלחנו לטעון את ההקלטה', { kind: 'bad' }); updateListenLabel(); });
 }
 on('state', onState);
 on('recording', (r) => { if (r.status === 'approved') toast('ההקלטה אושרה<span class="sub">אתם בתור</span>', { kind: 'good' }); if (r.status === 'rejected') toast('ההקלטה לא אושרה<span class="sub">הסיבה מופיעה בפרופיל שלכם</span>', { kind: 'bad', ms: 5000 }); });
@@ -209,7 +210,7 @@ setTimeout(() => $('#app').classList.remove('boot'), 2500);
   await new Promise((r) => { if (S.snap) r(S.snap); else on('state', (s) => r(s)); });
   setTimeout(() => $('#app').classList.remove('boot'), 60);
   deepLink(location.search ? location.href : '/');
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !NATIVE) navigator.serviceWorker.register('/sw.js').catch(() => {});
   requestAnimationFrame(frame);
   if (!localStorage.getItem('wm_intro')) setTimeout(() => openIntro({ first: true }), 700);
   window.__wm = { S, player, openBooth, orb };   // handy for tests and the console

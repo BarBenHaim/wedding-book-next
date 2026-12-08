@@ -4,6 +4,8 @@
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { TOPICS, REACTIONS } from './config.js';
 import { meta } from './db.js';
+import { unlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { TEST_CARDS } from './payments.js';
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -158,7 +160,7 @@ export class Engine {
   questionComments(userId) {
     const q = this.dailyQuestion();
     const items = this.db.prepare(`SELECT c.id, c.text, c.created_ms at, c.user_id uid, u.name, u.city, u.avatar_emoji emoji, u.avatar_hue hue, u.has_photo photo
-      FROM question_comments c JOIN users u ON u.id=c.user_id WHERE c.question_id=? ORDER BY c.id DESC LIMIT 100`).all(q.id)
+      FROM question_comments c JOIN users u ON u.id=c.user_id WHERE c.question_id=? AND c.user_id NOT IN (SELECT blocked_id FROM blocks WHERE user_id=?) AND c.user_id NOT IN (SELECT user_id FROM blocks WHERE blocked_id=?) ORDER BY c.id DESC LIMIT 100`).all(q.id, userId || '', userId || '')
       .map((r) => ({ id: r.id, text: r.text, at: r.at, mine: r.uid === userId, user: { id: r.uid, name: r.name, city: r.city, emoji: r.emoji, hue: r.hue, photo: !!r.photo } }));
     return { ok: true, questionId: q.id, items };
   }
@@ -452,6 +454,43 @@ export class Engine {
     this.touch(); return { ok: true };
   }
 
+  // ---------- safety: blocking, reporting people and comments, deleting an account ----------
+  blockedIds(userId) { return this.db.prepare('SELECT blocked_id id FROM blocks WHERE user_id=?').all(userId).map((r) => r.id); }
+  blockedList(userId) { return this.db.prepare('SELECT u.id, u.name FROM blocks b JOIN users u ON u.id=b.blocked_id WHERE b.user_id=? ORDER BY b.created_ms DESC').all(userId); }
+  block(userId, targetId, on = true) {
+    if (!targetId || targetId === userId || !this.user(targetId)) return fail('not_found', 'המשתמש לא נמצא');
+    if (on) this.db.prepare('INSERT OR IGNORE INTO blocks(user_id,blocked_id,created_ms) VALUES(?,?,?)').run(userId, targetId, this.now());
+    else this.db.prepare('DELETE FROM blocks WHERE user_id=? AND blocked_id=?').run(userId, targetId);
+    if (on) { this.db.prepare('DELETE FROM follows WHERE follower_id=? AND speaker_id=?').run(userId, targetId); }
+    this.touch(); return { ok: true, blocked: this.blockedIds(userId) };
+  }
+  reportUser(userId, { targetId, kind = 'user', ref = null, reason = '' }) {
+    if (!targetId || targetId === userId || !this.user(targetId)) return fail('not_found', 'המשתמש לא נמצא');
+    kind = ['user', 'comment', 'recording'].includes(kind) ? kind : 'user';
+    if (this.db.prepare('SELECT 1 FROM ugc_reports WHERE reporter_id=? AND target_id=? AND kind=? AND COALESCE(ref,\'\')=? AND status=\'open\'').get(userId, targetId, kind, String(ref ?? ''))) return { ok: true, duplicate: true };
+    this.db.prepare('INSERT INTO ugc_reports(reporter_id,target_id,kind,ref,reason,created_ms) VALUES(?,?,?,?,?,?)').run(userId, targetId, kind, ref == null ? null : String(ref).slice(0, 40), String(reason || '').slice(0, 300), this.now());
+    this.touch(); return { ok: true };
+  }
+  resolveUgcReport(id, status = 'dismissed') { this.db.prepare('UPDATE ugc_reports SET status=? WHERE id=?').run(status, id); return { ok: true }; }
+  // Deleting an account removes everything that identifies the person and their recordings; slot history stays anonymous.
+  deleteAccount(userId) {
+    const u = this.user(userId); if (!u) return fail('not_found', 'החשבון לא נמצא');
+    const db = this.db; const files = db.prepare('SELECT file FROM recordings WHERE user_id=?').all(userId).map((r) => r.file).filter(Boolean);
+    db.exec('BEGIN');
+    try {
+      for (const sql of ['DELETE FROM identities WHERE user_id=?', 'DELETE FROM sessions WHERE user_id=?', 'DELETE FROM follows WHERE follower_id=? OR speaker_id=?', 'DELETE FROM topic_subs WHERE user_id=?', 'DELETE FROM question_subs WHERE user_id=?',
+        'DELETE FROM question_comments WHERE user_id=?', 'DELETE FROM reactions WHERE user_id=?', 'DELETE FROM ratings WHERE user_id=?', 'DELETE FROM listens WHERE user_id=?', 'DELETE FROM push_subs WHERE user_id=?',
+        'DELETE FROM notifications WHERE user_id=?', 'DELETE FROM free_queue WHERE user_id=?', 'DELETE FROM blocks WHERE user_id=? OR blocked_id=?', 'DELETE FROM reports WHERE user_id=?', 'DELETE FROM ugc_reports WHERE reporter_id=?']) {
+        const n = (sql.match(/\?/g) || []).length; db.prepare(sql).run(...Array(n).fill(userId));
+      }
+      db.prepare("UPDATE recordings SET status='removed', title='', transcript=NULL, speech_text=NULL, hint_transcript='', file=NULL WHERE user_id=?").run(userId);
+      db.prepare("UPDATE users SET name='משתמש שנמחק', city=NULL, bio='', has_photo=0, card_json=NULL, stripe_customer=NULL, banned=1, token_hash=? WHERE id=?").run('deleted:' + randomBytes(12).toString('hex'), userId);
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    for (const f of [...files, join(this.cfg.dataDir, 'audio', 'avatar_' + userId)]) { try { unlinkSync(f); } catch { /* already gone */ } }
+    this.touch(); return { ok: true };
+  }
+
   // ---------- stats & profiles ----------
   slotStats(idx) {
     const s = this.slot(idx);
@@ -538,7 +577,7 @@ export class Engine {
       snap.me = { id: u.id, hasProfile: !!u.name, name: u.name, city: u.city, bio: u.bio, emoji: u.avatar_emoji, hue: u.avatar_hue, photo: !!u.has_photo,
         account: (() => { const a = this.db.prepare('SELECT provider, email FROM identities WHERE user_id=? ORDER BY created_ms LIMIT 1').get(userId); return a ? { provider: a.provider, email: a.email } : null; })(),
         card: card ? { last4: card.last4, label: card.label } : null, recordings: this.myRecordings(userId), queue: this.queueInfo(userId),
-        topics: this.myTopics(userId), unread: this.db.prepare('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0').get(userId).n };
+        topics: this.myTopics(userId), blocked: this.blockedIds(userId), unread: this.db.prepare('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0').get(userId).n };
     }
     return snap;
   }

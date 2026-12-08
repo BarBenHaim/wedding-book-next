@@ -1,8 +1,9 @@
 // Synced playback: every client computes "where in the recording are we" from the SERVER clock, so a listener who joins at second 23 hears second 23.
-import { serverNow, api } from './core.js';
+import { serverNow, api, url } from './core.js';
 export class Player {
   constructor() { this.ctx = null; this.enabled = false; this.cache = new Map(); this.current = null; this.src = null; this.analyser = null; this.level = 0; this.bins = null; this.hb = null; }
   async enable() {
+    try { navigator.audioSession.type = 'playback'; } catch { /* older iOS: the ring/silent switch may mute us */ }   // keep playing with the silent switch on and in the background
     this.ctx ||= new (window.AudioContext || window.webkitAudioContext)();
     if (!this.analyser) { this.analyser = this.ctx.createAnalyser(); this.analyser.fftSize = 128; this.analyser.smoothingTimeConstant = 0.78; this.gain = this.ctx.createGain(); this.analyser.connect(this.gain); this.gain.connect(this.ctx.destination); this.bins = new Uint8Array(this.analyser.frequencyBinCount); }
     await this.ctx.resume(); this.enabled = true;
@@ -13,7 +14,7 @@ export class Player {
   position() { return this.src ? this.startedOff + (this.ctx.currentTime - this.startCtx) : null; }   // seconds into the recording (for tests / diagnostics)
   async load(id) {
     if (this.cache.has(id)) return this.cache.get(id);
-    const p = fetch('/media/rec/' + id).then((r) => { if (!r.ok) throw new Error('media ' + r.status); return r.arrayBuffer(); }).then((b) => this.ctx.decodeAudioData(b));
+    const p = fetch(url('/media/rec/' + id)).then((r) => { if (!r.ok) throw new Error('media ' + r.status); return r.arrayBuffer(); }).then((b) => this.ctx.decodeAudioData(b));
     this.cache.set(id, p); p.catch(() => this.cache.delete(id)); if (this.cache.size > 8) this.cache.delete(this.cache.keys().next().value); return p;
   }
   // called on every state; decides what should be audible right now

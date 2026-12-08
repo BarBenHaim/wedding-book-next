@@ -131,6 +131,11 @@ export async function createApp(overrides = {}, deps = {}) {
     if (path === '/api/topics' && m === 'PUT') return out(engine.setTopics(u.id, body.topics));
     if (path === '/api/auth/email' && m === 'POST') { if (limited(u.id, 'auth', 10, 60000)) return json(res, 429, { ok: false, message: 'נסו שוב בעוד דקה.' }); const r = auth.emailAuth(u.id, body); return json(res, r.status || statusFor(r), r); }
     if (path === '/api/auth/google' && m === 'POST') { if (limited(u.id, 'auth', 10, 60000)) return json(res, 429, { ok: false, message: 'נסו שוב בעוד דקה.' }); const r = await auth.googleAuth(u.id, body); return json(res, r.status || statusFor(r), r); }
+    if (path === '/api/auth/apple' && m === 'POST') { if (limited(u.id, 'auth', 10, 60000)) return json(res, 429, { ok: false, message: 'נסו שוב בעוד דקה.' }); const r = await auth.appleAuth(u.id, body); return json(res, r.ok ? 200 : (r.status || 400), r); }
+    if (path === '/api/block' && m === 'GET') return json(res, 200, { ok: true, items: engine.blockedList(u.id) });
+    if (path === '/api/block' && m === 'POST') return out(engine.block(u.id, String(body.userId || ''), body.on !== false));
+    if (path === '/api/report/user' && m === 'POST') { if (limited(u.id, 'rep', 12, 60 * 60000)) return json(res, 429, { ok: false, message: 'יותר מדי דיווחים. נסו שוב מאוחר יותר.' }); return out(engine.reportUser(u.id, body)); }
+    if (path === '/api/me' && m === 'DELETE') { if (body.confirm !== true) return json(res, 400, { ok: false, message: 'נדרש אישור' }); const r = engine.deleteAccount(u.id); for (const c of [...conns]) if (c.userId === u.id) { conns.delete(c); try { c.res.end(); } catch { /* closed */ } } return out(r); }
     if (path === '/api/auth/logout' && m === 'POST') return json(res, 200, auth.logout(req.headers['x-token']));
     if (path === '/api/question/comments' && m === 'GET') return out(engine.questionComments(u.id));
     if (path === '/api/question/comments' && m === 'POST') { if (limited(u.id, 'qc', 6, 60000)) return json(res, 429, { ok: false, message: 'לאט יותר 🙂' }); return out(await engine.addQuestionComment(u.id, body.text)); }
@@ -149,9 +154,12 @@ export async function createApp(overrides = {}, deps = {}) {
         LEFT JOIN users u ON u.id=s.speaker_id LEFT JOIN recordings r ON r.id=s.recording_id WHERE p.status='open' ORDER BY p.id DESC LIMIT 50`).all();
       const pending = db.prepare("SELECT r.id, r.title, r.status, r.reject_reason reason, u.name FROM recordings r JOIN users u ON u.id=r.user_id WHERE r.status IN ('pending','rejected') ORDER BY r.created_ms DESC LIMIT 20").all();
       const money = db.prepare("SELECT COALESCE(SUM(amount_cents),0) t, COUNT(*) n FROM charges WHERE status='captured'").get();
-      return json(res, 200, { ok: true, now: s.now, next: s.next, question: s.question, reports, pending, revenue: money, payments: payments.kind, moderation: moderation.kind });
+      const ugc = db.prepare("SELECT g.id, g.kind, g.ref, g.reason, g.target_id targetId, t.name target, p.name reporter, g.created_ms at FROM ugc_reports g LEFT JOIN users t ON t.id=g.target_id LEFT JOIN users p ON p.id=g.reporter_id WHERE g.status='open' ORDER BY g.id DESC LIMIT 50").all();
+      return json(res, 200, { ok: true, now: s.now, next: s.next, question: s.question, reports, ugc, pending, revenue: money, payments: payments.kind, moderation: moderation.kind });
     }
     if (path === '/api/admin/stop') return json(res, 200, await engine.adminStop({ refund: !!body.refund, ban: !!body.ban }));
+    if (path === '/api/admin/ugc-report') return json(res, 200, engine.resolveUgcReport(Number(body.id), body.status === 'actioned' ? 'actioned' : 'dismissed'));
+    if (path === '/api/admin/ban-user') { db.prepare('UPDATE users SET banned=1 WHERE id=?').run(String(body.id)); engine.touch(); return json(res, 200, { ok: true }); }
     if (path === '/api/admin/report') return json(res, 200, engine.resolveReport(Number(body.id), body.status === 'actioned' ? 'actioned' : 'dismissed'));
     if (path === '/api/admin/question') return json(res, 200, await engine.setDailyQuestion(body.text, 'admin'));
     if (path === '/api/admin/remove-recording') { db.prepare("UPDATE recordings SET status='removed' WHERE id=?").run(String(body.id)); engine.touch(); return json(res, 200, { ok: true }); }
@@ -178,7 +186,13 @@ export async function createApp(overrides = {}, deps = {}) {
     res.writeHead(200, { ...headers, 'content-length': size }); createReadStream(rec.file).pipe(res);
   }
 
+  const LEGAL = { '/privacy': 'privacy', '/terms': 'terms', '/support': 'support' };
+  function legal(res, name) {
+    const html = readFileSync(join(PUBLIC, 'legal', name + '.html'), 'utf8').replaceAll('{{SUPPORT_EMAIL}}', cfg.supportEmail);
+    res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' }); res.end(html);
+  }
   function serveStatic(req, res, url) {
+    if (LEGAL[url.pathname]) return legal(res, LEGAL[url.pathname]);
     let p = decodeURIComponent(url.pathname); if (p === '/') p = '/index.html'; if (p === '/admin') p = '/admin.html';
     const f = normalize(join(PUBLIC, p)); if (!f.startsWith(PUBLIC) || !existsSync(f) || !statSync(f).isFile()) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('לא נמצא'); }
     const ext = extname(f); const immutable = /\/(fonts|assets)\//.test(p);
@@ -186,9 +200,18 @@ export async function createApp(overrides = {}, deps = {}) {
     createReadStream(f).pipe(res);
   }
 
+  // the iOS app loads its files from capacitor://localhost and talks to this server: allow exactly those origins
+  const APP_ORIGINS = new Set(['capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost', ...(cfg.corsOrigins || [])]);
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x');
+      const origin = req.headers.origin;
+      if (origin && APP_ORIGINS.has(origin)) {
+        res.setHeader('access-control-allow-origin', origin); res.setHeader('vary', 'Origin');
+        res.setHeader('access-control-allow-headers', 'x-token, content-type, range'); res.setHeader('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        res.setHeader('access-control-expose-headers', 'content-range, accept-ranges, content-length');
+        if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-max-age': '600' }); return res.end(); }
+      }
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       if (url.pathname.startsWith('/media/')) return media(req, res, url);
       return serveStatic(req, res, url);
