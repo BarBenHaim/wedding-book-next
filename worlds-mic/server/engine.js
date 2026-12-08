@@ -55,7 +55,10 @@ export class Engine {
       .run(id, sha(token), name, city, bio, em, hue ?? Math.floor(Math.random() * 360), demo ? 1 : 0, this.now());
     return { id, token };
   }
-  userByToken(token) { return token ? this.db.prepare('SELECT * FROM users WHERE token_hash=?').get(sha(token)) : null; }
+  userByToken(token) {
+    if (!token) return null; const h = sha(token);
+    return this.db.prepare('SELECT * FROM users WHERE token_hash=?').get(h) || this.db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?').get(h) || null;
+  }
   user(id) { return this.db.prepare('SELECT * FROM users WHERE id=?').get(id); }
   setProfile(userId, { name, city, bio, emoji }) {
     name = String(name || '').trim().slice(0, 30); city = String(city || '').trim().slice(0, 40);
@@ -533,6 +536,7 @@ export class Engine {
     if (userId) {
       const u = this.user(userId); const card = this.cardOf(u);
       snap.me = { id: u.id, hasProfile: !!u.name, name: u.name, city: u.city, bio: u.bio, emoji: u.avatar_emoji, hue: u.avatar_hue, photo: !!u.has_photo,
+        account: (() => { const a = this.db.prepare('SELECT provider, email FROM identities WHERE user_id=? ORDER BY created_ms LIMIT 1').get(userId); return a ? { provider: a.provider, email: a.email } : null; })(),
         card: card ? { last4: card.last4, label: card.label } : null, recordings: this.myRecordings(userId), queue: this.queueInfo(userId),
         topics: this.myTopics(userId), unread: this.db.prepare('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0').get(userId).n };
     }

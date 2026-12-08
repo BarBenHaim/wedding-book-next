@@ -2,7 +2,7 @@ import { S, $, $$, on, api, esc, clock, serverNow, toast, avatarHtml, ensureSess
 import { Player } from './player.js';
 import { I, paintIcons } from './icons.js';
 import { openBooth, openMe } from './speak.js';
-import { openProfile, openSettings, openLine, openResult, openIntro } from './sheets.js';
+import { openProfile, openSettings, openLine, openResult, openIntro, openAuth, signOut } from './sheets.js';
 import { haptic, bump, setNum, chime } from './fx.js';
 paintIcons();
 
@@ -175,7 +175,7 @@ async function setListening(want) {
 }
 $('#sw').addEventListener('click', () => { haptic(8); setListening(!player.enabled); });
 if (localStorage.getItem('wm_listen') === '1') document.addEventListener('pointerdown', () => { if (!player.enabled) setListening(true); }, { once: true });
-window.__listen = setListening; window.__settings = () => openSettings(); window.__intro = () => openIntro();
+window.__listen = setListening; window.__settings = () => openSettings(); window.__intro = () => openIntro(); window.__auth = (o) => openAuth(o); window.__signOut = () => signOut();
 
 // ======== openers ========
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-sp]'); if (b) openProfile(b.dataset.sp); });

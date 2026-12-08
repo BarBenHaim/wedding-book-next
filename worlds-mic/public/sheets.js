@@ -138,3 +138,47 @@ export function openIntro({ first = false } = {}) {
   $('#in-speak', el).onclick = () => { close(); openBooth(); };
   $('#in-listen', el).focus({ preventScroll: true });
 }
+
+// ---------- sign in / sign up: Google and e-mail, one quiet screen ----------
+let gsi = null;
+const loadGsi = () => gsi || (gsi = new Promise((res) => { if (window.google?.accounts?.id) return res(true); const t = document.createElement('script'); t.src = 'https://accounts.google.com/gsi/client'; t.async = true; t.onload = () => res(true); t.onerror = () => res(false); document.head.append(t); }));
+export async function openAuth({ onDone, onSkip } = {}) {
+  if (document.querySelector('.auth')) return;
+  const cfg = await fetch('/api/auth/config').then((r) => r.json()).catch(() => ({}));
+  const el = document.createElement('div'); el.className = 'booth auth'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'התחברות');
+  el.innerHTML = `<i class="bloom"></i><button class="booth-x" aria-label="סגירה">${I.close}</button><div class="booth-in">
+    <div class="intro-brand"><span class="big-mark">${I.mark}</span><b>קול</b></div>
+    <h2 class="booth-h">ברוכים הבאים<br><span>שמרו את הקול שלכם</span></h2>
+    <p class="rec-hint start">ההקלטות והפרופיל שלכם יהיו איתכם בכל מכשיר.</p>
+    ${cfg.google ? '<div class="g-wrap" id="g-btn" aria-label="התחברות עם Google"></div><div class="or"><span>או</span></div>' : ''}
+    <form class="auth-form" id="af" novalidate>
+      <input type="email" id="ae" dir="ltr" inputmode="email" autocomplete="email" placeholder="אימייל" aria-label="אימייל">
+      <input type="password" id="ap" dir="ltr" autocomplete="current-password" placeholder="סיסמה, לפחות 8 תווים" aria-label="סיסמה">
+      <div class="err" id="aerr" hidden role="alert"></div>
+      <button class="btn-speak" id="asub" type="submit"><span class="tx"><b>המשך</b></span></button>
+      <p class="fine">חדשים כאן? ניצור לכם חשבון אוטומטית.</p>
+    </form>
+    <div class="booth-foot"><button class="btn plain" id="askip" type="button">בלי חשבון, רק להקשיב</button></div>
+  </div>`;
+  document.body.append(el); requestAnimationFrame(() => el.classList.add('show'));
+  const key = (e) => { if (e.key === 'Escape') close(); };
+  const close = () => { el.classList.remove('show'); document.removeEventListener('keydown', key); setTimeout(() => el.remove(), 450); };
+  document.addEventListener('keydown', key); $('.booth-x', el).onclick = close; $('#askip', el).onclick = () => { close(); onSkip?.(); };
+  const err = $('#aerr', el); const showErr = (m) => { err.hidden = false; err.textContent = m; };
+  const done = (r) => {
+    if (r.token) { localStorage.setItem('wm_token', r.token); localStorage.setItem('wm_uid', r.id); location.reload(); return; }   // signed in to an existing account on this device: start fresh as that user
+    close(); toast(r.created ? 'החשבון נוצר<span class="sub">ההקלטות שלכם יישמרו</span>' : 'התחברתם', { kind: 'good', ms: 2600 }); onDone?.(r);
+  };
+  $('#af', el).onsubmit = async (e) => {
+    e.preventDefault(); err.hidden = true; const b = $('#asub', el); b.disabled = true; $('b', b).textContent = 'רגע…';
+    const r = await api('/api/auth/email', { method: 'POST', body: { email: $('#ae', el).value, password: $('#ap', el).value } });
+    b.disabled = false; $('b', b).textContent = 'המשך'; if (!r.ok) return showErr(r.message || 'משהו השתבש. נסו שוב.'); done(r);
+  };
+  if (cfg.google) loadGsi().then((ok) => {
+    const box = $('#g-btn', el); if (!ok || !window.google?.accounts?.id || !box.isConnected) { $('.or', el)?.remove(); box.remove(); return; }
+    window.google.accounts.id.initialize({ client_id: cfg.google, ux_mode: 'popup', callback: async (resp) => { err.hidden = true; const r = await api('/api/auth/google', { method: 'POST', body: { credential: resp.credential } }); if (!r.ok) return showErr(r.message || 'ההתחברות עם Google לא הצליחה.'); done(r); } });
+    window.google.accounts.id.renderButton(box, { type: 'standard', theme: 'filled_black', shape: 'pill', size: 'large', text: 'continue_with', locale: 'he', width: Math.min(320, box.clientWidth || 320) });
+  });
+  setTimeout(() => $('#ae', el)?.focus({ preventScroll: true }), 500);
+}
+export async function signOut() { await api('/api/auth/logout', { method: 'POST' }); localStorage.removeItem('wm_token'); localStorage.removeItem('wm_uid'); location.reload(); }

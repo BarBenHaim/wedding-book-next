@@ -12,6 +12,11 @@ CREATE TABLE IF NOT EXISTS users (
   card_json TEXT, stripe_customer TEXT,
   is_demo INTEGER DEFAULT 0, banned INTEGER DEFAULT 0, created_ms INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS identities (
+  provider TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL, email TEXT, secret TEXT, created_ms INTEGER NOT NULL, PRIMARY KEY (provider, subject)
+);
+CREATE INDEX IF NOT EXISTS idx_identities_user ON identities(user_id);
+CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_ms INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS recordings (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
   title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'personal', question_id TEXT,

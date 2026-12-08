@@ -91,3 +91,7 @@ public/   index.html · app.js (מסך המאזין) · speak.js (הקלטה, כ
 test/     engine · e2e (HTTP+SSE, שני לקוחות) · adapters
 scripts/  make-demo-audio · make-icons · ui-e2e
 ```
+
+## חשבונות (Google ואימייל)
+
+כל מבקר מתחיל כמשתמש אנונימי; הרשמה רק מצמידה לו זהות (`identities`), כך שההקלטות והפרופיל נשמרים. התחברות ממכשיר אחר מנפיקה לו טוקן חדש (`sessions`). אימייל + סיסמה (scrypt עם מלח) עובדים מיד. **כפתור Google מופיע רק כשמוגדר `GOOGLE_CLIENT_ID`** (Client ID מסוג Web מ-Google Cloud Console, ובמקור המורשה של JavaScript צריך להופיע כתובת האתר). השרת מאמת את ה-ID token מול Google ובודק `aud`, `iss`, תוקף ואימייל מאומת. הכניסה נפתחת מכפתור הפרופיל; בעמוד הראשי אין שום דבר נוסף.

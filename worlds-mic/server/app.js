@@ -10,6 +10,7 @@ import { Engine } from './engine.js';
 import { makePayments, StripePayments } from './payments.js';
 import { makeModeration } from './moderation.js';
 import { PushNotifier } from './push.js';
+import { Auth } from './auth.js';
 import { seedDemo, startDemoDriver } from './demo.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,6 +44,7 @@ export async function createApp(overrides = {}, deps = {}) {
   const moderation = deps.moderation || makeModeration(cfg);
   const notifier = deps.notifier === undefined ? new PushNotifier(db, cfg) : deps.notifier;
   const engine = new Engine({ db, cfg, payments, moderation, notifier, clock });
+  const auth = new Auth({ db, engine, cfg, fetchImpl: deps.fetchImpl || fetch });
   if (cfg.demo) seedDemo(engine);
 
   // ---------- SSE ----------
@@ -69,6 +71,7 @@ export async function createApp(overrides = {}, deps = {}) {
     if (path === '/api/health') return json(res, 200, { ok: true, now: clock() });
     if (path === '/api/time') return json(res, 200, { now: clock() });
     if (path === '/api/session' && m === 'POST') { const { id, token } = engine.createUser(); return json(res, 200, { id, token }); }
+    if (path === '/api/auth/config') return json(res, 200, auth.config());
     if (path === '/api/push/key') return json(res, 200, { key: notifier?.publicKey || null });
     const speakerM = path.match(/^\/api\/speaker\/(u_[a-f0-9]+)$/);
     const u = authUser(req, url);
@@ -126,6 +129,9 @@ export async function createApp(overrides = {}, deps = {}) {
     if (path === '/api/rate' && m === 'POST') return out(engine.rate(u.id, Number(body.slotIdx), body.stars));
     if (path === '/api/follow' && m === 'POST') return out(engine.follow(u.id, body.speakerId, body.on !== false, Number.isFinite(Number(body.slotIdx)) ? Number(body.slotIdx) : null));
     if (path === '/api/topics' && m === 'PUT') return out(engine.setTopics(u.id, body.topics));
+    if (path === '/api/auth/email' && m === 'POST') { if (limited(u.id, 'auth', 10, 60000)) return json(res, 429, { ok: false, message: 'נסו שוב בעוד דקה.' }); const r = auth.emailAuth(u.id, body); return json(res, r.status || statusFor(r), r); }
+    if (path === '/api/auth/google' && m === 'POST') { if (limited(u.id, 'auth', 10, 60000)) return json(res, 429, { ok: false, message: 'נסו שוב בעוד דקה.' }); const r = await auth.googleAuth(u.id, body); return json(res, r.status || statusFor(r), r); }
+    if (path === '/api/auth/logout' && m === 'POST') return json(res, 200, auth.logout(req.headers['x-token']));
     if (path === '/api/question/comments' && m === 'GET') return out(engine.questionComments(u.id));
     if (path === '/api/question/comments' && m === 'POST') { if (limited(u.id, 'qc', 6, 60000)) return json(res, 429, { ok: false, message: 'לאט יותר 🙂' }); return out(await engine.addQuestionComment(u.id, body.text)); }
     const qcM = path.match(/^\/api\/question\/comments\/(\d+)$/); if (qcM && m === 'DELETE') return out(engine.deleteQuestionComment(u.id, qcM[1]));

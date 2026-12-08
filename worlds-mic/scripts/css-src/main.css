@@ -317,3 +317,13 @@ input[type=text],input:not([type]),input[type=password],textarea{width:100%;padd
 .cm-h{display:flex;align-items:baseline;gap:8px;font-size:14px}.cm-h b{font-weight:600}.cm-h small,.cm-h time{color:var(--ink-3);font-size:12.5px}.cm-h time{margin-inline-start:auto}
 .cm p{margin:3px 0 0;font-size:15.5px;line-height:1.45;color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
 .cm-x{border:0;background:none;color:var(--ink-3);padding:0 2px;cursor:pointer;line-height:0}.cm-x .i{width:15px;height:15px}
+
+/* sign in: one quiet screen */
+.auth .booth-in{gap:18px;justify-content:center}.auth .booth-h{font-size:34px}.auth .rec-hint.start{text-align:start;margin:-6px 0 4px}
+.g-wrap{display:flex;justify-content:center;min-height:44px;direction:ltr}
+.or{display:flex;align-items:center;gap:14px;color:var(--ink-3);font-size:13px}.or::before,.or::after{content:"";flex:1;height:.5px;background:var(--hair-2)}
+.auth-form{display:flex;flex-direction:column;gap:10px}
+.auth-form input{width:100%;font:400 16px/1.3 var(--f-ui);color:var(--ink);background:var(--fill);border:0;border-radius:var(--r-m);padding:15px 16px;outline:none;box-shadow:inset 0 0 0 .5px var(--hair-2);text-align:start}
+.auth-form input::placeholder{color:var(--ink-3)}.auth-form input:focus{box-shadow:inset 0 0 0 1px var(--ink-3)}
+.auth-form .btn-speak{margin-top:4px}.auth-form .fine{margin:6px 0 0;text-align:center;font-size:13px;color:var(--ink-3)}
+.act.static{cursor:default}.act.static .i{color:var(--ink-3)}

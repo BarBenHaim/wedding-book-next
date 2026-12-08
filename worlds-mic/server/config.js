@@ -32,6 +32,7 @@ export function loadConfig(overrides = {}) {
     adminKey: env.ADMIN_KEY || (demo ? 'demo-admin' : ''),
     vapidSubject: env.VAPID_SUBJECT || 'mailto:admin@example.com',
     publicUrl: env.PUBLIC_URL || '',
+    googleClientId: env.GOOGLE_CLIENT_ID || '',          // OAuth web client id (public); without it the Google button is simply not shown
     tickMs: int(env.TICK_MS, 200),
     tz: env.APP_TZ || 'Asia/Jerusalem',                  // the "day" of the daily question
     ...overrides,
