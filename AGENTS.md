@@ -11,6 +11,17 @@ the ones that touch what you are about to change.
 
 ---
 
+## 8.12 late — the first reply is a picture of the book with the words under it
+
+The owner, on a screenshot of the live first reply: no picture, weak words. `firstReplyCard`
+(decisionPolicy) turns the first reply that hands over the free book into one WhatsApp image:
+`public/first-reply/{general,bar_mitzvah,bat_mitzvah,wedding,birthday}.jpg`, the reply as its
+caption. `sendText` goes out empty, because Make's text module runs on any text; the words go in
+`openingMedia1Caption`. It replaces the opening picture the live settings add to a first price or
+"how" question. Brit, handoff and later turns are unchanged. If the image fails to send the lead
+gets nothing, so keep the files on the app's own domain and never rename one without the code.
+The pictures are drawn by `sales-kit/first-reply-8-12/make_cards.py` (outside the repo).
+
 ## 8.12 — the glass look, and every new event writes straight into the book
 
 The owner liked the flowing glass style (evening sky, Jerusalem stone wall, the name in
