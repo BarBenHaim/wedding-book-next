@@ -2968,8 +2968,8 @@ The old files stay in `public/` so links already sent keep working.
 - Not built: linking a lead to the book they opened. `/start` collects no phone, so it needs a token in
   the link the bot sends, and that wording is the owner's.
 
-## 9.12 — photos and length of one blessing (local until published)
+## 9.12 — photos and length of one blessing
 
-The bot answers it from `BLESSING_FACT` (one photo, 210 characters, another blessing for more),
+The bot answers it from `BLESSING_FACT` (one photo, another blessing for more, length can be raised to 900),
 and it and the page-count answer stay with the bot even when the model asks for a person.
-210 is the guest page default (`blessingMaxChars`); change both together.
+The guest page default is still 210 (`blessingMaxChars`); a lead who asks for more needs it raised in the admin.
