@@ -625,6 +625,9 @@ function isFirstTouch(intent, action, incomingText) {
     if (intent !== 'general') return false
     // A bare greeting, or a request for details; a greeting before a question is that question.
     const rest = value.replace(GREETING, '').trim()
+    // 9.12.2026: a first message with no words in it (an emoji alone) is a greeting too. The model wrote
+    // its own opener for it, with no picture; the owner wants the picture of the book.
+    if (value && !/[\p{L}\p{N}]/u.test(value)) return true
     return rest ? ASKS_DETAILS.test(rest) : GREETING.test(value)
 }
 const GREETING = /^(?:היי+|הי|שלום|אהלן|בוקר\s+טוב|ערב\s+טוב|צהריים\s+טובים)(?=$|[\s,.!?🙂😊👋])[\s,.!?🙂😊👋]*/u
