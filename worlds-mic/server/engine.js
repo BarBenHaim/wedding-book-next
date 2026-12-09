@@ -433,7 +433,7 @@ export class Engine {
     return { ok: true };
   }
   follow(userId, speakerId, on = true, slotIdx = null) {
-    if (userId === speakerId) return fail('self', 'זה אתם 🙂');
+    if (userId === speakerId) return fail('self', 'זה אתם');
     if (!this.user(speakerId)) return fail('not_found', 'הדובר לא נמצא');
     if (on) this.db.prepare('INSERT OR IGNORE INTO follows(follower_id,speaker_id,created_ms,slot_idx) VALUES(?,?,?,?)').run(userId, speakerId, this.now(), slotIdx);
     else this.db.prepare('DELETE FROM follows WHERE follower_id=? AND speaker_id=?').run(userId, speakerId);

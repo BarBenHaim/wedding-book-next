@@ -2,11 +2,11 @@ import { S, $, $$, on, api, esc, clock, serverNow, toast, avatarHtml, ensureSess
 import { Player } from './player.js';
 import { I, paintIcons } from './icons.js';
 import { openBooth, openMe } from './speak.js';
-import { openProfile, openSettings, openLine, openResult, openIntro, openAuth, signOut, openBlocked, openDeleteAccount } from './sheets.js';
+import { openProfile, openSettings, openLine, openResult, openIntro, openAuth, signOut, openHistory, openBlocked, openDeleteAccount } from './sheets.js';
 import { haptic, bump, setNum, chime } from './fx.js';
 paintIcons();
 
-const REACT = [['interested', 'מעניין', 'sparkle'], ['agree', 'מסכים/ה', 'agree'], ['disagree', 'לא מסכים/ה', 'disagree'], ['more', 'רוצה עוד', 'more']];
+const REACT = [['agree', 'אהבתי', 'heart'], ['more', 'רוצה עוד', 'more']];   // a heart under the listeners, a plus on the right
 const player = new Player();
 const stage = $('#device'); let shown = { key: '', idx: null, snap: null }; let handoffT = null; let lastListened = null;
 const mine = { idx: null, set: new Set() };      // my reactions on the broadcast that is on screen
@@ -15,11 +15,11 @@ const root = document.documentElement.style;
 
 // ======== the stage: a ring that counts the minute, echoes that breathe with the voice, a halo and a glow that wear the speaker's colour ========
 const cv = $('#ring'); const cx = cv.getContext('2d'); let W = 0;
-const haloEl = $('.halo'); const glow = $('#glow'); const glow2 = $('#glow2'); const disc = $('#disc');
+const haloEl = null; const glow = $('#glow'); const glow2 = $('#glow2'); const disc = $('#disc');
 function fit() { const r = cv.getBoundingClientRect(); const dpr = Math.min(devicePixelRatio || 1, 2); W = r.width; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
 new ResizeObserver(fit).observe(cv);
-const IDLE_HUE = 28;
-const orb = { hue: IDLE_HUE, hueT: IDLE_HUE, sat: 0, satT: 0, lvl: 0, shock: 1, remain: 1, intro: 0, smooth: new Float32Array(48), live: false };
+const IDLE_HUE = 204;
+const orb = { hue: IDLE_HUE, hueT: IDLE_HUE, sat: 90, satT: 90, lvl: 0, shock: 1, remain: 1, intro: 0, smooth: new Float32Array(48), live: false };
 const hueLerp = (a, b, k) => { let d = ((b - a + 540) % 360) - 180; return (a + d * k + 360) % 360; };
 let lastVar = { h: -1, s: -1 };
 function drawOrb(t) {
@@ -37,16 +37,16 @@ function drawOrb(t) {
   if (haloEl) haloEl.style.transform = `scale(${pulse.toFixed(4)})`;
   if (glow) { glow.style.transform = `scale(${(1 + orb.lvl * 0.16).toFixed(3)})`; glow.style.opacity = (0.55 + orb.lvl * 0.5).toFixed(3); }
   cx.clearRect(0, 0, W, W); if (!W) return;
-  const c = W / 2; const R = W / 1.18 / 2; const col = (l, a) => `hsla(${orb.hue.toFixed(1)},${orb.sat.toFixed(1)}%,${l}%,${a})`;
+  const c = W / 2; const R = W / 1.18 / 2; const col = (l, a) => `hsla(204,90%,${Math.max(40, l - 30)}%,${a})`;
   // the minute: a thin ring that empties as the voice's time runs out; it draws itself in on first load
   let remain = 1; if (n && n.status === 'live') remain = Math.min(1, Math.max(0, (n.endsAt - serverNow()) / (n.endsAt - n.startsAt)));
   orb.remain += (remain - orb.remain) * 0.25;
   const rr = R * 0.955; const ease = 1 - Math.pow(1 - orb.intro, 3);
-  cx.lineCap = 'round'; cx.lineWidth = 2; cx.strokeStyle = 'rgba(246,242,236,.11)'; cx.beginPath(); cx.arc(c, c, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ease); cx.stroke();
+  cx.lineCap = 'round'; cx.lineWidth = 2; cx.strokeStyle = 'rgba(46,160,240,.16)'; cx.beginPath(); cx.arc(c, c, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ease); cx.stroke();
   if (live) {
     const a0 = -Math.PI / 2, a1 = a0 + Math.PI * 2 * orb.remain;
     cx.save(); cx.shadowColor = col(66, 0.9); cx.shadowBlur = 14; cx.lineWidth = 3.6; cx.strokeStyle = col(76, 1); cx.beginPath(); cx.arc(c, c, rr, a0, a1); cx.stroke(); cx.restore();
-    const hx = c + Math.cos(a1) * rr, hy = c + Math.sin(a1) * rr; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(hx, hy, 4.6, 0, 7); cx.fill();
+    const hx = c + Math.cos(a1) * rr, hy = c + Math.sin(a1) * rr; cx.fillStyle = '#1788de'; cx.beginPath(); cx.arc(hx, hy, 4.6, 0, 7); cx.fill();
   }
   // the echoes: two rings between the disc and the minute that swell with the sound
   const dim = live ? 1 : 0.4; const tt = reduce ? 0 : t / 1000;
@@ -73,16 +73,15 @@ const IDLE_DISC = I.mark.replace('class="i mk"', 'class="i mk idle-mark"');
 function fillStage(n) {
   const live = n.status === 'live';
   stage.classList.toggle('live', live); stage.classList.toggle('idle', n.status === 'empty');
-  orb.hueT = live ? (n.speaker.hue ?? IDLE_HUE) : IDLE_HUE; orb.satT = live ? 74 : 0; orb.listeners = n.listeners;
+  orb.listeners = n.listeners;
   const who = $('#who'), quote = $('#quote');
   if (live) {
-    const sp = n.speaker; disc.innerHTML = avatarHtml(sp);
+    const sp = n.speaker;
     who.innerHTML = `<button class="who-btn" data-sp="${esc(sp.id)}" aria-label="הפרופיל של ${esc(sp.name)}"><b>${esc(sp.name)}</b>${sp.city ? `<small>${esc(sp.city)}</small>` : ''}</button>`;
     const muted = (S.snap?.me?.blocked || []).includes(sp.id);
     quote.className = 'quote' + (muted ? ' q-empty' : ''); quote.textContent = muted ? 'חסמתם את הדובר/ת הזה. לא תשמעו אותם.' : n.recording.title;
     $('#onair-lbl').textContent = 'ON AIR';
   } else if (n.status === 'empty') {
-    disc.innerHTML = IDLE_DISC;
     who.innerHTML = `<span class="who-empty">המיקרופון פנוי</span>`; quote.className = 'quote q-empty'; quote.textContent = 'היו הקול הראשון.'; $('#onair-lbl').textContent = 'מיקרופון פתוח';
   } else { who.innerHTML = '<span class="who-empty">הקול הבא…</span>'; quote.textContent = ''; }
   setNum($('#ears-n'), n.listeners); renderReacts(n); enter(); updateListenLabel();
@@ -90,7 +89,7 @@ function fillStage(n) {
 function goLive(n) {
   if (n.status !== 'live') return; orb.shock = 0;
   const me = n.speaker.id === S.userId; haptic(me ? [30, 60, 30, 60, 90] : [14, 40, 14]); chime(player.ctx, me ? 'win' : 'go');
-  if (me) toast(`התור שלכם<span class="sub">כל העולם מקשיב</span>`, { kind: 'good', ms: 4600 });
+  if (me) toast(`התור שלכם<span class="sub">עכשיו שומעים אתכם</span>`, { kind: 'good', ms: 4600 });
 }
 const stageKey = (n) => `${n.idx}:${n.status}:${n.speaker?.id || ''}:${n.recording?.id || ''}:${(S.snap?.me?.blocked || []).includes(n.speaker?.id) ? 'b' : ''}`;
 function updateStage(snap) {
@@ -105,24 +104,19 @@ function updateStage(snap) {
 // ======== reactions ========
 const lastCnt = { idx: null };
 function renderReacts(n) {
-  const box = $('#reacts'); const live = n.status === 'live'; const idx = n.idx;
+  const box = $('#reacts'); const heart = $('#heart'); const live = n.status === 'live'; const idx = n.idx;
   if (mine.idx !== idx) { mine.idx = idx; mine.set = new Set(n.myReactions || []); }
   const cnt = n.reactions || {};
-  if (!box.children.length) box.innerHTML = REACT.map(([k, l, ic]) => `<button class="react" data-r="${k}" aria-label="${l}" title="${l}">${I[ic]}<b></b></button>`).join('') + `<button class="react" data-share aria-label="שיתוף" title="שיתוף">${I.share}</button>`;
-  for (const b of box.children) {
+  const mk = ([k, l, ic]) => `<button class="react ${ic}" data-r="${k}" aria-label="${l}" title="${l}">${I[ic]}<b></b></button>`;
+  if (!box.children.length) { heart.innerHTML = mk(REACT[0]); box.innerHTML = mk(REACT[1]); }
+  for (const b of [...heart.children, ...box.children]) {
     const k = b.dataset.r; if (!k) continue; b.disabled = !live; b.classList.toggle('on', mine.set.has(k)); b.setAttribute('aria-pressed', mine.set.has(k));
     const nb = b.querySelector('b'); if (!nb) continue; const c = cnt[k] || 0; const was = nb.dataset.n === undefined ? null : Number(nb.dataset.n);
     if (was !== c) { nb.dataset.n = c; nb.textContent = c || ''; if (was !== null) bump(nb); }
   }
   lastCnt.idx = idx;
 }
-async function share() {
-  const n = shown.snap?.now || S.snap.now; const url = location.origin + '/?slot=' + n.idx; const text = n.status === 'live' ? `${n.speaker.name}: “${n.recording.title}” · בשידור חי עכשיו ב״קול״` : 'קול: מיקרופון אחד, כל העולם מקשיב'; haptic(8);
-  try { if (navigator.share) { await navigator.share({ title: 'קול', text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(url); toast('הקישור הועתק', { kind: 'good', ms: 1800 }); } catch { toast(esc(url), { ms: 5000 }); }
-}
-$('#reacts').addEventListener('click', async (e) => {
-  if (e.target.closest('[data-share]')) return share();
+const onReact = async (e) => {
   const b = e.target.closest('.react'); if (!b || b.disabled) return; const k = b.dataset.r; const idx = shown.snap?.now.idx; if (idx == null) return;
   const turnOn = !mine.set.has(k); const meta = REACT.find((x) => x[0] === k); const sp = shown.snap.now.speaker;
   if (turnOn) { haptic(12); mine.set.add(k); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } else mine.set.delete(k);
@@ -130,16 +124,16 @@ $('#reacts').addEventListener('click', async (e) => {
   const r = await api('/api/react', { method: 'POST', body: { slotIdx: idx, type: k, on: turnOn } });
   if (r.ok) toast(turnOn ? `${esc(meta[1])}<span class="sub">נשלח ל${esc(sp?.name || 'דובר/ת')}</span>` : `הוסר · ${esc(meta[1])}`, { ms: 1500 });
   else { toast(esc(r.message || 'לא הצלחנו לשמור'), { kind: 'bad' }); if (turnOn) mine.set.delete(k); renderReacts(curNow()); }
-});
+};
+$('#reacts').addEventListener('click', onReact); $('#heart').addEventListener('click', onReact);
 
 // ======== the line: only a count on the dock; the list lives in a sheet ========
-function renderLine(s) { const q = s.queue?.total || 0; const b = $('#line-n'); b.hidden = !q; b.textContent = q; }
+function renderLine() { /* the line is a plain button: no counters */ }
 $('#btn-line').onclick = () => { haptic(8); openLine(); };
 
 function renderTop(s) {
   const me = s.me; const av = $('#me-avatar');
-  if (me?.hasProfile) { av.innerHTML = avatarHtml(me).replace(/^<span[^>]*>|<\/span>$/g, ''); av.classList.add('has'); av.style.setProperty('--h', me.hue ?? 30); } else if (av.classList.contains('has')) { av.classList.remove('has'); av.innerHTML = I.user; }
-  const un = me?.unread || 0; $('#me-dot').hidden = !un; $('#me-dot').textContent = un;
+  if (me?.hasProfile) { av.innerHTML = avatarHtml(me).replace(/^<span[^>]*>|<\/span>$/g, ''); av.classList.add('has'); } else if (av.classList.contains('has')) { av.classList.remove('has'); av.innerHTML = I.user; }
   const qp = me?.queue?.position; const sp = $('#btn-speak');
   if (qp) $('#speak-lbl').textContent = qp === 1 ? 'אתם הבאים בתור' : `אתם בתור · מקום ${qp}`;
   else $('#speak-lbl').textContent = s.now.status === 'empty' && !s.queue?.total ? 'היו הקול הראשון' : 'רוצים לדבר?';
@@ -176,11 +170,18 @@ async function setListening(want) {
 }
 $('#sw').addEventListener('click', () => { haptic(8); setListening(!player.enabled); });
 if (localStorage.getItem('wm_listen') === '1') document.addEventListener('pointerdown', () => { if (!player.enabled) setListening(true); }, { once: true });
-window.__listen = setListening; window.__settings = () => openSettings(); window.__intro = () => openIntro(); window.__auth = (o) => openAuth(o); window.__signOut = () => signOut(); window.__blocked = () => openBlocked(); window.__deleteAccount = () => openDeleteAccount();
+window.__listen = setListening; window.__settings = () => openSettings(); window.__history = () => openHistory(); window.__intro = () => openIntro(); window.__auth = (o) => openAuth(o); window.__signOut = () => signOut(); window.__blocked = () => openBlocked(); window.__deleteAccount = () => openDeleteAccount();
 
 // ======== openers ========
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-sp]'); if (b) openProfile(b.dataset.sp); });
-$('#btn-speak').onclick = () => { haptic(10); openBooth($('#btn-speak').dataset.mode === 'status' ? { view: 'status' } : {}); };
+$('#btn-speak').onclick = () => {
+  haptic(10); const status = $('#btn-speak').dataset.mode === 'status'; const m = S.snap?.me;
+  // the first time someone wants to speak they are offered an account (once); they can carry on without one
+  if (!status && !m?.account && !m?.hasProfile && !localStorage.getItem('wm_auth_asked')) {
+    localStorage.setItem('wm_auth_asked', '1'); return openAuth({ onDone: () => setTimeout(() => openBooth(), 300), onSkip: () => openBooth() });
+  }
+  openBooth(status ? { view: 'status' } : {});
+};
 $('#btn-me').onclick = () => openMe();
 
 // ======== stream events ========

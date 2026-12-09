@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#050506">
-<meta name="description" content="קול. מיקרופון אחד לכל העולם. כל קול מקבל דקה, לפי תור.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff">
+<meta name="description" content="קול. כל קול מקבל דקה, לפי תור.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="קול">
 <title>קול</title>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -25,18 +25,17 @@
 
   <header class="top" id="top">
     <div class="brand"><span class="mark" data-ic="mark" aria-hidden="true"></span><span class="wordmark">קול</span></div>
-    <button class="icon-btn me" id="btn-me" aria-label="הפרופיל וההקלטות שלי"><span class="avatar" id="me-avatar"><i data-ic="user"></i></span><span class="badge" id="me-dot" hidden></span></button>
+    <button class="icon-btn me" id="btn-me" aria-label="הפרופיל וההקלטות שלי"><span class="avatar" id="me-avatar"><i data-ic="user"></i></span></button>
   </header>
 
   <button class="banner" id="banner" hidden></button>
 
   <main class="stage" id="device" aria-live="polite">
-    <div class="onair" id="onair"><i class="lamp" id="lamp"></i><span id="onair-lbl">ON AIR</span><span class="dot">·</span><span class="clock" id="clock">1:00</span><span class="dot d2">·</span><span class="ears" id="ears"><b id="ears-n">0</b> מקשיבים</span></div>
+    <div class="onair" id="onair"><i class="lamp" id="lamp"></i><span id="onair-lbl">ON AIR</span><span class="dot">·</span><span class="clock" id="clock">1:00</span></div>
+    <div class="side" id="side"><span class="ears" id="ears"><b id="ears-n">0</b>מקשיבים</span><div id="heart"></div></div>
     <button class="orb" id="sw" aria-pressed="false" aria-label="האזנה לשידור החי. הקישו כדי להפעיל או לכבות">
-      <span class="halo" aria-hidden="true"><img alt="" src="/art/halo.webp"></span>
       <canvas id="ring" aria-hidden="true"></canvas>
-      <span class="disc" id="disc"></span>
-      <span class="hint" id="sw-lbl"><i data-ic="play"></i></span>
+      <span class="disc" id="disc"><span class="playbtn" aria-hidden="true"><i data-ic="play"></i></span><span class="brandmark" aria-hidden="true"><i data-ic="mark"></i></span></span>
     </button>
     <section class="display" id="display" aria-label="מי על המיקרופון">
       <div class="who" id="who"></div>
@@ -47,7 +46,7 @@
   </main>
 
   <div class="dock" id="dock">
-    <button class="dock-btn" id="btn-line" aria-label="התור"><i data-ic="list"></i><span class="badge" id="line-n" hidden></span></button>
+    <button class="dock-btn" id="btn-line" aria-label="התור"><i data-ic="list"></i></button>
     <button class="btn-speak" id="btn-speak"><i data-ic="mic"></i><b id="speak-lbl">רוצים לדבר?</b></button>
   </div>
 </div>

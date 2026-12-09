@@ -11,7 +11,7 @@ const errors = [];
 async function phone(name) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'he-IL', permissions: ['microphone'] });
   const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`)); p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.text()) && errors.push(`${name}: ${m.text()}`));
-  await p.addInitScript(() => localStorage.setItem('wm_intro', '1')); await p.goto(app.url + '/'); await p.waitForFunction(() => window.__wm?.S.snap); return p;
+  await p.addInitScript(() => { localStorage.setItem('wm_intro', '1'); localStorage.setItem('wm_auth_asked', '1'); }); await p.goto(app.url + '/'); await p.waitForFunction(() => window.__wm?.S.snap); return p;
 }
 async function prepare(p, label, city, file) {
   await p.click('#btn-speak'); await p.fill('#topic', 'A story about my city');        // the booth opens; type the topic

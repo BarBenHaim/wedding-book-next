@@ -9,8 +9,8 @@ let booth = null; let rec = null;    // rec = { mr, stream, ctx, an, timer, t0 }
 const me = () => S.snap?.me;
 const art = (e) => (AVATARS.includes(e) ? e : AVATARS[6]);
 const etaLine = (ms) => { if (!ms) return ''; const d = ms - serverNow(); if (d <= 1500) return 'עוד רגע'; if (d < 75000) return 'בעוד פחות מדקה'; return `בעוד כ-${Math.round(d / 60000)} דקות · בסביבות ${hm(ms)}`; };
-const avatarPicker = (cur) => `<div class="emojis" id="pf-em" role="radiogroup" aria-label="בחירת דמות">${AVATARS.map((a) => `<button type="button" data-e="${a}" role="radio" aria-checked="${a === cur}" class="${a === cur ? 'on' : ''}" aria-label="${AVATAR_NAMES[a]}"><img alt="" src="/avatars/${a}.webp"></button>`).join('')}</div>`;
-const pickAvatar = (root, get, set) => { const box = $('#pf-em', root); if (!box) return; box.onclick = (e) => { const b = e.target.closest('[data-e]'); if (!b) return; haptic(6); set(b.dataset.e); $$('button', box).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); }; };
+const avatarPicker = () => '';   // no character art any more: a photo or the first letter of the name
+const pickAvatar = () => {};
 
 function stopRecorder(abort) {
   if (!rec) return; clearInterval(rec.timer); try { if (rec.mr.state !== 'inactive') { if (abort) rec.mr.onstop = null; rec.mr.stop(); } } catch { /* already stopped */ }
@@ -141,7 +141,7 @@ export function openBooth({ daily = false, view = null } = {}) {
     else if (q?.position) {
       s2 = 'q' + q.position + (q.etaMs ? Math.floor(q.etaMs / 20000) : '');
       html = `<div class="booth-kicker">${q.position === 1 ? 'אתם הבאים' : 'אתם בתור'}</div><div class="ticket"><div class="lbl">המקום שלכם בתור</div><div class="no" aria-label="מקום ${q.position}">${q.position}</div><div class="eta">${esc(etaLine(q.etaMs))}</div><div class="perf"></div><div class="lbl">מתוך ${q.total} · “${esc(q.title)}”</div></div>
-        <p class="rec-hint">כשיגיע התור, ההקלטה תצא לכל העולם. אפשר לסגור ולחזור, נעדכן אתכם.</p>
+        <p class="rec-hint">כשיגיע התור, ההקלטה תעלה לשידור. אפשר לסגור ולחזור, נעדכן אתכם.</p>
         <div class="booth-foot"><button class="btn-speak" id="close2"><span class="tx"><b>להקשיב בינתיים</b></span></button>
         <div class="row c"><button class="btn plain sm" id="notify">${I.bell}<span>עדכנו אותי</span></button><button class="btn plain sm" id="share">${I.share}<span>הזמנת חברים</span></button></div>
         <div class="row c"><button class="btn plain sm" id="more">${I.plus}<span>הקלטה נוספת</span></button><button class="btn plain sm" id="leave">${I.out}<span>יציאה מהתור</span></button></div></div>`;
@@ -153,7 +153,7 @@ export function openBooth({ daily = false, view = null } = {}) {
     $('#more', box)?.addEventListener('click', () => { flow.recId = null; flow.title = ''; go('rec'); });
     $('#leave', box)?.addEventListener('click', async () => { await api('/api/queue', { method: 'DELETE' }); toast('יצאתם מהתור<span class="sub">ההקלטה נשמרה</span>', { ms: 2200 }); });
     $('#notify', box)?.addEventListener('click', () => window.__settings?.());
-    $('#share', box)?.addEventListener('click', async () => { const data = { title: 'קול', text: 'מיקרופון אחד, כל העולם מקשיב. אני בתור לדבר. בואו להקשיב!', url: location.origin }; try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(location.origin); toast('הקישור הועתק', { kind: 'good', ms: 1800 }); } catch { toast(esc(location.origin)); } });
+    $('#share', box)?.addEventListener('click', async () => { const data = { title: 'קול', text: 'אני בתור לדבר ב"קול". בואו להקשיב!', url: location.origin }; try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(location.origin); toast('הקישור הועתק', { kind: 'good', ms: 1800 }); } catch { toast(esc(location.origin)); } });
   }
   go(view === 'status' ? 'status' : 'rec');
 }
@@ -177,7 +177,7 @@ function profile() {
   sh.body.innerHTML = `<div class="group"><label class="field"><span>שם</span><input type="text" id="pf-name" maxlength="30" value="${esc(m.name || '')}" autocomplete="off"></label>
     <label class="field"><span>עיר או מדינה</span><input type="text" id="pf-city" maxlength="40" value="${esc(m.city || '')}" placeholder="למשל תל אביב"></label>
     <label class="field"><span>כמה מילים עליכם</span><textarea id="pf-bio" maxlength="160" rows="2">${esc(m.bio || '')}</textarea></label></div>
-    <div class="sec"><h3>דמות</h3><div class="group">${avatarPicker(emoji)}</div>
+    <div class="sec"><h3>תמונה</h3>
     <label class="btn ghost sm" style="width:fit-content;margin-top:12px">${I.camera}<span>או תמונה משלכם</span><input type="file" id="pf-photo" accept="image/jpeg,image/png,image/webp" hidden></label></div>
     <div class="err" id="pf-err" hidden></div><button class="btn block" id="pf-save">שמירה</button>`;
   pickAvatar(sh.body, () => emoji, (v) => { emoji = v; });
@@ -199,12 +199,13 @@ function list() {
   parts.push(`<button class="btn block" id="new-rec">${I.mic}<span>הקלטה חדשה</span></button>`);
   parts.push(`<div class="sec"><h3>ההקלטות שלי</h3><div class="list">${recs.length ? recs.map(recCard).join('') : '<div class="card empty-state">אין הקלטות עדיין. הקליטו עד דקה ואתם בתור.</div>'}</div></div>`);
   const un = m.unread || 0;
-  parts.push(`<div class="group"><button class="act" id="go-notif">${I.bell}<span class="grow">התראות</span>${un ? `<span class="status approved">${un}</span>` : ''}</button><button class="act" id="go-how">${I.info}<span class="grow">איך זה עובד</span></button>${m.account ? `<div class="act static">${I.check}<span class="grow">מחוברים · <bdi dir="ltr">${esc(m.account.email || 'Google')}</bdi></span></div>` : `<button class="act" id="go-auth">${I.user}<span class="grow">התחברות או הרשמה</span></button>`}<button class="act" id="edit-prof">${I.user}<span class="grow">עריכת פרופיל</span></button>${m.account ? `<button class="act" id="go-out">${I.out}<span class="grow">התנתקות</span></button>` : ''}</div>`);
-  parts.push(`<div class="group" style="margin-top:18px"><button class="act" id="go-blk">${I.block}<span class="grow">משתמשים חסומים</span>${(m.blocked || []).length ? `<span class="status approved">${m.blocked.length}</span>` : ''}</button><a class="act" href="${url('/terms')}" target="_blank" rel="noopener">${I.info}<span class="grow">תנאי שימוש</span></a><a class="act" href="${url('/privacy')}" target="_blank" rel="noopener">${I.info}<span class="grow">מדיניות פרטיות</span></a><a class="act" href="${url('/support')}" target="_blank" rel="noopener">${I.info}<span class="grow">תמיכה</span></a><button class="act danger" id="go-del">${I.trash}<span class="grow">מחיקת חשבון</span></button></div>`);
+  parts.push(`<div class="group"><button class="act" id="go-notif">${I.bell}<span class="grow">תחומי עניין</span></button><button class="act" id="go-hist">${I.list}<span class="grow">התראות קודמות${un ? ` · ${un} חדשות` : ''}</span></button><button class="act" id="go-how">${I.chev}<span class="grow">איך זה עובד</span></button>${m.account ? `<div class="act static">${I.check}<span class="grow">מחוברים · <bdi dir="ltr">${esc(m.account.email || 'Google')}</bdi></span></div>` : `<button class="act" id="go-auth">${I.user}<span class="grow">התחברות או הרשמה</span></button>`}<button class="act" id="edit-prof">${I.user}<span class="grow">עריכת פרופיל</span></button>${m.account ? `<button class="act" id="go-out">${I.out}<span class="grow">התנתקות</span></button>` : ''}</div>`);
+  parts.push(`<div class="group" style="margin-top:18px"><button class="act" id="go-blk">${I.block}<span class="grow">משתמשים חסומים</span>${(m.blocked || []).length ? `<span class="status approved">${m.blocked.length}</span>` : ''}</button><a class="act" href="${url('/terms')}" target="_blank" rel="noopener">${I.chev}<span class="grow">תנאי שימוש</span></a><a class="act" href="${url('/privacy')}" target="_blank" rel="noopener">${I.chev}<span class="grow">מדיניות פרטיות</span></a><a class="act" href="${url('/support')}" target="_blank" rel="noopener">${I.chev}<span class="grow">תמיכה</span></a><button class="act danger" id="go-del">${I.trash}<span class="grow">מחיקת חשבון</span></button></div>`);
   sh.body.innerHTML = parts.join('');
   $('#new-rec', sh.body).onclick = () => { sh.close(); openBooth(); };
   $('#edit-prof', sh.body).onclick = () => { view = 'profile'; drawMe(); };
   $('#go-notif', sh.body).onclick = () => { sh.close(); window.__settings?.(); };
+  $('#go-hist', sh.body).onclick = () => { sh.close(); window.__history?.(); };
   $('#go-auth', sh.body)?.addEventListener('click', () => { sh.close(); window.__auth?.({ onDone: () => setTimeout(openMe, 300) }); });
   $('#go-out', sh.body)?.addEventListener('click', () => window.__signOut?.());
   $('#go-blk', sh.body).onclick = () => window.__blocked?.();

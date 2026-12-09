@@ -121,7 +121,7 @@ export async function createApp(overrides = {}, deps = {}) {
     const recM = path.match(/^\/api\/recordings\/(r_[a-f0-9]+)$/);
     if (recM && m === 'PATCH') return out(engine.retitleRecording(u.id, recM[1], body.title));
     if (recM && m === 'DELETE') return out(engine.removeRecording(u.id, recM[1]));
-    if (path === '/api/bid' && m === 'POST') { if (limited(u.id, 'bid', 12, 10000)) return json(res, 429, { ok: false, message: 'לאט יותר 🙂' }); return out(await engine.placeBid(u.id, body)); }
+    if (path === '/api/bid' && m === 'POST') { if (limited(u.id, 'bid', 12, 10000)) return json(res, 429, { ok: false, message: 'לאט יותר' }); return out(await engine.placeBid(u.id, body)); }
     if (path === '/api/queue' && m === 'POST') return out(engine.joinFreeQueue(u.id, body.recordingId));
     if (path === '/api/queue' && m === 'DELETE') return out(engine.leaveFreeQueue(u.id));
     if (path === '/api/listen' && m === 'POST') return out(engine.heartbeat(u.id, Number(body.slotIdx)));
@@ -138,7 +138,7 @@ export async function createApp(overrides = {}, deps = {}) {
     if (path === '/api/me' && m === 'DELETE') { if (body.confirm !== true) return json(res, 400, { ok: false, message: 'נדרש אישור' }); const r = engine.deleteAccount(u.id); for (const c of [...conns]) if (c.userId === u.id) { conns.delete(c); try { c.res.end(); } catch { /* closed */ } } return out(r); }
     if (path === '/api/auth/logout' && m === 'POST') return json(res, 200, auth.logout(req.headers['x-token']));
     if (path === '/api/question/comments' && m === 'GET') return out(engine.questionComments(u.id));
-    if (path === '/api/question/comments' && m === 'POST') { if (limited(u.id, 'qc', 6, 60000)) return json(res, 429, { ok: false, message: 'לאט יותר 🙂' }); return out(await engine.addQuestionComment(u.id, body.text)); }
+    if (path === '/api/question/comments' && m === 'POST') { if (limited(u.id, 'qc', 6, 60000)) return json(res, 429, { ok: false, message: 'לאט יותר' }); return out(await engine.addQuestionComment(u.id, body.text)); }
     const qcM = path.match(/^\/api\/question\/comments\/(\d+)$/); if (qcM && m === 'DELETE') return out(engine.deleteQuestionComment(u.id, qcM[1]));
     if (path === '/api/question/subscribe' && m === 'POST') return out(engine.toggleQuestionSub(u.id, body.on !== false));
     if (path === '/api/report' && m === 'POST') return out(engine.report(u.id, Number(body.slotIdx), body.reason));

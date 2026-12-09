@@ -104,6 +104,6 @@ function dragDismiss(el, back, close) {
 // avatars are small pieces of art ("a01".."a12" in public/avatars); old rows may still hold a plain emoji
 export const AVATARS = ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'a11', 'a12'];
 export const AVATAR_NAMES = { a01: 'שועל', a02: 'תמנון', a03: 'קקטוס', a04: 'גל', a05: 'להבה', a06: 'ינשוף', a07: 'ירח', a08: 'לימון', a09: 'עפיפון', a10: 'מצפן', a11: 'סקסופון', a12: 'מטוס נייר' };
-const isArt = (e) => /^a\d\d$/.test(e || '');
-export const avatarHtml = (u, cls = '') => !u ? '' : `<span class="avatar ${cls}" style="--h:${u.hue ?? 30}">${u.photo ? `<img alt="" src="${API}/media/avatar/${u.id}?v=${S.snap?.serverNow ? Math.floor(S.snap.serverNow / 60000) : 0}">` : isArt(u.emoji) ? `<img alt="" src="/avatars/${u.emoji}.webp">` : esc(u.emoji || '') || `<img alt="" src="/avatars/a07.webp">`}</span>`;
+const initial = (n) => esc([...String(n || '').trim()][0] || '');
+export const avatarHtml = (u, cls = '') => !u ? '' : `<span class="avatar ${cls}">${u.photo ? `<img alt="" src="${API}/media/avatar/${u.id}?v=${S.snap?.serverNow ? Math.floor(S.snap.serverNow / 60000) : 0}">` : initial(u.name) || '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.4" r="3.5"/><path d="M5 20c.8-3.6 3.5-5.4 7-5.4s6.2 1.8 7 5.4"/></svg>'}</span>`;
 export const TEST_CARD_LABELS = { ok: ['כרטיס תקין', 'Visa •••• 4242'], declined: ['כרטיס שנדחה', 'Visa •••• 0002 · נדחה'], capture_fail: ['תקין בהצעה, נכשל בחיוב', 'Visa •••• 9995 · נכשל בחיוב'] };

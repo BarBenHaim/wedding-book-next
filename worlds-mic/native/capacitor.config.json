@@ -4,12 +4,12 @@
   "webDir": "www",
   "ios": {
     "contentInset": "never",
-    "backgroundColor": "#0e0f12",
+    "backgroundColor": "#ffffff",
     "limitsNavigationsToAppBoundDomains": false,
     "preferredContentMode": "mobile"
   },
   "plugins": {
-    "SplashScreen": { "launchAutoHide": true, "launchShowDuration": 800, "backgroundColor": "#0e0f12", "showSpinner": false },
-    "StatusBar": { "style": "DARK", "overlaysWebView": true }
+    "SplashScreen": { "launchAutoHide": true, "launchShowDuration": 800, "backgroundColor": "#ffffff", "showSpinner": false },
+    "StatusBar": { "style": "LIGHT", "overlaysWebView": true }
   }
 }

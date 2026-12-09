@@ -4,7 +4,7 @@ import { openBooth } from './speak.js';
 import { haptic } from './fx.js';
 
 const kindWord = (o) => (o === 'sold' ? 'זכייה במכרז' : 'תור חינם');
-const RL = { interested: 'מעניין', agree: 'מסכים/ה', disagree: 'לא מסכים/ה', more: 'רוצה עוד' };
+const RL = { agree: 'אהבתי', more: 'רוצה עוד' };
 
 export async function openProfile(id) {
   const sh = sheet('פרופיל'); sh.body.innerHTML = '<div class="empty-state"><i class="spin"></i></div>';
@@ -84,33 +84,37 @@ export function openQuestion() {
 
 const b64 = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
 
-export async function openSettings() {
-  const sh = sheet('התראות');
-  const draw = async () => {
-    const s = S.snap; const mt = new Set(s.me?.topics || []); const n = await api('/api/me/notifications');
-    const perm = 'Notification' in window ? Notification.permission : 'unsupported';
-    sh.body.innerHTML = `<div class="sec"><h3>התראות לטלפון</h3><div class="card row sp"><div><b>${perm === 'granted' ? 'פעילות במכשיר הזה' : 'עוד לא הופעלו'}</b><div class="muted">נעדכן כשדובר/ת שאתם עוקבים אחריהם או נושא שבחרתם עולים לשידור, עם קישור ישיר.</div></div><button class="btn sm ${perm === 'granted' ? 'ghost' : ''}" id="push">${perm === 'granted' ? 'רענון' : 'הפעלה'}</button></div><div class="small" id="push-note"></div></div>
-      <div class="sec"><h3>נושאים שאהבתם</h3><div class="chips" id="tp">${s.topics.map((t) => `<button class="chip ${mt.has(t) ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
-      <div class="sec"><h3>קודם</h3><div class="list">${n.items?.length ? n.items.map((i) => `<div class="item" style="${i.read ? 'opacity:.6' : ''}"><h4>${esc(i.title)}</h4><div class="muted">${esc(i.body)}</div><div class="small"><bdi>${clockAt(i.at)}</bdi></div></div>`).join('') : '<div class="card empty-state">אין התראות עדיין.</div>'}</div></div>`;
-    if (n.items?.some((i) => !i.read)) api('/api/me/notifications', { method: 'POST', body: {} });
-    $('#tp', sh.body).onclick = async (e) => {
-      const b = e.target.closest('[data-t]'); if (!b) return; haptic(6); b.classList.toggle('on');
-      const topics = $$('#tp .on', sh.body).map((x) => x.dataset.t); const r = await api('/api/topics', { method: 'PUT', body: { topics } }); if (!r.ok) toast(esc(r.message), { kind: 'bad' });
-    };
-    $('#push', sh.body).onclick = enablePush;
+// interests: pick what you care about, and we tell you when someone talks about it (the phone's permission is asked the first time you pick)
+export function openSettings() {
+  const sh = sheet('תחומי עניין'); const s = S.snap; const mt = new Set(s.me?.topics || []);
+  sh.body.innerHTML = `<p class="topics-note">בחרו תחומי עניין שמעניינים אתכם ואנחנו נודיע לכם כשמישהו מדבר עליהם.</p>
+    <div class="chips" id="tp">${s.topics.map((t) => `<button class="chip ${mt.has(t) ? 'on' : ''}" data-t="${esc(t)}" aria-pressed="${mt.has(t)}">${esc(t)}</button>`).join('')}</div>
+    <p class="small" id="push-note" role="status"></p>`;
+  const note = $('#push-note', sh.body);
+  $('#tp', sh.body).onclick = async (e) => {
+    const b = e.target.closest('[data-t]'); if (!b) return; haptic(6); b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on'));
+    const topics = $$('#tp .on', sh.body).map((x) => x.dataset.t); const r = await api('/api/topics', { method: 'PUT', body: { topics } }); if (!r.ok) return toast(esc(r.message), { kind: 'bad' });
+    if (S.snap?.me) S.snap.me.topics = topics; if (topics.length) enablePush(note);
   };
-  async function enablePush() {
-    const note = $('#push-note', sh.body);
-    try {
-      if (NATIVE) { note.textContent = 'התראות באפליקציה יתווספו בעדכון הבא.'; return; }
-      if (!('serviceWorker' in navigator) || !('PushManager' in window)) { note.textContent = 'הדפדפן הזה לא תומך בהתראות. באייפון: הוסיפו קודם למסך הבית ואז הפעילו.'; return; }
-      const { key } = await api('/api/push/key'); if (!key) { note.textContent = 'התראות לא מוגדרות בשרת הזה.'; return; }
-      const perm = await Notification.requestPermission(); if (perm !== 'granted') { note.textContent = 'ההרשאה נדחתה. אפשר לשנות בהגדרות הדפדפן.'; return; }
-      const reg = await navigator.serviceWorker.ready; const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
-      const r = await api('/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } }); note.textContent = r.ok ? 'הופעל' : 'השרת לא קיבל את ההרשמה'; if (r.ok) draw();
-    } catch (e) { note.textContent = 'לא הצלחנו להפעיל: ' + e.message; }
-  }
-  draw();
+}
+async function enablePush(note) {
+  try {
+    if (NATIVE) { note.textContent = 'התראות באפליקציה יתווספו בעדכון הבא.'; return; }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { note.textContent = 'התראות לא נתמכות בדפדפן הזה. באייפון: הוסיפו קודם את קול למסך הבית.'; return; }
+    if (note.dataset.done) return;
+    const { key } = await api('/api/push/key'); if (!key) return;
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); if (perm !== 'granted') { note.textContent = 'כדי לקבל עדכונים צריך לאשר התראות בהגדרות הדפדפן.'; return; }
+    const reg = await navigator.serviceWorker.ready; const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+    const r = await api('/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } }); if (r.ok) { note.dataset.done = '1'; note.textContent = 'נעדכן אתכם.'; }
+  } catch { /* push is a bonus: choosing interests still works without it */ }
+}
+
+// what was sent to you before
+export async function openHistory() {
+  const sh = sheet('התראות קודמות'); sh.body.innerHTML = '<div class="empty-state"><i class="spin"></i></div>';
+  const n = await api('/api/me/notifications');
+  sh.body.innerHTML = n.items?.length ? `<div class="list">${n.items.map((i) => `<div class="item" style="${i.read ? 'opacity:.6' : ''}"><h4>${esc(i.title)}</h4><div class="muted">${esc(i.body)}</div><div class="small"><bdi>${clockAt(i.at)}</bdi></div></div>`).join('')}</div>` : '<div class="card empty-state">אין התראות עדיין.</div>';
+  if (n.items?.some((i) => !i.read)) api('/api/me/notifications', { method: 'POST', body: {} });
 }
 
 export function openResult(r) {
@@ -127,9 +131,9 @@ export function openResult(r) {
 export function openIntro({ first = false } = {}) {
   if (document.querySelector('.intro')) return;
   const el = document.createElement('div'); el.className = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'מה זה קול');
-  el.innerHTML = `<img class="intro-art" alt="" src="/art/ribbons.webp"><i class="bloom"></i><button class="booth-x" aria-label="סגירה">${I.close}</button><div class="booth-in">
+  el.innerHTML = `<i class="bloom"></i><button class="booth-x" aria-label="סגירה">${I.close}</button><div class="booth-in">
     <div class="intro-brand"><span class="big-mark">${I.mark}</span><b>קול</b></div>
-    <h2 class="booth-h">מיקרופון אחד.<br><span>כל העולם מקשיב.</span></h2>
+    <h2 class="booth-h">איך זה עובד</h2>
     <div class="feats">
       <div class="feat"><span class="ico">${I.mic}</span><div><b>מקליטים עד דקה</b><span>ברכה, סיפור, שאלה או שיר. מה שבא לכם.</span></div></div>
       <div class="feat"><span class="ico">${I.user}</span><div><b>מצטרפים לתור</b><span>קול אחד על המיקרופון בכל פעם. התור הוגן, וזה חינם.</span></div></div>
@@ -167,7 +171,7 @@ export async function openAuth({ onDone, onSkip } = {}) {
       <button class="btn-speak" id="asub" type="submit"><span class="tx"><b>המשך</b></span></button>
       <p class="fine">חדשים כאן? ניצור לכם חשבון אוטומטית.<br>בהמשך אתם מאשרים את <a href="${url('/terms')}" target="_blank" rel="noopener">תנאי השימוש</a> ואת <a href="${url('/privacy')}" target="_blank" rel="noopener">מדיניות הפרטיות</a>.</p>
     </form>
-    <div class="booth-foot"><button class="btn plain" id="askip" type="button">בלי חשבון, רק להקשיב</button></div>
+    <div class="booth-foot"><button class="btn plain" id="askip" type="button">המשך בלי חשבון</button></div>
   </div>`;
   document.body.append(el); requestAnimationFrame(() => el.classList.add('show'));
   const key = (e) => { if (e.key === 'Escape') close(); };
