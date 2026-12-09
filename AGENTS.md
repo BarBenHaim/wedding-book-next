@@ -2968,6 +2968,15 @@ The old files stay in `public/` so links already sent keep working.
 - Not built: linking a lead to the book they opened. `/start` collects no phone, so it needs a token in
   the link the bot sends, and that wording is the owner's.
 
+## 9.12 (later) — size of the book
+
+The owner: the book is a quality chromo album, hard cover, square 22x22; it can be made 30x30 for +100 ₪.
+Said only to whoever asks about size, measures or paper quality (`SIZE_QUESTION` → intent `book_size` →
+scripted `answer_size`, `SIZE_FACT` in catalog.js); never in the opening or a price answer. Printing the
+larger size stays a manual order by the owner. The bot says a blessing can be raised to 900 characters,
+only to whoever asks about characters or pages. (The owner wants 900 as the default of new books too;
+that site change waits on local branch keep/default-900-new-books until he says to ship it.)
+
 ## 9.12 — photos and length of one blessing
 
 The bot answers it from `BLESSING_FACT` (one photo, another blessing for more, length can be raised to 900),

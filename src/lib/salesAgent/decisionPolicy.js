@@ -2,7 +2,7 @@
 // move. This policy turns the current message and durable lead facts into
 // one small, testable instruction before any provider is called.
 
-import { PACKAGES, recordedEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, startsFree, proofLine, STANDS, PAGES_FACT, BLESSING_FACT } from './catalog'
+import { PACKAGES, recordedEvent, ADDONS, CONCESSION, BUSINESS, DEMO, DEPOSIT, FREE_START, startsFree, proofLine, STANDS, PAGES_FACT, BLESSING_FACT, SIZE_FACT, SIZE_UPGRADE } from './catalog'
 import { PRINT_IN_BOOK_REPLY, PRINT_REQUEST_REPLY } from '../onboarding'
 import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
@@ -58,7 +58,10 @@ export const freeLinkSent = lead => asked(lead, FREE_LINK_SENT)
 const PAGES_QUESTION = /כמה\s+(?:עמודים|דפים|ברכות)|מספר\s+ה?(?:עמודים|דפים)|(?:מגבלת|הגבלת|תוספת)\s+(?:ה?עמודים|ה?דפים)|(?:הגבלה|מגבלה)\s+(?:על\s+|של\s+)?(?:מספר\s+)?ה?(?:עמודים|דפים|ברכות)|40.{0,15}100/
 // Photos in one blessing, or how long it may be (9.12.2026; it went to a person).
 // "לשלוח" is left out on purpose: "send me a few pictures" asks for a sample.
-const BLESSING_QUESTION = /יותר\s+מתמונה|(?:להעלות|לצרף|להוסיף|לשים)\s+(?:כמה|שתי|שלוש|\d+)\s+תמונות|כמה\s+תמונות.{0,25}(?:(?:בכל|לכל)\s+|ל|ב)ברכה|(?:מגבלת|הגבלת|מגבלה|הגבלה).{0,20}(?:מילים|תווים|אותיות|אורך)|כמה\s+(?:מילים|תווים)\s+(?:אפשר|ניתן|מותר|נכנס|בברכה)|אורך\s+ה?ברכה/
+// The size and quality of the book (owner, 9.12.2026): answered in full, 30x30 included, only to
+// whoever asks. "גודל התמונה" or "גודל האירוע" is not about the book.
+const SIZE_QUESTION = /(?:גודל|גדלים|מידות|מידה|מימדים|ממדים)\s+(?:של\s+)?ה?(?:ספר|אלבום)|(?:מה|באיזה|איזה)\s+ה?(?:גודל|מידות|מידה)(?!\s+(?:של\s+)?ה?(?:תמונ|אירוע|קובץ|ברכ|שלט|מעמד|פוסטר))|כמה\s+גדול.{0,15}(?:ספר|אלבום)|(?:ספר|אלבום)\s+(?:יותר\s+)?גדול|להגדיל.{0,15}(?:ספר|אלבום)|(?<!\d)30\s*(?:x|×|\*|על)\s*30(?!\d)|סוג\s+ה?נייר|איכות\s+(?:ה?נייר|ה?דפוס|ההדפסה|הספר)|כרומו/
+const BLESSING_QUESTION =/יותר\s+מתמונה|(?:להעלות|לצרף|להוסיף|לשים)\s+(?:כמה|שתי|שלוש|\d+)\s+תמונות|כמה\s+תמונות.{0,25}(?:(?:בכל|לכל)\s+|ל|ב)ברכה|(?:מגבלת|הגבלת|מגבלה|הגבלה).{0,20}(?:מילים|תווים|אותיות|אורך)|כמה\s+(?:מילים|תווים)\s+(?:אפשר|ניתן|מותר|נכנס|בברכה)|אורך\s+ה?ברכה/
 // "רוצה שאפתח?" is a request to open a book, not to pay for one.
 const OPEN_ASK = /רוצה\s+שאפתח|פותחים\s+את\s+הספר/
 // Every way of asking to order or pay. For a free book they all end inside the book (8.12.2026).
@@ -229,6 +232,7 @@ export function detectSalesIntent(text = '', lead = null) {
     const stands = standsIntent(value, lead)
     if (stands) return stands
     if (BLESSING_QUESTION.test(value)) return 'blessing_limits'
+    if (SIZE_QUESTION.test(value)) return 'book_size'
     if (PAGES_QUESTION.test(value)) return 'pages'
     if (/אותו\s+ספר.{0,25}ספר\s+נפרד/.test(lastAssistantText(lead))
         && /נפרד|אירועים\s+שונים|שני\s+אירועים/.test(value)) return 'needs_verified_answer'
@@ -452,6 +456,7 @@ function nextAction(intent, lead, incomingText) {
     if (intent === 'stands_question') return 'answer_stands'
     if (intent === 'pages') return 'answer_pages'
     if (intent === 'blessing_limits') return 'answer_blessing'
+    if (intent === 'book_size') return 'answer_size'
     if (intent === 'stands_add') return 'handoff_stands'
     if (intent === 'price') {
         if (needsQuantityScope(incomingText, lead)) return 'clarify_quantity'
@@ -977,6 +982,7 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'answer_stands') return standsMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'answer_pages') return pagesMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'answer_blessing') return pagesMessage({ parsed, lead, incomingText, fact: BLESSING_FACT })
+    if (decision.nextBestAction === 'answer_size') return pagesMessage({ parsed, lead, incomingText, fact: SIZE_FACT })
     if (decision.nextBestAction === 'handoff_stands') return 'מעולה, אני מעבירה לצוות כדי לצרף את 12 המעמדים השולחניים.'
     if (decision.nextBestAction === 'send_payment_link') {
         const selected = packageFor({ parsed, lead, incomingText })
@@ -1106,7 +1112,7 @@ function compactMessage(message) {
     return String(message || '').replace(/\s*\n+\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
 }
 
-const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands', 'answer_pages', 'answer_blessing', 'free_print'])
+const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'free_print'])
 
 // Drops a question the bot already put from a free answer.
 function withoutRepeatedAsks(message, lead) {
@@ -1149,6 +1155,7 @@ function allowedPrices() {
     }
     for (const a of ADDONS) out.add(a.price)
     out.add(STANDS.price)
+    out.add(SIZE_UPGRADE.price)
     // The deposit funnel: 90 today, 600 at print approval (690 in total).
     out.add(DEPOSIT.amount)
     out.add(DEPOSIT.balance)
@@ -1220,7 +1227,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     const unresolvedCheckoutQuestion = decision.intent === 'question_before_checkout'
         && (!(parsed.messages || []).length || hasCheckoutLink((parsed.messages || []).join(' ')))
     if ((parsed.handoff === true || decision.nextBestAction === 'handoff_question' || unresolvedCheckoutQuestion)
-        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'handoff_stands'].includes(decision.nextBestAction)) {
+        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'handoff_stands'].includes(decision.nextBestAction)) {
         return applyCustomerTiming({ result: {
             ...parsed,
             messages: ['השאלה הזו צריכה בדיקה של הצוות. אני מעבירה אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'],
@@ -1371,7 +1378,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         result.handoffReason = null
         if (decision.nextBestAction === 'first_touch') result.stage = mentionsPrice(incomingText) ? 'offer_sent' : 'engaged'
         // A model that asked for a person must not pause the chat over a question already answered.
-        if (['answer_stands', 'answer_pages', 'answer_blessing'].includes(decision.nextBestAction)) result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
+        if (['answer_stands', 'answer_pages', 'answer_blessing', 'answer_size'].includes(decision.nextBestAction)) result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
         if (decision.nextBestAction === 'free_print') result.stage = readyToPay({ decision, lead, incomingText }) ? 'ready_to_pay' : lead.stage || 'engaged'
         // No offer goes out with the date any more (3.12.2026), so it is not an "offer_sent" chat.
         if (decision.nextBestAction === 'offer_open') result.stage = ['offer_sent', 'objection', 'commit_later'].includes(lead.stage) ? lead.stage : 'engaged'

@@ -144,7 +144,12 @@ const FREE_PRICE_FACT = `הספר המודפס עולה ${PACKAGES[0].price} ₪
 export const PAGES_FACT = 'אין מכסת עמודים: אוספים ברכות ותמונות בלי הגבלה, וכל ברכה מקבלת עמוד משלה.'
 // One photo per blessing. The length is blessingMaxChars, set per book from the admin (up to 900 and
 // more); the owner, 9.12: do not present it as a tight limit.
-export const BLESSING_FACT = 'אורך הברכה לא בעיה: אפשר להגדיל אותו בספר שלכם גם ל-900 תווים. בכל ברכה יש תמונה אחת, ולעוד תמונה שולחים ברכה נוספת.'
+export const BLESSING_FACT = 'אורך הברכה לא בעיה: אפשר להגדיל אותו בספר שלכם עד 900 תווים. בכל ברכה יש תמונה אחת, ולעוד תמונה שולחים ברכה נוספת.'
+// The owner, 9.12.2026: a chromo album, hard cover, square 22x22; 30x30 for +100 ₪. Said ONLY to whoever
+// asks about size, measures or paper quality, never offered.
+export const SIZE_UPGRADE = { size: '30x30', price: 100 }
+export const SIZE_FACT = `הספר הוא אלבום כרומו איכותי בכריכה קשה, ריבועי, בגודל 22x22 ס״מ. אפשר להגדיל אותו ל-${SIZE_UPGRADE.size} ס״מ בתוספת ${SIZE_UPGRADE.price} ₪.`
+const SIZE_TALK = `גודל ואיכות: ${SIZE_FACT} אומרים את זה רק למי ששואל על גודל, מידות או איכות הנייר. את ההגדלה לא מזכירים מיוזמה.`
 const BUILD_FACT = 'בונים את הספר באתר: בוחרים סוג אירוע, מקלידים את השם, ועוברים לתשלום.'
 const AFTER_PAYMENT_FACT = 'אחרי התשלום הכול אוטומטי: מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.'
 
@@ -155,6 +160,7 @@ export const FACTS = [
     'אין הגבלה על מספר הברכות והתמונות, גם באירוע של 500 אורחים.',
     PAGES_FACT,
     BLESSING_FACT,
+    SIZE_TALK,
     'יש פאנל ניהול: מאשרים כל ברכה, מתקנים שגיאות כתיב, בוחרים תמונות ומסדרים את הסדר — ורק אז לדפוס.',
     PRICE_FACT,
     COVER_FACT,
