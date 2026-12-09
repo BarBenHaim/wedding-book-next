@@ -30,6 +30,13 @@ export function nextToFill(filled) {
     return ['text', 'photo', 'name'].find(part => !filled[part]) || 'text'
 }
 
+// Where "continue" leads: the part still missing. A guest who starts with the photo used to be
+// walked to the name, back to the words, and through the photo again.
+export function stepAfter(step, filled) {
+    if (step === 'text') return filled.photo ? 'name' : 'photo'
+    return filled.text ? 'name' : 'text'
+}
+
 // `label` is a key of the `photo` messages.
 export function sendState({ text, submitting }) {
     if (submitting) return { disabled: true, label: 'submitting' }

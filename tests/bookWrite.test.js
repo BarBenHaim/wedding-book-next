@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOOK_VARIANT, charactersLeft, filledParts, isBookVariant, newEventVariant, nextToFill, previewEntry, sendState, sendTap, thanksLookParam } from '@/lib/bookWrite'
+import { BOOK_VARIANT, charactersLeft, filledParts, isBookVariant, newEventVariant, nextToFill, previewEntry, sendState, sendTap, stepAfter, thanksLookParam } from '@/lib/bookWrite'
 import { keepSent, sentPage } from '@/lib/justSent'
 import he from '@/i18n/messages/he.json'
 import en from '@/i18n/messages/en.json'
@@ -27,6 +27,15 @@ describe('writing straight onto the page of the book', () => {
         expect(nextToFill({ text: true, photo: false, name: false })).toBe('photo')
         expect(nextToFill({ text: true, photo: true, name: false })).toBe('name')
         expect(nextToFill({ text: true, photo: true, name: true })).toBe('text')
+    })
+
+    it('leads on to what is still missing, so a guest who starts with the photo is not walked in a circle', () => {
+        expect(stepAfter('photo', { text: false, photo: true, name: false })).toBe('text')
+        expect(stepAfter('photo', { text: false, photo: false, name: false })).toBe('text')
+        expect(stepAfter('text', { text: true, photo: true, name: false })).toBe('name')
+        expect(stepAfter('text', { text: true, photo: false, name: false })).toBe('photo')
+        expect(stepAfter('photo', { text: true, photo: true, name: false })).toBe('name')
+        for (const messages of [he, en, es, it_]) expect(messages.photo.bookNowWrite).toBeTruthy()
     })
 
     it('asks for words before it offers to send', () => {

@@ -12,7 +12,7 @@ import Cropper from 'react-easy-crop'
 import { frankRuhl, heeboDisplay } from '@/app/fonts'
 import GlassBackdrop from '@/components/GlassStage/GlassBackdrop'
 import { pageStands } from '@/lib/glassGeometry'
-import { charactersLeft, filledParts, nextToFill, previewEntry, sendState, sendTap } from '@/lib/bookWrite'
+import { charactersLeft, filledParts, nextToFill, previewEntry, sendState, sendTap, stepAfter } from '@/lib/bookWrite'
 import css from './book-write.module.css'
 
 // Only the book's renderer comes later. Until it does, and if a weak signal
@@ -156,6 +156,9 @@ export default function BookWrite({
         if (part === 'name') nameRef.current?.focus()
     }
 
+    // the words are opened from the tap itself, so the keyboard comes up with them
+    const leavePhoto = () => (stepAfter('photo', filled) === 'text' ? open('text') : goStep('name'))
+
     // a send without a required photo brings the guest to the photo step
     useEffect(() => {
         if (photoNudge && missingPhoto) setStep('photo')
@@ -261,8 +264,8 @@ export default function BookWrite({
                                                 <button key={words} type='button' onPointerDown={hold} onClick={() => addStarter(words)}>{words}</button>
                                             ))}
                                         </div>
-                                        <button type='button' className={css.cta} disabled={!filled.text} onPointerDown={hold} onClick={() => goStep('photo')}>
-                                            {filled.text ? t('bookNextPhoto') : t('bookSendWrite')}
+                                        <button type='button' className={css.cta} disabled={!filled.text} onPointerDown={hold} onClick={() => goStep(stepAfter('text', filled))}>
+                                            {filled.text ? t(filled.photo ? 'bookNext' : 'bookNextPhoto') : t('bookSendWrite')}
                                         </button>
                                     </>
                                 )}
@@ -299,7 +302,7 @@ export default function BookWrite({
                                                 {photoRequired ? (
                                                     <p className={css.hint}>{t('momentPhotoRequired')}</p>
                                                 ) : (
-                                                    <button type='button' className={css.link} onClick={() => goStep('name')}>{t('bookSkipPhoto')}</button>
+                                                    <button type='button' className={css.link} onClick={leavePhoto}>{t('bookSkipPhoto')}</button>
                                                 )}
                                             </>
                                         )}
@@ -314,7 +317,7 @@ export default function BookWrite({
                                                         <p className={css.hint}>{t('bookCropHint')}</p>
                                                     </>
                                                 )}
-                                                <button type='button' className={css.cta} onClick={() => goStep('name')}>{t('bookNext')}</button>
+                                                <button type='button' className={css.cta} onClick={leavePhoto}>{filled.text ? t('bookNext') : t('bookNowWrite')}</button>
                                                 <button type='button' className={css.link} onClick={onClearPhoto}>{t('replacePhoto')}</button>
                                             </>
                                         )}
