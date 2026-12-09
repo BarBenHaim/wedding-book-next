@@ -302,6 +302,35 @@ export async function POST(req) {
             console.warn('[onboarding] welcome email failed (non-fatal):', mailErr?.message || mailErr)
         }
 
+        // ── 6. Owner notice — the business owner hears about every new
+        //       free book the moment it opens. Plain text, best-effort,
+        //       never blocks creation.
+        try {
+            if (process.env.MAIL_USER && process.env.MAIL_PASS) {
+                const title = eventDisplayTitle(check.value)
+                const via = (req.headers.get('x-wt-client') || body.client) === 'app' ? 'אפליקציה' : 'אתר'
+                const t = nodemailer.createTransport({
+                    service: 'gmail',
+                    auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASS },
+                })
+                await t.sendMail({
+                    from: `"Wedding Tales" <${process.env.MAIL_USER}>`,
+                    to: process.env.MAIL_USER,
+                    subject: `נפתח ספר חדש: ${title}`,
+                    text: [
+                        `נפתח ספר חדש בחינם: ${title}`,
+                        `סוג האירוע: ${check.value.eventType}`,
+                        `נפתח דרך: ${via}`,
+                        `מייל בעל הספר: ${email || 'לא ידוע'}`,
+                        `ניהול: ${base}/admin`,
+                        `הספר: ${links.book}`,
+                    ].join('\n'),
+                })
+            }
+        } catch (ownerMailErr) {
+            console.warn('[onboarding] owner notice email failed (non-fatal):', ownerMailErr?.message || ownerMailErr)
+        }
+
         console.log('🎉 Self-serve event created →', ref.id, 'by', email || uid)
         return NextResponse.json({ weddingId: ref.id, slug, viewerToken, links })
     } catch (err) {
