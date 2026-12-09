@@ -2968,6 +2968,16 @@ The old files stay in `public/` so links already sent keep working.
 - Not built: linking a lead to the book they opened. `/start` collects no phone, so it needs a token in
   the link the bot sends, and that wording is the owner's.
 
+## 9.12 (later) — an acknowledgment answers nothing
+
+A lead said "כן, תודה" to a question the owner had asked on his own phone (the bot never sees those).
+The bot read it as a yes to nothing and asked about the event. Now `isAckOnly` (yes, thanks, done, lovely;
+nothing else) after a bot line that asked nothing gets action `ack_value`: a warm word, and once, when
+the free link was sent, `ACK_VALUE_STEP` (send the guest link to family, write a first blessing). After that,
+or after a goodbye, silence. A yes to a question of ours, a lead who said "later" (plain goodbye) and a first
+message are unchanged. The prompt also says: no script question to a message without a question, and a fact
+only when it answers what was asked. The bot still does not see what the owner writes from his phone.
+
 ## 9.12 (later) — size of the book
 
 The owner: the book is a quality chromo album, hard cover, square 22x22; it can be made 30x30 for +100 ₪.

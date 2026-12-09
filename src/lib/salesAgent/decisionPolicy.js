@@ -398,6 +398,19 @@ const COURTESY = /^(?:תודה|תודה לך|תודה רבה|תודה בכל מ�
 export function isCourtesy(text) {
     return COURTESY.test(normalizedText(text))
 }
+// A message that only acknowledges: yes, thanks, done, lovely. No question, no figure, no new fact.
+const ACK_ONLY = /^(?:(?:תודה\s+רבה|תודה\s+לך|תודה|כן|בטח|בהחלט|הצלחתי|הצלחנו|קיבלתי|קיבלנו|פתחתי|פתחנו|נפתח|מעולה|אחלה|סבבה|אוקיי|אוקי|בסדר|ממש\s+יפה|יפה|מהמם|מדהים|👍|🙏|🙂|😊|❤️)[\s,!.]*)+$/u
+// A bare "כן" or "סבבה" answers something ("כדי להוסיף אותם, כתבו לי"), so it is not here: an
+// acknowledgment has thanks, a done or a compliment in it.
+const ACK_WARMTH = /תודה|הצלחתי|הצלחנו|קיבלתי|קיבלנו|פתחתי|פתחנו|נפתח|מעולה|אחלה|יפה|מהמם|מדהים|👍|🙏|🙂|😊|❤️/u
+export function isAckOnly(text) {
+    const value = normalizedText(text)
+    return value.length <= 40 && ACK_ONLY.test(value) && ACK_WARMTH.test(value)
+}
+// What the bot says to an acknowledgment. The value step is said once; after it, or after a goodbye, nothing.
+export const ACK_LINE = 'בשמחה 🙂'
+export const ACK_VALUE_STEP = 'בשמחה 🙂 ברגע שהספר פתוח, הצעד שהכי עוזר הוא לשלוח את הקישור לאורחים שבתוכו לכמה מהמשפחה והחברים, ולכתוב גם ברכה ראשונה בעצמכם כדי לראות איך זה נראה.'
+const isOurAckLine = text => text === ACK_LINE || text === ACK_VALUE_STEP
 
 // Someone wrapping up ("מחר בבוקר נדבר"). The owner, 30.11: say "בסדר גמור,
 // ערב טוב" and leave it there, no praise, push or question.
@@ -563,6 +576,24 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
             conversationKind: 'sales',
             intent: said ? 'courtesy_after_close' : 'sign_off',
             nextBestAction: said ? 'silence' : 'sign_off',
+            modelEligible: false,
+        }
+    }
+
+    // 9.12.2026: "כן, תודה" from someone the owner had asked on his own phone whether the book opened
+    // was read as a yes to nothing and got the event questions again. A message that only
+    // acknowledges, after a line of ours that asked nothing, answers nothing: it gets a warm word and,
+    // once, the one step that makes a new book useful. It is not a cue for the script.
+    if (lead?.isNew !== true && isAckOnly(incomingText) && !lastAssistantRequest(lead).endsWith('?')) {
+        const lastSaid = lastAssistantText(lead).trim()
+        const closed = CLOSE_LINE.test(lastSaid) || isOurAckLine(lastSaid)
+        return {
+            ...base,
+            openingBundleRequired: false,
+            qualificationTarget: null,
+            conversationKind: 'sales',
+            intent: closed ? 'courtesy_after_close' : 'acknowledgment',
+            nextBestAction: closed ? 'silence' : 'ack_value',
             modelEligible: false,
         }
     }
@@ -983,6 +1014,11 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'answer_pages') return pagesMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'answer_blessing') return pagesMessage({ parsed, lead, incomingText, fact: BLESSING_FACT })
     if (decision.nextBestAction === 'answer_size') return pagesMessage({ parsed, lead, incomingText, fact: SIZE_FACT })
+    if (decision.nextBestAction === 'ack_value') {
+        const free = startsFree(soldFor({ parsed, lead, incomingText }))
+        const said = assistantTexts(lead).some(text => text === ACK_VALUE_STEP)
+        return free && asked(lead, FREE_LINK_SENT) && !said ? ACK_VALUE_STEP : ACK_LINE
+    }
     if (decision.nextBestAction === 'handoff_stands') return 'מעולה, אני מעבירה לצוות כדי לצרף את 12 המעמדים השולחניים.'
     if (decision.nextBestAction === 'send_payment_link') {
         const selected = packageFor({ parsed, lead, incomingText })
@@ -1112,7 +1148,7 @@ function compactMessage(message) {
     return String(message || '').replace(/\s*\n+\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
 }
 
-const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'free_print'])
+const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'free_print'])
 
 // Drops a question the bot already put from a free answer.
 function withoutRepeatedAsks(message, lead) {
@@ -1227,7 +1263,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     const unresolvedCheckoutQuestion = decision.intent === 'question_before_checkout'
         && (!(parsed.messages || []).length || hasCheckoutLink((parsed.messages || []).join(' ')))
     if ((parsed.handoff === true || decision.nextBestAction === 'handoff_question' || unresolvedCheckoutQuestion)
-        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'handoff_stands'].includes(decision.nextBestAction)) {
+        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'handoff_stands'].includes(decision.nextBestAction)) {
         return applyCustomerTiming({ result: {
             ...parsed,
             messages: ['השאלה הזו צריכה בדיקה של הצוות. אני מעבירה אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'],
@@ -1378,7 +1414,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         result.handoffReason = null
         if (decision.nextBestAction === 'first_touch') result.stage = mentionsPrice(incomingText) ? 'offer_sent' : 'engaged'
         // A model that asked for a person must not pause the chat over a question already answered.
-        if (['answer_stands', 'answer_pages', 'answer_blessing', 'answer_size'].includes(decision.nextBestAction)) result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
+        if (['answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value'].includes(decision.nextBestAction)) result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
         if (decision.nextBestAction === 'free_print') result.stage = readyToPay({ decision, lead, incomingText }) ? 'ready_to_pay' : lead.stage || 'engaged'
         // No offer goes out with the date any more (3.12.2026), so it is not an "offer_sent" chat.
         if (decision.nextBestAction === 'offer_open') result.stage = ['offer_sent', 'objection', 'commit_later'].includes(lead.stage) ? lead.stage : 'engaged'
