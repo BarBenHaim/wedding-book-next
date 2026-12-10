@@ -51,9 +51,12 @@ describe('the first reply gives every lead the free book', () => {
 })
 
 describe('the ad button pressed again', () => {
-    it('points back to the link above and adds the example, without sending the link twice', () => {
-        const { messages } = reply(afterLink('bar_mitzvah'), 'אפשר לקבל מידע נוסף?')
-        expect(messages).toEqual([`הקישור לפתיחה בחינם נמצא למעלה 🙂 ואפשר לראות ספר לדוגמה כאן: ${DEMO}`])
+    // 10.12.2026: it used to say the link was above. Now it sends it (salesAdTapAgain.test.js).
+    it('twice in one sitting sends the link and the example, not a pointer to them', () => {
+        const lead = afterLink('bar_mitzvah')
+        lead.turns = lead.turns.map(turn => ({ ...turn, at: Date.now() }))
+        const { messages } = reply(lead, 'אפשר לקבל מידע נוסף?')
+        expect(messages).toEqual([`בשמחה 🙂\nפותחים בחינם, זה לוקח דקה:\n${LINK}\nספר לדוגמה לדפדוף:\n${DEMO}`])
     })
 })
 

@@ -453,12 +453,13 @@ describe('what the 21-22.9 transcripts taught the enforcer', () => {
         expect(result.messages[0]).toContain('690')
     })
 
-    it('answers a second ad click with one question, not the opening again', () => {
+    it('answers a second ad click minutes later with the links, not the opening again', () => {
         const text = 'שלום! אפשר לקבל מידע נוסף על זה?'
         expect(isAdCta(text)).toBe(true)
         expect(isAdCta('مرحبًا! هل يمكنني الحصول على مزيد من المعلومات حول هذا؟')).toBe(true)
         expect(detectSalesIntent(text, { isNew: true })).not.toBe('ad_cta_repeat')
-        const lead = { isNew: false, stage: 'opening_completed', turns: [{ role: 'user', text }, { role: 'assistant', text: 'היי, כיף שפנית' }] }
+        const at = Date.now()
+        const lead = { isNew: false, stage: 'opening_completed', turns: [{ role: 'user', text, at }, { role: 'assistant', text: 'פותחים כאן: https://app.weddingtales.co.il/start', at }] }
         const decision = decisionFor(text, lead)
         expect(decision).toMatchObject({ intent: 'ad_cta_repeat', nextBestAction: 'send_demo' })
         const result = enforceSalesReply({
@@ -466,8 +467,9 @@ describe('what the 21-22.9 transcripts taught the enforcer', () => {
             decision, lead, incomingText: text,
         })
         expect(result.messages).toHaveLength(1)
-        expect(result.messages[0]).toBe('הכל למעלה, איך זה עובד והמחירים. לאיזה אירוע זה אצלכם?')
-        expect(result.messages[0]).not.toContain('http')
+        expect(result.messages[0]).toContain('https://app.weddingtales.co.il/start')
+        expect(result.messages[0]).toContain('https://app.weddingtales.co.il/demo')
+        expect(result.messages[0]).not.toMatch(/למעלה|QR/)
         expect(result.stage).toBe('engaged')
     })
 

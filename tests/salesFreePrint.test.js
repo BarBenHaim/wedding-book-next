@@ -32,7 +32,8 @@ describe('asking to pay or to print a free book', () => {
     ])('«%s» gets the way to pay inside the book, and nobody has to step in', text => {
         const out = chat()(text)
         expect(out.action).toBe('free_print')
-        expect(out.messages).toEqual([`${PRINT_IN_BOOK_REPLY}\nעוד לא פתחתם ספר? הקישור לפתיחה בחינם נמצא למעלה.`])
+        // 10.12.2026: the link itself, never "it is above".
+        expect(out.messages).toEqual([`${PRINT_IN_BOOK_REPLY}\nעוד לא פתחתם ספר? פותחים בחינם:\n${START}`])
         expect(out.handoff).toBe(false)
         expect(out.text).not.toMatch(DEPOSIT)
         expect(out.text).not.toMatch(SHOP)

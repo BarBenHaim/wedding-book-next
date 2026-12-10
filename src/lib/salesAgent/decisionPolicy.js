@@ -255,7 +255,7 @@ export function detectSalesIntent(text = '', lead = null) {
     // it is a click. On a lead who already got the opening it means "I
     // pressed the button again" (21.9: two clicks, four minutes apart, and
     // the bot re-sent the opening in its own words). The deterministic
-    // answer is the one thing the opening did not give: the live demo.
+    // answer is tapAgainMessage.
     if (isAdCta(value) && lead && lead.isNew !== true && (lead.turnCount > 0 || (Array.isArray(lead.turns) && lead.turns.length > 0))) return 'ad_cta_repeat'
 
     // "I have a file, just print it" is not a product we sell, and on 22.9
@@ -770,9 +770,10 @@ const ASKS_HOW = /איך\s+(?:זה\s+עובד|עובד\s+ה?ספר)|מה\s+מק�
 const FIRST_CARDS = 'https://app.weddingtales.co.il/first-reply'
 const FIRST_CARD_EVENTS = new Set(['birthday', 'bar_mitzvah', 'bat_mitzvah', 'wedding'])
 const CAPTION_LIMIT = 1024 // WhatsApp's
+const whoWrites = type => `${type === 'birthday' ? 'המשפחה והחברים' : 'האורחים'} כותבים ברכה ומוסיפים תמונה מהטלפון, והכול נאסף לספר מודפס.`
 const cardWords = type => [
     'היי 😊 ככה זה נראה.',
-    `${type === 'birthday' ? 'המשפחה והחברים' : 'האורחים'} כותבים ברכה ומוסיפים תמונה מהטלפון, והכול נאסף לספר מודפס.`,
+    whoWrites(type),
     '',
     'פותחים בחינם, זה לוקח דקה:',
     FREE_START.link,
@@ -780,7 +781,9 @@ const cardWords = type => [
 ].join('\n')
 
 export function firstReplyCard({ parsed, lead, incomingText }) {
-    if (lead?.isNew !== true) return null
+    // A new lead, or a second tap on the ad that is getting the opening again.
+    const opensAgain = isAdCta(incomingText) && parsed?.messages?.[0] === firstFree()
+    if (lead?.isNew !== true && !opensAgain) return null
     const type = soldFor({ parsed, lead, incomingText })
     const said = (parsed?.messages || []).join('\n\n')
     if (!startsFree(type) || !said.includes(FREE_START.link)) return null
@@ -817,6 +820,33 @@ function firstTouchMessage({ parsed, lead, incomingText }) {
     const question = dateIsKnown({ parsed, lead, incomingText }) ? '' : dateQuestion(type)
     const size = /גודל|מידות/.test(normalizedText(incomingText)) ? ' הספר בגודל 22x22 ס״מ.' : ''
     return [`היי, מזל טוב! 🎉 ${about}${size}`, `הכי קל לראות: ${demoLinkFor(type)}`, question].filter(Boolean).join('\n')
+}
+
+// 10.12.2026: a second tap on the ad button asks for the information again, so it gets it. It used to
+// get "it is above", and above was a note about a voice message, or a price we no longer charge.
+// Twice in one sitting: the links. Later: the opening again, its picture only for who never had it.
+const SITTING_MS = 3_600_000
+const thisSitting = turn => Date.now() - Number(turn?.at) < SITTING_MS
+// Measured from their own message: a follow-up of ours does not reopen the conversation.
+function openedThisSitting(lead, link) {
+    const turns = Array.isArray(lead?.turns) ? lead.turns : []
+    return turns.some(t => t?.role === 'user' && thisSitting(t))
+        && turns.some(t => t?.role === 'assistant' && thisSitting(t) && String(t.text).includes(link))
+}
+const gotFirstCard = lead => [...seenImages(lead)].some(key => key.startsWith('first_card_'))
+
+function tapAgainMessage({ parsed, lead, incomingText }) {
+    const type = knownEvent({ parsed, lead, incomingText })
+    const free = startsFree(soldFor({ parsed, lead, incomingText }))
+    const start = free ? `פותחים בחינם, זה לוקח דקה:\n${FREE_START.link}` : ''
+    const look = `ספר לדוגמה לדפדוף:\n${demoLinkFor(type)}`
+    // Already with a person, about to pay, or just got it: the links, not the pitch.
+    if (['handoff', 'ready_to_pay'].includes(lead?.stage) || openedThisSitting(lead, free ? FREE_START.link : demoLinkFor(type))) {
+        return ['בשמחה 🙂', start, look].filter(Boolean).join('\n')
+    }
+    if (!free) return firstTouchOffer({ parsed, lead, incomingText })
+    if (!gotFirstCard(lead)) return firstFree()
+    return ['בשמחה 🙂', whoWrites(type), '', start, `${price('printed')} ₪ רק אם מדפיסים, כולל משלוח.`, '', look].join('\n')
 }
 
 // The next thing not yet asked, in the order a sale goes: event, date, order.
@@ -977,14 +1007,12 @@ function freePrintKind({ decision, lead, incomingText }) {
 
 function freePrintMessage(turn) {
     const kind = freePrintKind(turn)
-    const sent = asked(turn.lead, FREE_LINK_SENT)
-    if (kind === 'yes' && sent) return 'בשמחה 😊 הקישור לפתיחה בחינם נמצא למעלה.'
     if (kind === 'yes' || kind === 'start') return `בשמחה 😊 ${freeStartDoor()}`
     if (kind === 'opened') return PRINT_IN_BOOK_REPLY
     if (kind === 'unopened') {
         return `בשמחה 😊 קודם פותחים את הספר, בחינם:\n${FREE_START.link}\nכשהוא מוכן, מדפיסים אותו מתוך הספר עצמו: ${price('printed')} ₪, כריכה קשה ומשלוח עד הבית כלולים.`
     }
-    const door = sent ? 'עוד לא פתחתם ספר? הקישור לפתיחה בחינם נמצא למעלה.' : `עוד לא פתחתם ספר? פותחים בחינם:\n${FREE_START.link}`
+    const door = `עוד לא פתחתם ספר? פותחים בחינם:\n${FREE_START.link}`
     if (kind === 'free') return `הספר עצמו נפתח בחינם, ומשלמים רק אם מדפיסים אותו: ${price('printed')} ₪, כריכה קשה ומשלוח עד הבית.\n${door}`
     return `${PRINT_IN_BOOK_REPLY}\n${door}`
 }
@@ -1035,12 +1063,7 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
     if (decision.nextBestAction === 'present_offer') return presentOfferMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'quote_price') return quotePriceMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'handle_objection') return objectionMessage({ decision, lead, incomingText, parsed })
-    if (decision.nextBestAction === 'send_demo') {
-        // A second tap on the ad button. Everything is already above; the
-        // only useful move is the one question that starts a real chat.
-        if (asked(lead, FREE_LINK_SENT)) return `הקישור לפתיחה בחינם נמצא למעלה 🙂 ואפשר לראות ספר לדוגמה כאן: ${demoLinkFor(knownEvent({ parsed, lead, incomingText }))}`
-        return asked(lead, EVENT_ASK) ? 'הכל למעלה, איך זה עובד והמחירים.' : 'הכל למעלה, איך זה עובד והמחירים. לאיזה אירוע זה אצלכם?'
-    }
+    if (decision.nextBestAction === 'send_demo') return tapAgainMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'handoff_print') return 'הדפסה של קובץ מוכן זה משהו שמישהו מהצוות מתמחר בנפרד. אני מעבירה אליו, והוא יחזור אלייך כאן בשעות הפעילות.'
     if (decision.intent === 'price') return quotePriceMessage({ parsed, lead, incomingText })
     if (decision.nextBestAction === 'show_proof') return 'זו דוגמה למבנה הספר, עם ברכה ותמונה בעמוד.'
@@ -1151,7 +1174,7 @@ function compactMessage(message) {
     return String(message || '').replace(/\s*\n+\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
 }
 
-const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'free_print'])
+const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'free_print', 'send_demo'])
 
 // Drops a question the bot already put from a free answer.
 function withoutRepeatedAsks(message, lead) {
