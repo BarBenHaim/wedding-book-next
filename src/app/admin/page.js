@@ -1381,7 +1381,7 @@ function PublicLinkPanel({ wedding }) {
                             onClick={copyLink}
                             className='shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white whitespace-nowrap'
                             style={{
-                                background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)',
+                                background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)',
                                 boxShadow:
                                     '0 10px 22px -10px rgba(170,136,64,0.40), inset 0 1px 0 rgba(255,255,255,0.20)',
                             }}
@@ -1410,7 +1410,7 @@ function PublicLinkPanel({ wedding }) {
                         disabled={generating}
                         className='inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white disabled:opacity-50'
                         style={{
-                            background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)',
+                            background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)',
                             boxShadow:
                                 '0 10px 22px -10px rgba(170,136,64,0.40), inset 0 1px 0 rgba(255,255,255,0.20)',
                         }}
@@ -1489,7 +1489,7 @@ function DigitalEditionPanel({ wedding }) {
                     onClick={() => generate(false)}
                     disabled={busy}
                     className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white disabled:opacity-50'
-                    style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}
+                    style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}
                 >
                     {busy ? <Loader2 size={12} className='animate-spin' /> : <Link2 size={12} />}
                     צור קישור חדש
@@ -1794,7 +1794,7 @@ function ArrangeLinkPanel({ wedding, scope = 'arrange' }) {
                     onClick={mint}
                     disabled={busy}
                     className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white disabled:opacity-50'
-                    style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}
+                    style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}
                 >
                     {busy ? <Loader2 size={12} className='animate-spin' /> : isManage ? <Settings2 size={12} /> : <ArrowUpDown size={12} />}
                     {isManage ? 'צור קישור ניהול' : 'צור קישור סידור'}
@@ -2076,7 +2076,7 @@ function QrCodePanel({ wedding }) {
                     onClick={mint}
                     disabled={busy}
                     className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white disabled:opacity-50'
-                    style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}
+                    style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}
                 >
                     {busy && !openCode ? <Loader2 size={12} className='animate-spin' /> : <QrCode size={12} />}
                     צור ברקוד
@@ -2190,7 +2190,7 @@ function QrCodePanel({ wedding }) {
                                         onClick={() => saveStyle(qr.code)}
                                         disabled={busy || !!problem}
                                         className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white disabled:opacity-50'
-                                        style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}
+                                        style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}
                                     >
                                         {saved ? <CheckCircle2 size={12} /> : <Save size={12} />}
                                         {saved ? 'נשמר' : 'שמור עיצוב'}
@@ -2543,7 +2543,7 @@ function WeddingDetailPanel({ wedding, onClose, onDelete, onResetPassword, onChe
                     <a
                         href={`/admin/wedding/${wedding.id}/cover-print`}
                         className='inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-bold'
-                        style={{ background: '#7c3aed', boxShadow: '0 10px 22px -10px rgba(124,58,237,0.45), inset 0 1px 0 rgba(255,255,255,0.20)' }}
+                        style={{ background: '#3a2915', boxShadow: '0 10px 22px -10px rgba(36,23,8,0.55), inset 0 1px 0 rgba(255,255,255,0.20)' }}
                     >
                         <Printer size={14} /> הדפסה בבית דפוס ירושלים
                     </a>

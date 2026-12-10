@@ -493,7 +493,7 @@ function StudioContent() {
         <div
             className='min-h-screen px-4 sm:px-6 lg:px-10 py-8 relative'
             dir='rtl'
-            style={{ background: "#f3e2bd url('/admin-theme/parchment.webp') repeat" }}
+            style={{ background: '#f4efe6' }}
         >
             <div className='max-w-[1400px] mx-auto'>
                 {/* Header */}
@@ -505,7 +505,7 @@ function StudioContent() {
                             onClick={() => setWizardOpen(true)}
                             className='flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-bold text-white transition-all hover:brightness-105 active:scale-[0.98]'
                             style={{
-                                background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)',
+                                background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)',
                                 boxShadow: '0 6px 16px -6px rgba(30,16,66,0.55)',
                             }}
                         >
@@ -553,7 +553,7 @@ function StudioContent() {
                     <div
                         className='flex rounded-xl overflow-hidden p-0.5'
                         style={{
-                            background: '#fdf6e7',
+                            background: '#fffdf8',
                             border: '1px solid rgba(212,184,103,0.22)',
                             boxShadow: '0 4px 10px -6px rgba(170,136,64,0.20)',
                         }}
@@ -571,7 +571,7 @@ function StudioContent() {
                                     mobileTab === tab.id
                                         ? {
                                               background:
-                                                  'linear-gradient(180deg, #2c2473 0%, #171049 100%)',
+                                                  'linear-gradient(180deg, #46331c 0%, #241708 100%)',
                                           }
                                         : { background: 'transparent' }
                                 }
@@ -697,7 +697,7 @@ function ActionBar({
         <div
             className='rounded-2xl px-4 py-3 mb-5 flex items-center gap-2.5 flex-wrap'
             style={{
-                background: '#fdf6e7',
+                background: '#fffdf8',
                 border: '1px solid rgba(212,184,103,0.22)',
                 boxShadow: '0 8px 20px -16px rgba(170,136,64,0.22)',
             }}
@@ -752,7 +752,7 @@ function ActionBar({
                 title='שכפל את התבנית כתבנית חדשה'
                 className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[13px] font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed'
                 style={{
-                    background: '#fdf6e7',
+                    background: '#fffdf8',
                     border: '1px solid #ead9b3',
                     color: '#7a6a52',
                 }}
@@ -765,7 +765,7 @@ function ActionBar({
                 title='בטל שינויים'
                 className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[13px] font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed'
                 style={{
-                    background: '#fdf6e7',
+                    background: '#fffdf8',
                     border: '1px solid #ead9b3',
                     color: '#7a6a52',
                 }}
@@ -777,7 +777,7 @@ function ActionBar({
                 disabled={saving}
                 className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[13px] font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed'
                 style={{
-                    background: '#fdf6e7',
+                    background: '#fffdf8',
                     border: '1px solid #ead9b3',
                     color: '#7a6a52',
                 }}
@@ -802,7 +802,7 @@ function ActionBar({
                 disabled={!dirty || saving}
                 className='inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold text-white active:scale-[0.98] transition-all disabled:opacity-40 disabled:cursor-not-allowed'
                 style={{
-                    background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)',
+                    background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)',
                     boxShadow: '0 6px 14px -8px rgba(170,136,64,0.50)',
                 }}
             >
@@ -885,7 +885,7 @@ function DefaultCoversPanel() {
     return (
         <div
             className='mt-4 rounded-2xl p-4'
-            style={{ background: '#fdf6e7', border: '1px solid rgba(212,184,103,0.22)', boxShadow: '0 4px 10px -6px rgba(170,136,64,0.2)' }}
+            style={{ background: '#fffdf8', border: '1px solid rgba(212,184,103,0.22)', boxShadow: '0 4px 10px -6px rgba(170,136,64,0.2)' }}
         >
             <h3 className='text-[13.5px] font-bold' style={{ color: '#5c4a2f' }}>
                 כריכת ברירת מחדל לכל סוג אירוע
@@ -975,14 +975,14 @@ function PresetListPanel({ presets, activeId, onSelect }) {
         <aside
             className='wt-panel rounded-2xl overflow-hidden self-start lg:sticky lg:top-6 lg:max-h-[calc(100vh_-_80px)]'
             style={{
-                background: '#fdf6e7',
+                background: '#fffdf8',
                 border: '1px solid #cfab66',
                 boxShadow: '0 16px 32px -20px rgba(70,40,10,0.45)',
             }}
         >
             <div
                 className='px-4 py-3.5 border-b border-[#f0e8d4]'
-                style={{ background: 'linear-gradient(180deg, #ddd2ea 0%, #c9bddb 100%)' }}
+                style={{ background: 'linear-gradient(180deg, #faf4e6 0%, #efe5d0 100%)' }}
             >
                 <p className='text-[11px] text-[#7a6a52] uppercase tracking-widest font-semibold'>
                     תבניות
@@ -1093,7 +1093,7 @@ function PreviewPanel({
         <main
             className='rounded-2xl overflow-hidden flex flex-col'
             style={{
-                background: '#fdf6e7',
+                background: '#fffdf8',
                 border: '1px solid rgba(212,184,103,0.22)',
                 boxShadow: '0 16px 32px -20px rgba(170,136,64,0.20)',
                 minHeight: '480px',
@@ -1104,12 +1104,12 @@ function PreviewPanel({
                 shrinks. */}
             <div
                 className='px-4 sm:px-5 py-3 border-b border-[#f0e8d4] flex flex-wrap items-center justify-between gap-2'
-                style={{ background: 'linear-gradient(180deg, #ddd2ea 0%, #c9bddb 100%)' }}
+                style={{ background: 'linear-gradient(180deg, #faf4e6 0%, #efe5d0 100%)' }}
             >
                 <div className='flex items-center gap-2.5 min-w-0'>
                     <div
                         className='w-1.5 h-5 rounded-full shrink-0'
-                        style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}
+                        style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}
                     />
                     <h2 className='text-[14px] font-bold text-[#1a1410] truncate'>
                         {preset?.name || 'תצוגה חיה'}
@@ -1154,7 +1154,7 @@ function PreviewPanel({
                     className='inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-[11.5px] font-bold transition-all shrink-0'
                     style={{
                         background: blessingOnly
-                            ? 'linear-gradient(180deg, #2c2473 0%, #171049 100%)'
+                            ? 'linear-gradient(180deg, #46331c 0%, #241708 100%)'
                             : '#ffffff',
                         border: `1px solid ${blessingOnly ? '#b8893d' : '#ead9b3'}`,
                         color: blessingOnly ? '#ffffff' : '#7a6a52',
@@ -1172,7 +1172,7 @@ function PreviewPanel({
                     className='inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-[11.5px] font-bold transition-all shrink-0'
                     style={{
                         background: albumOnly
-                            ? 'linear-gradient(180deg, #2c2473 0%, #171049 100%)'
+                            ? 'linear-gradient(180deg, #46331c 0%, #241708 100%)'
                             : '#ffffff',
                         border: `1px solid ${albumOnly ? '#b8893d' : '#ead9b3'}`,
                         color: albumOnly ? '#ffffff' : '#7a6a52',
@@ -1201,9 +1201,9 @@ function PreviewPanel({
                                 blessingLength === len
                                     ? {
                                           background:
-                                              'linear-gradient(180deg, #2c2473 0%, #171049 100%)',
+                                              'linear-gradient(180deg, #46331c 0%, #241708 100%)',
                                       }
-                                    : { background: '#fdf6e7' }
+                                    : { background: '#fffdf8' }
                             }
                         >
                             {len}
@@ -1312,14 +1312,14 @@ function PropertiesPanel({
         <aside
             className='wt-panel rounded-2xl overflow-hidden self-start lg:sticky lg:top-6 lg:max-h-[calc(100vh_-_80px)]'
             style={{
-                background: '#fdf6e7',
+                background: '#fffdf8',
                 border: '1px solid #cfab66',
                 boxShadow: '0 16px 32px -20px rgba(70,40,10,0.45)',
             }}
         >
             <div
                 className='px-4 py-3.5 border-b border-[#f0e8d4]'
-                style={{ background: 'linear-gradient(180deg, #ddd2ea 0%, #c9bddb 100%)' }}
+                style={{ background: 'linear-gradient(180deg, #faf4e6 0%, #efe5d0 100%)' }}
             >
                 <p className='text-[11px] text-[#7a6a52] uppercase tracking-widest font-semibold'>
                     מאפיינים
@@ -1726,7 +1726,7 @@ function PropertiesPanel({
                                         onClick={() => onValuesChange({ photoFit: o.v })}
                                         className={`flex-1 px-2 py-1.5 text-[11.5px] font-bold transition-all ${i > 0 ? 'border-r border-[#ead9b3]' : ''}`}
                                         style={(v.photoFit ?? 'cover') === o.v
-                                            ? { background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)', color: '#fff' }
+                                            ? { background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)', color: '#fff' }
                                             : { background: '#fff', color: '#7a6a52' }}
                                     >
                                         {o.label}
@@ -1796,7 +1796,7 @@ function PropertiesPanel({
                                         onClick={() => onValuesChange({ photoLayout: o.v })}
                                         className={`flex-1 px-2 py-1.5 text-[11.5px] font-bold transition-all ${i > 0 ? 'border-r border-[#ead9b3]' : ''}`}
                                         style={(v.photoLayout ?? 'uniform') === o.v
-                                            ? { background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)', color: '#fff' }
+                                            ? { background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)', color: '#fff' }
                                             : { background: '#fff', color: '#7a6a52' }}
                                     >
                                         {o.label}
@@ -2610,7 +2610,7 @@ function PresetWizard({ backgrounds, onClose, onCreate }) {
                         <button
                             onClick={() => setStep(s => s + 1)}
                             className='px-6 py-2.5 rounded-xl text-[13px] font-bold text-white transition-all hover:brightness-105 active:scale-[0.98]'
-                            style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)', boxShadow: '0 6px 16px -6px rgba(170,136,64,0.55)' }}
+                            style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)', boxShadow: '0 6px 16px -6px rgba(170,136,64,0.55)' }}
                         >
                             ממשיכים ←
                         </button>
@@ -2618,7 +2618,7 @@ function PresetWizard({ backgrounds, onClose, onCreate }) {
                         <button
                             onClick={() => onCreate({ name: name.trim(), values })}
                             className='px-6 py-2.5 rounded-xl text-[13px] font-bold text-white transition-all hover:brightness-105 active:scale-[0.98]'
-                            style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)', boxShadow: '0 6px 16px -6px rgba(170,136,64,0.55)' }}
+                            style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)', boxShadow: '0 6px 16px -6px rgba(170,136,64,0.55)' }}
                         >
                             יצירת הפריסט ✨
                         </button>
@@ -3042,7 +3042,7 @@ function PropertyWeightPicker({ label, value, disabled, onChange }) {
                             style={{
                                 ...(active && {
                                     background:
-                                        'linear-gradient(180deg, #2c2473 0%, #171049 100%)',
+                                        'linear-gradient(180deg, #46331c 0%, #241708 100%)',
                                 }),
                                 fontWeight: opt.value || 400,
                             }}
@@ -3085,7 +3085,7 @@ function PropertyAlignPicker({ label, value, disabled, onChange }) {
                             className={`px-2.5 py-1 rounded-md text-[11px] transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                                 active ? 'text-white shadow-sm' : 'text-[#7a6a52] hover:bg-white'
                             }`}
-                            style={{ ...(active && { background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }) }}
+                            style={{ ...(active && { background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }) }}
                         >
                             {opt.label}
                         </button>
@@ -3113,7 +3113,7 @@ function PropertyToggle({ label, value, disabled, onChange, onLabel = 'דלוק'
                             className={`flex-1 px-2.5 py-1 rounded-md text-[11px] transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                                 active ? 'text-white shadow-sm' : 'text-[#7a6a52] hover:bg-white'
                             }`}
-                            style={{ ...(active && { background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }) }}
+                            style={{ ...(active && { background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }) }}
                         >
                             {lbl}
                         </button>
@@ -3155,7 +3155,7 @@ function PropertyTemplatePicker({ label, value, disabled, onChange, hint }) {
                             className={`px-2.5 py-1 rounded-md text-[11px] transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                                 active ? 'text-white shadow-sm font-bold' : 'text-[#7a6a52] hover:bg-white'
                             }`}
-                            style={{ ...(active && { background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }) }}
+                            style={{ ...(active && { background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }) }}
                         >
                             {opt.label}
                         </button>
@@ -3186,7 +3186,7 @@ function PropertyEventTypesEdit({ selected, disabled, onToggle, onClear }) {
                     className={`px-2.5 py-1 rounded-md text-[11px] transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                         isGeneric ? 'text-white shadow-sm font-bold' : 'text-[#7a6a52] hover:bg-white'
                     }`}
-                    style={{ ...(isGeneric && { background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }) }}
+                    style={{ ...(isGeneric && { background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }) }}
                 >
                     כל האירועים
                 </button>
@@ -3201,7 +3201,7 @@ function PropertyEventTypesEdit({ selected, disabled, onToggle, onClear }) {
                             className={`px-2.5 py-1 rounded-md text-[11px] transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                                 active ? 'text-white shadow-sm font-bold' : 'text-[#7a6a52] hover:bg-white'
                             }`}
-                            style={{ ...(active && { background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }) }}
+                            style={{ ...(active && { background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }) }}
                         >
                             {getEventConfig(typeId).label}
                         </button>
@@ -3246,7 +3246,7 @@ function SuperAdminGate({ children }) {
                 <div
                     className='w-12 h-12 rounded-2xl flex items-center justify-center mb-4'
                     style={{
-                        background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)',
+                        background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)',
                         boxShadow: '0 12px 24px -10px rgba(170,136,64,0.45)',
                     }}
                 >

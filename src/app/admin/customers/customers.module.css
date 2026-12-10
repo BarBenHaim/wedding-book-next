@@ -12,17 +12,17 @@
 .step[data-overdue='true'] { color: #96193f; }
 .next { max-width: 280px; }
 .sends { display: flex; flex-direction: column; font-size: 12.5px; font-weight: 600; }
-.none { font-size: 13px; font-weight: 600; color: #8d84a0; }
+.none { font-size: 13px; font-weight: 600; color: #97876b; }
 .link { margin-right: 10px; font-size: 13px; font-weight: 700; text-decoration: underline; color: var(--purple); }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 390px; }
-:global(.wt-admin) .select { width: 92px; min-height: 36px; padding: 0 9px; cursor: pointer; color: var(--ink); font-size: 14px; font-weight: 700; border: 2px solid #c9a460; border-radius: 10px; background: #fff9ec; }
+:global(.wt-admin) .select { width: 92px; min-height: 36px; padding: 0 9px; cursor: pointer; color: var(--ink); font-size: 14px; font-weight: 700; border: 1px solid var(--line-2); border-radius: 10px; background: #fff; }
 
 .stack { display: flex; flex-direction: column; gap: 10px; }
 .card {
     display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px;
-    background: linear-gradient(180deg, rgba(255, 252, 244, .72), rgba(255, 246, 230, .35));
-    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .6), 0 1px 3px rgba(120, 82, 38, .16);
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(60, 40, 10, .06);
 }
 .card[data-alert='true'] { border-color: #da9b90; background: #fbe5e0; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -37,11 +37,11 @@
 .focused { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 9px; font-size: 14.5px; font-weight: 800; scroll-margin-top: 24px; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
-.item { display: flex; flex-direction: column; gap: 7px; padding: 11px 13px; border: 2px solid #d3ab5e; border-radius: 13px; background: linear-gradient(180deg, #fff9ec, #f7e9ca); }
+.item { display: flex; flex-direction: column; gap: 7px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 13px; background: #fff; }
 .item p { font-size: 14px; font-weight: 600; }
 .todo { list-style: disc; padding-right: 18px; font-size: 13.5px; font-weight: 700; color: #7a4c00; }
-:global(.wt-admin) .reply { width: 100%; padding: 8px 11px; resize: vertical; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.6; border: 1px solid #b89a6a; border-radius: 10px; background: #fffdf8; }
-.picture { display: block; width: 100%; max-height: 288px; object-fit: contain; border: 2px solid var(--gold-light); border-radius: 10px; background: #f6e8c9; }
+:global(.wt-admin) .reply { width: 100%; padding: 8px 11px; resize: vertical; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.6; border: 1px solid var(--line-2); border-radius: 10px; background: #fffdf8; }
+.picture { display: block; width: 100%; max-height: 288px; object-fit: contain; border: 2px solid var(--gold-light); border-radius: 10px; background: #f4efe6; }
 
 /* No `display` here: the list is hidden on wide screens by a utility. */
 .cards li + li { margin-top: 9px; }

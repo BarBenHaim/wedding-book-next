@@ -1,7 +1,7 @@
 /* What only the leads screen has. The shared pieces are in ui/kit.module.css. */
 .hint { margin-bottom: 8px; font-size: 14px; font-weight: 700; color: var(--ink-soft); }
 .filters { margin-bottom: 10px; }
-.head { padding: 8px 16px; font-size: 16px; font-weight: 900; background: linear-gradient(180deg, rgba(220, 208, 232, .82), rgba(196, 184, 214, .66)); border-bottom: 1px solid rgba(164, 128, 84, .55); }
+.head { padding: 8px 16px; font-size: 16px; font-weight: 900; background: #f6f0e3; border-bottom: 1px solid rgba(164, 128, 84, .55); }
 .row { background: rgba(255, 250, 240, .26); }
 .row + .row { border-top: 1px solid var(--line); }
 .row:hover, .row[data-active='true'] { background: rgba(255, 252, 244, .75); }

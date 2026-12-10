@@ -111,7 +111,7 @@ function SuperAdminGate({ children }) {
     if (state === 'denied') {
         return (
             <div className='flex h-screen flex-col items-center justify-center text-center px-6' style={{ background: '#f8f4ec' }}>
-                <div className='w-12 h-12 rounded-2xl flex items-center justify-center mb-4' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}>
+                <div className='w-12 h-12 rounded-2xl flex items-center justify-center mb-4' style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}>
                     <Lock size={20} className='text-white' />
                 </div>
                 <h2 className='text-[18px] font-bold text-[#1a1410] mb-1'>הגישה מוגבלת</h2>
@@ -151,7 +151,7 @@ function EmailManager() {
             {toast && (
                 <div
                     className='fixed bottom-6 left-1/2 -translate-x-1/2 px-5 py-3 rounded-2xl text-sm font-bold text-white shadow-lg z-50'
-                    style={{ background: toast.type === 'error' ? '#c0392b' : 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}
+                    style={{ background: toast.type === 'error' ? '#c0392b' : 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}
                 >
                     {toast.message}
                 </div>
@@ -167,7 +167,7 @@ function TabBtn({ id, tab, setTab, icon: Icon, label }) {
             onClick={() => setTab(id)}
             className='flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-all'
             style={{
-                background: active ? 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' : '#fdf6e7',
+                background: active ? 'linear-gradient(180deg, #46331c 0%, #241708 100%)' : '#fdf6e7',
                 color: active ? '#fff' : '#7a6a52',
                 border: active ? 'none' : '1px solid rgba(212,184,103,0.3)',
             }}
@@ -471,7 +471,7 @@ function Compose({ flash }) {
                 <button onClick={doPreview} disabled={busy} className='flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-bold bg-white border border-[#e7dcc6] text-[#7a6a52] disabled:opacity-50'>
                     <Eye size={15} /> תצוגה מקדימה
                 </button>
-                <button onClick={doSend} disabled={busy} className='flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white disabled:opacity-50' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}>
+                <button onClick={doSend} disabled={busy} className='flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white disabled:opacity-50' style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}>
                     <Send size={15} /> {scheduleFor ? 'תזמן שליחה' : 'שלח עכשיו'}
                 </button>
                 <button onClick={doWhatsapp} disabled={busy} className='flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-white disabled:opacity-50' style={{ background: '#25D366' }}>
@@ -559,7 +559,7 @@ function Templates({ flash }) {
     return (
         <div className='space-y-4'>
             <div className='flex gap-2'>
-                <button onClick={() => setEditing({ name: '', subject: '', body: '' })} className='flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}><Plus size={14} /> טמפלייט חדש</button>
+                <button onClick={() => setEditing({ name: '', subject: '', body: '' })} className='flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white' style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}><Plus size={14} /> טמפלייט חדש</button>
                 <button onClick={seed} className='flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold bg-white border border-[#e7dcc6] text-[#7a6a52]'>טען מסע מלא (טמפלייטים + אוטומציות)</button>
             </div>
 
@@ -569,7 +569,7 @@ function Templates({ flash }) {
                     <input className={`${inputCls} mb-2`} placeholder='נושא' value={editing.subject} onChange={e => setEditing({ ...editing, subject: e.target.value })} />
                     <textarea className={`${inputCls} min-h-[140px]`} placeholder='גוף ההודעה — אפשר {{coupleName}}, {{bookButton}} וכו׳' value={editing.body} onChange={e => setEditing({ ...editing, body: e.target.value })} />
                     <div className='flex gap-2 mt-3'>
-                        <button onClick={save} className='flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}><Save size={14} /> שמור</button>
+                        <button onClick={save} className='flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white' style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}><Save size={14} /> שמור</button>
                         <button onClick={() => setEditing(null)} className='rounded-xl px-4 py-2.5 text-sm font-bold bg-white border border-[#e7dcc6] text-[#7a6a52]'>ביטול</button>
                     </div>
                 </Card>
@@ -619,7 +619,7 @@ function Automations({ flash }) {
 
     return (
         <div className='space-y-4'>
-            <button onClick={() => setEditing({ name: '', templateId: '', trigger: { type: 'beforeWedding', offsetDays: 14 }, active: true })} className='flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}><Plus size={14} /> כלל אוטומטי חדש</button>
+            <button onClick={() => setEditing({ name: '', templateId: '', trigger: { type: 'beforeWedding', offsetDays: 14 }, active: true })} className='flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white' style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}><Plus size={14} /> כלל אוטומטי חדש</button>
 
             <p className='text-xs text-[#a89378]'>כלל אוטומטי רץ פעם ביום ושולח את הטמפלייט לכל זוג שמתאים לתנאי (למשל 14 ימים לפני האירוע). כל זוג מקבל כל כלל פעם אחת בלבד.</p>
 
@@ -639,7 +639,7 @@ function Automations({ flash }) {
                         </select>
                     </div>
                     <div className='flex gap-2 mt-3'>
-                        <button onClick={save} className='flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}><Save size={14} /> שמור</button>
+                        <button onClick={save} className='flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white' style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}><Save size={14} /> שמור</button>
                         <button onClick={() => setEditing(null)} className='rounded-xl px-4 py-2.5 text-sm font-bold bg-white border border-[#e7dcc6] text-[#7a6a52]'>ביטול</button>
                     </div>
                 </Card>

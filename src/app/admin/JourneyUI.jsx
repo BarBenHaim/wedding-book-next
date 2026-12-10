@@ -33,7 +33,7 @@ export function JourneyCell({ j, waHref, onMark, w, compact = false }) {
                 <button
                     onClick={() => onMark(w, ACTION_FIELD[j.action], true, ACTION_LABEL[j.action])}
                     className='text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-colors active:scale-95'
-                    style={{ background: '#fff9ec', color: '#1d1648', borderColor: '#c9a460' }}
+                    style={{ background: '#fff9ec', color: '#1c160d', borderColor: '#d8c49a' }}
                 >
                     סמן: {ACTION_LABEL[j.action]}
                 </button>

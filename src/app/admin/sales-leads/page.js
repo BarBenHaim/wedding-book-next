@@ -46,7 +46,7 @@ import l from './leads.module.css'
 
 // ─── the admin's colours, for the parts drawn here ────────────────────
 const CARD = { background: 'linear-gradient(180deg, rgba(255,252,244,.75), rgba(255,246,230,.38))', border: '1px solid rgba(164,128,84,.42)', boxShadow: 'inset 0 0 0 2px rgba(255,255,255,.6), 0 1px 3px rgba(120,82,38,.16)' }
-const NAVY = 'linear-gradient(180deg, #2c2473 0%, #171049 100%)'
+const NAVY = 'linear-gradient(180deg, #46331c 0%, #241708 100%)'
 
 const HEALTH_TONES = {
     green: { shell: 'border-[#b8ddce] bg-[#f2fbf7]', dot: 'bg-[#147a52]', text: 'text-[#126143]' },

@@ -5,7 +5,7 @@
 .where b { font-size: 14.5px; font-weight: 800; white-space: nowrap; }
 .where span { display: flex; gap: 5px; }
 .where i { width: 20px; height: 7px; border-radius: 9px; background: #e4d8c4; box-shadow: inset 0 1px 2px rgba(80, 55, 25, .25); }
-.where i[data-on='true'] { background: linear-gradient(180deg, #8a5ac8, #4b1f86); box-shadow: none; }
+.where i[data-on='true'] { background: linear-gradient(180deg, #d19a35, #8a5e14); box-shadow: none; }
 .step { font-weight: 800; }
 .step[data-overdue='true'] { color: #96193f; }
 .step small { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
@@ -23,13 +23,13 @@
 /* the person window */
 .progress { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; list-style: none; margin: 0; padding: 0; }
 .progress li { padding: 8px 2px; text-align: center; font-size: 13.5px; font-weight: 800; line-height: 1.25; border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 251, 242, .6); }
-.progress li[data-state='passed'] { background: #e7dcf3; }
-.progress li[data-state='here'] { color: #fff3d8; border: 2px solid #d9b265; background: linear-gradient(180deg, #2c2473, #171049); }
+.progress li[data-state='passed'] { background: #f0e4c8; }
+.progress li[data-state='here'] { color: #fff; border: 1px solid transparent; background: linear-gradient(180deg, #46331c, #241708); }
 .draft { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; padding: 0; }
 .talk { display: flex; flex-direction: column; gap: 7px; max-height: 38dvh; overflow-y: auto; margin-top: 8px; }
 .talk p { max-width: 85%; padding: 7px 12px; border-radius: 13px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; font-weight: 600; color: var(--ink); background: #fffdf8; border: 1px solid var(--line); align-self: flex-start; }
 .talk p[data-from='user'] { align-self: flex-end; background: #e2f4d0; }
-:global(.wt-admin) .select { min-height: 40px; padding: 0 10px; cursor: pointer; color: var(--ink); font-size: 15px; font-weight: 800; border: 2px solid #c9a460; border-radius: 12px; background: #fff9ec; }
+:global(.wt-admin) .select { min-height: 40px; padding: 0 10px; cursor: pointer; color: var(--ink); font-size: 15px; font-weight: 800; border: 1px solid var(--line-2); border-radius: 12px; background: #fff; }
 
 @media (max-width: 640px) {
     .progress { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }

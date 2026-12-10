@@ -171,7 +171,7 @@ function SuperAdminGate({ children }) {
     if (state === 'denied') {
         return (
             <div className='flex h-screen flex-col items-center justify-center text-center px-6' style={{ background: '#f8f4ec' }}>
-                <div className='w-12 h-12 rounded-2xl flex items-center justify-center mb-4' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}><Lock size={20} className='text-white' /></div>
+                <div className='w-12 h-12 rounded-2xl flex items-center justify-center mb-4' style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}><Lock size={20} className='text-white' /></div>
                 <h2 className='text-[18px] font-bold text-[#1a1410] mb-1'>הגישה מוגבלת</h2>
                 <p className='text-[13px] text-[#a89378]'>עיצוב דף הברכה זמין רק למנהל הראשי.</p>
             </div>
@@ -402,7 +402,7 @@ function Editor() {
     const fileBtn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold bg-[#AA8840]/10 text-[#AA8840] cursor-pointer'
 
     return (
-        <div dir='rtl' className='min-h-screen' style={{ background: "#f3e2bd url('/admin-theme/parchment.webp') repeat" }}>
+        <div dir='rtl' className='min-h-screen' style={{ background: '#f4efe6' }}>
             <div className='max-w-[1500px] mx-auto px-4 py-8'>
                 <Band title='עיצוב דף הברכה לאורחים' subtitle='פריסטים, צבעים, רקע, וטקסטים, עם תצוגה חיה'>
                     <a href='/admin/studio' className={k.glass}>← לסטודיו</a>
@@ -557,7 +557,7 @@ function Editor() {
                         </div>
 
                         <div className='flex gap-2 sticky bottom-3 z-10'>
-                            <button onClick={apply} disabled={busy} className='flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-lg disabled:opacity-50' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}>
+                            <button onClick={apply} disabled={busy} className='flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-lg disabled:opacity-50' style={{ background: 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}>
                                 {saved ? <Check size={15} /> : <Save size={15} />} {saved ? 'הוחל!' : 'החל על האירוע'}
                             </button>
                             <button onClick={() => { setDesign({}); setCopy({}); setBgImage(''); setBtnImg('') }} className='flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-bold bg-white border border-[#e7dcc6] text-[#7a6a52] shadow'>
@@ -575,7 +575,7 @@ function Editor() {
                                     const active = previewWidth === w.id
                                     const Icon = w.icon
                                     return (
-                                        <button key={w.id} onClick={() => setPreviewWidth(w.id)} className='flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors' style={{ background: active ? 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' : 'transparent', color: active ? '#fff' : '#7a6a52' }}>
+                                        <button key={w.id} onClick={() => setPreviewWidth(w.id)} className='flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors' style={{ background: active ? 'linear-gradient(180deg, #46331c 0%, #241708 100%)' : 'transparent', color: active ? '#fff' : '#7a6a52' }}>
                                             <Icon size={12} /> {w.label}
                                         </button>
                                     )
@@ -596,7 +596,7 @@ function Editor() {
             </div>
 
             {toast && (
-                <div className='fixed bottom-6 left-1/2 -translate-x-1/2 px-5 py-3 rounded-2xl text-sm font-bold text-white shadow-lg z-50' style={{ background: toast.type === 'error' ? '#c0392b' : 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}>{toast.m}</div>
+                <div className='fixed bottom-6 left-1/2 -translate-x-1/2 px-5 py-3 rounded-2xl text-sm font-bold text-white shadow-lg z-50' style={{ background: toast.type === 'error' ? '#c0392b' : 'linear-gradient(180deg, #46331c 0%, #241708 100%)' }}>{toast.m}</div>
             )}
         </div>
     )
