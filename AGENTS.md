@@ -19,6 +19,8 @@ skippable, never inside the app's WebView), then the WhatsApp screen. The blessi
 guest entry (`lib/firstBlessing.js` → `uploadQueuedEntry`). `StartScene` / `CoverMorph` are gone.
 One real book was opened with it on the live database (mail off) and deleted: account, cover files
 and both blessings saved. The seeded team page still comes before the owner's blessing.
+**Live since 10.12 on Bar's yes.** Rollback = revert back to `f8e3903`. Not yet seen: a real phone
+keyboard on this build, and a real sign-up from the ad.
 
 ## 10.12 — the ad button pressed again gets the information again
 
