@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { CalendarCheck, MessageCircle } from 'lucide-react'
 import { STAGES, stageIndex } from '@/lib/peopleStages'
 import { STAGE_META } from '@/lib/salesAgent/leadsView'
+import BookLink from '../ui/BookLink'
 import Window, { Notice } from '../ui/Window'
 import k from '../ui/kit.module.css'
 import w from '../ui/windows.module.css'
@@ -206,6 +207,12 @@ export default function PersonWindow({ row, drafts, samples, busy, error, act, a
                 {signs.map(sample => <Sample key={sample.id} sample={sample} busy={busy} act={act} />)}
                 <Waiting row={row} drafts={mine} busy={busy} act={act} />
                 <NextStep row={row} busy={busy} act={act} />
+                {row.weddingId && (
+                    <div className={w.card}>
+                        <h3>הקישור של הלקוח</h3>
+                        <BookLink weddingId={row.weddingId} ownerName={row.ownerName} phone={row.phone} />
+                    </div>
+                )}
                 {row.weddingId && <Book row={row} busy={busy} act={act} />}
                 {row.leadPhone && <Conversation key={row.leadPhone} row={row} busy={busy} act={act} api={read} />}
             </div>

@@ -91,6 +91,7 @@ describe('the WhatsApp message', () => {
         expect(msg.startsWith('היי דנה,')).toBe(true)
         expect(msg).toContain('ספר הברכות של בר מצווה של אריאל')
         expect(msg.split('\n')).toContain('https://app/manage/t')
-        expect(msg).toContain('בלי התחברות ובלי סיסמה')
+        expect(msg).toContain('לשנות כריכה')
+        expect(msg).toContain('בלי סיסמה')
     })
 })

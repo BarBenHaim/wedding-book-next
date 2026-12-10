@@ -30,6 +30,7 @@ import { create as createQrMatrix } from 'qrcode'
 import { QR_PRESETS, DENSITY_OPTIONS, SHAPE_OPTIONS, DEFAULT_QR_STYLE, normalizeQrStyle, qrStyleProblem, qrPngPath, presetFor, normalizeHex, qrSvg } from '@/lib/qrStyle'
 import { Hero, Page, Panel, Plaque, Sheet } from './ui/kit'
 import k from './ui/kit.module.css'
+import BookLink from './ui/BookLink'
 import v from './events.module.css'
 
 // ─── Data Fetching ────────────────────────────────────────────────────────────
@@ -2463,6 +2464,16 @@ function WeddingDetailPanel({ wedding, onClose, onDelete, onResetPassword, onChe
                 <QrCodePanel wedding={wedding} />
             </div>
 
+            {/* ── The one link ──
+                What the owner is sent: cover, guest sharing, the book and the blessings. */}
+            <div className='px-6 py-5 border-b border-[#f0e8d4]'>
+                <p className='text-[11px] text-[#7a6a52] uppercase tracking-widest font-semibold mb-1'>הקישור של הלקוח</p>
+                <BookLink key={wedding.id} weddingId={wedding.id} ownerName={wedding.ownerName} phone={normalizePhoneIntl(wedding.ownerPhone)} />
+            </div>
+
+            {/* The separate links from before it. They keep working. */}
+            <details className='border-b border-[#f0e8d4]'>
+                <summary className='px-6 py-4 cursor-pointer text-[13px] font-bold text-[#7a6a52]'>קישורים נוספים</summary>
             {/* ── Digital Edition ──
                 Generate a public, token-gated link that lets the
                 couple (and anyone they share with) view the book in
@@ -2502,6 +2513,8 @@ function WeddingDetailPanel({ wedding, onClose, onDelete, onResetPassword, onChe
                 <p className='text-[11px] text-[#7a6a52] uppercase tracking-widest font-semibold mb-3'>קישור סידור ברכות (בלי התחברות)</p>
                 <ArrangeLinkPanel wedding={wedding} />
             </div>
+
+            </details>
 
             {/* ── Print export (WOW Pro) ──
                 Renders the entire book to a ZIP of 300-dpi JPGs
