@@ -16,6 +16,7 @@
 // is the giant word behind the book, and the book on screen opens when the real one does.
 
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -46,6 +47,9 @@ import StartScene, { WIDE_FROM } from './StartScene'
 import StartDone from './StartDone'
 import CoverPicker from './CoverPicker'
 import './start-glass.css'
+
+// on a phone, how far from the top the field being typed in sits
+const FIELD_AT = 260
 
 const AUTO_THEME = { wedding: 'gold', birthday: 'pink', bar_mitzvah: 'blue', bat_mitzvah: 'blue' }
 // Paste a Grow/Meshulam/PayPlus payment-page URL to turn the upsell
@@ -381,7 +385,8 @@ export default function StartWizard() {
         return () => clearInterval(t)
     }, [step, peek])
 
-    // On a phone the keyboard takes half the screen, so the picture folds up while a name is typed.
+    // On a phone the keyboard takes half the screen, so the picture folds up while a field is typed in,
+    // and that field is brought to the same spot above the keyboard.
     const [typing, setTyping] = useState(false)
     const pressed = useRef(false)
     useEffect(() => {
@@ -397,13 +402,17 @@ export default function StartWizard() {
         }
     }, [])
     // Unfold only after the finger is up: unfolding under it moves the button away before the tap counts.
-    const unfold = () => setTimeout(() => { if (!document.activeElement?.dataset?.name) setTyping(false) }, 120)
-    const nameFocus = {
-        'data-name': true,
-        onFocus: () => {
+    const unfold = () => setTimeout(() => { if (!document.activeElement?.dataset?.field) setTyping(false) }, 120)
+    const fieldFocus = {
+        'data-field': true,
+        onFocus: e => {
             if (window.innerWidth >= WIDE_FROM) return
-            setTyping(true)
-            stepRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+            const input = e.currentTarget
+            // Everything moves now, inside the tap and with no animation: a phone that still sees the
+            // field behind its keyboard lifts the whole page, and our fold then lifted it a second time.
+            flushSync(() => setTyping(true))
+            const box = stepRef.current
+            if (box) box.scrollTop += input.getBoundingClientRect().top - FIELD_AT
         },
         onBlur: () => {
             if (!pressed.current) return unfold()
@@ -416,6 +425,25 @@ export default function StartWizard() {
             window.addEventListener('pointercancel', after)
         },
     }
+    // If the phone lifts the page anyway, put it back, but only when the field stays in sight there.
+    useEffect(() => {
+        const view = window.visualViewport
+        if (!typing || !view) return
+        const settle = () => {
+            const field = document.activeElement
+            if (!field?.dataset?.field || view.scale > 1.01) return // zoomed in by hand
+            if (!(window.scrollY > 0 || view.offsetTop > 0)) return
+            if (field.getBoundingClientRect().bottom + 8 <= view.height) window.scrollTo(0, 0)
+        }
+        view.addEventListener('resize', settle)
+        view.addEventListener('scroll', settle)
+        window.addEventListener('scroll', settle)
+        return () => {
+            view.removeEventListener('resize', settle)
+            view.removeEventListener('scroll', settle)
+            window.removeEventListener('scroll', settle)
+        }
+    }, [typing])
     // Focus the name on a computer only; on a phone it would open the keyboard over the picture.
     const nameRef = useRef(null)
     useEffect(() => {
@@ -564,7 +592,7 @@ export default function StartWizard() {
                                     <span>שם הכלה</span>
                                     <input
                                         ref={nameRef}
-                                        {...nameFocus}
+                                        {...fieldFocus}
                                         value={data.brideName}
                                         onChange={e => setData(d => ({ ...d, brideName: e.target.value }))}
                                         placeholder='שקד'
@@ -576,7 +604,7 @@ export default function StartWizard() {
                                 <label className='wtg-field'>
                                     <span>שם החתן</span>
                                     <input
-                                        {...nameFocus}
+                                        {...fieldFocus}
                                         value={data.groomName}
                                         onChange={e => setData(d => ({ ...d, groomName: e.target.value }))}
                                         placeholder='דור'
@@ -591,7 +619,7 @@ export default function StartWizard() {
                                 <span>{data.eventType === 'birthday' ? 'שם בעל/ת השמחה' : 'שם החוגג/ת'}</span>
                                 <input
                                     ref={nameRef}
-                                    {...nameFocus}
+                                    {...fieldFocus}
                                     value={data.celebrantName}
                                     onChange={e => setData(d => ({ ...d, celebrantName: e.target.value }))}
                                     placeholder={data.eventType === 'birthday' ? 'רות' : 'נועם'}
@@ -629,6 +657,7 @@ export default function StartWizard() {
                                 <label className='wtg-field'>
                                     <span>אימייל <i>(לשם נשלח את הספר)</i></span>
                                     <input
+                                        {...fieldFocus}
                                         type='email'
                                         dir='ltr'
                                         value={account.email}
@@ -642,6 +671,7 @@ export default function StartWizard() {
                                         <span>סיסמה</span>
                                         <div className='wtg-pw'>
                                             <input
+                                                {...fieldFocus}
                                                 type={account.show ? 'text' : 'password'}
                                                 dir='ltr'
                                                 value={account.password}
