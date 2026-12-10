@@ -1,11 +1,8 @@
 // /demo — the one address a WhatsApp lead gets (30.11.2026): flip through a
 // sample book, then try the guest's blessing page. Public, saves nothing.
-import { Noto_Serif_Hebrew } from 'next/font/google'
-import { heebo } from '@/app/fonts'
+import { heebo, heeboDisplay } from '@/app/fonts'
 import { DEMO, SALES_LINKS } from '@/lib/salesAgent/catalog'
 import styles from './demo.module.css'
-
-const serif = Noto_Serif_Hebrew({ subsets: ['hebrew', 'latin'], weight: ['700', '900'], display: 'swap' })
 
 const TITLE = 'ספר ברכות לדוגמה | Wedding Tales'
 const DESCRIPTION = 'מדפדפים בספר לדוגמה, ומנסים לכתוב ברכה כמו אורח'
@@ -26,7 +23,7 @@ const local = address => {
 
 export default function DemoPage() {
     return (
-        <main dir='rtl' className={`${styles.page} ${heebo.className}`} style={{ '--serif': serif.style.fontFamily }}>
+        <main dir='rtl' className={`${styles.page} ${heebo.className}`} style={{ '--serif': heeboDisplay.style.fontFamily }}>
             <style>{'body > header, body > footer { display: none !important }'}</style>
 
             <header className={styles.sky}>
