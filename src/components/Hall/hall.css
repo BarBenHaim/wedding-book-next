@@ -150,7 +150,8 @@ html :where(.wt-hall, .wt-hall *) { font-family: var(--serif), 'Heebo', sans-ser
 /* ── the page that was not found: the site bar joins in ───────────────────── */
 body:has(.wt-lost) > header { background: var(--wt-sky); border: 0; box-shadow: none; }
 body:has(.wt-lost) > header img { content: url('/brand/logo-on-dark.png'); }
-body:has(.wt-lost) > header nav > div button { color: var(--wt-ink); background: #fff; border: 1px solid #fff; box-shadow: none; }
+body:has(.wt-lost) > header nav > div button { color: #fff; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .26); box-shadow: none; }
+body:has(.wt-lost) > header nav > div > button span { background-color: #fff; }
 
 /* ── design from one photo ────────────────────────────────────────────────── */
 /* LookStudio is in the glass look; GlassStage/glass-chrome.css paints this band. */

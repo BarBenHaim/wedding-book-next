@@ -95,6 +95,23 @@ Still a person: refunds and cancellations, stands, a file of the lead's own to p
 a request for a call, and the "later" reply still asks when to come back to it.
 
 
+## 10.12 — the glass look is on every house screen (branch feat/glass-everywhere, not pushed)
+
+The owner: "do it all on the screens, high level, premium, simple, easy to operate and
+see everything". The golden look (parchment, navy, gold frames) is gone from the owner
+screens, the sign-in screens, the legal pages, `/my`, not-found, `/app`, `/demo` and the
+whole super admin. Do not bring it back. This replaces the 27.11 section below.
+
+- Glass is for the surroundings only: the sky and the wall (`public/start-assets/glass/`)
+  at the head. Anything that has to be read (tables, forms, legal text) sits on a solid
+  white card on the warm ground `#f4efe6`. Dark brown buttons, Heebo throughout.
+- Where it lives: `components/Hall/hall.css` (tokens `--wt-*`, the dressed screens) and
+  `app/admin/ui/` (`kit.module.css`, `shell.module.css`, `windows.module.css`, `theme.css`).
+  Some names date from the older designs (`--purple` is the gold-brown accent,
+  `jerusalemSerif` is Heebo, `.parchment` is the warm ground).
+- Not changed on purpose: guest screens (the event owner's design, including the golden
+  thank-you of that design), the previews in the design editors, and print output.
+
 ## 8.12 — the glass look, and every new event writes straight into the book
 
 The owner liked the flowing glass style (evening sky, Jerusalem stone wall, the name in
@@ -103,7 +120,7 @@ and the book viewing. This replaces the 27.11 golden look ON THESE SCREENS ONLY:
 the "book" guest page and its thank-you, the digital book, `/viewer`, `/portal` and the
 cover studio, and since 10.12 everything behind the owner link (/manage, /arrange; the long
 lists use components/GlassList). Do not "restore" the golden look there. The admin, `/my`, the classic
-portal and the phone menu drawer are still golden.
+portal and the phone menu drawer were still golden then; they changed on 10.12 (below).
 
 - Shared pieces: `components/GlassStage/` (backdrop, `useGlassStage`, `glass-chrome.css`
   for the header over a screen marked `data-glass-room`), `lib/glassGeometry.js`

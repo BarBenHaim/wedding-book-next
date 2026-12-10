@@ -1,4 +1,4 @@
-// Which screens wear the house design (Golden Jerusalem), outside the super
+// Which screens wear the house design (the glass look), outside the super
 // admin, which has its own frame (adminShell.js). Pure, so the rules are
 // testable.
 //
