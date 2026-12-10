@@ -136,7 +136,7 @@ export default function StartWizard() {
     const [coverBusy, setCoverBusy] = useState(false)
     const [err, setErr] = useState('')
     const [photoErr, setPhotoErr] = useState('')
-    const [blessed, setBlessed] = useState(false) // the owner's first blessing went in, or is on its way
+    const [blessed, setBlessed] = useState('') // the owner's first blessing: 'saved', 'pending' (slow line) or none
     const [fieldErrs, setFieldErrs] = useState({})
     const [created, setCreated] = useState(null)
     const [copied, setCopied] = useState('')
@@ -675,7 +675,7 @@ export default function StartWizard() {
                         eventType={data.eventType}
                         title={doneTitle}
                         field={fieldFocus}
-                        onDone={result => { setBlessed(result !== 'skipped'); setTyping(false); setStep(4) }}
+                        onDone={result => { setBlessed(result === 'skipped' ? '' : result); setTyping(false); setStep(4) }}
                     />
                 )}
 

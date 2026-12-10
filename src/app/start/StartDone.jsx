@@ -29,7 +29,9 @@ export default function StartDone({ title, blessed, links = {}, wedding, inApp, 
                 <p className='wtg-sub'>
                     {sent
                         ? 'כל ברכה שנכתבת נכנסת ישר לספר.'
-                        : blessed ? 'הברכה שלכם בפנים. עכשיו שולחים, ומגיעות עוד.' : 'עכשיו שולחים, והברכות מתחילות להגיע.'}
+                        : blessed === 'saved' ? 'הברכה שלכם בפנים. עכשיו שולחים, ומגיעות עוד.'
+                            // a slow line: not confirmed yet, so it is not said
+                            : blessed ? 'הברכה שלכם בדרך לספר. בינתיים שולחים.' : 'עכשיו שולחים, והברכות מתחילות להגיע.'}
                 </p>
             </div>
 

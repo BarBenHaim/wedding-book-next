@@ -78,6 +78,10 @@ describe('/start asks for it', () => {
         expect(asked).toBeGreaterThan(counted)
     })
 
+    it('says the blessing is in only when that was confirmed', () => {
+        expect(readFileSync('src/app/start/StartDone.jsx', 'utf8')).toContain("blessed === 'saved' ? 'הברכה שלכם בפנים")
+    })
+
     it('can be skipped', () => {
         expect(readFileSync('src/app/start/StartBless.jsx', 'utf8')).toContain("onDone('skipped')")
     })
