@@ -6,7 +6,7 @@ export default function PrivacyPage() {
     return (
         <div dir='rtl' className='legal'>
             <h1>מדיניות פרטיות</h1>
-            <p className='upd'>עדכון אחרון: 8 בדצמבר 2026</p>
+            <p className='upd'>עדכון אחרון: 10 בדצמבר 2026</p>
 
             <h2>מי אנחנו</h2>
             <p>Wedding Tales (״אנחנו״) מפעילה שירות ליצירת ספרי ברכות דיגיטליים ומודפסים מאירועים, בכתובת app.weddingtales.co.il ובאפליקציה הנלווית.</p>
