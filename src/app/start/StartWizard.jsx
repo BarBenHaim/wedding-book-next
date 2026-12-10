@@ -406,7 +406,8 @@ export default function StartWizard() {
     const fieldFocus = {
         'data-field': true,
         onFocus: e => {
-            if (window.innerWidth >= WIDE_FROM) return
+            // a wide screen, or a mouse: no keyboard is going to cover anything
+            if (window.innerWidth >= WIDE_FROM || matchMedia('(pointer: fine)').matches) return
             const input = e.currentTarget
             // Everything moves now, inside the tap and with no animation: a phone that still sees the
             // field behind its keyboard lifts the whole page, and our fold then lifted it a second time.

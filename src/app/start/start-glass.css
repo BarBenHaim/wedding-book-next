@@ -306,6 +306,8 @@
     /* they fold away while something is typed, and come back gently afterwards */
     .wtg-panel > .wtg-segment, .wtg-panel > h1 { max-height: 48px; overflow: hidden; transition: max-height .45s var(--ease), margin .45s var(--ease), padding .45s var(--ease), opacity .25s; }
     .is-typing .wtg-panel > .wtg-segment, .is-typing .wtg-panel > h1 { max-height: 0; margin-bottom: -12px; padding-top: 0; padding-bottom: 0; opacity: 0; visibility: hidden; }
+    /* the picture gets out of the form's way quickly, and goes back at its own pace */
+    .wtg.is-typing { --move: .22s; }
     /* folding is instant: the phone must find the field in its final place (see StartWizard) */
     .is-typing .wtg-panel, .is-typing .wtg-panel > .wtg-segment, .is-typing .wtg-panel > h1 { transition: none; }
     /* room under the form, so a low field and the button can be scrolled above the keyboard */
