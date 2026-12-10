@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_TONE, LOOKS, TONES, choicesFor, coverBack, frontOf, lookCover, looksFor, paintingsFor, plainArt, wearCover } from '@/lib/coverLooks'
+import { DEFAULT_TONE, LOOKS, TONES, coverBack, frontOf, lookCover, looksFor, plainArt, wearCover } from '@/lib/coverLooks'
 import { coverPictures, lookNamePlace, nameSize, startCover } from '@/lib/namedCover'
 import { PUBLIC_EVENT_TYPES } from '@/lib/onboarding'
 import { ownerWeddingView } from '@/lib/server/ownerViews'
@@ -114,18 +114,11 @@ describe('the covers of the design screen', () => {
         expect(painter).not.toMatch(/fillText|strokeText|ספר הברכות/)
     })
 
-    it('offer paintings for the event, with their pictures in the repo', () => {
-        for (const eventType of [...PUBLIC_EVENT_TYPES, 'other', undefined]) {
-            for (const look of paintingsFor(eventType)) {
-                expect(LOOKS[look].painting, look).toBe(true)
-                expect(onDisk(plainArt(look, 'night')), look).toBe(true)
-                expect(onDisk(plainArt(look, 'night').replace('.jpg', '-s.jpg')), look).toBe(true)
-            }
+    it('keeps the pictures of the paintings that books already wear', () => {
+        for (const look of Object.keys(LOOKS).filter(k => LOOKS[k].painting)) {
+            expect(onDisk(plainArt(look, 'night')), look).toBe(true)
+            expect(onDisk(plainArt(look, 'night').replace('.jpg', '-s.jpg')), look).toBe(true)
         }
-        expect(choicesFor('bar_mitzvah', false)).toEqual(['jerusalem', 'kotel', 'olive', 'gold', 'letters'])
-        expect(choicesFor('birthday', true)).toEqual(['depth', 'arch', 'bleed', 'balloons', 'olive', 'bloom', 'gold'])
-        // /start keeps its own shorter list
-        expect(looksFor(true)).not.toContain('kotel')
     })
 
     it('stand the name where the title was, and lower under a photo', () => {

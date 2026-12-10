@@ -39,7 +39,7 @@ import { heeboDisplay } from '@/app/fonts'
 import { EVENT_PNG_ICON } from './EventTypeIcons'
 import { bakeCoverPhoto } from '@/lib/coverPhotoBake'
 import { coverName, coverPictures, namedCover } from '@/lib/namedCover'
-import { DEFAULT_TONE, LOOKS, lookCover, looksFor, plainArt } from '@/lib/coverLooks'
+import { DEFAULT_TONE, lookCover, looksFor } from '@/lib/coverLooks'
 import { readPhoto } from '@/lib/coverBake'
 import useCoverLook from './useCoverLook'
 import { allLoaded } from '@/lib/preloadImage'
@@ -367,7 +367,7 @@ export default function StartWizard() {
 
     function removePhoto() {
         setPhoto(null)
-        setData(d => ({ ...d, coverPhoto: '', coverStyle: LOOKS[d.coverStyle]?.photo === 'need' ? 'classic' : d.coverStyle }))
+        setData(d => ({ ...d, coverPhoto: '', coverStyle: 'classic' }))
     }
 
     function copy(key, text) {
@@ -461,12 +461,7 @@ export default function StartWizard() {
     const shownType = step === 0 ? sample.eventType : data.eventType
     // From the second screen on, the book wears the cover the server will write for it.
     const name = coverName(data)
-    const own = step === 0 ? null
-        : LOOKS[shownStyle] && !withPhoto
-            ? lookCover({ look: shownStyle, tone, name, art: plainArt(shownStyle, tone) })
-            : withPhoto && look.painted
-                ? lookCover({ ...look.painted, name, withPhoto: true })
-                : null
+    const own = step !== 0 && withPhoto && look.painted ? lookCover({ ...look.painted, name, withPhoto: true }) : null
     const design = step === 0
         ? (sample.look ? sampleCover(sample) : namedCover(sample))
         : own || namedCover({ eventType: data.eventType, style: 'classic', name, photoUrl: data.coverPhoto })
@@ -474,9 +469,9 @@ export default function StartWizard() {
     useEffect(() => {
         const next = step === 0
             ? coverPictures(sampleCover(SHOWCASE[(turn + 1) % SHOWCASE.length]))
-            : [`/covers/named/${data.eventType}.webp`, ...looksFor(false).map(l => plainArt(l, tone))]
+            : [`/covers/named/${data.eventType}.webp`]
         allLoaded(next)
-    }, [step, turn, data.eventType, tone])
+    }, [step, turn, data.eventType])
     const names = data.eventType === 'wedding'
         ? [data.brideName.trim(), data.groomName.trim()].filter(Boolean).join(' & ')
         : data.celebrantName.trim()
@@ -638,7 +633,6 @@ export default function StartWizard() {
                             eventType={data.eventType}
                             style={shownStyle}
                             tone={tone}
-                            name={name}
                             photo={data.coverPhoto}
                             thumbs={look.thumbs}
                             busy={coverBusy}

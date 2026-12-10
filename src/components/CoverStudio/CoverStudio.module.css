@@ -121,54 +121,42 @@
     cursor: pointer;
 }
 
-.fromFoot {
-    background-position: center bottom;
-    background-size: 135%;
-}
-
 .tile[aria-pressed='true'] {
     outline: 2px solid #9a7020;
     outline-offset: 2px;
 }
 
-.tile b {
-    position: absolute;
-    inset: 0;
+.upload {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 26px;
-    font-weight: 900;
-}
-
-.add {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    font-size: 12px;
-    font-weight: 700;
-    color: #6d5426;
-    background: #fff;
+    gap: 10px;
+    min-height: 64px;
+    margin: 14px 0 6px;
     border: 1.5px dashed #c3a566;
-    box-shadow: none;
+    border-radius: 16px;
+    background: #fff;
+    color: #4a3814;
+    font-size: 17px;
+    font-weight: 900;
+    cursor: pointer;
 }
 
-.add i {
+.upload i {
     font-style: normal;
     font-size: 22px;
     line-height: 1;
 }
 
-.add input {
+.upload input {
     position: absolute;
     inset: 0;
     opacity: 0;
     cursor: pointer;
 }
 
-.add:focus-within,
+.upload:focus-within,
 .tile:focus-visible {
     outline: 2px solid #2c1e10;
     outline-offset: 2px;

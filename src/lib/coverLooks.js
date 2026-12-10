@@ -42,23 +42,9 @@ export const LOOKS = Object.freeze({
     olive: painting('עלי זית', { room: 72 }),
 })
 
-/** The coloured looks to offer, in order. /start offers the classic cover (lib/namedCover) beside them. */
+/** The coloured looks that work with or without a photo. The choosers offer looksFor(true) only. */
 export const looksFor = hasPhoto =>
     Object.keys(LOOKS).filter(k => !LOOKS[k].painting && (hasPhoto ? LOOKS[k].photo !== 'no' : LOOKS[k].photo !== 'need'))
-
-const PAINTINGS = {
-    wedding: ['sea', 'olive', 'bloom'],
-    bar_mitzvah: ['jerusalem', 'kotel', 'olive'],
-    twins_bar_mitzvah: ['jerusalem', 'kotel', 'olive'],
-    bat_mitzvah: ['bloom', 'olive'],
-    birthday: ['balloons', 'olive', 'bloom'],
-}
-export const paintingsFor = eventType => (Object.hasOwn(PAINTINGS, eventType) ? PAINTINGS[eventType] : ['olive', 'jerusalem'])
-
-/** Everything the design screen offers for an event, in order. */
-export const choicesFor = (eventType, hasPhoto) => (hasPhoto
-    ? ['depth', 'arch', 'bleed', ...paintingsFor(eventType), 'gold']
-    : [...paintingsFor(eventType), 'gold', 'letters'])
 
 /** The ready-made picture of a look that has no photo. */
 export const plainArt = (look, tone) => (LOOKS[look]?.painting ? `/covers/painted/${look}.jpg` : `/covers/looks/${look}-${tone}.jpg`)
