@@ -1,0 +1,29 @@
+<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="../base.css"><script src="../icons.js"></script>
+<style>
+body{background:#f1f7fd;color:#0b2a4a}
+.avatar{background:#fff;color:#1788de;box-shadow:0 0 0 1px #dce9f6}
+.big{position:absolute;top:84px;left:16px;right:16px;height:440px;border-radius:38px;background:linear-gradient(160deg,#6cc4fa 0%,#2ea0f0 48%,#1479cf 100%);color:#fff;overflow:hidden;box-shadow:0 36px 60px -28px rgba(23,100,200,.7)}
+.big::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;left:-120px;bottom:-200px;background:radial-gradient(closest-side,rgba(255,255,255,.35),transparent)}
+.big .ini{position:absolute;left:-30px;bottom:-60px;font:600 330px/1 'Noto Serif Hebrew';color:rgba(255,255,255,.14)}
+.side{position:absolute;top:22px;right:22px;display:flex;flex-direction:column;align-items:center;gap:10px;font:500 13px/1 'IBM Plex Sans Hebrew';color:#e4f4ff}.side b{color:#fff;font-size:15px;margin-inline-end:5px}
+.live{position:absolute;top:24px;left:22px;font:500 11.5px/1 'IBM Plex Sans Hebrew';letter-spacing:.2em;display:flex;gap:8px;align-items:center}.lamp{width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.3)}
+.txt{position:absolute;right:26px;left:26px;bottom:104px}.txt h1{font:600 52px/1 'Noto Serif Hebrew'}.txt small{display:block;margin-top:10px;font:500 11.5px/1 'IBM Plex Sans Hebrew';letter-spacing:.24em;color:#d4ecff}.txt p{margin-top:16px;font:400 20px/1.45 'Noto Serif Hebrew';color:#fff}
+.play{position:absolute;right:26px;bottom:26px;width:56px;height:56px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 10px 24px -8px rgba(0,40,100,.5)}.play svg{margin-right:-3px}
+.plus{position:absolute;left:26px;bottom:34px}
+.t{position:absolute;top:548px;right:22px;left:22px;display:flex;justify-content:space-between;align-items:baseline}.t b{font:600 15px 'IBM Plex Sans Hebrew'}.t span{font:400 13px 'IBM Plex Sans Hebrew';color:#7d97b1}
+.row{position:absolute;top:586px;right:0;left:0;display:flex;gap:12px;padding:0 22px;overflow:hidden}
+.c{flex:none;width:112px;height:128px;border-radius:24px;background:#fff;box-shadow:0 0 0 1px #e1eef9;padding:14px;display:flex;flex-direction:column;justify-content:space-between}
+.c .i{width:38px;height:38px;border-radius:50%;background:linear-gradient(160deg,#eaf6ff,#bfe3fb);display:grid;place-items:center;font:600 17px 'Noto Serif Hebrew';color:#1788de}.c b{font:600 15px 'Noto Serif Hebrew'}.c small{display:block;margin-top:3px;font:500 11.5px 'IBM Plex Sans Hebrew';color:#7d97b1}
+.btn-speak{background:#0b2a4a;color:#fff}.dock-btn{background:#fff;box-shadow:0 0 0 1px #dce9f6}
+</style>
+<div class="top" style="z-index:3;height:60px"><div class="brand"><span id="m"></span>קול</div><div class="avatar" id="u"></div></div>
+<div class="big" style="top:92px"><div class="ini">מ</div>
+<div class="side"><span><b>128</b>מקשיבים</span><span id="h"></span></div><div class="live"><i class="lamp"></i>ON AIR · 0:24</div>
+<div class="txt"><h1>מאיה</h1><small>טוקיו</small><p>״מחר אני מתפטרת מהעבודה שאמא שלי חלמה שתהיה לי״</p></div>
+<div class="play" id="p"></div><div class="plus" id="pl"></div></div>
+<div class="t"><b>הבאים בתור</b><span>3 ממתינים</span></div>
+<div class="row"><div class="c"><div class="i">ד</div><div><b>דניאל</b><small>בעוד 1:00</small></div></div><div class="c"><div class="i">נ</div><div><b>נועה</b><small>בעוד 2:00</small></div></div><div class="c"><div class="i">ע</div><div><b>עידו</b><small>בעוד 3:00</small></div></div><div class="c"><div class="i">ר</div><div><b>רוני</b><small>בעוד 4:00</small></div></div></div>
+<div class="dock"><div class="dock-btn" id="l"></div><div class="btn-speak"><span id="mc"></span>רוצים לדבר?</div></div>
+<script>
+m.innerHTML=IC.mark('#0b2a4a',24);u.innerHTML=IC.user('#1788de');h.innerHTML=IC.heart('#fff',26);p.innerHTML=IC.play('#1788de',24);pl.innerHTML=IC.plus('#fff',30);l.innerHTML=IC.list('#0b2a4a');mc.innerHTML=IC.mic('#fff',22);
+</script></html>

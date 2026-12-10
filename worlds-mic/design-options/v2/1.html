@@ -1,0 +1,35 @@
+<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="../base.css"><script src="../icons.js"></script>
+<style>
+body{background:radial-gradient(90% 60% at 50% 34%,#d4eeff 0%,#eef8ff 50%,#fff 78%);color:#0b2a4a}
+.avatar{background:#fff;color:#1788de;box-shadow:0 0 0 1px #dce9f6}
+.side{position:absolute;top:78px;right:22px;display:flex;flex-direction:column;align-items:center;gap:10px;font:500 13px/1 'IBM Plex Sans Hebrew';color:#5d7a96}.side b{color:#0b2a4a;font-size:15px;margin-inline-end:5px}
+.ring{position:absolute;left:50%;top:300px;border-radius:50%;border:1.5px solid rgba(46,160,240,.22);transform:translate(-50%,-50%)}
+.mic{position:absolute;left:50%;top:104px;margin-left:-100px;width:200px;height:420px;filter:drop-shadow(0 30px 40px rgba(23,100,170,.25))}
+.who{position:absolute;top:548px;left:0;right:0;text-align:center}.who h1{font:600 34px/1 'Noto Serif Hebrew'}.who small{display:block;margin-top:8px;font:500 11.5px/1 'IBM Plex Sans Hebrew';letter-spacing:.24em;color:#7d97b1}
+.who p{margin:14px 40px 0;font:400 17px/1.5 'Noto Serif Hebrew';color:#4b6a87}
+.live{position:absolute;top:128px;left:22px;font:500 11.5px/1 'IBM Plex Sans Hebrew';letter-spacing:.2em;color:#31618e;display:flex;gap:8px;align-items:center}.lamp{width:8px;height:8px;border-radius:50%;background:#2ea0f0;box-shadow:0 0 0 4px rgba(46,160,240,.22)}
+.plus{position:absolute;right:22px;top:300px}
+.btn-speak{background:#0b2a4a;color:#fff}.dock-btn{background:#fff;box-shadow:0 0 0 1px #dce9f6}
+</style>
+<div class="top"><div class="brand"><span id="m"></span>קול</div><div class="avatar" id="u"></div></div>
+<div class="side"><span><b>128</b>מקשיבים</span><span id="h"></span></div>
+<div class="live"><i class="lamp"></i>ON AIR · 0:24</div>
+<i class="ring" style="width:430px;height:430px"></i><i class="ring" style="width:340px;height:340px;border-color:rgba(46,160,240,.34)"></i>
+<svg class="mic" viewBox="0 0 200 420"><defs>
+<linearGradient id="hd" x1="0" x2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#dff0fd"/><stop offset="1" stop-color="#a9d3f3"/></linearGradient>
+<linearGradient id="bd" x1="0" x2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#cfe6f8"/><stop offset="1" stop-color="#8fc2ea"/></linearGradient>
+<linearGradient id="bl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cbcf8"/><stop offset="1" stop-color="#1788de"/></linearGradient>
+<clipPath id="cp"><rect x="46" y="8" width="108" height="176" rx="54"/></clipPath></defs>
+<rect x="46" y="8" width="108" height="176" rx="54" fill="url(#hd)"/>
+<g clip-path="url(#cp)" stroke="rgba(23,136,222,.26)" stroke-width="2.2" id="gr"></g>
+<rect x="40" y="176" width="120" height="16" rx="8" fill="url(#bl)"/>
+<rect x="66" y="188" width="68" height="190" rx="26" fill="url(#bd)"/>
+<circle cx="100" cy="246" r="27" fill="url(#bl)"/><path d="M92 233v26l22-13z" fill="#fff"/>
+<ellipse cx="100" cy="396" rx="70" ry="13" fill="rgba(23,100,170,.14)"/></svg>
+<div class="plus" id="pl"></div>
+<div class="who"><h1>מאיה</h1><small>טוקיו</small><p>״מחר אני מתפטרת מהעבודה שאמא שלי חלמה שתהיה לי״</p></div>
+<div class="dock"><div class="dock-btn" id="l"></div><div class="btn-speak"><span id="mc"></span>רוצים לדבר?</div></div>
+<script>
+m.innerHTML=IC.mark('#0b2a4a',24);u.innerHTML=IC.user('#1788de');h.innerHTML=IC.heart('#5d7a96',26);pl.innerHTML=IC.plus('#1788de',28);l.innerHTML=IC.list('#0b2a4a');mc.innerHTML=IC.mic('#fff',22);
+gr.innerHTML=Array.from({length:19},(_,i)=>'<line x1="40" x2="160" y1="'+(18+i*9.2)+'" y2="'+(18+i*9.2)+'"/>').join('');
+</script></html>

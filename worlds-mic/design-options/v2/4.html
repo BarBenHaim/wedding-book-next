@@ -1,0 +1,35 @@
+<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="../base.css"><script src="../icons.js"></script>
+<style>
+body{background:#e7f2fb;color:#0b2a4a}
+.avatar{background:#fff;color:#1788de;box-shadow:0 0 0 1px #d3e5f5}
+.panel{position:absolute;top:84px;left:16px;right:16px;height:292px;border-radius:30px;background:linear-gradient(180deg,#0e3b6b,#0a2f57);color:#fff;box-shadow:0 30px 50px -26px rgba(10,47,87,.7),inset 0 1px 0 rgba(255,255,255,.12);padding:22px 24px}
+.row1{display:flex;justify-content:space-between;align-items:flex-start;font:500 11.5px/1 'IBM Plex Sans Hebrew';letter-spacing:.2em;color:#9fd2fb}
+.lamp{display:inline-block;width:8px;height:8px;border-radius:50%;background:#7fd1ff;box-shadow:0 0 0 4px rgba(127,209,255,.25),0 0 12px #7fd1ff;margin-inline-start:8px}
+.ears{display:flex;flex-direction:column;align-items:center;gap:9px;color:#cfe9ff;letter-spacing:0;font-size:13px}.ears b{color:#fff;font-size:15px;margin-inline-end:5px}
+.lcd{margin-top:14px;font:200 92px/1 'IBM Plex Sans Hebrew';letter-spacing:-.03em;text-shadow:0 0 26px rgba(127,209,255,.55);font-variant-numeric:tabular-nums}
+.lcd span{font-size:22px;color:#8cc4ee;margin-inline-start:8px;letter-spacing:0;text-shadow:none}
+.nm{margin-top:12px;display:flex;align-items:baseline;gap:12px}.nm b{font:600 28px/1 'Noto Serif Hebrew'}.nm small{font:500 11px/1 'IBM Plex Sans Hebrew';letter-spacing:.22em;color:#8cc4ee}
+.ql{margin-top:10px;font:400 15px/1.5 'Noto Serif Hebrew';color:#cfe5f8}
+.ruler{position:absolute;top:404px;left:0;right:0;height:84px}
+.needle{position:absolute;top:396px;left:50%;margin-left:-1.5px;width:3px;height:104px;border-radius:2px;background:#2ea0f0;box-shadow:0 0 0 3px rgba(46,160,240,.2)}
+.rl{position:absolute;top:500px;left:0;right:0;display:flex;justify-content:space-between;padding:0 30px;font:500 11px 'IBM Plex Sans Hebrew';color:#6f8fad;letter-spacing:.1em}
+.knob{position:absolute;top:546px;left:50%;margin-left:-70px;width:140px;height:140px}
+.knob .k{position:absolute;inset:18px;border-radius:50%;background:radial-gradient(120% 120% at 30% 14%,#fff,#d7eafa 80%);box-shadow:0 18px 34px -12px rgba(23,100,170,.5),0 0 0 1px #cfe3f4;display:grid;place-items:center}
+.knob .p{width:62px;height:62px;border-radius:50%;background:linear-gradient(160deg,#5cbcf8,#1788de);display:grid;place-items:center}.knob .p svg{margin-right:-3px}
+.sideb{position:absolute;top:586px;width:46px;height:46px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #d3e5f5;display:grid;place-items:center}
+.btn-speak{background:#2ea0f0;color:#fff}.dock-btn{background:#fff;box-shadow:0 0 0 1px #d3e5f5}
+</style>
+<div class="top"><div class="brand"><span id="m"></span>קול</div><div class="avatar" id="u"></div></div>
+<div class="panel"><div class="row1"><div class="ears"><span><b>128</b>מקשיבים</span><span id="h"></span></div><span>ON AIR<i class="lamp"></i></span></div>
+<div class="lcd">0:24<span>/ 1:00</span></div><div class="nm"><b>מאיה</b><small>טוקיו</small></div><div class="ql">״מחר אני מתפטרת מהעבודה שאמא שלי חלמה שתהיה לי״</div></div>
+<svg class="ruler" id="r" viewBox="0 0 390 84"></svg><div class="needle"></div><div class="rl"><span>0:00</span><span>0:30</span><span>1:00</span></div>
+<div class="sideb" id="pl" style="right:38px"></div>
+<div class="knob"><svg width="140" height="140" viewBox="0 0 140 140" id="kt" style="position:absolute;inset:0"></svg><div class="k"><div class="p" id="p"></div></div></div>
+<div class="sideb" id="l2" style="left:38px"></div>
+<div class="dock"><div class="dock-btn" id="l"></div><div class="btn-speak"><span id="mc"></span>רוצים לדבר?</div></div>
+<script>
+m.innerHTML=IC.mark('#0b2a4a',24);u.innerHTML=IC.user('#1788de');h.innerHTML=IC.heart('#cfe9ff',26);p.innerHTML=IC.play('#fff',26);pl.innerHTML=IC.plus('#1788de',26);l2.innerHTML=IC.heart('#1788de',22);l.innerHTML=IC.list('#0b2a4a');mc.innerHTML=IC.mic('#fff',22);
+// ruler: 60 seconds slid so that second 24 sits under the needle (7px per second)
+r.innerHTML=Array.from({length:121},(_,i)=>{const s=i/2,x=195+(s-24)*-7,big=i%10==0,mid=i%2==0;return `<line x1="${x}" x2="${x}" y1="${big?8:mid?20:30}" y2="${64}" stroke="${s<=24?'#2ea0f0':'#a9c9e4'}" stroke-width="${big?2.4:1.4}" stroke-linecap="round"/>`}).join('');
+kt.innerHTML=Array.from({length:40},(_,i)=>{const a=(i/40)*Math.PI*2-Math.PI/2,on=i<16;return `<line x1="${70+Math.cos(a)*64}" y1="${70+Math.sin(a)*64}" x2="${70+Math.cos(a)*(i%5?59:55)}" y2="${70+Math.sin(a)*(i%5?59:55)}" stroke="${on?'#2ea0f0':'#b6d3ea'}" stroke-width="2" stroke-linecap="round"/>`}).join('');
+</script></html>
