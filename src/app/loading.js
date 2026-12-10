@@ -9,13 +9,13 @@ export default function RootLoading() {
     return (
         <div
             className='min-h-[100svh] flex items-center justify-center'
-            style={{ background: "#f3e2bd url('/admin-theme/parchment.webp') repeat" }}
+            style={{ background: '#f4efe6' }}
         >
             <div
                 className='w-10 h-10 rounded-full animate-spin'
                 style={{
-                    border: '3px solid rgba(44,36,115,0.18)',
-                    borderTopColor: '#2c2473',
+                    border: '3px solid rgba(122,84,22,0.18)',
+                    borderTopColor: '#3a2915',
                 }}
             />
         </div>

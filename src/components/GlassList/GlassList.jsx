@@ -9,7 +9,9 @@ import GlassBackdrop from '@/components/GlassStage/GlassBackdrop'
 import { heeboDisplay } from '@/app/fonts'
 import css from './glass-list.module.css'
 
-export default function GlassList({ back, backLabel, title, sub, wide = false, children }) {
+// The sky and the wall, standing still behind a screen. The screen around it
+// needs `position: relative; isolation: isolate`.
+export function GlassBehind({ share = 0.3, max = 250 }) {
     const [behind, setBehind] = useState(null)
     const [view, setView] = useState({ width: 0, height: 0 })
 
@@ -23,10 +25,16 @@ export default function GlassList({ back, backLabel, title, sub, wide = false, c
     }, [behind])
 
     return (
+        <div className={css.behind} ref={setBehind}>
+            <GlassBackdrop {...view} ledge={Math.round(Math.min(max, view.height * share))} stands={0} />
+        </div>
+    )
+}
+
+export default function GlassList({ back, backLabel, title, sub, wide = false, children }) {
+    return (
         <main className={`${heeboDisplay.className} ${css.page}`} dir='rtl'>
-            <div className={css.behind} ref={setBehind}>
-                <GlassBackdrop {...view} ledge={Math.round(Math.min(250, view.height * 0.3))} stands={0} />
-            </div>
+            <GlassBehind />
 
             <div className={`${css.column} ${wide ? css.wide : ''}`}>
                 <header className={css.head}>

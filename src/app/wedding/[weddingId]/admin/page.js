@@ -189,7 +189,7 @@ function BlankPageCard({ entry, place, total, pageText, onMove, onDelete, deleti
                         {pageText && (
                             <span
                                 className='shrink-0 text-[10.5px] font-extrabold px-1.5 py-0.5 rounded-md tabular-nums'
-                                style={{ background: '#f6e8c9', color: 'var(--wt-ink)', border: '1px solid #c9a460' }}
+                                style={{ background: '#f3ead6', color: 'var(--wt-ink)', border: '1px solid var(--wt-line-2)' }}
                                 dir='ltr'
                                 title='עמוד בספר המודפס'
                             >
@@ -705,7 +705,7 @@ export default function AdminDashboard() {
                         <button
                             onClick={() => albumInputRef.current?.click()}
                             disabled={!!albumUpload}
-                            className='px-6 py-3 rounded-full font-bold text-[#241a0d] shadow-lg transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-70'
+                            className='px-6 py-3 rounded-full font-bold text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-70'
                             style={{ background: 'var(--wt-primary)' }}
                         >
                             {albumUpload
@@ -747,7 +747,7 @@ export default function AdminDashboard() {
                     </div>
 
                     {entries.length > 0 && (
-                        <div className='flex items-center gap-2'>
+                        <div className='flex flex-wrap items-center gap-2 [&>button]:whitespace-nowrap'>
                             {/* Reorder mode — the simple way to set the order:
                                 one tap opens a clean compact drag list. */}
                             <button
@@ -1037,7 +1037,7 @@ export default function AdminDashboard() {
                                                                                 {adminUser && pageLabel(pageIndex.byEntry[entry.id]) && (
                                                                                     <span
                                                                                         className='shrink-0 text-[10.5px] font-extrabold px-1.5 py-0.5 rounded-md tabular-nums'
-                                                                                        style={{ background: '#f6e8c9', color: 'var(--wt-ink)', border: '1px solid #c9a460' }}
+                                                                                        style={{ background: '#f3ead6', color: 'var(--wt-ink)', border: '1px solid var(--wt-line-2)' }}
                                                                                         title={`עמוד ${pageLabel(pageIndex.byEntry[entry.id])} מתוך ${pageIndex.totalPages} בספר המודפס`}
                                                                                         dir='ltr'
                                                                                     >
