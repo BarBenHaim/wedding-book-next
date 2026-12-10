@@ -98,7 +98,7 @@ export function validateEdit(body) {
     return { ok: true, fields: out }
 }
 
-export const MANAGE_ACTIONS = ['edit', 'photo', 'restorePhoto', 'removePhoto', 'returnPhoto', 'delete', 'undoDelete', 'order']
+export const MANAGE_ACTIONS = ['edit', 'photo', 'restorePhoto', 'removePhoto', 'returnPhoto', 'delete', 'undoDelete', 'order', 'cover', 'coverUndo']
 
 export function isManageAction(a) {
     return MANAGE_ACTIONS.includes(a)

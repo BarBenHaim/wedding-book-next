@@ -30,6 +30,7 @@ import {
     isArrangeLinkActive,
 } from '@/lib/arrangeLinks'
 import { MANAGE_SCOPE, ARRANGE_SCOPE, linkScope, manageLinkUrl, manageLinkMessage } from '@/lib/manageLinks'
+import { ensureViewToken } from '@/lib/server/viewToken'
 
 function urlFor(origin, token, scope) {
     return scope === MANAGE_SCOPE ? manageLinkUrl(origin, token) : arrangeLinkUrl(origin, token)
@@ -77,6 +78,13 @@ export async function POST(req) {
         const snap = await adminDb.collection('weddings').doc(weddingId).get()
         if (!snap.exists) return NextResponse.json({ error: 'Wedding not found' }, { status: 404 })
         const wedding = snap.data() || {}
+
+        // The owner's link opens the book too. Best effort: its home screen makes the same
+        // token if this did not.
+        if (scope === MANAGE_SCOPE) {
+            await ensureViewToken(adminDb.collection('weddings').doc(weddingId), wedding, auth.email)
+                .catch(err => console.error('[arrange-links POST] view token:', err?.message || err))
+        }
 
         const token = newArrangeToken()
         await adminDb.collection(ARRANGE_LINKS_COLLECTION).doc(token).set({

@@ -1,0 +1,55 @@
+// src/lib/ownerHome.js — pure. The one link a book owner gets (/manage/[token]): what its home
+// screen is told about the book, and the cover it may put on it.
+//
+// The link is the whole authorisation, so a cover arrives as five small values and the design is
+// built here. The pictures must be in this event's own folder.
+
+import { LOOKS, TONES, lookCover, looksFor, wearCover } from './coverLooks'
+import { isOwnEventPhotoUrl } from './manageLinks'
+import { PRINT_PRICE } from './onboarding'
+import { lookNames } from './ownerLook'
+import { offersPrint, printCheckoutUrl } from './printPayment'
+
+export const COVER_NAME_MAX = 40
+
+// what it takes to write the names on a cover that has none of its own (BookCoverTemplate)
+const NAME_FIELDS = [
+    'eventType', 'locale', 'customTitle', 'brideNameHe', 'brideName', 'groomNameHe', 'groomName',
+    'celebrantNameHe', 'celebrantName', 'celebrantName2He', 'celebrantName2',
+]
+
+/** The cover the book screen shows: its own, else the page design. */
+const coverOf = w => w.coverDesign || w.bookDesign || {}
+
+/** { ok, design } for { look, tone, name, art, front }, or { ok: false, error }. */
+export function coverFromLink(weddingId, wedding, body) {
+    const { look, tone, name, art, front } = body || {}
+    if (!looksFor(true).includes(look) || !LOOKS[look]) return { ok: false, error: 'bad-look' }
+    if (typeof tone !== 'string' || !Object.hasOwn(TONES, tone)) return { ok: false, error: 'bad-tone' }
+    const title = typeof name === 'string' ? name.trim() : ''
+    if (!title || title.length > COVER_NAME_MAX) return { ok: false, error: 'bad-name' }
+    if (!isOwnEventPhotoUrl(weddingId, art) || (front && !isOwnEventPhotoUrl(weddingId, front))) {
+        return { ok: false, error: 'photo-url-not-allowed' }
+    }
+    const fields = lookCover({ look, tone, name: title, art, front: front || null, withPhoto: true })
+    return { ok: true, design: wearCover(coverOf(wedding || {}), fields) }
+}
+
+/** Everything the home screen shows. `blessings` = pages guests wrote, blank pages left out. */
+export function homeView(weddingId, wedding, blessings) {
+    const w = wedding || {}
+    const names = lookNames(w)
+    return {
+        wedding: { id: weddingId, ...Object.fromEntries(NAME_FIELDS.filter(k => w[k] !== undefined).map(k => [k, w[k]])) },
+        title: names,
+        cover: coverOf(w),
+        blessings,
+        // what guests get: the page that only writes a blessing, never the owner's link
+        guestPath: w.slug ? `/w/${w.slug}` : `/wedding/${weddingId}`,
+        guestMessage: `הוזמנתם להשאיר לנו ברכה בספר ${names ? `של ${names}` : 'שלנו'} 💛`,
+        print: offersPrint(w, blessings) ? { price: PRINT_PRICE, url: printCheckoutUrl(weddingId) } : null,
+        // the cover window is written in Hebrew only
+        canChangeCover: !w.locale || w.locale === 'he',
+        canUndoCover: w.coverDesignPrevious !== undefined,
+    }
+}

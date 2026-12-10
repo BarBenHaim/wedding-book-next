@@ -1,5 +1,6 @@
-// /api/manage/[token] — the no-login "manage the blessings" API.
+// /api/manage/[token] — the no-login API behind the owner's one link.
 //
+//   GET ?home=1 → what the home screen shows (lib/ownerHome), and bookPath
 //   GET   → { ok, wedding: { id, title, eventType }, entries: [...] }
 //   GET ?photos=1 → the same, plus removedPages: photo-only pages in the
 //         trash, for the photos-only page (/manage/[token]/photos)
@@ -14,6 +15,9 @@
 //         delete        { entryId }    → moved to entries_trash, then removed
 //         undoDelete    { entryId }    → moved back from entries_trash
 //         order         { order: [entryId, ...] }
+//         cover         { look, tone, name, art, front } → the cover is built here; the one that
+//                                         was there is kept in coverDesignPrevious
+//         coverUndo     {}             → the kept cover goes back
 //
 // The token is the whole authorisation: an active `arrange_links/{token}`
 // document with scope 'manage' (see src/lib/manageLinks.js). A revoked,
@@ -48,6 +52,8 @@ import {
     TRASH_SUBCOLLECTION,
 } from '@/lib/manageLinks'
 import { writeEntryOrder } from '@/lib/server/entryOrder'
+import { ensureViewToken } from '@/lib/server/viewToken'
+import { coverFromLink, homeView } from '@/lib/ownerHome'
 
 const NOT_FOUND = () => NextResponse.json({ ok: false, error: 'Link not found' }, { status: 404 })
 const bad = (status, error) => NextResponse.json({ ok: false, error }, { status })
@@ -131,6 +137,35 @@ async function restoreFromTrash(weddingRef, entryRef, entryId) {
     return resolveEntryPhoto({ id: entryId, ...original, timestamp: toMs(original.timestamp) })
 }
 
+// The cover, in one transaction: what was there is kept before anything is written over it, and
+// only the first time, so "put back" returns the cover the book had before the link touched it.
+function changeCover(weddingRef, weddingId, action, body) {
+    return adminDb.runTransaction(async tx => {
+        const snap = await tx.get(weddingRef)
+        if (!snap.exists) return { status: 404, error: 'Link not found' }
+        const w = snap.data() || {}
+        const kept = w.coverDesignPrevious
+
+        if (action === 'cover') {
+            const check = coverFromLink(weddingId, w, body)
+            if (!check.ok) return { status: 400, error: check.error }
+            // update() replaces the whole map, so nothing of the old cover stays behind
+            tx.update(weddingRef, {
+                coverDesign: check.design,
+                ...(kept === undefined ? { coverDesignPrevious: w.coverDesign ?? null } : {}),
+            })
+            return { cover: check.design, canUndoCover: true }
+        }
+
+        if (kept === undefined) return { status: 404, error: 'nothing-to-undo' }
+        tx.update(weddingRef, {
+            coverDesign: kept === null ? FieldValue.delete() : kept,
+            coverDesignPrevious: FieldValue.delete(),
+        })
+        return { cover: kept || w.bookDesign || {}, canUndoCover: false }
+    })
+}
+
 function isSafeId(s) {
     return typeof s === 'string' && s.length > 0 && s.length < 200 && !/[/\\]/.test(s) && !s.includes('..')
 }
@@ -151,7 +186,13 @@ export async function GET(req, { params }) {
         if (!wSnap.exists) return NOT_FOUND()
         const w = wSnap.data() || {}
         const entries = await loadEntries(weddingId)
-        const wantPhotos = new URL(req.url).searchParams.get('photos') === '1'
+        const query = new URL(req.url).searchParams
+        if (query.get('home') === '1') {
+            const bookToken = await ensureViewToken(adminDb.collection('weddings').doc(weddingId), w, 'manage-link')
+            const blessings = entries.filter(e => e.kind !== 'blank').length
+            return NextResponse.json({ ok: true, ...homeView(weddingId, w, blessings), bookPath: `/b/${bookToken}` })
+        }
+        const wantPhotos = query.get('photos') === '1'
         const removedPages = wantPhotos ? await loadRemovedPages(weddingId) : undefined
         return NextResponse.json({
             ok: true,
@@ -184,6 +225,13 @@ export async function POST(req, { params }) {
         if (!isManageAction(action)) return bad(400, 'unknown-action')
 
         const weddingRef = adminDb.collection('weddings').doc(weddingId)
+
+        if (action === 'cover' || action === 'coverUndo') {
+            const result = await changeCover(weddingRef, weddingId, action, body)
+            if (result.error) return bad(result.status, result.error)
+            touch(link, 'edits')
+            return NextResponse.json({ ok: true, ...result })
+        }
 
         if (action === 'order') {
             const check = validateOrderRequest(body)
