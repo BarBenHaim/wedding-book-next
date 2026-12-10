@@ -28,18 +28,16 @@ export default function BookLink({ weddingId, ownerName, phone }) {
 
     const message = url => manageLinkMessage({ ownerName, link: url })
 
-    // The tab is opened on the press itself; a phone blocks one opened after waiting for the server.
-    async function open(address) {
+    // For a book with no link yet. The tab is opened on the press itself; a phone blocks one opened
+    // after waiting for the server.
+    async function makeAndOpen(address) {
         if (busy) return
         const tab = window.open('', '_blank')
         setBusy(true)
         setNote('')
         try {
-            let url = link
-            if (!url) {
-                url = (await adminApi('/api/admin/arrange-links', { weddingId, scope: MANAGE_SCOPE })).link
-                setLink(url)
-            }
+            const url = (await adminApi('/api/admin/arrange-links', { weddingId, scope: MANAGE_SCOPE })).link
+            setLink(url)
             if (tab) {
                 tab.opener = null
                 tab.location.href = address(url)
@@ -56,17 +54,17 @@ export default function BookLink({ weddingId, ownerName, phone }) {
 
     const send = url => `https://wa.me/${phone || ''}?text=${encodeURIComponent(message(url))}`
     const copy = () => navigator.clipboard?.writeText(link).then(() => setNote('copied')).catch(() => {})
-    const waiting = busy || link === undefined
+
+    // A real anchor once the link is known.
+    const go = (address, className, children) => link
+        ? <a className={className} href={address(link)} target='_blank' rel='noopener noreferrer'>{children}</a>
+        : <button type='button' className={className} disabled={busy || link === undefined} onClick={() => makeAndOpen(address)}>{children}</button>
 
     return (
         <div>
             <div className={w.actions}>
-                <button type='button' className={k.button} disabled={waiting} onClick={() => open(send)}>
-                    <MessageCircle size={19} aria-hidden='true' />לשלוח לו את הקישור
-                </button>
-                <button type='button' className={k.quiet} disabled={waiting} onClick={() => open(url => `${url}?cover=1`)}>
-                    <BookImage size={17} aria-hidden='true' />כריכה
-                </button>
+                {go(send, k.button, <><MessageCircle size={19} aria-hidden='true' />לשלוח לו את הקישור</>)}
+                {go(url => `${url}?cover=1`, k.quiet, <><BookImage size={17} aria-hidden='true' />כריכה</>)}
                 {link && (
                     <button type='button' className={k.quiet} onClick={copy}>
                         <Copy size={16} aria-hidden='true' />{note === 'copied' ? 'הועתק' : 'העתקה'}
