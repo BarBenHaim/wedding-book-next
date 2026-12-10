@@ -17,7 +17,8 @@ Two screens (the four sample books are the event buttons; then name, e-mail and 
 where the keyboard opens), then the owner is asked for the book's first blessing (`StartBless.jsx`,
 skippable, never inside the app's WebView), then the WhatsApp screen. The blessing is a normal
 guest entry (`lib/firstBlessing.js` → `uploadQueuedEntry`). `StartScene` / `CoverMorph` are gone.
-Checked on stand-ins for Firebase only: no real book was opened with it before publishing was asked.
+One real book was opened with it on the live database (mail off) and deleted: account, cover files
+and both blessings saved. The seeded team page still comes before the owner's blessing.
 
 ## 10.12 — the ad button pressed again gets the information again
 
