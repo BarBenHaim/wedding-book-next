@@ -6,13 +6,12 @@ describe('which screens wear the house design', () => {
         for (const path of [
             '/set-password', '/terms', '/privacy', '/account-deletion',
             '/wedding/abc/admin', '/wedding/abc/portal/classic/', '/wedding/abc/stats/tok',
-            '/manage/tok/blessings', '/arrange/tok',
         ]) expect(hallFor(path), path).toEqual({ header: true, page: true, band: true })
     })
 
     it('dresses a screen with its own frame without adding the sky band', () => {
-        // /my draws its own top bar, the photos page is a full-screen viewer
-        for (const path of ['/my', '/manage/tok/photos']) {
+        // /my draws its own top bar
+        for (const path of ['/my']) {
             expect(hallFor(path), path).toEqual({ header: true, page: true, band: false })
         }
     })
@@ -28,6 +27,12 @@ describe('which screens wear the house design', () => {
             '/wedding/abc', '/wedding/abc/photo', '/wedding/abc/thanks', '/wedding/abc/edit/e1',
             '/wedding/abc/gallery', '/wedding/abc/book/tok', '/w/slug', '/g/slug', '/b/tok',
         ]) expect(hallFor(path), path).toBe(null)
+    })
+
+    it('stays off the screens behind the owner link, which wear the glass look', () => {
+        for (const path of ['/manage/tok', '/manage/tok/blessings', '/manage/tok/photos', '/arrange/tok']) {
+            expect(hallFor(path), path).toBe(null)
+        }
     })
 
     it('leaves the admin, the print files and unknown addresses alone', () => {

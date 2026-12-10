@@ -21,23 +21,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { Lock, Check, Loader2, Images, ArrowRight, ChevronRight, ChevronLeft, X, Undo2, ImageOff } from 'lucide-react'
-import { Heebo } from 'next/font/google'
+import { Lock, Check, Loader2, ChevronRight, ChevronLeft, X, Undo2, ImageOff } from 'lucide-react'
+import GlassList from '@/components/GlassList/GlassList'
+import glass from '@/components/GlassList/glass-list.module.css'
+import { heeboDisplay } from '@/app/fonts'
 import BookLoader from '@/components/BookLoader/BookLoader'
 import { thumbUrl, fallBackToOriginal } from '@/lib/imgProxy'
 
-const heebo = Heebo({ subsets: ['hebrew'], weight: ['400', '700', '900'] })
 
-const EVENT_LABEL = {
-    wedding: 'החתונה',
-    bar_mitzvah: 'הבר מצווה',
-    twins_bar_mitzvah: 'הבר מצווה',
-    bat_mitzvah: 'הבת מצווה',
-    birthday: 'יום ההולדת',
-    brit: 'הברית',
-}
-
-const GOLD = 'var(--wt-primary)'
+const BROWN = 'linear-gradient(180deg, #46331c, #241708)'
 const SWIPE_PX = 56
 
 function rotationOf(n) {
@@ -304,15 +296,13 @@ export default function ManagePhotosPage() {
         setDrag(0)
     }
 
-    const eventNoun = EVENT_LABEL[wedding?.eventType] || 'האירוע'
-    const page = { background: 'transparent' }
 
     if (status === 'loading') return <BookLoader />
 
     if (status === 'invalid') {
         return (
-            <div className={`${heebo.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
-                <div className='w-14 h-14 rounded-2xl flex items-center justify-center mb-4' style={{ background: GOLD }}>
+            <div className={`${heeboDisplay.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
+                <div className='w-14 h-14 rounded-2xl flex items-center justify-center mb-4' style={{ background: BROWN }}>
                     <Lock size={22} className='text-white' />
                 </div>
                 <h2 className='text-[18px] font-bold text-[#1a1410] mb-1.5'>הקישור אינו תקף</h2>
@@ -325,9 +315,9 @@ export default function ManagePhotosPage() {
 
     if (status === 'error') {
         return (
-            <div className={`${heebo.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
+            <div className={`${heeboDisplay.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
                 <p className='text-[#7a6a52] text-[14px] mb-3'>לא הצלחנו לטעון את התמונות</p>
-                <button onClick={() => { setStatus('loading'); load() }} className='px-4 py-2 rounded-lg text-white text-[13px] font-bold' style={{ background: GOLD }}>
+                <button onClick={() => { setStatus('loading'); load() }} className='px-4 py-2 rounded-lg text-white text-[13px] font-bold' style={{ background: BROWN }}>
                     נסו שוב
                 </button>
             </div>
@@ -337,38 +327,24 @@ export default function ManagePhotosPage() {
     const nothingAtAll = inBook.length === 0 && out.length === 0
 
     return (
-        <div className={`${heebo.className} min-h-screen`} dir='rtl' style={page}>
-            <div className='max-w-[1080px] mx-auto px-3 sm:px-6 pt-5 pb-32'>
-                <a
-                    href={`/manage/${encodeURIComponent(token)}/blessings`}
-                    className='inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#AA8840] py-2 -my-2 mb-2'
-                >
-                    <ArrowRight size={15} />
-                    לניהול הברכות
-                </a>
-
-                {/* Header */}
-                <div className='flex items-center gap-3 mb-4'>
-                    <div className='w-12 h-12 rounded-2xl flex items-center justify-center shrink-0' style={{ background: GOLD, boxShadow: '0 14px 28px -12px rgba(30,16,66,0.45)' }}>
-                        <Images size={21} className='text-white' />
-                    </div>
-                    <div className='min-w-0'>
-                        <p className='text-[11px] text-[#a89378] tracking-wide font-semibold mb-0.5'>התמונות בספר הברכות של {eventNoun}</p>
-                        <h1 className='font-bold text-[#1a1410] text-[22px] leading-tight truncate'>{wedding?.title || 'הספר שלכם'}</h1>
-                    </div>
-                </div>
-
+        <GlassList
+            wide
+            back={`/manage/${encodeURIComponent(token)}/blessings`}
+            backLabel='לברכות'
+            title='התמונות בספר'
+            sub={wedding?.title ? `הספר של ${wedding.title}` : ''}
+        >
                 {nothingAtAll ? (
-                    <div className='text-center py-16 text-[#7a6a52] text-[14px]'>עדיין אין תמונות בספר הזה.</div>
+                    <div className={`${glass.glass} mt-4 text-center py-12 text-[15px]`}>עדיין אין תמונות בספר הזה.</div>
                 ) : (
                     <>
-                        <div className='mb-3 rounded-2xl bg-white border border-[#ead9b3] px-4 py-3 text-[13px] text-[#5b4a30] leading-relaxed shadow-sm'>
+                        <div className={`${glass.glass} mt-4 mb-3 px-4 py-3 text-[13.5px] leading-relaxed`}>
                             לחיצה על תמונה פותחת אותה בגדול. תמונה שמוציאים מהספר לא נמחקת, ואפשר להחזיר אותה מתי שרוצים. הברכה שלצידה נשארת בספר.
                         </div>
 
                         {/* In the book / taken out */}
-                        <div className='sticky top-0 z-10 -mx-3 sm:-mx-6 px-3 sm:px-6 py-2 mb-2' style={{ background: 'rgba(246,232,201,0.96)', backdropFilter: 'blur(8px)' }}>
-                            <div role='tablist' aria-label='אילו תמונות להציג' className='grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#efe6d2]'>
+                        <div className='sticky top-0 z-10 py-2 mb-1'>
+                            <div role='tablist' aria-label='אילו תמונות להציג' className={`${glass.glass} grid grid-cols-2 gap-1 p-1`}>
                                 {[
                                     { key: 'in', label: 'בספר', n: inBook.length },
                                     { key: 'out', label: 'הוצאו מהספר', n: out.length },
@@ -379,7 +355,7 @@ export default function ManagePhotosPage() {
                                         aria-selected={tab === t.key}
                                         onClick={() => setTab(t.key)}
                                         className={`h-11 rounded-xl text-[13.5px] font-bold transition-colors ${
-                                            tab === t.key ? 'bg-white text-[#1a1410] shadow-sm' : 'text-[#7a6a52]'
+                                            tab === t.key ? 'bg-white text-[#1a1410] shadow-sm' : 'text-white'
                                         }`}
                                     >
                                         {t.label} <span className='tabular-nums font-semibold opacity-70'>({t.n})</span>
@@ -389,7 +365,7 @@ export default function ManagePhotosPage() {
                         </div>
 
                         {list.length === 0 ? (
-                            <div className='text-center py-14 text-[#7a6a52] text-[14px] leading-relaxed'>
+                            <div className={`${glass.glass} text-center py-12 px-4 text-[15px] leading-relaxed`}>
                                 {tab === 'in' ? 'אין כרגע תמונות בספר. כל התמונות נמצאות תחת "הוצאו מהספר".' : 'לא הוצאתם אף תמונה. כל התמונות בספר.'}
                             </div>
                         ) : (
@@ -397,7 +373,7 @@ export default function ManagePhotosPage() {
                                 {list.map((item, index) => {
                                     const isBusy = busy.has(item.id)
                                     return (
-                                        <li key={`${tab}-${item.id}`} className='rounded-2xl bg-white border border-[#f0e8d4] shadow-sm overflow-hidden'>
+                                        <li key={`${tab}-${item.id}`} className='rounded-2xl bg-[#fffdf8] shadow-[0_14px_30px_-16px_rgba(35,18,4,0.75)] overflow-hidden'>
                                             <button
                                                 onClick={() => openViewer(index)}
                                                 className='block w-full aspect-square bg-[#f3ecdf]'
@@ -422,7 +398,7 @@ export default function ManagePhotosPage() {
                                                     <button
                                                         onClick={() => bringBack(item)}
                                                         disabled={isBusy}
-                                                        className='shrink-0 inline-flex items-center gap-1 h-10 px-3 rounded-xl text-[12.5px] font-bold text-[#AA8840] border border-[#AA8840]/25 bg-white disabled:opacity-60'
+                                                        className='shrink-0 inline-flex items-center gap-1 h-10 px-3 rounded-xl text-[12.5px] font-bold text-[#7a5416] border border-[#7a5416]/25 bg-white disabled:opacity-60'
                                                     >
                                                         {isBusy ? <Loader2 size={13} className='animate-spin' /> : <Undo2 size={13} />}
                                                         החזרה
@@ -436,7 +412,6 @@ export default function ManagePhotosPage() {
                         )}
                     </>
                 )}
-            </div>
 
             {/* One photo, as large as the screen allows */}
             {current && (
@@ -499,7 +474,7 @@ export default function ManagePhotosPage() {
                                     onClick={() => bringBack(current)}
                                     disabled={busy.has(current.id)}
                                     className='flex-1 h-12 rounded-2xl inline-flex items-center justify-center gap-2 text-[14.5px] font-bold text-white disabled:opacity-60'
-                                    style={{ background: 'linear-gradient(180deg, #fff6e0 0%, #efd9ac 100%)', color: 'var(--wt-ink)' }}
+                                    style={{ background: 'linear-gradient(180deg, #fff6e0 0%, #efd9ac 100%)', color: '#1c160d' }}
                                 >
                                     {busy.has(current.id) ? <Loader2 size={16} className='animate-spin' /> : <Undo2 size={16} />}
                                     להחזיר לספר
@@ -535,7 +510,7 @@ export default function ManagePhotosPage() {
                             {toast.undo && (
                                 <button
                                     onClick={() => { const item = toast.undo; setToast(null); bringBack(item) }}
-                                    className='shrink-0 inline-flex items-center gap-1 px-3 h-9 rounded-lg bg-white border border-[#ead9b3] text-[#AA8840] font-bold text-[12.5px]'
+                                    className='shrink-0 inline-flex items-center gap-1 px-3 h-9 rounded-lg bg-white border border-[#ead9b3] text-[#7a5416] font-bold text-[12.5px]'
                                 >
                                     <Undo2 size={13} /> ביטול
                                 </button>
@@ -544,6 +519,6 @@ export default function ManagePhotosPage() {
                     )}
                 </div>
             </div>
-        </div>
+        </GlassList>
     )
 }

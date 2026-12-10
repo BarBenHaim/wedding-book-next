@@ -13,25 +13,17 @@
 //   • "לראש" for the one blessing that has to be first,
 //   • saves on its own a moment after every change, and says so.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd'
-import { Lock, Check, Loader2, RefreshCcw, ArrowUp, ArrowDown, ChevronsUp, Clock3, Sparkles } from 'lucide-react'
-import { Heebo } from 'next/font/google'
+import { Lock, Check, Loader2, RefreshCcw, ArrowUp, ArrowDown, ChevronsUp, Clock3 } from 'lucide-react'
+import GlassList from '@/components/GlassList/GlassList'
+import glass from '@/components/GlassList/glass-list.module.css'
+import { heeboDisplay } from '@/app/fonts'
 import BookLoader from '@/components/BookLoader/BookLoader'
 
-const heebo = Heebo({ subsets: ['hebrew'], weight: ['400', '700', '900'] })
 
-const EVENT_LABEL = {
-    wedding: 'החתונה',
-    bar_mitzvah: 'הבר מצווה',
-    twins_bar_mitzvah: 'הבר מצווה',
-    bat_mitzvah: 'הבת מצווה',
-    birthday: 'יום ההולדת',
-    brit: 'הברית',
-}
-
-const GOLD = 'var(--wt-primary)'
+const BROWN = 'linear-gradient(180deg, #46331c, #241708)'
 const SAVE_DELAY_MS = 900
 
 function fmtUploadedAt(ms) {
@@ -57,6 +49,9 @@ export default function ArrangePage() {
     const [wedding, setWedding] = useState(null)
     const [entries, setEntries] = useState([])
     // idle | dirty | saving | saved | failed
+    // set when the person came from the blessings screen of the owner's link, which has a way back
+    const [fromManage, setFromManage] = useState(false)
+    useEffect(() => { setFromManage(new URLSearchParams(window.location.search).get('from') === 'manage') }, [])
     const [saveState, setSaveState] = useState('idle')
     const [savedAt, setSavedAt] = useState(null)
     const timer = useRef(null)
@@ -145,14 +140,13 @@ export default function ArrangePage() {
         apply([...entries].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)))
     }
 
-    const eventNoun = useMemo(() => EVENT_LABEL[wedding?.eventType] || 'האירוע', [wedding])
 
     if (status === 'loading') return <BookLoader />
 
     if (status === 'invalid') {
         return (
-            <div className={`${heebo.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
-                <div className='w-14 h-14 rounded-2xl flex items-center justify-center mb-4' style={{ background: GOLD }}>
+            <div className={`${heeboDisplay.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
+                <div className='w-14 h-14 rounded-2xl flex items-center justify-center mb-4' style={{ background: BROWN }}>
                     <Lock size={22} className='text-white' />
                 </div>
                 <h2 className='text-[18px] font-bold text-[#1a1410] mb-1.5'>הקישור אינו תקף</h2>
@@ -165,9 +159,9 @@ export default function ArrangePage() {
 
     if (status === 'error') {
         return (
-            <div className={`${heebo.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
+            <div className={`${heeboDisplay.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
                 <p className='text-[#7a6a52] text-[14px] mb-3'>לא הצלחנו לטעון את הברכות</p>
-                <button onClick={() => { setStatus('loading'); load() }} className='px-4 py-2 rounded-lg text-white text-[13px] font-bold' style={{ background: GOLD }}>
+                <button onClick={() => { setStatus('loading'); load() }} className='px-4 py-2 rounded-lg text-white text-[13px] font-bold' style={{ background: BROWN }}>
                     נסו שוב
                 </button>
             </div>
@@ -175,36 +169,26 @@ export default function ArrangePage() {
     }
 
     return (
-        <div className={`${heebo.className} min-h-screen`} dir='rtl' style={{ background: 'transparent' }}>
-            <div className='max-w-[640px] mx-auto px-3 sm:px-6 pt-6 pb-32'>
-
-                {/* Header */}
-                <div className='flex items-center gap-3 mb-5'>
-                    <div className='w-12 h-12 rounded-2xl flex items-center justify-center shrink-0' style={{ background: GOLD, boxShadow: '0 14px 28px -12px rgba(30,16,66,0.45)' }}>
-                        <Sparkles size={20} className='text-white' />
-                    </div>
-                    <div className='min-w-0'>
-                        <p className='text-[11px] text-[#a89378] uppercase tracking-widest font-semibold mb-0.5'>סדר הברכות בספר {eventNoun}</p>
-                        <h1 className='font-bold text-[#1a1410] text-[22px] leading-tight truncate'>
-                            {wedding?.title || 'הספר שלכם'}
-                        </h1>
-                    </div>
-                </div>
-
-                <div className='mb-4 rounded-2xl bg-white border border-[#ead9b3] px-4 py-3 text-[13px] text-[#5b4a30] leading-relaxed shadow-sm'>
+        <GlassList
+            back={fromManage ? `/manage/${encodeURIComponent(token)}/blessings` : null}
+            backLabel='לברכות'
+            title='סדר הברכות'
+            sub={wedding?.title ? `הספר של ${wedding.title}` : ''}
+        >
+                <p className={`${glass.glass} mt-4 mb-3 px-4 py-3 text-[13.5px] leading-relaxed`}>
                     הסדר כאן הוא הסדר שבו הברכות יודפסו. גררו ברכה מהידית שבצד, או השתמשו בחצים. כל שינוי נשמר לבד.
-                </div>
+                </p>
 
                 {/* Toolbar */}
-                <div className='flex items-center justify-between gap-2 mb-3'>
-                    <div className='text-[12px] text-[#7a6a52]'>
+                <div className={`${glass.glass} flex items-center justify-between gap-2 mb-3 py-2 pr-4 pl-2`}>
+                    <div className='text-[14px] font-bold text-[#ffe3a8]'>
                         {entries.length} {entries.length === 1 ? 'ברכה' : 'ברכות'}
                     </div>
                     <div className='flex items-center gap-2'>
                         <button
                             onClick={byTime}
                             disabled={entries.length < 2}
-                            className='inline-flex items-center gap-1.5 bg-white text-[#AA8840] px-3 py-2 rounded-xl text-[12px] font-semibold border border-[#AA8840]/20 disabled:opacity-40'
+                            className='inline-flex items-center gap-1.5 bg-white text-[#2c1e10] px-3.5 h-10 rounded-full text-[13px] font-bold disabled:opacity-40'
                             title='סידור מחדש לפי סדר הכתיבה'
                         >
                             <Clock3 size={13} />
@@ -212,7 +196,7 @@ export default function ArrangePage() {
                         </button>
                         <button
                             onClick={() => { setStatus('loading'); load() }}
-                            className='inline-flex items-center justify-center w-9 h-9 bg-white text-[#7a6a52] rounded-xl border border-[#ead9b3]'
+                            className='inline-flex items-center justify-center w-10 h-10 bg-white/15 text-white rounded-full'
                             title='רענון'
                         >
                             <RefreshCcw size={14} />
@@ -221,7 +205,7 @@ export default function ArrangePage() {
                 </div>
 
                 {entries.length === 0 ? (
-                    <div className='text-center py-16 text-[#7a6a52] text-[14px]'>עדיין אין ברכות בספר הזה.</div>
+                    <div className={`${glass.glass} text-center py-12 text-[15px]`}>עדיין אין ברכות בספר הזה.</div>
                 ) : (
                     <DragDropContext onDragEnd={onDragEnd}>
                         <Droppable droppableId='arrange-list'>
@@ -234,8 +218,8 @@ export default function ArrangePage() {
                                                     ref={prov.innerRef}
                                                     {...prov.draggableProps}
                                                     style={{ ...prov.draggableProps.style }}
-                                                    className={`flex items-center gap-2.5 bg-white rounded-2xl border px-2 py-2 ${
-                                                        snap.isDragging ? 'shadow-xl ring-2 ring-[#AA8840]/30 border-[#AA8840]/30' : 'shadow-sm border-[#f0e8d4]'
+                                                    className={`flex items-center gap-2.5 bg-[#fffdf8] rounded-2xl border px-2 py-2 ${
+                                                        snap.isDragging ? 'shadow-xl ring-2 ring-[#7a5416]/30 border-[#7a5416]/30' : 'shadow-[0_14px_30px_-16px_rgba(35,18,4,0.75)] border-transparent'
                                                     }`}
                                                 >
                                                     <div
@@ -247,7 +231,7 @@ export default function ArrangePage() {
                                                         <svg className='w-5 h-5' viewBox='0 0 24 24' fill='currentColor'><circle cx='9' cy='6' r='1.7' /><circle cx='15' cy='6' r='1.7' /><circle cx='9' cy='12' r='1.7' /><circle cx='15' cy='12' r='1.7' /><circle cx='9' cy='18' r='1.7' /><circle cx='15' cy='18' r='1.7' /></svg>
                                                     </div>
 
-                                                    <div className='w-7 text-center text-[13px] font-extrabold text-[#AA8840] shrink-0 tabular-nums'>{index + 1}</div>
+                                                    <div className='w-7 text-center text-[13px] font-extrabold text-[#7a5416] shrink-0 tabular-nums'>{index + 1}</div>
 
                                                     {entry.imageUrl ? (
                                                         <div className='w-14 h-14 rounded-xl overflow-hidden bg-[#f8f4ec] shrink-0'>
@@ -260,7 +244,7 @@ export default function ArrangePage() {
                                                             />
                                                         </div>
                                                     ) : (
-                                                        <div className='w-14 h-14 rounded-xl bg-[#AA8840]/10 flex items-center justify-center shrink-0 text-[#AA8840]'>
+                                                        <div className='w-14 h-14 rounded-xl bg-[#7a5416]/10 flex items-center justify-center shrink-0 text-[#7a5416]'>
                                                             <svg className='w-5 h-5' fill='none' viewBox='0 0 24 24' stroke='currentColor' strokeWidth={1.6}><path strokeLinecap='round' strokeLinejoin='round' d='M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25' /></svg>
                                                         </div>
                                                     )}
@@ -277,7 +261,7 @@ export default function ArrangePage() {
                                                         <button
                                                             onClick={() => nudge(index, 'up')}
                                                             disabled={index === 0}
-                                                            className='w-8 h-7 rounded-lg border border-[#AA8840]/20 text-[#AA8840] flex items-center justify-center disabled:opacity-25'
+                                                            className='w-8 h-7 rounded-lg border border-[#7a5416]/20 text-[#7a5416] flex items-center justify-center disabled:opacity-25'
                                                             aria-label='למעלה'
                                                         >
                                                             <ArrowUp size={14} />
@@ -285,7 +269,7 @@ export default function ArrangePage() {
                                                         <button
                                                             onClick={() => nudge(index, 'down')}
                                                             disabled={index === entries.length - 1}
-                                                            className='w-8 h-7 rounded-lg border border-[#AA8840]/20 text-[#AA8840] flex items-center justify-center disabled:opacity-25'
+                                                            className='w-8 h-7 rounded-lg border border-[#7a5416]/20 text-[#7a5416] flex items-center justify-center disabled:opacity-25'
                                                             aria-label='למטה'
                                                         >
                                                             <ArrowDown size={14} />
@@ -294,7 +278,7 @@ export default function ArrangePage() {
                                                     <button
                                                         onClick={() => nudge(index, 'top')}
                                                         disabled={index === 0}
-                                                        className='w-8 h-[60px] rounded-lg border border-[#AA8840]/20 text-[#AA8840] flex items-center justify-center disabled:opacity-25 shrink-0'
+                                                        className='w-8 h-[60px] rounded-lg border border-[#7a5416]/20 text-[#7a5416] flex items-center justify-center disabled:opacity-25 shrink-0'
                                                         title='העבירו לראש הרשימה'
                                                         aria-label='לראש הרשימה'
                                                     >
@@ -310,7 +294,6 @@ export default function ArrangePage() {
                         </Droppable>
                     </DragDropContext>
                 )}
-            </div>
 
             {/* Save status — pinned above the thumb */}
             <div className='fixed inset-x-0 bottom-0 pointer-events-none' style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
@@ -319,7 +302,7 @@ export default function ArrangePage() {
                         saveState === 'failed' ? 'bg-red-50 border-red-200 text-red-700' : 'bg-white border-[#ead9b3] text-[#5b4a30]'
                     }`}>
                         <span className='inline-flex items-center gap-2'>
-                            {saveState === 'saving' || saveState === 'dirty' ? <Loader2 size={15} className='animate-spin text-[#AA8840]' /> : null}
+                            {saveState === 'saving' || saveState === 'dirty' ? <Loader2 size={15} className='animate-spin text-[#7a5416]' /> : null}
                             {saveState === 'saved' ? <Check size={15} className='text-emerald-600' /> : null}
                             {saveState === 'idle' && 'הסדר הנוכחי של הספר'}
                             {saveState === 'dirty' && 'שומר…'}
@@ -328,13 +311,13 @@ export default function ArrangePage() {
                             {saveState === 'failed' && 'השמירה נכשלה'}
                         </span>
                         {saveState === 'failed' && (
-                            <button onClick={save} className='px-3 py-1.5 rounded-lg text-white text-[12px] font-bold' style={{ background: GOLD }}>
+                            <button onClick={save} className='px-3 py-1.5 rounded-lg text-white text-[12px] font-bold' style={{ background: BROWN }}>
                                 נסו שוב
                             </button>
                         )}
                     </div>
                 </div>
             </div>
-        </div>
+        </GlassList>
     )
 }

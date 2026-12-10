@@ -177,15 +177,13 @@ export default function Header() {
     // /arrange/[token] is the no-login "arrange the blessings" page the
     // owner opens from a WhatsApp link; a site nav with a login button
     // on it would only invite the password they do not have.
-    // /manage/[token] is the home of the owner's one link and fills the
-    // screen. /manage/[token]/photos is its photos-only view: a contact
-    // sheet and a full-screen viewer, where a sticky site bar would take
-    // a sixth of a phone screen away from the pictures.
+    // /manage/[token] is the owner's one link. Its screens draw their own
+    // head (components/GlassList), so the site bar stays off all of them.
     // /login and /enter are the same kind of page: one goal, their own frame.
     // The super admin screens draw their own menu (app/admin/ui/Shell).
     if (adminShell(pathname) && (!authChecked || userIsSuperAdmin)) return null
     if (pathname === '/start' || pathname === '/my' || pathname === '/app' || pathname === '/login' || pathname === '/enter' || pathname?.startsWith('/arrange/')) return null
-    if (/^\/manage\/[^/]+(\/photos)?\/?$/.test(pathname || '')) return null
+    if (pathname?.startsWith('/manage/')) return null
 
     return (
         <>

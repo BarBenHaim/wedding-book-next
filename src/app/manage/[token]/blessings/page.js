@@ -12,30 +12,22 @@
 // add a photo (and undo that), take it out of the book (with undo), and
 // move it. Blank pages placed by us can be moved, nothing else.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage'
 import imageCompression from 'browser-image-compression'
 import {
-    Lock, Check, Loader2, RefreshCcw, ArrowUp, ArrowDown, ArrowRight, Pencil, ImagePlus, Trash2, Undo2, GripVertical, X, Images,
+    Lock, Check, Loader2, RefreshCcw, ArrowUp, ArrowDown, Pencil, ImagePlus, Trash2, Undo2, GripVertical, X, Images,
 } from 'lucide-react'
-import { Heebo } from 'next/font/google'
+import GlassList from '@/components/GlassList/GlassList'
+import glass from '@/components/GlassList/glass-list.module.css'
+import { heeboDisplay } from '@/app/fonts'
 import { storage } from '@/lib/firebaseClient'
 import BookLoader from '@/components/BookLoader/BookLoader'
 import { blessForTag } from '@/lib/twins'
 
-const heebo = Heebo({ subsets: ['hebrew'], weight: ['400', '700', '900'] })
 
-const EVENT_LABEL = {
-    wedding: 'החתונה',
-    bar_mitzvah: 'הבר מצווה',
-    twins_bar_mitzvah: 'הבר מצווה',
-    bat_mitzvah: 'הבת מצווה',
-    birthday: 'יום ההולדת',
-    brit: 'הברית',
-}
-
-const GOLD = 'var(--wt-primary)'
+const BROWN = 'linear-gradient(180deg, #46331c, #241708)'
 const ORDER_SAVE_DELAY_MS = 900
 
 function moveItem(list, from, to) {
@@ -231,15 +223,14 @@ export default function ManagePage() {
         }
     }
 
-    const eventNoun = useMemo(() => EVENT_LABEL[wedding?.eventType] || 'האירוע', [wedding])
     const blessingCount = entries.filter(e => e.kind !== 'blank').length
 
     if (status === 'loading') return <BookLoader />
 
     if (status === 'invalid') {
         return (
-            <div className={`${heebo.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
-                <div className='w-14 h-14 rounded-2xl flex items-center justify-center mb-4' style={{ background: GOLD }}>
+            <div className={`${heeboDisplay.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
+                <div className='w-14 h-14 rounded-2xl flex items-center justify-center mb-4' style={{ background: BROWN }}>
                     <Lock size={22} className='text-white' />
                 </div>
                 <h2 className='text-[18px] font-bold text-[#1a1410] mb-1.5'>הקישור אינו תקף</h2>
@@ -252,9 +243,9 @@ export default function ManagePage() {
 
     if (status === 'error') {
         return (
-            <div className={`${heebo.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
+            <div className={`${heeboDisplay.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
                 <p className='text-[#7a6a52] text-[14px] mb-3'>לא הצלחנו לטעון את הברכות</p>
-                <button onClick={() => { setStatus('loading'); load() }} className='px-4 py-2 rounded-lg text-white text-[13px] font-bold' style={{ background: GOLD }}>
+                <button onClick={() => { setStatus('loading'); load() }} className='px-4 py-2 rounded-lg text-white text-[13px] font-bold' style={{ background: BROWN }}>
                     נסו שוב
                 </button>
             </div>
@@ -262,7 +253,12 @@ export default function ManagePage() {
     }
 
     return (
-        <div className={`${heebo.className} min-h-screen`} dir='rtl' style={{ background: 'transparent' }}>
+        <GlassList
+            back={`/manage/${encodeURIComponent(token)}`}
+            backLabel='לדף הספר'
+            title='ברכות ותמונות'
+            sub={wedding?.title ? `הספר של ${wedding.title}` : ''}
+        >
             <input
                 ref={fileInput}
                 type='file'
@@ -271,54 +267,34 @@ export default function ManagePage() {
                 onChange={e => onPhotoFile(e.target.files?.[0])}
             />
 
-            <div className='max-w-[680px] mx-auto px-3 sm:px-6 pt-6 pb-32'>
-                <a
-                    href={`/manage/${encodeURIComponent(token)}`}
-                    className='inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#AA8840] py-2 -my-2 mb-2'
-                >
-                    <ArrowRight size={15} />
-                    לדף הספר
-                </a>
-
-                {/* Header */}
-                <div className='flex items-center gap-3 mb-4'>
-                    <div className='w-12 h-12 rounded-2xl flex items-center justify-center shrink-0' style={{ background: GOLD, boxShadow: '0 14px 28px -12px rgba(30,16,66,0.45)' }}>
-                        <Pencil size={20} className='text-white' />
-                    </div>
-                    <div className='min-w-0'>
-                        <p className='text-[11px] text-[#a89378] tracking-wide font-semibold mb-0.5'>ניהול ספר הברכות של {eventNoun}</p>
-                        <h1 className='font-bold text-[#1a1410] text-[22px] leading-tight truncate'>{wedding?.title || 'הספר שלכם'}</h1>
-                    </div>
-                </div>
-
-                <div className='mb-4 rounded-2xl bg-white border border-[#ead9b3] px-4 py-3 text-[13px] text-[#5b4a30] leading-relaxed shadow-sm'>
+                <p className={`${glass.glass} mt-4 mb-3 px-4 py-3 text-[13.5px] leading-relaxed`}>
                     כאן אפשר לתקן שם או טעות בברכה, להחליף או להוסיף תמונה, להוציא ברכה מהספר ולשנות את הסדר. הסדר כאן הוא הסדר שבו הברכות יודפסו. כל שינוי נשמר מיד.
-                </div>
+                </p>
 
                 {/* Toolbar */}
-                <div className='flex flex-wrap items-center justify-between gap-2 mb-3'>
-                    <div className='text-[12.5px] text-[#7a6a52]'>
+                <div className={`${glass.glass} flex flex-wrap items-center justify-between gap-2 mb-3 py-2 pr-4 pl-2`}>
+                    <div className='text-[14px] font-bold text-[#ffe3a8]'>
                         {blessingCount} {blessingCount === 1 ? 'ברכה' : 'ברכות'}
                     </div>
                     <div className='flex items-center gap-2'>
                         {/* The same book with the words taken away: every photo, large, to decide which stay. */}
                         <a
                             href={`/manage/${encodeURIComponent(token)}/photos`}
-                            className='inline-flex items-center gap-1.5 bg-white text-[#AA8840] px-3 py-2 rounded-xl text-[12px] font-semibold border border-[#AA8840]/20'
+                            className='inline-flex items-center gap-1.5 bg-white text-[#2c1e10] px-3.5 h-10 rounded-full text-[13px] font-bold'
                         >
                             <Images size={13} />
                             רק התמונות
                         </a>
                         <a
-                            href={`/arrange/${encodeURIComponent(token)}`}
-                            className='inline-flex items-center gap-1.5 bg-white text-[#AA8840] px-3 py-2 rounded-xl text-[12px] font-semibold border border-[#AA8840]/20'
+                            href={`/arrange/${encodeURIComponent(token)}?from=manage`}
+                            className='inline-flex items-center gap-1.5 bg-white text-[#2c1e10] px-3.5 h-10 rounded-full text-[13px] font-bold'
                         >
                             <GripVertical size={13} />
                             סידור בגרירה
                         </a>
                         <button
                             onClick={() => { setStatus('loading'); load() }}
-                            className='inline-flex items-center justify-center w-9 h-9 bg-white text-[#7a6a52] rounded-xl border border-[#ead9b3]'
+                            className='inline-flex items-center justify-center w-10 h-10 bg-white/15 text-white rounded-full'
                             title='רענון'
                             aria-label='רענון'
                         >
@@ -338,7 +314,7 @@ export default function ManagePage() {
                                     <button
                                         onClick={() => undoDelete(item)}
                                         disabled={busyId === item.entry.id}
-                                        className='inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#ead9b3] text-[#AA8840] font-bold text-[12px] shrink-0 disabled:opacity-50'
+                                        className='inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#ead9b3] text-[#7a5416] font-bold text-[12px] shrink-0 disabled:opacity-50'
                                     >
                                         <Undo2 size={13} /> החזר לספר
                                     </button>
@@ -349,7 +325,7 @@ export default function ManagePage() {
                 )}
 
                 {entries.length === 0 ? (
-                    <div className='text-center py-16 text-[#7a6a52] text-[14px]'>עדיין אין ברכות בספר הזה.</div>
+                    <div className={`${glass.glass} text-center py-12 text-[15px]`}>עדיין אין ברכות בספר הזה.</div>
                 ) : (
                     <div className='space-y-3'>
                         {entries.map((entry, index) => {
@@ -357,11 +333,11 @@ export default function ManagePage() {
                             const isEditing = editing?.id === entry.id
                             const place = (
                                 <div className='flex items-center gap-1 shrink-0'>
-                                    <span className='w-7 text-center text-[13px] font-extrabold text-[#AA8840] tabular-nums'>{index + 1}</span>
-                                    <button onClick={() => nudge(index, index - 1)} disabled={index === 0} className='w-9 h-9 rounded-lg border border-[#AA8840]/20 text-[#AA8840] flex items-center justify-center disabled:opacity-25' aria-label='למעלה'>
+                                    <span className='w-7 text-center text-[13px] font-extrabold text-[#7a5416] tabular-nums'>{index + 1}</span>
+                                    <button onClick={() => nudge(index, index - 1)} disabled={index === 0} className='w-9 h-9 rounded-lg border border-[#7a5416]/20 text-[#7a5416] flex items-center justify-center disabled:opacity-25' aria-label='למעלה'>
                                         <ArrowUp size={15} />
                                     </button>
-                                    <button onClick={() => nudge(index, index + 1)} disabled={index === entries.length - 1} className='w-9 h-9 rounded-lg border border-[#AA8840]/20 text-[#AA8840] flex items-center justify-center disabled:opacity-25' aria-label='למטה'>
+                                    <button onClick={() => nudge(index, index + 1)} disabled={index === entries.length - 1} className='w-9 h-9 rounded-lg border border-[#7a5416]/20 text-[#7a5416] flex items-center justify-center disabled:opacity-25' aria-label='למטה'>
                                         <ArrowDown size={15} />
                                     </button>
                                 </div>
@@ -369,7 +345,7 @@ export default function ManagePage() {
 
                             if (entry.kind === 'blank') {
                                 return (
-                                    <div key={entry.id} className='flex items-center justify-between gap-3 rounded-2xl border border-dashed border-[#d9c39a] bg-[#fbf6ec] px-3 py-2.5'>
+                                    <div key={entry.id} className='flex items-center justify-between gap-3 rounded-2xl border border-dashed border-[#b99a63] bg-[#fbf6ec] px-3 py-2.5'>
                                         <div className='min-w-0'>
                                             <div className='font-bold text-[13.5px] text-[#5b4a30]'>עמוד עיצוב</div>
                                             <div className='text-[11.5px] text-[#a89378]'>עמוד שהוספנו לעיצוב הספר. אפשר להזיז אותו.</div>
@@ -380,7 +356,7 @@ export default function ManagePage() {
                             }
 
                             return (
-                                <div key={entry.id} className='rounded-2xl bg-white border border-[#f0e8d4] shadow-sm overflow-hidden'>
+                                <div key={entry.id} className='rounded-3xl bg-[#fffdf8] shadow-[0_14px_30px_-16px_rgba(35,18,4,0.75)] overflow-hidden'>
                                     <div className='flex gap-3 p-3'>
                                         {entry.imageUrl ? (
                                             <div className='w-[88px] h-[88px] rounded-xl overflow-hidden bg-[#f8f4ec] shrink-0'>
@@ -408,7 +384,7 @@ export default function ManagePage() {
                                                             id={`name-${entry.id}`}
                                                             value={editing.name}
                                                             onChange={e => setEditing(v => ({ ...v, name: e.target.value }))}
-                                                            className='w-full rounded-xl border border-[#ead9b3] px-3 py-2 text-[14px] font-bold text-[#1a1410] outline-none focus:border-[#AA8840]'
+                                                            className='w-full rounded-xl border border-[#ead9b3] px-3 py-2 text-[16px] font-bold text-[#1a1410] outline-none focus:border-[#7a5416]'
                                                         />
                                                     </label>
                                                     <label className='block'>
@@ -418,7 +394,7 @@ export default function ManagePage() {
                                                             value={editing.text}
                                                             onChange={e => setEditing(v => ({ ...v, text: e.target.value }))}
                                                             rows={6}
-                                                            className='w-full rounded-xl border border-[#ead9b3] px-3 py-2 text-[14px] text-[#3d2e1a] leading-relaxed outline-none focus:border-[#AA8840] resize-y'
+                                                            className='w-full rounded-xl border border-[#ead9b3] px-3 py-2 text-[16px] text-[#3d2e1a] leading-relaxed outline-none focus:border-[#7a5416] resize-y'
                                                         />
                                                     </label>
                                                 </div>
@@ -444,7 +420,7 @@ export default function ManagePage() {
                                     <div className='flex flex-wrap items-center gap-1.5 px-3 pb-3'>
                                         {isEditing ? (
                                             <>
-                                                <button onClick={saveEdit} disabled={busy} className='inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-white text-[13px] font-bold disabled:opacity-60' style={{ background: GOLD }}>
+                                                <button onClick={saveEdit} disabled={busy} className='inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-white text-[13px] font-bold disabled:opacity-60' style={{ background: BROWN }}>
                                                     {busy ? <Loader2 size={14} className='animate-spin' /> : <Check size={14} />} שמירה
                                                 </button>
                                                 <button onClick={() => setEditing(null)} disabled={busy} className='inline-flex items-center gap-1 px-3 py-2 rounded-xl text-[13px] font-semibold text-[#7a6a52] border border-[#ead9b3] bg-white'>
@@ -466,14 +442,14 @@ export default function ManagePage() {
                                                 <button
                                                     onClick={() => { setConfirmDelete(null); setEditing({ id: entry.id, name: entry.name, text: entry.text }) }}
                                                     disabled={busy}
-                                                    className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12.5px] font-bold text-[#AA8840] border border-[#AA8840]/25 bg-white'
+                                                    className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12.5px] font-bold text-[#7a5416] border border-[#7a5416]/25 bg-white'
                                                 >
                                                     <Pencil size={13} /> עריכה
                                                 </button>
                                                 <button
                                                     onClick={() => pickPhoto(entry.id)}
                                                     disabled={busy}
-                                                    className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12.5px] font-bold text-[#AA8840] border border-[#AA8840]/25 bg-white disabled:opacity-60'
+                                                    className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12.5px] font-bold text-[#7a5416] border border-[#7a5416]/25 bg-white disabled:opacity-60'
                                                 >
                                                     {busy ? <Loader2 size={13} className='animate-spin' /> : <ImagePlus size={13} />}
                                                     {entry.imageUrl ? 'החלפת תמונה' : 'הוספת תמונה'}
@@ -503,7 +479,6 @@ export default function ManagePage() {
                         })}
                     </div>
                 )}
-            </div>
 
             {/* Status bar — the order save, and short confirmations */}
             <div className='fixed inset-x-0 bottom-0 pointer-events-none' style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
@@ -520,7 +495,7 @@ export default function ManagePage() {
                                     </>
                                 ) : (
                                     <>
-                                        {(orderState === 'saving' || orderState === 'dirty') && <Loader2 size={15} className='animate-spin text-[#AA8840]' />}
+                                        {(orderState === 'saving' || orderState === 'dirty') && <Loader2 size={15} className='animate-spin text-[#7a5416]' />}
                                         {orderState === 'saved' && <Check size={15} className='text-emerald-600' />}
                                         {(orderState === 'saving' || orderState === 'dirty') && 'שומר את הסדר…'}
                                         {orderState === 'saved' && 'הסדר נשמר'}
@@ -529,7 +504,7 @@ export default function ManagePage() {
                                 )}
                             </span>
                             {!toast && orderState === 'failed' && (
-                                <button onClick={saveOrder} className='px-3 py-1.5 rounded-lg text-white text-[12px] font-bold' style={{ background: GOLD }}>
+                                <button onClick={saveOrder} className='px-3 py-1.5 rounded-lg text-white text-[12px] font-bold' style={{ background: BROWN }}>
                                     נסו שוב
                                 </button>
                             )}
@@ -537,6 +512,6 @@ export default function ManagePage() {
                     )}
                 </div>
             </div>
-        </div>
+        </GlassList>
     )
 }

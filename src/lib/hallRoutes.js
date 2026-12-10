@@ -3,7 +3,8 @@
 // testable.
 //
 // Guest screens are deliberately absent: their look is the one the event owner
-// chose, and the house design must never paint over it.
+// chose, and the house design must never paint over it. So are the screens behind
+// the owner's one link (/manage, /arrange), which wear the glass look.
 
 const FULL = { header: true, page: true, band: true }
 const FRAMED = { header: true, page: true, band: false }
@@ -13,11 +14,8 @@ const RULES = [
     [/^\/(set-password|terms|privacy|account-deletion)$/, FULL],
     [/^\/wedding\/[^/]+\/(admin|portal\/classic)$/, FULL],
     [/^\/wedding\/[^/]+\/stats\/[^/]+$/, FULL],
-    [/^\/arrange\/[^/]+$/, FULL],
-    [/^\/manage\/[^/]+\/blessings$/, FULL],
     // They draw their own top bar, or the whole screen.
     [/^\/my$/, FRAMED],
-    [/^\/manage\/[^/]+\/photos$/, FRAMED],
     // They draw themselves; only the site bar above them follows the house.
     [/^\/wedding\/[^/]+\/(viewer|portal)$/, BAR],
 ]

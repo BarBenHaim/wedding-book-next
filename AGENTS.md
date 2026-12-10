@@ -101,7 +101,8 @@ The owner liked the flowing glass style (evening sky, Jerusalem stone wall, the 
 giant letters, frosted controls) and asked for it on the blessing page, the book design
 and the book viewing. This replaces the 27.11 golden look ON THESE SCREENS ONLY: `/start`,
 the "book" guest page and its thank-you, the digital book, `/viewer`, `/portal` and the
-cover studio. Do not "restore" the golden look there. The admin, `/my`, manage, the classic
+cover studio, and since 10.12 everything behind the owner link (/manage, /arrange; the long
+lists use components/GlassList). Do not "restore" the golden look there. The admin, `/my`, the classic
 portal and the phone menu drawer are still golden.
 
 - Shared pieces: `components/GlassStage/` (backdrop, `useGlassStage`, `glass-chrome.css`

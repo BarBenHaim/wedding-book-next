@@ -1,0 +1,93 @@
+.page {
+    position: relative;
+    isolation: isolate;
+    min-height: 100dvh;
+    color: #1c160d;
+}
+
+.behind {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: #3d5784;
+}
+
+.column {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: calc(env(safe-area-inset-top) + 12px) 12px 128px;
+}
+
+.wide {
+    max-width: 1080px;
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 42px;
+}
+
+.head img {
+    height: 22px;
+    margin-inline-start: auto;
+    filter: brightness(0) invert(1) drop-shadow(0 1px 8px rgba(10, 25, 60, 0.45));
+}
+
+.back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 42px;
+    padding: 0 16px;
+    border-radius: 999px;
+    background: rgba(30, 36, 56, 0.45);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+    color: #fff;
+    font-size: 14.5px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.page h1 {
+    margin: 18px 0 0;
+    color: #fff;
+    text-align: center;
+    font-size: 30px;
+    font-weight: 900;
+    line-height: 1.2;
+    text-wrap: balance;
+    text-shadow: 0 2px 14px rgba(40, 20, 5, 0.5);
+}
+
+.sub {
+    margin: 2px 0 0;
+    color: #fff;
+    text-align: center;
+    font-size: 15px;
+    font-weight: 700;
+    text-shadow: 0 1px 10px rgba(40, 20, 5, 0.65);
+}
+
+.sub + *,
+.page h1 + :not(.sub) {
+    margin-top: 18px;
+}
+
+/* the brown glass of the book's home, for words that sit on the picture. Never put anything
+   fixed to the screen inside it: the blur would hold it in. */
+.glass {
+    border-radius: 22px;
+    background: rgba(66, 44, 24, 0.68);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6);
+    backdrop-filter: blur(22px) saturate(1.6);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 18px 34px -20px rgba(0, 0, 0, 0.65);
+    color: #fff;
+}
+
+.page :is(a, button, input, textarea):focus-visible {
+    outline: 3px solid #ffb938;
+    outline-offset: 2px;
+}
