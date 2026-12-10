@@ -1,0 +1,32 @@
+<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="icons.js"></script>
+<style>
+body{background:#fff;color:#0b2a4a}
+.avatar{background:#eaf5ff;color:#1788de}
+.side{position:absolute;top:78px;right:22px;display:flex;flex-direction:column;align-items:center;gap:10px;font:500 13px/1 'IBM Plex Sans Hebrew';color:#5d7a96}.side b{color:#0b2a4a;font-size:15px;margin-inline-end:5px}
+.kick{position:absolute;top:150px;right:22px;font:500 12px/1 'IBM Plex Sans Hebrew';letter-spacing:.22em;color:#1788de;display:flex;align-items:center;gap:9px}
+.kick i{width:8px;height:8px;border-radius:50%;background:#2ea0f0;box-shadow:0 0 0 4px rgba(46,160,240,.2)}
+.name{position:absolute;top:176px;right:22px;left:22px}
+.name h1{font:600 96px/.95 'Noto Serif Hebrew';letter-spacing:-.03em;color:#0b2a4a}
+.name small{display:block;margin-top:14px;font:500 12px/1 'IBM Plex Sans Hebrew';letter-spacing:.24em;color:#7d97b1}
+.quote{position:absolute;top:340px;right:22px;left:46px;font:400 24px/1.45 'Noto Serif Hebrew';color:#31506e}
+.wave{position:absolute;top:470px;left:0;right:0;height:120px}
+.time{position:absolute;top:628px;right:22px;font:200 54px/1 'IBM Plex Sans Hebrew';color:#0b2a4a;font-variant-numeric:tabular-nums}.time span{font-size:20px;color:#7d97b1;margin-inline-start:6px}
+.plus{position:absolute;right:22px;top:770px;display:none}
+.btn-listen{position:absolute;left:22px;top:620px;width:76px;height:76px;border-radius:50%;background:linear-gradient(160deg,#5cbcf8,#1788de);display:grid;place-items:center;box-shadow:0 18px 36px -12px rgba(23,136,222,.7)}
+.btn-listen svg{margin-right:-3px}
+.btn-speak{background:#0b2a4a;color:#fff}.dock-btn{background:#fff;box-shadow:inset 0 0 0 1px #dce9f6}
+.dock{bottom:26px}
+</style>
+<div class="top"><div class="brand"><span id="m"></span>קול</div><div class="avatar" id="u"></div></div>
+<div class="side"><span><b>128</b>מקשיבים</span><span id="h"></span></div>
+<div class="kick"><i></i>ON AIR</div>
+<div class="name"><h1>מאיה</h1><small>טוקיו</small></div>
+<div class="quote">״מחר אני מתפטרת מהעבודה שאמא שלי חלמה שתהיה לי״</div>
+<svg class="wave" viewBox="0 0 390 120" id="w"></svg>
+<div class="time">0:24<span>/ 1:00</span></div>
+<div class="btn-listen" id="p"></div>
+<div class="dock"><div class="dock-btn" id="l"></div><div class="btn-speak"><span id="mc"></span>רוצים לדבר?</div></div>
+<script>
+m.innerHTML=IC.mark('#0b2a4a',24);u.innerHTML=IC.user('#1788de');h.innerHTML=IC.heart('#7d97b1',26);p.innerHTML=IC.play('#fff',30);l.innerHTML=IC.list('#0b2a4a');mc.innerHTML=IC.mic('#fff',22);
+w.innerHTML=bars(66,(i,n)=>{const x=12+i*(366/(n-1)),a=18+Math.abs(Math.sin(i*.55)*Math.cos(i*.17))*78+ (i%5==0?8:0),on=i<40;return `<rect x="${x-2}" y="${60-a/2}" width="4" height="${a}" rx="2" fill="${on?'#2ea0f0':'#cfe6f8'}"/>`});
+</script></html>

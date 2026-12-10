@@ -1,0 +1,30 @@
+<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="icons.js"></script>
+<style>
+body{background:radial-gradient(120% 70% at 50% 38%,#0f5ea8 0%,#0a3a70 45%,#061f3d 100%);color:#fff}
+.brand{color:#fff}.avatar{background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.side{position:absolute;top:78px;right:22px;display:flex;flex-direction:column;align-items:center;gap:10px;font:500 13px/1 'IBM Plex Sans Hebrew';color:#bfe3ff}.side b{color:#fff;font-size:15px;margin-inline-end:5px}
+.orbwrap{position:absolute;left:50%;top:168px;width:290px;height:290px;margin-left:-145px}
+.glow{position:absolute;inset:-50px;border-radius:50%;background:radial-gradient(closest-side,rgba(120,200,255,.45),transparent)}
+.ticks{position:absolute;inset:0}
+.disc{position:absolute;inset:36px;border-radius:50%;background:radial-gradient(120% 120% at 30% 14%,rgba(255,255,255,.26),rgba(255,255,255,.05) 60%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),0 30px 80px -20px rgba(80,180,255,.6);backdrop-filter:blur(8px);display:grid;place-items:center}
+.play{width:104px;height:104px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 20px 50px -10px rgba(0,0,0,.45),0 0 0 14px rgba(255,255,255,.1),0 0 0 30px rgba(255,255,255,.05)}
+.play svg{margin-right:-5px}
+.live{position:absolute;top:130px;left:0;right:0;text-align:center;font:500 11.5px/1 'IBM Plex Sans Hebrew';letter-spacing:.22em;color:#bfe3ff;display:flex;gap:9px;justify-content:center;align-items:center}
+.lamp{width:8px;height:8px;border-radius:50%;background:#7fd1ff;box-shadow:0 0 0 4px rgba(127,209,255,.25),0 0 14px #7fd1ff}
+.who{position:absolute;top:500px;left:0;right:0;text-align:center}
+.who h1{font:600 48px/1 'Noto Serif Hebrew';letter-spacing:-.01em}.who small{display:block;margin-top:10px;font:500 12px/1 'IBM Plex Sans Hebrew';letter-spacing:.24em;color:#9fd2fb}
+.who p{margin:18px 36px 0;font:400 19px/1.5 'Noto Serif Hebrew';color:#dff0ff}
+.plus{position:absolute;right:22px;bottom:118px}
+.btn-speak{background:#fff;color:#0a3a70}.dock-btn{background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+</style>
+<div class="top"><div class="brand"><span id="m"></span>קול</div><div class="avatar" id="u"></div></div>
+<div class="side"><span><b>128</b>מקשיבים</span><span id="h"></span></div>
+<div class="live"><i class="lamp"></i>ON AIR<span style="opacity:.5">·</span>0:24</div>
+<div class="orbwrap"><i class="glow"></i><svg class="ticks" viewBox="0 0 290 290" id="t"></svg><div class="disc"><div class="play" id="p"></div></div></div>
+<div class="who"><h1>מאיה</h1><small>טוקיו</small><p>״מחר אני מתפטרת מהעבודה שאמא שלי חלמה שתהיה לי״</p></div>
+<div class="plus" id="pl"></div>
+<div class="dock"><div class="dock-btn" id="l"></div><div class="btn-speak"><span id="mc"></span>רוצים לדבר?</div></div>
+<script>
+m.innerHTML=IC.mark('#fff',24);u.innerHTML=IC.user('#fff');h.innerHTML=IC.heart('#bfe3ff',26);p.innerHTML=IC.play('#0a5fb0',38);pl.innerHTML=IC.plus('#bfe3ff',30);l.innerHTML=IC.list('#fff');mc.innerHTML=IC.mic('#0a3a70',22);
+t.innerHTML=bars(90,(i,n)=>{const a=i/n*Math.PI*2-Math.PI/2,r1=134,r2=i<54?124:(i%3?131:128),on=i<54;return `<line x1="${145+Math.cos(a)*r1}" y1="${145+Math.sin(a)*r1}" x2="${145+Math.cos(a)*r2}" y2="${145+Math.sin(a)*r2}" stroke="${on?'#8fd4ff':'rgba(255,255,255,.28)'}" stroke-width="${on?2.4:1.6}" stroke-linecap="round"/>`});
+</script></html>

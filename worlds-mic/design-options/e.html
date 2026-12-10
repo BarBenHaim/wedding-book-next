@@ -1,0 +1,29 @@
+<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="icons.js"></script>
+<style>
+body{background:#f4faff;color:#0b2a4a}
+.avatar{background:#fff;color:#1788de;box-shadow:0 0 0 1px #dce9f6}
+.side{position:absolute;top:78px;right:22px;display:flex;flex-direction:column;align-items:center;gap:10px;font:500 13px/1 'IBM Plex Sans Hebrew';color:#5d7a96}.side b{color:#0b2a4a;font-size:15px;margin-inline-end:5px}
+.dial{position:absolute;left:50%;top:126px;width:290px;height:290px;margin-left:-145px;border-radius:50%;background:#fff;box-shadow:0 40px 80px -30px rgba(23,100,170,.4),0 0 0 1px #e1eef9,inset 0 -8px 20px rgba(46,160,240,.06)}
+.dial svg{position:absolute;inset:0}
+.center{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.center .t{font:200 78px/1 'IBM Plex Sans Hebrew';letter-spacing:-.02em;font-variant-numeric:tabular-nums}.center .l{margin-top:8px;font:500 11.5px/1 'IBM Plex Sans Hebrew';letter-spacing:.22em;color:#1788de;display:flex;gap:8px;align-items:center;justify-content:center}
+.lamp{width:7px;height:7px;border-radius:50%;background:#2ea0f0;box-shadow:0 0 0 4px rgba(46,160,240,.2)}
+.who{position:absolute;top:446px;left:0;right:0;text-align:center}
+.who h1{font:600 40px/1 'Noto Serif Hebrew'}.who small{display:block;margin-top:9px;font:500 12px/1 'IBM Plex Sans Hebrew';letter-spacing:.24em;color:#7d97b1}
+.who p{margin:16px 34px 0;font:400 19px/1.5 'Noto Serif Hebrew';color:#31506e}
+.row{position:absolute;left:0;right:0;top:650px;display:flex;justify-content:center;align-items:center;gap:30px}
+.play{width:74px;height:74px;border-radius:50%;background:#0b2a4a;display:grid;place-items:center;box-shadow:0 18px 34px -12px rgba(11,42,74,.6)}.play svg{margin-right:-3px}
+.round{width:46px;height:46px;border-radius:50%;background:#fff;display:grid;place-items:center;box-shadow:0 0 0 1px #dce9f6}
+.dock{bottom:24px}.btn-speak{background:#2ea0f0;color:#fff}.dock-btn{background:#fff;box-shadow:0 0 0 1px #dce9f6}
+</style>
+<div class="top"><div class="brand"><span id="m"></span>קול</div><div class="avatar" id="u"></div></div>
+<div class="side"><span><b>128</b>מקשיבים</span><span id="h"></span></div>
+<div class="dial"><svg viewBox="0 0 318 318" style="transform:none" id="t"></svg><div class="center"><div><div class="t">0:36</div><div class="l"><i class="lamp"></i>ON AIR</div></div></div></div>
+<div class="who"><h1>מאיה</h1><small>טוקיו</small><p>״מחר אני מתפטרת מהעבודה שאמא שלי חלמה שתהיה לי״</p></div>
+<div class="row"><div class="round" id="pl"></div><div class="play" id="p"></div><div class="round" style="visibility:hidden"></div></div>
+<div class="dock" style="display:none"></div>
+<div style="position:absolute;inset:auto 20px 22px 20px;display:flex;gap:12px"><div class="dock-btn" id="l"></div><div class="btn-speak" style="flex:1"><span id="mc"></span>רוצים לדבר?</div></div>
+<script>
+m.innerHTML=IC.mark('#0b2a4a',24);u.innerHTML=IC.user('#1788de');h.innerHTML=IC.heart('#5d7a96',26);p.innerHTML=IC.play('#fff',28);pl.innerHTML=IC.plus('#1788de',24);l.innerHTML=IC.list('#0b2a4a');mc.innerHTML=IC.mic('#fff',22);
+t.innerHTML=bars(60,(i,n)=>{const a=i/n*Math.PI*2-Math.PI/2,big=i%5==0,r1=150,r2=big?132:140,on=i<24;return `<line x1="${159+Math.cos(a)*r1}" y1="${159+Math.sin(a)*r1}" x2="${159+Math.cos(a)*r2}" y2="${159+Math.sin(a)*r2}" stroke="${on?'#2ea0f0':'#cfe3f4'}" stroke-width="${big?3:2}" stroke-linecap="round"/>`});
+</script></html>
