@@ -1,19 +1,19 @@
 'use client'
 
-// The self-serve "open your blessing book" page: two screens.
+// The self-serve "open your blessing book" page.
 //
-//   1. Which event.
-//   2. Names, an optional cover photo and an e-mail. No password on the web: the account gets
+//   0. Which event: the four sample books are the buttons.
+//   1. Name, e-mail and the button, all at the top where the phone's keyboard cannot cover them;
+//      the cover and an optional photo under them. No password on the web: the account gets
 //      one nobody sees (lib/onboarding.throwawayPassword), the person stays signed in here and
 //      comes back through the e-mailed link (/api/auth/enter-link). An address that already has
 //      an account is never signed in on its say-so; it gets that link.
+//   2. The book is open: the owner is asked for its first blessing (StartBless.jsx), may skip.
+//   4. Send it (StartDone.jsx).
 //
-// Inside the mobile app's WebView the password stays, because the native sign-in needs it.
+// Inside the mobile app's WebView the password stays, because the native sign-in needs it, and
+// there is no step 2: the app takes over as soon as the book exists.
 // The book is dressed by the server side (lib/onboarding.buildWeddingDoc), so no design step.
-// After it opens, the first thing offered is writing the first blessing.
-//
-// The look is layers (StartScene.jsx) under glass (start-glass.css): the name typed in the form
-// is the giant word behind the book, and the book on screen opens when the real one does.
 
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -36,36 +36,70 @@ import { collection, getDocs, query, where } from 'firebase/firestore'
 import { PUBLIC_EVENT_TYPES, EVENT_TYPE_META, validateNewEvent, eventDisplayTitle, throwawayPassword, PRINT_PRICE, printRequestLink } from '@/lib/onboarding'
 import { logEvent } from '@/lib/logEvent'
 import { heeboDisplay } from '@/app/fonts'
-import { EVENT_PNG_ICON } from './EventTypeIcons'
 import { bakeCoverPhoto } from '@/lib/coverPhotoBake'
-import { coverName, coverPictures, namedCover } from '@/lib/namedCover'
+import { coverName, namedCover } from '@/lib/namedCover'
 import { DEFAULT_TONE, lookCover, looksFor } from '@/lib/coverLooks'
 import { readPhoto } from '@/lib/coverBake'
 import useCoverLook from './useCoverLook'
-import { allLoaded } from '@/lib/preloadImage'
-import { AUTO_DESIGNS, autoDesignKeyFor } from '@/lib/autoDesign'
-import StartScene, { WIDE_FROM } from './StartScene'
+import BookCoverTemplate from '@/components/BookCoverTemplate/BookCoverTemplate'
+import StartBless from './StartBless'
 import StartDone from './StartDone'
 import CoverPicker from './CoverPicker'
 import './start-glass.css'
 
-// on a phone, how far from the top the field being typed in sits
+// on a phone, the lowest a field being typed in may sit and still clear the keyboard
 const FIELD_AT = 260
+const WIDE_FROM = 900
 
 const AUTO_THEME = { wedding: 'gold', birthday: 'pink', bar_mitzvah: 'blue', bat_mitzvah: 'blue' }
 // Paste a Grow/Meshulam/PayPlus payment-page URL to turn the upsell
 // into self-serve checkout; empty = WhatsApp conversation.
 const PAY_LINK_BASIS = ''
-// What stands behind the book until a name is typed.
-const GHOST_NAME = { wedding: 'שקד & דור', bar_mitzvah: 'נועם', bat_mitzvah: 'תמר', birthday: 'רות' }
-// The books of the first screen, one flowing into the next. Made-up names and people.
-const SHOWCASE = [
-    { eventType: 'bat_mitzvah', look: 'arch', tone: 'blush', name: 'תמר' },
-    { eventType: 'bar_mitzvah', look: 'depth', tone: 'night', name: 'נועם', front: '/covers/samples/depth-front.jpg' },
-    { eventType: 'wedding', look: 'bleed', tone: 'emerald', name: 'שיר ועומר' },
-    { eventType: 'birthday', look: 'gold', tone: 'wine', name: 'רות' },
-]
+// The books of the first screen, which are also its buttons. Made-up names and people.
+const SAMPLES = {
+    wedding: { eventType: 'wedding', look: 'bleed', tone: 'emerald', name: 'שיר ועומר' },
+    bar_mitzvah: { eventType: 'bar_mitzvah', look: 'depth', tone: 'night', name: 'נועם', front: '/covers/samples/depth-front.jpg' },
+    bat_mitzvah: { eventType: 'bat_mitzvah', look: 'arch', tone: 'blush', name: 'תמר' },
+    birthday: { eventType: 'birthday', look: 'gold', tone: 'wine', name: 'רות' },
+}
 const sampleCover = s => lookCover({ ...s, art: `/covers/samples/${s.look}.jpg`, withPhoto: true })
+const ASK = { wedding: 'מי מתחתנים?', bar_mitzvah: 'של מי הבר מצווה?', bat_mitzvah: 'של מי הבת מצווה?', birthday: 'למי יום ההולדת?' }
+// What the cover says until a name is typed.
+const GHOST_NAME = { wedding: 'שקד & דור', bar_mitzvah: 'נועם', bat_mitzvah: 'תמר', birthday: 'רות' }
+
+// The app's own cover, at any size. With onDrag, the photo in it follows the finger.
+function Book({ design, size, label, onDrag }) {
+    const held = useRef(null)
+    const drag = onDrag
+        ? {
+            onPointerDown: e => {
+                held.current = { x: e.clientX, y: e.clientY }
+                e.currentTarget.setPointerCapture?.(e.pointerId)
+            },
+            onPointerMove: e => {
+                if (!held.current) return
+                const side = e.currentTarget.getBoundingClientRect().width || 1
+                onDrag((e.clientX - held.current.x) / side, (e.clientY - held.current.y) / side)
+                held.current = { x: e.clientX, y: e.clientY }
+            },
+            onPointerUp: () => { held.current = null },
+            onPointerCancel: () => { held.current = null },
+        }
+        : {}
+    return (
+        <div className={`wts-book ${size} ${onDrag ? 'can-drag' : ''}`} role='img' aria-label={label} {...drag}>
+            <div><BookCoverTemplate styleSettings={design} scaledWidth={400} scaledHeight={400} /></div>
+        </div>
+    )
+}
+
+// Enter on a name goes to the next field, not to sending the form
+const toNextField = e => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    const fields = [...e.currentTarget.form.querySelectorAll('input:not([type=file])')]
+    fields[fields.indexOf(e.currentTarget) + 1]?.focus()
+}
 
 function prettyDate(iso) {
     if (!iso) return ''
@@ -101,6 +135,8 @@ export default function StartWizard() {
     const [busy, setBusy] = useState(false)
     const [coverBusy, setCoverBusy] = useState(false)
     const [err, setErr] = useState('')
+    const [photoErr, setPhotoErr] = useState('')
+    const [blessed, setBlessed] = useState(false) // the owner's first blessing went in, or is on its way
     const [fieldErrs, setFieldErrs] = useState({})
     const [created, setCreated] = useState(null)
     const [copied, setCopied] = useState('')
@@ -190,7 +226,7 @@ export default function StartWizard() {
     function pickType(t) {
         setData(d => ({ ...d, eventType: t }))
         setFieldErrs({})
-        setTimeout(() => setStep(1), 260)
+        setStep(1)
     }
 
     async function submit(e) {
@@ -327,7 +363,7 @@ export default function StartWizard() {
             try { localStorage.setItem('weddingId', json.weddingId) } catch {}
             setCreated(json)
             trackBookOpened(window, json.weddingId)
-            setStep(4)
+            setStep(inApp ? 4 : 2)
             // Inside the mobile app's WebView (/onboard) — tell the app the
             // account+event exist so it can bounce back to native sign-in
             // with the email prefilled. No-op in a regular browser.
@@ -349,9 +385,9 @@ export default function StartWizard() {
         const f = e.target.files?.[0]
         e.target.value = ''
         if (!f) return
-        if (!/^image\//.test(f.type || '')) { setErr('אפשר להעלות רק קובץ תמונה'); return }
+        if (!/^image\//.test(f.type || '')) { setPhotoErr('אפשר להעלות רק קובץ תמונה'); return }
         setCoverBusy(true)
-        setErr('')
+        setPhotoErr('')
         try {
             const [baked, picture] = await Promise.all([bakeCoverPhoto(f), readPhoto(f)])
             setPhoto(picture)
@@ -359,7 +395,7 @@ export default function StartWizard() {
             // a new photo shows the look that does the most with it
             setData(d => ({ ...d, coverPhoto: baked, coverStyle: 'depth' }))
         } catch {
-            setErr('לא הצלחנו לעבד את התמונה — נסו תמונה אחרת')
+            setPhotoErr('לא הצלחנו לעבד את התמונה, נסו תמונה אחרת')
         } finally {
             setCoverBusy(false)
         }
@@ -378,18 +414,8 @@ export default function StartWizard() {
         } catch {}
     }
 
-    // ── The picture ───────────────────────────────────────────────
-    // On the first screen the book shows covers one after another, until a kind is pointed at.
-    const [peek, setPeek] = useState(null)
-    const [turn, setTurn] = useState(0)
-    useEffect(() => {
-        if (step !== 0 || peek || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-        const t = setInterval(() => setTurn(n => (n + 1) % SHOWCASE.length), 5200)
-        return () => clearInterval(t)
-    }, [step, peek])
-
-    // On a phone the keyboard takes half the screen, so the picture folds up while a field is typed in,
-    // and that field is brought to the same spot above the keyboard.
+    // On a phone the keyboard takes half the screen. The fields sit above it already; a lower one
+    // (password, the blessing's signature) is brought up while it is typed in.
     const [typing, setTyping] = useState(false)
     const pressed = useRef(false)
     useEffect(() => {
@@ -416,7 +442,8 @@ export default function StartWizard() {
             // field behind its keyboard lifts the whole page, and our fold then lifted it a second time.
             flushSync(() => setTyping(true))
             const box = stepRef.current
-            if (box) box.scrollTop += input.getBoundingClientRect().top - FIELD_AT
+            const below = input.getBoundingClientRect().top - FIELD_AT
+            if (box && below > 0) box.scrollTop += below
         },
         onBlur: () => {
             if (!pressed.current) return unfold()
@@ -454,297 +481,223 @@ export default function StartWizard() {
         if (step === 1 && matchMedia('(pointer: fine)').matches) nameRef.current?.focus({ preventScroll: true })
     }, [step])
 
-    const pointed = peek || (step === 0 ? data.eventType : null)
-    const sample = pointed
-        ? { eventType: pointed, style: 'classic', name: GHOST_NAME[pointed] } // what picking it gives
-        : SHOWCASE[turn]
-    const shownType = step === 0 ? sample.eventType : data.eventType
-    // From the second screen on, the book wears the cover the server will write for it.
+    // The book wears the cover the server will write for it.
     const name = coverName(data)
-    const own = step !== 0 && withPhoto && look.painted ? lookCover({ ...look.painted, name, withPhoto: true }) : null
-    const design = step === 0
-        ? (sample.look ? sampleCover(sample) : namedCover(sample))
-        : own || namedCover({ eventType: data.eventType, style: 'classic', name, photoUrl: data.coverPhoto })
-    // fetched ahead, so a turn or a tap on a thumbnail starts at once
-    useEffect(() => {
-        const next = step === 0
-            ? coverPictures(sampleCover(SHOWCASE[(turn + 1) % SHOWCASE.length]))
-            : [`/covers/named/${data.eventType}.webp`]
-        allLoaded(next)
-    }, [step, turn, data.eventType])
-    const names = data.eventType === 'wedding'
-        ? [data.brideName.trim(), data.groomName.trim()].filter(Boolean).join(' & ')
-        : data.celebrantName.trim()
-    const word = step === 0 ? 'ברכות' : names || GHOST_NAME[data.eventType] || 'ברכות'
-    const mode = step === 0 ? 'choose' : step === 4 ? 'open' : 'fill'
-
-    const onGeometry = g => {
-        const el = stepRef.current
-        if (el) el.style.setProperty('--ledge', `${g.ledge}px`)
-    }
-    // a soft light follows the finger or the mouse across the glass
-    const glow = e => {
-        const r = e.currentTarget.getBoundingClientRect()
-        e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`)
-        e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`)
-    }
-
-    const [formGone, setFormGone] = useState(false)
-    useEffect(() => {
-        if (step !== 4) return setFormGone(false)
-        const t = setTimeout(() => setFormGone(true), 420)
-        return () => clearTimeout(t)
-    }, [step])
+    const own = withPhoto && look.painted ? lookCover({ ...look.painted, name: name || GHOST_NAME[data.eventType], withPhoto: true }) : null
+    const design = data.eventType
+        ? own || namedCover({ eventType: data.eventType, style: 'classic', name: name || GHOST_NAME[data.eventType], photoUrl: data.coverPhoto })
+        : null
 
     const askPassword = inApp || account.mode === 'login'
     const doneTitle = created ? eventDisplayTitle({ ...data, eventType: data.eventType }) : ''
-    const typeIndex = Math.max(0, PUBLIC_EVENT_TYPES.indexOf(data.eventType))
+
+    const nameError = key => fieldErrs[key] && <em role='alert'>{fieldErrs[key]}</em>
+    const nameField = (key, placeholder, label, first) => (
+        <label className='wtg-field wts-field'>
+            <input
+                ref={first ? nameRef : undefined}
+                {...fieldFocus}
+                value={data[key]}
+                onChange={e => setData(d => ({ ...d, [key]: e.target.value }))}
+                onKeyDown={toNextField}
+                placeholder={placeholder}
+                aria-label={label}
+                aria-invalid={!!fieldErrs[key]}
+                maxLength={40}
+                enterKeyHint='next'
+            />
+            {nameError(key)}
+        </label>
+    )
 
     return (
-        <div className={`wtg step-${step} ${typing ? 'is-typing' : ''}`} dir='rtl' style={{ '--font': heeboDisplay.style.fontFamily }}>
-            <StartScene
-                mode={mode}
-                typing={typing}
-                word={word}
-                ghost={step === 1 && !names}
-                design={design}
-                coverLabel={`כריכת ספר הברכות: ${EVENT_TYPE_META[shownType]?.label || ''}`}
-                slow={step === 0 && !pointed}
-                turnId={design.coverLook ? `${design.coverLook}|${design.coverTone}` : null}
-                onDrag={step === 1 && own && withPhoto ? look.move : null}
-                pageArt={AUTO_DESIGNS[autoDesignKeyFor(shownType)].backgroundUrl}
-                busy={busy}
-                openName={doneTitle}
-                onGeometry={onGeometry}
-            />
+        <div className={`wtg at-${step} ${typing ? 'is-typing' : ''}`} dir='rtl' style={{ '--font': heeboDisplay.style.fontFamily }}>
+            <picture>
+                <source media='(min-aspect-ratio: 4/5)' srcSet='/start-assets/glass/wide.webp' />
+                <img className='wts-sky' src='/start-assets/glass/tall.webp' alt='' />
+            </picture>
 
-            <div className='wtg-scroll' ref={stepRef}>
-                <header className='wtg-top'>
+            <div className='wts-screen' ref={stepRef}>
+                <header className='wts-top'>
                     <Link href='https://weddingtales.co.il' className='wtg-logo' aria-label='Wedding Tales'>
                         <img src='/brand/logo.svg' alt='Wedding Tales' />
                     </Link>
-                    {step === 1 ? (
-                        <button type='button' className='wtg-pill' onClick={() => { setErr(''); setStep(0) }}>→ חזרה</button>
-                    ) : (
-                        <Link href='/login' className='wtg-pill'>כניסה לחשבון</Link>
-                    )}
+                    {step === 0 && <Link href='/login' className='wtg-pill'>כניסה לחשבון</Link>}
+                    {step === 1 && <button type='button' className='wtg-pill' onClick={() => { setErr(''); setStep(0) }}>→ חזרה</button>}
                 </header>
 
                 {step === 0 && (
-                    <>
-                        <p className='wtg-headline'>
-                            האורחים כותבים.<br />אתם מקבלים ספר.
-                            <small>עמוד ברכות לאורחים, ספר דיגיטלי חי, והכול מוכן בדקה אחת, בחינם.</small>
-                        </p>
-                        <section className='wtg-glass wtg-choose' onPointerMove={glow} aria-labelledby='wtg-ask'>
-                            <p className='wtg-lead'>האורחים כותבים. אתם מקבלים ספר.</p>
-                            <h1 id='wtg-ask'>איזה אירוע חוגגים?</h1>
-                            <div className='wtg-types' onPointerLeave={() => setPeek(null)}>
-                                {PUBLIC_EVENT_TYPES.map(t => (
-                                    <button
-                                        type='button'
-                                        key={t}
-                                        className={`wtg-type ${data.eventType === t ? 'sel' : ''}`}
-                                        onClick={() => pickType(t)}
-                                        onPointerEnter={e => { if (e.pointerType === 'mouse') setPeek(t) }}
-                                        onFocus={() => setPeek(t)}
-                                    >
-                                        {EVENT_PNG_ICON[t]
-                                            ? <img src={EVENT_PNG_ICON[t]} alt='' />
-                                            : <i>{EVENT_TYPE_META[t].emoji}</i>}
-                                        <span>{EVENT_TYPE_META[t].label}</span>
-                                    </button>
-                                ))}
-                            </div>
-                            <ul className='wtg-trust' aria-label='מה מקבלים'>
-                                <li>אירוע ראשון במתנה</li>
-                                <li>בלי כרטיסי אשראי</li>
-                                <li>מוכן תוך דקה</li>
-                            </ul>
-                            <p className='wtg-note'>ספר מודפס בכריכה קשה: {PRINT_PRICE} ₪, רק אם תרצו</p>
-                        </section>
-                    </>
-                )}
-
-                {(step === 1 || (step === 4 && !formGone)) && meta && (
-                    <form className={`wtg-glass wtg-panel ${step === 4 ? 'is-leaving' : ''}`} onSubmit={submit} onPointerMove={glow} noValidate>
-                        <div className='wtg-segment' role='radiogroup' aria-label='סוג האירוע'>
-                            <span className='wtg-drop' style={{ '--i': typeIndex }} aria-hidden='true'><b key={typeIndex} /></span>
+                    <main className='wts-main wts-choose'>
+                        <h1>פותחים ספר ברכות</h1>
+                        <p className='wts-sub'>האורחים כותבים מהטלפון, ואתם מקבלים ספר.</p>
+                        <h2>מה חוגגים?</h2>
+                        <div className='wts-tiles'>
                             {PUBLIC_EVENT_TYPES.map(t => (
-                                <button
-                                    type='button'
-                                    role='radio'
-                                    aria-checked={data.eventType === t}
-                                    key={t}
-                                    onClick={() => { setData(d => ({ ...d, eventType: t })); setFieldErrs({}) }}
-                                >
-                                    {EVENT_TYPE_META[t].label}
+                                <button type='button' key={t} className='wtg-glass wts-tile' onClick={() => pickType(t)}>
+                                    <Book design={sampleCover(SAMPLES[t])} size='small' label={`כריכה לדוגמה: ${EVENT_TYPE_META[t].label}`} />
+                                    <b>{EVENT_TYPE_META[t].label}</b>
                                 </button>
                             ))}
                         </div>
+                        <p className='wts-free'>בחינם · בלי כרטיס אשראי · מוכן בדקה</p>
+                    </main>
+                )}
 
-                        <h1>למי הספר?</h1>
+                {step === 1 && meta && (
+                    <form className='wts-main wts-fill' onSubmit={submit} noValidate>
+                        <div className='wts-col'>
+                            <h1>{ASK[data.eventType]}</h1>
+                            {data.eventType === 'wedding' ? (
+                                <div className='wtg-two'>
+                                    {nameField('brideName', 'שם הכלה', 'שם הכלה', true)}
+                                    {nameField('groomName', 'שם החתן', 'שם החתן')}
+                                </div>
+                            ) : (
+                                nameField('celebrantName', 'כותבים את השם', 'שם', true)
+                            )}
 
-                        {data.eventType === 'wedding' ? (
-                            <div className='wtg-two'>
-                                <label className='wtg-field'>
-                                    <span>שם הכלה</span>
-                                    <input
-                                        ref={nameRef}
-                                        {...fieldFocus}
-                                        value={data.brideName}
-                                        onChange={e => setData(d => ({ ...d, brideName: e.target.value }))}
-                                        placeholder='שקד'
-                                        maxLength={40}
-                                        aria-invalid={!!fieldErrs.brideName}
-                                    />
-                                    {fieldErrs.brideName && <em role='alert'>{fieldErrs.brideName}</em>}
-                                </label>
-                                <label className='wtg-field'>
-                                    <span>שם החתן</span>
-                                    <input
-                                        {...fieldFocus}
-                                        value={data.groomName}
-                                        onChange={e => setData(d => ({ ...d, groomName: e.target.value }))}
-                                        placeholder='דור'
-                                        maxLength={40}
-                                        aria-invalid={!!fieldErrs.groomName}
-                                    />
-                                    {fieldErrs.groomName && <em role='alert'>{fieldErrs.groomName}</em>}
-                                </label>
-                            </div>
-                        ) : (
-                            <label className='wtg-field'>
-                                <span>{data.eventType === 'birthday' ? 'שם בעל/ת השמחה' : 'שם החוגג/ת'}</span>
-                                <input
-                                    ref={nameRef}
-                                    {...fieldFocus}
-                                    value={data.celebrantName}
-                                    onChange={e => setData(d => ({ ...d, celebrantName: e.target.value }))}
-                                    placeholder={data.eventType === 'birthday' ? 'רות' : 'נועם'}
-                                    maxLength={40}
-                                    aria-invalid={!!fieldErrs.celebrantName}
-                                />
-                                {fieldErrs.celebrantName && <em role='alert'>{fieldErrs.celebrantName}</em>}
-                            </label>
-                        )}
-
-                        <CoverPicker
-                            eventType={data.eventType}
-                            style={shownStyle}
-                            tone={tone}
-                            photo={data.coverPhoto}
-                            thumbs={look.thumbs}
-                            busy={coverBusy}
-                            onStyle={s => setData(d => ({ ...d, coverStyle: s }))}
-                            onTone={t => setData(d => ({ ...d, coverTone: t }))}
-                            onFile={onCoverFile}
-                            onRemove={removePhoto}
-                        />
-
-                        {/* signing up signs them in half way through: the form must not change under them */}
-                        {authReady && user && !((busy || step === 4) && account.email) ? (
-                            <div className='wtg-box'>
-                                <p>מחוברים בתור <b dir='ltr'>{user.email}</b></p>
-                                <button type='button' className='wtg-link' onClick={() => signOut(auth).then(() => setUser(null)).catch(() => {})}>
-                                    להשתמש בחשבון אחר
-                                </button>
-                            </div>
-                        ) : (
-                            <>
-                                <label className='wtg-field'>
-                                    <span>אימייל <i>(לשם נשלח את הספר)</i></span>
-                                    <input
-                                        {...fieldFocus}
-                                        type='email'
-                                        dir='ltr'
-                                        value={account.email}
-                                        onChange={e => setAccount(a => ({ ...a, email: e.target.value }))}
-                                        placeholder='name@example.com'
-                                        autoComplete='email'
-                                    />
-                                </label>
-                                {askPassword && (
-                                    <label className='wtg-field'>
-                                        <span>סיסמה</span>
-                                        <div className='wtg-pw'>
-                                            <input
-                                                {...fieldFocus}
-                                                type={account.show ? 'text' : 'password'}
-                                                dir='ltr'
-                                                value={account.password}
-                                                onChange={e => setAccount(a => ({ ...a, password: e.target.value }))}
-                                                placeholder={account.mode === 'signup' ? 'לפחות 6 תווים' : '••••••••'}
-                                                autoComplete={account.mode === 'signup' ? 'new-password' : 'current-password'}
-                                            />
-                                            <button type='button' onClick={() => setAccount(a => ({ ...a, show: !a.show }))}>
-                                                {account.show ? 'הסתרה' : 'הצגה'}
-                                            </button>
-                                        </div>
-                                    </label>
-                                )}
-                            </>
-                        )}
-
-                        {err && <div className='wtg-box is-error' role='alert'>{err}</div>}
-                        {linkSent && (
-                            <div className='wtg-box' role='status'>
-                                <p>כבר יש חשבון עם <b dir='ltr'>{linkSent}</b>. שלחנו לשם קישור כניסה, לוחצים עליו ונכנסים.</p>
-                            </div>
-                        )}
-
-                        {Array.isArray(myEvents) && myEvents.length > 0 && (
-                            <div className='wtg-box wtg-mine'>
-                                <b>האירועים שכבר בחשבון שלכם</b>
-                                {myEvents.map(w => (
-                                    <div className='row' key={w.id}>
-                                        <div>
-                                            <b>{weddingTitle(w)}</b>
-                                            <span>{EVENT_TYPE_META[w.eventType]?.label || 'אירוע'}{w.weddingDate ? ` · ${prettyDate(typeof w.weddingDate === 'string' ? w.weddingDate : '')}` : ''}</span>
-                                        </div>
-                                        {!inApp && <a className='wtg-mini' href={`/wedding/${w.id}/portal`}>כניסה ←</a>}
-                                    </div>
-                                ))}
-                                {inApp ? (
-                                    <button type='button' className='wtg-cta' onClick={notifyApp}>
-                                        ממשיכים באפליקציה, האירועים שם ←
+                            {/* signing up signs them in half way through: the form must not change under them */}
+                            {authReady && user && !(busy && account.email) ? (
+                                <div className='wtg-box'>
+                                    <p>מחוברים בתור <b dir='ltr'>{user.email}</b></p>
+                                    <button type='button' className='wtg-link' onClick={() => signOut(auth).then(() => setUser(null)).catch(() => {})}>
+                                        להשתמש בחשבון אחר
                                     </button>
-                                ) : (
-                                    <Link className='wtg-link' href='/my'>לניהול כל האירועים שלי</Link>
-                                )}
-                            </div>
-                        )}
+                                </div>
+                            ) : (
+                                <>
+                                    <label className='wtg-field wts-field'>
+                                        <input
+                                            {...fieldFocus}
+                                            type='email'
+                                            dir='ltr'
+                                            value={account.email}
+                                            onChange={e => setAccount(a => ({ ...a, email: e.target.value }))}
+                                            placeholder='המייל שלכם'
+                                            aria-label='אימייל'
+                                            autoComplete='email'
+                                            enterKeyHint={askPassword ? 'next' : 'go'}
+                                        />
+                                    </label>
+                                    {askPassword && (
+                                        <label className='wtg-field wts-field'>
+                                            <div className='wtg-pw'>
+                                                <input
+                                                    {...fieldFocus}
+                                                    type={account.show ? 'text' : 'password'}
+                                                    dir='ltr'
+                                                    value={account.password}
+                                                    onChange={e => setAccount(a => ({ ...a, password: e.target.value }))}
+                                                    placeholder={account.mode === 'signup' ? 'סיסמה, לפחות 6 תווים' : 'הסיסמה שלכם'}
+                                                    aria-label='סיסמה'
+                                                    autoComplete={account.mode === 'signup' ? 'new-password' : 'current-password'}
+                                                    enterKeyHint='go'
+                                                />
+                                                <button type='button' onClick={() => setAccount(a => ({ ...a, show: !a.show }))}>
+                                                    {account.show ? 'הסתרה' : 'הצגה'}
+                                                </button>
+                                            </div>
+                                        </label>
+                                    )}
+                                </>
+                            )}
 
-                        <button className='wtg-cta' type='submit' disabled={busy || coverBusy} aria-busy={busy}>
-                            {busy || step === 4 ? 'פותחים את הספר…' : 'פותחים את הספר בחינם'}
-                        </button>
-                        {!(authReady && user) && (
-                            <button
-                                type='button'
-                                className='wtg-link'
-                                onClick={() => { setErr(''); setLinkSent(''); setAccount(a => ({ ...a, mode: a.mode === 'signup' ? 'login' : 'signup' })) }}
-                            >
-                                {account.mode === 'signup' ? 'כבר יש לכם סיסמה? התחברו' : 'פתיחה חדשה, בלי סיסמה'}
+                            {err && <div className='wtg-box is-error' role='alert'>{err}</div>}
+                            {linkSent && (
+                                <div className='wtg-box' role='status'>
+                                    <p>כבר יש חשבון עם <b dir='ltr'>{linkSent}</b>. שלחנו לשם קישור כניסה, לוחצים עליו ונכנסים.</p>
+                                </div>
+                            )}
+
+                            <button className='wtg-cta' type='submit' disabled={busy || coverBusy} aria-busy={busy}>
+                                {busy ? 'פותחים את הספר…' : 'פותחים את הספר בחינם'}
                             </button>
-                        )}
-                        <p className='wtg-note'>חינם · בלי כרטיס אשראי</p>
+
+                            {Array.isArray(myEvents) && myEvents.length > 0 && (
+                                <div className='wtg-box wtg-mine'>
+                                    <b>האירועים שכבר בחשבון שלכם</b>
+                                    {myEvents.map(w => (
+                                        <div className='row' key={w.id}>
+                                            <div>
+                                                <b>{weddingTitle(w)}</b>
+                                                <span>{EVENT_TYPE_META[w.eventType]?.label || 'אירוע'}{w.weddingDate ? ` · ${prettyDate(typeof w.weddingDate === 'string' ? w.weddingDate : '')}` : ''}</span>
+                                            </div>
+                                            {!inApp && <a className='wtg-mini' href={`/wedding/${w.id}/portal`}>כניסה ←</a>}
+                                        </div>
+                                    ))}
+                                    {inApp ? (
+                                        <button type='button' className='wtg-cta' onClick={notifyApp}>
+                                            ממשיכים באפליקציה, האירועים שם ←
+                                        </button>
+                                    ) : (
+                                        <Link className='wtg-link' href='/my'>לניהול כל האירועים שלי</Link>
+                                    )}
+                                </div>
+                            )}
+
+                            <p className='wts-free'>{askPassword ? 'בחינם · בלי כרטיס אשראי' : 'בלי סיסמה ובלי כרטיס אשראי'}</p>
+                            {!(authReady && user) && (
+                                <button
+                                    type='button'
+                                    className='wtg-link'
+                                    onClick={() => { setErr(''); setLinkSent(''); setAccount(a => ({ ...a, mode: a.mode === 'signup' ? 'login' : 'signup' })) }}
+                                >
+                                    {account.mode === 'signup' ? 'כבר יש לכם סיסמה? התחברו' : 'פתיחה חדשה, בלי סיסמה'}
+                                </button>
+                            )}
+                        </div>
+
+                        <div className='wts-col'>
+                            <div className='wts-stage'>
+                                <Book design={design} size='big' label={`הכריכה שלכם: ${name || GHOST_NAME[data.eventType]}`} onDrag={own ? look.move : null} />
+                            </div>
+                            <CoverPicker
+                                eventType={data.eventType}
+                                style={shownStyle}
+                                tone={tone}
+                                photo={data.coverPhoto}
+                                thumbs={look.thumbs}
+                                busy={coverBusy}
+                                onStyle={v => setData(d => ({ ...d, coverStyle: v }))}
+                                onTone={v => setData(d => ({ ...d, coverTone: v }))}
+                                onFile={onCoverFile}
+                                onRemove={removePhoto}
+                            />
+                            {photoErr && <div className='wtg-box is-error' role='alert'>{photoErr}</div>}
+                            <p className='wts-free'>ספר מודפס בכריכה קשה: {PRINT_PRICE} ₪, רק אם תרצו</p>
+                        </div>
                     </form>
                 )}
 
-                {step === 4 && created && formGone && (
-                    <StartDone
+                {step === 2 && created && (
+                    <StartBless
+                        weddingId={created.weddingId}
+                        eventType={data.eventType}
                         title={doneTitle}
-                        links={created.links}
-                        wedding={data.eventType === 'wedding'}
-                        inApp={inApp}
-                        onApp={notifyApp}
-                        onShare={() => logEvent(created.weddingId, 'link_shared')}
-                        onManage={() => router.push(`/wedding/${created.weddingId}/portal`)}
-                        copied={copied === 'guest'}
-                        onCopy={() => copy('guest', created.links?.guest)}
-                        payHref={PAY_LINK_BASIS || printRequestLink(doneTitle)}
-                        onPointerMove={glow}
+                        field={fieldFocus}
+                        onDone={result => { setBlessed(result !== 'skipped'); setTyping(false); setStep(4) }}
                     />
+                )}
+
+                {step === 4 && created && (
+                    <main className='wts-main wts-done'>
+                        <div className='wts-stage'>
+                            <Book design={design} size='big' label={`הספר של ${doneTitle}`} />
+                        </div>
+                        <StartDone
+                            title={doneTitle}
+                            blessed={blessed}
+                            links={created.links}
+                            wedding={data.eventType === 'wedding'}
+                            inApp={inApp}
+                            onApp={notifyApp}
+                            onShare={() => logEvent(created.weddingId, 'link_shared')}
+                            onManage={() => router.push(`/wedding/${created.weddingId}/portal`)}
+                            copied={copied === 'guest'}
+                            onCopy={() => copy('guest', created.links?.guest)}
+                            payHref={PAY_LINK_BASIS || printRequestLink(doneTitle)}
+                        />
+                    </main>
                 )}
             </div>
         </div>

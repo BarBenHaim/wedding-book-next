@@ -23,8 +23,10 @@ export default function StartPage() {
             {/* the sky is asked for before any script runs */}
             <link rel='preload' as='image' href='/start-assets/glass/tall.webp' media='(max-aspect-ratio: 4/5)' />
             <link rel='preload' as='image' href='/start-assets/glass/wide.webp' media='(min-aspect-ratio: 4/5)' />
-            {/* the first book on the first screen */}
-            <link rel='preload' as='image' href='/covers/samples/arch.jpg' />
+            {/* the four books of the first screen */}
+            {['bleed', 'depth', 'arch', 'gold'].map(look => (
+                <link key={look} rel='preload' as='image' href={`/covers/samples/${look}.jpg`} />
+            ))}
             <StartMeasure />
             <StartWizard />
         </>

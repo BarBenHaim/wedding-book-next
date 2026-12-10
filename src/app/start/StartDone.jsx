@@ -14,7 +14,7 @@ const WhatsApp = () => (
     </svg>
 )
 
-export default function StartDone({ title, links = {}, wedding, inApp, onApp, onShare, onManage, copied, onCopy, payHref, onPointerMove }) {
+export default function StartDone({ title, blessed, links = {}, wedding, inApp, onApp, onShare, onManage, copied, onCopy, payHref }) {
     const [sent, setSent] = useState(false)
 
     function share() {
@@ -23,11 +23,13 @@ export default function StartDone({ title, links = {}, wedding, inApp, onApp, on
     }
 
     return (
-        <section className='wtg-glass wtg-panel wtg-done' onPointerMove={onPointerMove}>
+        <section className='wtg-glass wtg-done'>
             <div key={sent ? 'waiting' : 'open'} className='wtg-said' role='status'>
-                <h1>{sent ? 'מחכים לברכה הראשונה' : `הספר של ${title} פתוח`}</h1>
+                <h1>{sent ? (blessed ? 'מחכים לברכה הבאה' : 'מחכים לברכה הראשונה') : `הספר של ${title} פתוח`}</h1>
                 <p className='wtg-sub'>
-                    {sent ? 'כל ברכה שנכתבת נכנסת ישר לספר.' : 'עכשיו שולחים, והברכות מתחילות להגיע.'}
+                    {sent
+                        ? 'כל ברכה שנכתבת נכנסת ישר לספר.'
+                        : blessed ? 'הברכה שלכם בפנים. עכשיו שולחים, ומגיעות עוד.' : 'עכשיו שולחים, והברכות מתחילות להגיע.'}
                 </p>
             </div>
 
@@ -47,7 +49,7 @@ export default function StartDone({ title, links = {}, wedding, inApp, onApp, on
             {!wedding && !sent && <p className='wtg-note'>הפתעה? שולחים לקבוצה בלי מי שמפתיעים.</p>}
 
             <a className='wtg-link' href={links.guest} target='_blank' rel='noopener noreferrer'>
-                {sent ? 'כותבים ברכה גם בעצמכם' : 'קודם כותבים ברכה ראשונה'}
+                {blessed ? 'כותבים עוד ברכה' : sent ? 'כותבים ברכה גם בעצמכם' : 'קודם כותבים ברכה ראשונה'}
             </a>
 
             {inApp && <button type='button' className='wtg-ghost' onClick={onApp}>ממשיכים באפליקציה ←</button>}
