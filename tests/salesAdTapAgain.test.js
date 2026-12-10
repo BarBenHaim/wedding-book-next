@@ -14,6 +14,7 @@ const user = (text, ago) => ({ role: 'user', text, at: Date.now() - ago })
 const bot = (text, ago) => ({ role: 'assistant', text, at: Date.now() - ago })
 const lead = (turns, extra = {}) => ({ isNew: false, stage: 'engaged', turns, ...extra })
 const OPENING = `היי 😊 ככה זה נראה.\nפותחים בחינם, זה לוקח דקה:\n${LINK}`
+const FIRST_WORDS = `היי 😊 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\n${LINK}\nכשתרצו אותו מודפס בכריכה קשה, כתבו לי.`
 
 function send(current, incomingText = TAP) {
     // The pause after a handover runs out (the route says so); until then the bot stays quiet.
@@ -101,6 +102,26 @@ describe('the ad button pressed twice in one sitting', () => {
         expect(card).toBeNull()
         expect(text).not.toContain('690')
         expect(text).toContain(DEMO)
+    })
+})
+
+// The same message handled twice: the lead is no longer new, but nothing is written down yet.
+describe('a tap from a lead with no earlier turns', () => {
+    it('does not become a second picture', () => {
+        const parsed = { messages: [FIRST_WORDS] }
+        expect(firstReplyCard({ parsed, lead: lead([]), incomingText: TAP })).toBeNull()
+    })
+})
+
+// The model also reads the chat, and after a voice note it likes to hand the chat to a person.
+describe('a model draft that asks for a person', () => {
+    it('does not take the information away', () => {
+        const current = lead([user('[הודעה קולית]', 3 * DAYS), bot('מישהו מהצוות יחזור אליכם', 3 * DAYS)])
+        const decision = decideSalesTurn({ lead: current, incomingText: TAP, todayISO: '2026-12-10', pausedForHuman: false })
+        const result = enforceSalesReply({ parsed: { messages: ['מעבירה לצוות'], stage: 'handoff', handoff: true }, decision, lead: current, incomingText: TAP })
+        expect(result.messages).toEqual([FIRST_WORDS])
+        expect(result.handoff).toBe(false)
+        expect(result.stage).toBe('engaged')
     })
 })
 

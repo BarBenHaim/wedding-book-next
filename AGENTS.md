@@ -11,6 +11,13 @@ the ones that touch what you are about to change.
 
 ---
 
+## 10.12 — the ad button pressed again gets the information again
+
+The bot used to answer "it is above". Now (`tapAgainMessage`): twice within an hour of their own
+message, the two links; later, the opening again, as the picture card when they never got one
+(so a returning lead can get a `first_card_*`, which the 8.12 note below did not allow). A lead
+past a handover or about to pay gets the links only. No reply says "למעלה".
+
 ## 8.12 late — the first reply is a picture of the book with the words under it
 
 The owner, on a screenshot of the live first reply: no picture, weak words. `firstReplyCard`

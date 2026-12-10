@@ -956,6 +956,23 @@ describe('conversation-learned decision contract', () => {
         expect(outcome.sendText).toBe('')
     })
 
+    // 10.12.2026: someone who presses the ad button again, long after, gets that picture too.
+    it('sends the same picture to a returning lead who pressed the ad button again', async () => {
+        prepareDecisionPath()
+        mocks.getLead.mockResolvedValue({ ...lead, isNew: false, stage: 'engaged', turns: [{ role: 'user', text: 'היי', at: 1 }, { role: 'assistant', text: 'מזל טוב', at: 1 }] })
+        mocks.enforceSalesReply.mockImplementation(({ parsed }) => ({
+            ...parsed, messages: ['היי 😊 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\nhttps://app.weddingtales.co.il/start\nכשתרצו אותו מודפס בכריכה קשה, כתבו לי.'], stage: 'engaged',
+        }))
+
+        const result = await post(inbound({ text: 'שלום! אפשר לקבל מידע נוסף על זה?' }))
+
+        expect(result.status).toBe(200)
+        expect(result.body).toMatchObject({ shouldSend: true, sendText: '', openingMediaCount: 1, openingMedia1Kind: 'image' })
+        expect(result.body.openingMedia1Url).toMatch(/\/first-reply\/[a-z_]+\.jpg$/)
+        expect(result.body.openingMedia1Caption).toContain('ככה זה נראה')
+        expect(mocks.completeSuccessfulExchange.mock.calls[0][0].exchange.parsed.image).toMatch(/^first_card_/)
+    })
+
     // Live settings add a catalogue picture to a first price or «how» question. Seen with them
     // 8.12: the new first reply must take that place, not stand beside it or lose to it.
     it('goes out instead of the opening picture, not next to it', async () => {

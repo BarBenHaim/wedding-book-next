@@ -781,8 +781,10 @@ const cardWords = type => [
 ].join('\n')
 
 export function firstReplyCard({ parsed, lead, incomingText }) {
-    // A new lead, or a second tap on the ad that is getting the opening again.
-    const opensAgain = isAdCta(incomingText) && parsed?.messages?.[0] === firstFree()
+    // A new lead, or a second tap on the ad that is getting the opening again: earlier turns, and
+    // never a picture they already got (the same message can be handled twice).
+    const opensAgain = isAdCta(incomingText) && lead?.turns?.length > 0 && !gotFirstCard(lead)
+        && parsed?.messages?.[0] === firstFree()
     if (lead?.isNew !== true && !opensAgain) return null
     const type = soldFor({ parsed, lead, incomingText })
     const said = (parsed?.messages || []).join('\n\n')
@@ -1289,7 +1291,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     const unresolvedCheckoutQuestion = decision.intent === 'question_before_checkout'
         && (!(parsed.messages || []).length || hasCheckoutLink((parsed.messages || []).join(' ')))
     if ((parsed.handoff === true || decision.nextBestAction === 'handoff_question' || unresolvedCheckoutQuestion)
-        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'handoff_stands'].includes(decision.nextBestAction)) {
+        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'handoff_stands', 'send_demo'].includes(decision.nextBestAction)) {
         return applyCustomerTiming({ result: {
             ...parsed,
             messages: ['השאלה הזו צריכה בדיקה של הצוות. אני מעבירה אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'],
@@ -1440,7 +1442,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         result.handoffReason = null
         if (decision.nextBestAction === 'first_touch') result.stage = mentionsPrice(incomingText) ? 'offer_sent' : 'engaged'
         // A model that asked for a person must not pause the chat over a question already answered.
-        if (['answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value'].includes(decision.nextBestAction)) result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
+        if (['answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'send_demo'].includes(decision.nextBestAction)) result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
         if (decision.nextBestAction === 'free_print') result.stage = readyToPay({ decision, lead, incomingText }) ? 'ready_to_pay' : lead.stage || 'engaged'
         // No offer goes out with the date any more (3.12.2026), so it is not an "offer_sent" chat.
         if (decision.nextBestAction === 'offer_open') result.stage = ['offer_sent', 'objection', 'commit_later'].includes(lead.stage) ? lead.stage : 'engaged'
