@@ -284,7 +284,7 @@ function InvalidScreen() {
             className='min-h-screen flex items-center justify-center px-6 text-center'
             style={{ background: 'linear-gradient(180deg, var(--wt-veil-soft) 30%, var(--wt-night) 100%), var(--wt-art) center / cover no-repeat, var(--wt-night)' }}
         >
-            <div className='rounded-[24px] px-7 py-8' style={{ background: 'var(--wt-veil)', border: '2px solid #d9b265', backdropFilter: 'blur(6px)' }}>
+            <div className='rounded-[24px] px-7 py-8' style={{ background: 'var(--wt-veil)', border: '1px solid rgba(255, 255, 255, .22)', backdropFilter: 'blur(6px)' }}>
                 <svg viewBox='0 0 24 24' className='w-12 h-12 mx-auto mb-4' fill='none' stroke='#d9b265' strokeWidth={1.4}>
                     <path strokeLinecap='round' strokeLinejoin='round' d='M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z' />
                 </svg>
