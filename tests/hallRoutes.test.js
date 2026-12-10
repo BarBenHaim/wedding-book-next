@@ -6,7 +6,7 @@ describe('which screens wear the house design', () => {
         for (const path of [
             '/set-password', '/terms', '/privacy', '/account-deletion',
             '/wedding/abc/admin', '/wedding/abc/portal/classic/', '/wedding/abc/stats/tok',
-            '/manage/tok', '/arrange/tok',
+            '/manage/tok/blessings', '/arrange/tok',
         ]) expect(hallFor(path), path).toEqual({ header: true, page: true, band: true })
     })
 

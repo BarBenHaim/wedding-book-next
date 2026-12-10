@@ -1,0 +1,209 @@
+.wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    isolation: isolate;
+    overflow-y: auto;
+    background: #3d5784;
+    color: #fff;
+}
+
+.backdrop {
+    z-index: -1;
+}
+
+.top {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: calc(env(safe-area-inset-top) + 18px) 18px 0;
+}
+
+.top img {
+    height: 24px;
+    filter: brightness(0) invert(1) drop-shadow(0 1px 8px rgba(10, 25, 60, 0.45));
+}
+
+.top h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 900;
+    line-height: 1.2;
+    text-align: center;
+    text-wrap: balance;
+    text-shadow: 0 2px 14px rgba(40, 20, 5, 0.45);
+}
+
+.room {
+    flex: 1 1 0;
+    min-height: 186px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.book {
+    flex: none;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 26px 34px -12px rgba(35, 18, 4, 0.65), 0 4px 10px rgba(35, 18, 4, 0.35);
+}
+
+.change {
+    flex: none;
+    min-height: 40px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    color: #1c160d;
+    font: inherit;
+    font-size: 14.5px;
+    font-weight: 800;
+    box-shadow: 0 8px 18px -6px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+}
+
+.panel {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(440px, calc(100% - 20px));
+    margin: 0 auto;
+    margin-bottom: calc(env(safe-area-inset-bottom) + 10px);
+    padding: 16px;
+    border-radius: 28px;
+    background: rgba(66, 44, 24, 0.66);
+    -webkit-backdrop-filter: blur(26px) saturate(1.7);
+    backdrop-filter: blur(26px) saturate(1.7);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 20px 40px -20px rgba(0, 0, 0, 0.6);
+}
+
+.count {
+    margin: 0;
+    text-align: center;
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffe3a8;
+}
+
+.cta,
+.row {
+    display: flex;
+    align-items: center;
+    text-decoration: none;
+}
+
+.cta {
+    justify-content: center;
+    min-height: 56px;
+    border-radius: 999px;
+    background: #fff;
+    color: #1c160d;
+    font-size: 18px;
+    font-weight: 900;
+}
+
+.row {
+    gap: 10px;
+    min-height: 52px;
+    padding: 0 18px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.13);
+    color: #fff;
+    font-size: 16.5px;
+    font-weight: 700;
+}
+
+.row span {
+    font-size: 14.5px;
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.row i {
+    margin-inline-start: auto;
+    font-style: normal;
+    font-size: 22px;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.undo {
+    border: 0;
+    background: none;
+    padding: 4px;
+    color: rgba(255, 255, 255, 0.82);
+    font: inherit;
+    font-size: 13.5px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.problem {
+    margin: 0;
+    text-align: center;
+    font-size: 13.5px;
+    color: #ffd0c4;
+}
+
+.wrap :is(a, button):focus-visible,
+.plain button:focus-visible {
+    outline: 3px solid #ffd98a;
+    outline-offset: 3px;
+}
+
+.plain {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
+    color: #1c160d;
+}
+
+.plain h1 {
+    margin: 0;
+    font-size: 20px;
+}
+
+.plain p {
+    margin: 0;
+    max-width: 32ch;
+    line-height: 1.6;
+    color: #6d5a3a;
+}
+
+.plain button {
+    min-height: 44px;
+    padding: 0 22px;
+    border: 0;
+    border-radius: 12px;
+    background: #2c1e10;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* a short phone: the buttons close up so the cover keeps its size */
+@media (max-height: 720px) {
+    .top { gap: 6px; padding-top: calc(env(safe-area-inset-top) + 10px); }
+    .top img { height: 19px; }
+    .top h1 { font-size: 20px; }
+    .room { gap: 8px; }
+    .change { min-height: 34px; }
+    .panel { gap: 7px; padding: 11px 12px; border-radius: 22px; }
+    .count { font-size: 13.5px; }
+    .cta { min-height: 46px; font-size: 16.5px; }
+    .row { min-height: 42px; font-size: 15px; border-radius: 14px; }
+}

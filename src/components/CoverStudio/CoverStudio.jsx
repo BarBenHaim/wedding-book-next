@@ -233,7 +233,7 @@ export default function CoverStudio({ weddingId, wedding, design, onSave, onUndo
                         <>
                             <p className={css.done} role='status'>הכריכה נשמרה</p>
                             <button type='button' className={css.save} onClick={onClose}>סגירה</button>
-                            <button type='button' className={css.undo} onClick={putBack} disabled={saving}>להחזיר את הכריכה הקודמת</button>
+                            <button type='button' className={css.undo} onClick={putBack} disabled={saving}>{onUndo ? 'להחזיר את הכריכה המקורית' : 'להחזיר את הכריכה הקודמת'}</button>
                         </>
                     ) : photo && (
                         <button type='button' className={css.save} onClick={save} disabled={saving || reading || !name.trim() || !baked.painted}>

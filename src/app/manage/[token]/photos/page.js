@@ -340,7 +340,7 @@ export default function ManagePhotosPage() {
         <div className={`${heebo.className} min-h-screen`} dir='rtl' style={page}>
             <div className='max-w-[1080px] mx-auto px-3 sm:px-6 pt-5 pb-32'>
                 <a
-                    href={`/manage/${encodeURIComponent(token)}`}
+                    href={`/manage/${encodeURIComponent(token)}/blessings`}
                     className='inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#AA8840] py-2 -my-2 mb-2'
                 >
                     <ArrowRight size={15} />

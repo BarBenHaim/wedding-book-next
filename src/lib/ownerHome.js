@@ -15,7 +15,7 @@ export const COVER_NAME_MAX = 40
 // what it takes to write the names on a cover that has none of its own (BookCoverTemplate)
 const NAME_FIELDS = [
     'eventType', 'locale', 'customTitle', 'brideNameHe', 'brideName', 'groomNameHe', 'groomName',
-    'celebrantNameHe', 'celebrantName', 'celebrantName2He', 'celebrantName2',
+    'celebrantNameHe', 'celebrantName', 'celebrantName2He', 'celebrantName2', 'age',
 ]
 
 /** The cover the book screen shows: its own, else the page design. */

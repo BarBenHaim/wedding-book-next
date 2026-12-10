@@ -13,7 +13,8 @@ const RULES = [
     [/^\/(set-password|terms|privacy|account-deletion)$/, FULL],
     [/^\/wedding\/[^/]+\/(admin|portal\/classic)$/, FULL],
     [/^\/wedding\/[^/]+\/stats\/[^/]+$/, FULL],
-    [/^\/(manage|arrange)\/[^/]+$/, FULL],
+    [/^\/arrange\/[^/]+$/, FULL],
+    [/^\/manage\/[^/]+\/blessings$/, FULL],
     // They draw their own top bar, or the whole screen.
     [/^\/my$/, FRAMED],
     [/^\/manage\/[^/]+\/photos$/, FRAMED],
