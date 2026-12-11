@@ -34,7 +34,7 @@ describe('the ad button pressed again after the chat went quiet', () => {
         ]))
         expect(card?.key).toBe('first_card_general')
         expect(text).toContain(LINK)
-        expect(text).toContain('690')
+        expect(text).not.toContain('690')
         expect(text).not.toMatch(ABOVE)
     })
 
@@ -44,7 +44,7 @@ describe('the ad button pressed again after the chat went quiet', () => {
             bot('הספר עולה 990 ₪ כולל משלוח. מתי יום ההולדת?', 4 * DAYS),
         ], { stage: 'offer_sent', eventType: 'birthday' }))
         expect(card?.key).toBe('first_card_birthday')
-        expect(text).toContain('690')
+        expect(text).not.toContain('690')
         expect(text).not.toContain('990')
         expect(text).not.toMatch(ABOVE)
     })

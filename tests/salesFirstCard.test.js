@@ -8,7 +8,7 @@ import { decideSalesTurn, buildDeterministicSalesReply, firstReplyCard } from '.
 
 const LINK = 'https://app.weddingtales.co.il/start'
 const CARDS = 'https://app.weddingtales.co.il/first-reply'
-const words = who => `היי 😊 ככה זה נראה.\n${who} כותבים ברכה ומוסיפים תמונה מהטלפון, והכול נאסף לספר מודפס.\n\nפותחים בחינם, זה לוקח דקה:\n${LINK}\n690 ₪ רק אם מדפיסים, כולל משלוח.`
+const words = who => `היי 😊 ככה זה נראה.\n${who} כותבים ברכה ומוסיפים תמונה מהטלפון, והכול נאסף לספר מודפס.\n\nפותחים בחינם, זה לוקח דקה:\n${LINK}`
 
 const first = (incomingText, extra = {}) => {
     const lead = { isNew: true, turns: [], ...extra }

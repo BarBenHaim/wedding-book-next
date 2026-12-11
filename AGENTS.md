@@ -39,6 +39,11 @@ include private book links). A redesign of `StartWizard.jsx` must keep its two c
 (`tests/startMeasure.test.js` fails otherwise). `/privacy` describes it ("מדידת פרסום באתר"):
 change what is sent and that wording has to change with it.
 
+## 11.12 — no price under the first picture
+
+The owner: the caption of the first-reply picture (`cardWords`) no longer carries the 690 line, in every event
+variant. A price asked first is still answered under the picture, and a repeat tap still gets it.
+
 ## 8.12 late — the first reply is a picture of the book with the words under it
 
 The owner, on a screenshot of the live first reply: no picture, weak words. `firstReplyCard`

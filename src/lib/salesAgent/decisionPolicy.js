@@ -766,6 +766,7 @@ const ASKS_HOW = /איך\s+(?:זה\s+עובד|עובד\s+ה?ספר)|מה\s+מק�
 
 // 8.12.2026, the owner on a screenshot of the first reply ("אין תמונה", then "כן, תכין"): the first
 // reply that hands over the free book is one message, a picture of the book with the words under it.
+// 11.12.2026, the owner: no price in this first message; it is answered when asked.
 // The words below go out only with the picture. Without it the reply stays as written above.
 const FIRST_CARDS = 'https://app.weddingtales.co.il/first-reply'
 const FIRST_CARD_EVENTS = new Set(['birthday', 'bar_mitzvah', 'bat_mitzvah', 'wedding'])
@@ -777,7 +778,6 @@ const cardWords = type => [
     '',
     'פותחים בחינם, זה לוקח דקה:',
     FREE_START.link,
-    `${price('printed')} ₪ רק אם מדפיסים, כולל משלוח.`,
 ].join('\n')
 
 export function firstReplyCard({ parsed, lead, incomingText }) {
