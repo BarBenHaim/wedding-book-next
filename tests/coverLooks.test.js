@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_TONE, LOOKS, TONES, coverBack, frontOf, lookCover, looksFor, plainArt, wearCover } from '@/lib/coverLooks'
+import { DEFAULT_TONE, FIRST_PHOTO_LOOK, LOOKS, TONES, coverBack, frontOf, lookCover, looksFor, plainArt, wearCover } from '@/lib/coverLooks'
 import { coverPictures, lookNamePlace, nameSize, startCover } from '@/lib/namedCover'
 import { PUBLIC_EVENT_TYPES } from '@/lib/onboarding'
 import { ownerWeddingView } from '@/lib/server/ownerViews'
@@ -18,6 +18,13 @@ describe('the cover looks', () => {
     it('offers the photo looks only with a photo', () => {
         expect(looksFor(true)).toEqual(['depth', 'arch', 'bleed', 'gold'])
         expect(looksFor(false)).toEqual(['gold', 'letters'])
+    })
+
+    it('puts a photo that was just added on the full-photo cover, the third choice', () => {
+        expect(FIRST_PHOTO_LOOK).toBe(looksFor(true)[2])
+        expect(LOOKS[FIRST_PHOTO_LOOK].label).toBe('תמונה מלאה')
+        const wizard = fs.readFileSync(path.join(process.cwd(), 'src/app/start/StartWizard.jsx'), 'utf8')
+        expect(wizard).toContain('coverPhoto: baked, coverStyle: FIRST_PHOTO_LOOK')
     })
 
     it('has a colour for every event and a ready picture for every look without a photo', () => {

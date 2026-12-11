@@ -46,6 +46,9 @@ export const LOOKS = Object.freeze({
 export const looksFor = hasPhoto =>
     Object.keys(LOOKS).filter(k => !LOOKS[k].painting && (hasPhoto ? LOOKS[k].photo !== 'no' : LOOKS[k].photo !== 'need'))
 
+/** What the book wears the moment a photo is added while opening it: the photo fills the cover. */
+export const FIRST_PHOTO_LOOK = 'bleed'
+
 /** The ready-made picture of a look that has no photo. */
 export const plainArt = (look, tone) => (LOOKS[look]?.painting ? `/covers/painted/${look}.jpg` : `/covers/looks/${look}-${tone}.jpg`)
 

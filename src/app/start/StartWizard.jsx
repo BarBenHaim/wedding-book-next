@@ -38,7 +38,7 @@ import { logEvent } from '@/lib/logEvent'
 import { heeboDisplay } from '@/app/fonts'
 import { bakeCoverPhoto } from '@/lib/coverPhotoBake'
 import { coverName, namedCover } from '@/lib/namedCover'
-import { DEFAULT_TONE, lookCover, looksFor } from '@/lib/coverLooks'
+import { DEFAULT_TONE, FIRST_PHOTO_LOOK, lookCover, looksFor } from '@/lib/coverLooks'
 import { readPhoto } from '@/lib/coverBake'
 import useCoverLook from './useCoverLook'
 import BookCoverTemplate from '@/components/BookCoverTemplate/BookCoverTemplate'
@@ -393,7 +393,7 @@ export default function StartWizard() {
             setPhoto(picture)
             look.recentre()
             // a new photo shows the look that does the most with it
-            setData(d => ({ ...d, coverPhoto: baked, coverStyle: 'depth' }))
+            setData(d => ({ ...d, coverPhoto: baked, coverStyle: FIRST_PHOTO_LOOK }))
         } catch {
             setPhotoErr('לא הצלחנו לעבד את התמונה, נסו תמונה אחרת')
         } finally {
