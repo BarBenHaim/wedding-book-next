@@ -690,14 +690,6 @@ export function concessionLine(todayISO) {
 }
 
 const price = id => PACKAGES.find(p => p.id === id)?.price || 0
-// The printed book leads: 690 in total, 90 today, 600 only when the book
-// is ready and approved for print. Kept short on purpose: the offer is this
-// line plus an event line plus the close, and all of it has to fit one
-// 260-char bubble, or the close is what gets clipped.
-const DEPOSIT_TERMS = eventType => (startsFree(eventType)
-    ? 'מתחילים בחינם, ומשלמים רק כשהספר מוכן ומאושר להדפסה'
-    : `${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מוכן ומאושר להדפסה`)
-const PRICE_LINE = eventType => `ספר מודפס בכריכה קשה, עד הבית, ${price('printed')} ₪: ${DEPOSIT_TERMS(eventType)}.`
 const soldFor = ({ parsed, lead, incomingText }) => recordedEvent(lead?.eventType, eventTypeOf(incomingText), parsed?.eventType)
 
 // One sentence that puts the book at THEIR event. The generic line
@@ -724,10 +716,8 @@ function closeQuestion(lead, parsed) {
 function presentOfferMessage({ parsed, lead, incomingText }) {
     const type = eventTypeOf(incomingText) || parsed?.eventType || lead?.eventType || 'other'
     const line = EVENT_LINE[type] || EVENT_LINE.other
-    // Prices already given (they asked "כמה עולה" before naming the
-    // event): the event line and the close, not the prices again.
-    const prices = pricesStated(lead) ? '' : `${PRICE_LINE(soldFor({ parsed, lead, incomingText }))} `
-    return `${line} ${prices}${closeQuestion(lead, parsed)}`
+    // 12.12.2026, the owner: no price unless they ask. The offer is the event line and the close.
+    return `${line} ${closeQuestion(lead, parsed)}`
 }
 
 const PRODUCT = 'האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים ספר בכריכה קשה.'
@@ -757,7 +747,6 @@ function firstTouchOffer({ parsed, lead, incomingText }) {
     // first, as a statement (one question per reply): a name and a photo, for a free sample of their own.
     return ['היי, מזל טוב! 🎉 שלחו שם ותמונה של החוגג, ואכין בחינם כריכה לדוגמה. התמונה רק לדוגמה.',
         'האורחים סורקים QR וכותבים ברכה, ואתם מקבלים ספר בכריכה קשה.',
-        `${price('printed')} ₪ כולל משלוח: ${DEPOSIT.amount} ₪ היום, ו-${DEPOSIT.balance} ₪ רק כשהספר מאושר.`,
         `הכי קל לראות: ${demoLinkFor(type)}`].join('\n')
 }
 
@@ -848,7 +837,7 @@ function tapAgainMessage({ parsed, lead, incomingText }) {
     }
     if (!free) return firstTouchOffer({ parsed, lead, incomingText })
     if (!gotFirstCard(lead)) return firstFree()
-    return ['בשמחה 🙂', whoWrites(type), '', start, `${price('printed')} ₪ רק אם מדפיסים, כולל משלוח.`, '', look].join('\n')
+    return ['בשמחה 🙂', whoWrites(type), '', start, '', look].join('\n')
 }
 
 // The next thing not yet asked, in the order a sale goes: event, date, order.

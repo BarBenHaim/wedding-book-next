@@ -845,7 +845,7 @@ describe('the deposit funnel', () => {
                 const offer = enforceSalesReply({ parsed: { messages: ['טיוטה'], stage: 'engaged', handoff: false, celebrantName: longName }, decision, lead, incomingText: 'בר מצווה' }).messages[0]
                 expect(offer.length, `${eventType} offer`).toBeLessThanOrEqual(TURN_LIMITS.maxChars)
                 expect(offer, `${eventType} offer`).toContain('רוצה שאפתח')
-                expect(offer).toContain(`${DEPOSIT.amount} ₪`)
+                expect(offer, `${eventType} offer`).not.toMatch(/₪/)
 
                 const quote = turn('כמה זה עולה?', lead).result.messages[0]
                 expect(quote.length, `${eventType} quote`).toBeLessThanOrEqual(TURN_LIMITS.maxChars)

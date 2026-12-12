@@ -39,6 +39,13 @@ include private book links). A redesign of `StartWizard.jsx` must keep its two c
 (`tests/startMeasure.test.js` fails otherwise). `/privacy` describes it ("מדידת פרסום באתר"):
 change what is sent and that wording has to change with it.
 
+## 12.12 — no price unless asked, anywhere
+
+The owner: never throw a number at a lead. Removed the unasked price from the repeat-tap message, the brit first
+touch, `present_offer`, and the one reminder (`free_book`); `prompt.js` tells the model the same. A lead who asks
+still gets the price, answered for that customer (`tests/salesNoUnaskedPrice.test.js`). Not done: a per-event
+price (bar mitzvah 990 with stands) and the bar mitzvah segment flow, both waiting for the owner's answers.
+
 ## 11.12 — no price under the first picture
 
 The owner: the caption of the first-reply picture (`cardWords`) no longer carries the 690 line, in every event

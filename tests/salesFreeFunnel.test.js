@@ -100,7 +100,7 @@ describe('the one reminder brings them to the free book', () => {
     it('without the link: the free book and when money is paid', () => {
         expect(nudgeMessage(unlinked())).toEqual({
             variant: 'free_book',
-            text: `היי 🙂 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\n${LINK}\nמשלמים 690 ₪ רק כשמדפיסים אותו בכריכה קשה, כולל משלוח.`,
+            text: `היי 🙂 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:\n${LINK}`,
         })
     })
 

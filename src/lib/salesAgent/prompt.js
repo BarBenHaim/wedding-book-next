@@ -51,7 +51,8 @@ function renderPackages(eventType) {
 // which the start page does not have, keeps the hand-made sample cover of 4.12.2026.
 function offerSection(eventType) {
     const printed = PACKAGES.find(p => p.id === 'printed') || {}
-    const common = `- אם שאלו על המחיר: אומרים את המחיר ואיך משלמים, ואין להוריד מחיר נוסף או להמציא מבצע.
+    const common = `- 12.12.2026, הבעלים: לא אומרים מחיר מיוזמתך, גם לא בהודעה הראשונה ולא בהודעת מעקב. מחיר נאמר רק כששואלים עליו, ואז עונים לפי הלקוח הזה (האירוע שלו, מה שהוא שאל) ולא זורקים מספר לבד.
+- אם שאלו על המחיר: אומרים את המחיר ואיך משלמים, ואין להוריד מחיר נוסף או להמציא מבצע.
 - מקדימים את ההצעה במחיר הקודם רק אם שאלו על הנחה: "עד עכשיו הספר עלה ${ils(printed.wasPrice || 0)}".`
     if (!startsFree(eventType)) {
         return `## ההצעה והצעד הבא (4.12.2026, החלטת הבעלים)

@@ -2,7 +2,7 @@
 // after our answer hears from us once, inside WhatsApp's 24 hours. Pure rules;
 // the sending is in leadNudge.js. The older follow-up ladder stays off.
 
-import { DEMO, FREE_START, PACKAGES, startsFree } from './catalog'
+import { DEMO, FREE_START, startsFree } from './catalog'
 import { detectSalesIntent, freeLinkSent, pricesStated } from './decisionPolicy'
 import { isTestPhone } from './leadsCore'
 
@@ -66,7 +66,6 @@ export function nudgeTexts(lead) {
         free_book: [
             'היי 🙂 אפשר לפתוח ספר ברכות בחינם ולהתחיל לאסוף ברכות כבר עכשיו, זה לוקח דקה:',
             FREE_START.link,
-            `משלמים ${PACKAGES.find(item => item.id === 'printed').price} ₪ רק כשמדפיסים אותו בכריכה קשה, כולל משלוח.`,
         ].join('\n'),
         // 3.12.2026, in the owner's words: a light check-in that brings them back.
         priced: [

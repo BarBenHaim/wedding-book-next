@@ -55,7 +55,7 @@ describe('a birthday book comes without stands', () => {
 
     it('makes the offer without them', () => {
         const offer = reply('יום הולדת', { ...BIRTHDAY, celebrantName: 'רות' }, 'טיוטה', 'present_offer')
-        expect(offer).toContain('690 ₪')
+        expect(offer).not.toMatch(/₪|690/)
         expect(offer).toContain('רוצה שאפתח')
         expect(offer).not.toContain('מעמד')
     })

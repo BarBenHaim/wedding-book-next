@@ -68,7 +68,7 @@ describe('the ad button pressed again after the chat went quiet', () => {
         expect(card).toBeNull()
         expect(text).toContain(LINK)
         expect(text).toContain(DEMO)
-        expect(text).toContain('690')
+        expect(text).not.toContain('690')
         expect(text).not.toMatch(ABOVE)
     })
 
