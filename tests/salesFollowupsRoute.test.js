@@ -58,7 +58,9 @@ vi.mock('@/lib/salesAgent/followupPolicy', async importOriginal => ({
     MAX_PER_RUN: 25,
     isFinalAttempt: mocks.isFinalAttempt,
 }))
-vi.mock('@/lib/salesAgent/catalog', () => ({
+// The rest of the catalog is real: the policy the route imports reads it when it loads.
+vi.mock('@/lib/salesAgent/catalog', async importOriginal => ({
+    ...(await importOriginal()),
     MEDIA: {},
     DEMO: { writeBlessing: 'https://demo.example/photo' },
     DEPOSIT: { amount: 190, balance: 800, refund: 'החזר מלא עד אישור ההדפסה' },

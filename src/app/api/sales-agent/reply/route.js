@@ -53,6 +53,7 @@ import { costOfClaudeUsage } from '@/lib/salesAgent/pricing'
 import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/lib/salesAgent/inbound'
 import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
+import { isMitzvahLead, offerForNewLead } from '@/lib/salesAgent/mitzvah'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
 import { eventTypeOf } from '@/lib/salesAgent/eventType'
@@ -761,6 +762,11 @@ export async function POST(req) {
         messageType = 'text'
     }
 
+    // Which track a new lead is sold on, decided from their first message and kept (12.12.2026,
+    // the owner: bar and bat mitzvah are 990 with the stands, with no free book).
+    const newOffer = offerForNewLead({ lead, text })
+    if (newOffer) lead = { ...lead, offer: newOffer }
+
     // A picture that answers the free-sample offer: queued for drawing, and
     // the chat stays with the bot. If it cannot be queued, it falls through to
     // the usual attachment handling and goes to Lord.
@@ -915,7 +921,8 @@ export async function POST(req) {
         const variableVersions = settings.mode === 'full_sales' && messageType === 'text'
             ? {}
             : await loadOpeningVariableVersions(settings.openingExperiment)
-        openingRuntime = await prepareOpeningRuntime({
+        // The mitzvah track has one opening of its own; the experiment scripts speak of the other.
+        openingRuntime = isMitzvahLead(lead, text) ? { eligible: false } : await prepareOpeningRuntime({
             lead,
             experiment: settings.openingExperiment,
             leadKey: phone,
@@ -1515,7 +1522,8 @@ export async function POST(req) {
     // Appended as a second message rather than replacing the first: the
     // model's sentence is usually fine, it was just missing the one
     // thing that was asked for.
-    if (priceDodged(text, parsed.messages)) {
+    // The mitzvah track has its own price, which the policy writes.
+    if (!isMitzvahLead(lead, text) && priceDodged(text, parsed.messages)) {
         console.warn('[sales-agent] price dodged, repairing')
         const forEvent = recordedEvent(lead.eventType, eventTypeOf(text), parsed.eventType)
         parsed.messages = [...parsed.messages, priceFallbackMessage(forEvent)].slice(0, 3)
@@ -1547,6 +1555,7 @@ export async function POST(req) {
     // known-fact repetition, truthful links, clean losses, and the exact
     // next action selected before the model call.
     parsed = enforceSalesReply({ parsed, decision: turnDecision, lead, incomingText: text })
+    if (newOffer) parsed.offer = newOffer
 
     // The evidence bundle is also customer-facing copy. A safe answer
     // above must not be followed by a fresh pitch after a no, a request to
@@ -1560,11 +1569,20 @@ export async function POST(req) {
     const card = parsed.handoff || parsed.noReply === true
         ? null
         : firstReplyCard({ parsed, lead, incomingText: heard || text })
+    // On the mitzvah track the sign sample is offered with the first reply, under the same picture:
+    // a second bubble would be lost beside a caption, and most leads never write again.
+    let sampleKind = null
+    if (card && isMitzvahLead(lead, text)) {
+        const turn = { phone, mode: settings.mode, lead, incomingText: text, reply: parsed, decision: turnDecision, openingBundle: true }
+        sampleKind = shouldOfferSample({ ...turn, settings: { enabled: true } })
+        if (sampleKind) sampleKind = shouldOfferSample({ ...turn, settings: await readDesignSettings() })
+        if (sampleKind) card.text = `${card.text}\n\n${offerText(sampleKind)}`
+    }
     if (card) {
         parsed.messages = [card.text]
         parsed.image = card.key
     }
-    const openingPlan = allowOpeningEvidence && !card
+    const openingPlan = allowOpeningEvidence && !card && !isMitzvahLead(lead, text)
         ? buildOpeningPlan({
             lead: { ...lead, eventType: parsed.eventType || lead.eventType, eventDate: parsed.eventDate || lead.eventDate },
             decision: turnDecision, settings, library, stats, eventId,
@@ -1619,9 +1637,11 @@ export async function POST(req) {
     // The free sign sample: fixed words, once per lead, only on a turn where
     // they do not get in the way. The switch is read only when it could matter.
     const sampleTurn = { phone, mode: settings.mode, lead, incomingText: text, reply: parsed, decision: turnDecision, openingBundle: openingPlan.eligible || !!card }
-    let sampleKind = shouldOfferSample({ ...sampleTurn, settings: { enabled: true } })
-    if (sampleKind) sampleKind = shouldOfferSample({ ...sampleTurn, settings: await readDesignSettings() })
-    if (sampleKind) parsed.messages = [...parsed.messages, offerText(sampleKind)]
+    if (!sampleKind) {
+        sampleKind = shouldOfferSample({ ...sampleTurn, settings: { enabled: true } })
+        if (sampleKind) sampleKind = shouldOfferSample({ ...sampleTurn, settings: await readDesignSettings() })
+        if (sampleKind) parsed.messages = [...parsed.messages, offerText(sampleKind)]
+    }
 
     // Empty with a card, or Make's text module would send the words a second time.
     const directAnswer = card ? '' : parsed.messages.join('\n\n')

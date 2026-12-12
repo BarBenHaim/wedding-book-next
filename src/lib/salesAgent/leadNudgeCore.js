@@ -4,6 +4,7 @@
 
 import { DEMO, FREE_START, startsFree } from './catalog'
 import { detectSalesIntent, freeLinkSent, pricesStated } from './decisionPolicy'
+import { isMitzvahLead } from './mitzvahTrack'
 import { isTestPhone } from './leadsCore'
 
 const HOUR_MS = 3600 * 1000
@@ -85,7 +86,7 @@ export function nudgeTexts(lead) {
 // opened one) the check-in alone for whoever heard the price, and with the sample for the rest.
 export function nudgeMessage(lead) {
     const opened = (lead?.turns || []).some(turn => turn?.role === 'user' && OPENED.test(String(turn.text || '')))
-    const variant = startsFree(lead?.eventType) && !opened
+    const variant = startsFree(lead?.eventType) && !isMitzvahLead(lead) && !opened
         ? (freeLinkSent(lead) ? 'did_you_open' : 'free_book')
         : (pricesStated(lead) ? 'priced' : 'open')
     return { variant, text: nudgeTexts(lead)[variant] }

@@ -1,0 +1,200 @@
+// 12.12.2026, the owner: a new bar or bat mitzvah lead is on a track of its own. 990 ₪ with 12
+// table stands included, no free book, and an order goes to the owner. Nobody else changes.
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {}, adminStorage: {} }))
+
+import { decideSalesTurn, buildDeterministicSalesReply, enforceSalesReply, firstReplyCard } from '../src/lib/salesAgent/decisionPolicy'
+import { MITZVAH_OFFER, offerForNewLead, isMitzvahLead } from '../src/lib/salesAgent/mitzvah'
+import { nudgeMessage } from '../src/lib/salesAgent/leadNudgeCore'
+import { planFollowUp } from '../src/lib/salesAgent/followupStrategy'
+import { buildSystemPrompt } from '../src/lib/salesAgent/prompt'
+import { shouldOfferSample } from '../src/lib/salesAgent/designSamplesCore'
+import { buildExchangePatch } from '../src/lib/salesAgent/leads'
+
+const PREFILL = 'מעניין אותי ספר ברכות לבר מצווה'
+const DEMO_LINK = 'https://app.weddingtales.co.il/demo'
+// What a lead on this track must never read.
+const NOT_THEIRS = /690|weddingtales\.co\.il\/start|מקדמה|במתנה|תוספת\s+300|בתוספת\s+300|300\s*₪|checkout|weddingtales\.co\.il\/?(?![\w./-])/
+
+const newLead = extra => ({ isNew: true, turns: [], offer: MITZVAH_OFFER, ...extra })
+const OPENING = [
+    'היי, מזל טוב! 🎉 האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים ספר בכריכה קשה.',
+    `הכי קל לראות: ${DEMO_LINK}`,
+    'מתי האירוע?',
+].join('\n')
+const talking = extra => ({
+    offer: MITZVAH_OFFER, eventType: 'bar_mitzvah', stage: 'engaged',
+    turns: [{ role: 'user', text: PREFILL }, { role: 'assistant', text: OPENING }], ...extra,
+})
+const turn = (incomingText, lead = talking()) => {
+    const decision = decideSalesTurn({ lead, incomingText, todayISO: '2026-12-12' })
+    const reply = buildDeterministicSalesReply({ decision, lead, incomingText })
+    return { decision, reply, text: reply.messages.join('\n\n'), lead }
+}
+
+describe('who is on the bar/bat mitzvah track', () => {
+    const first = (text, extra) => offerForNewLead({ lead: { isNew: true, turns: [], ...extra }, text })
+
+    it.each([PREFILL, 'ספר ברכות לבת מצווה', 'כמה עולה ספר לבר-מצוה?'])('a first message «%s» is', text => {
+        expect(first(text)).toBe(MITZVAH_OFFER)
+    })
+
+    it.each(['היי', 'ספר ברכות ליום הולדת', 'ספר לחתונה', 'שבת מצווה', 'אפשר לקבל מידע נוסף?'])('«%s» is not', text => {
+        expect(first(text)).toBeNull()
+    })
+
+    it('not someone who already wrote to us, whatever they say now', () => {
+        expect(offerForNewLead({ lead: { isNew: false, turns: [] }, text: PREFILL })).toBeNull()
+        expect(first(PREFILL, { hasPriorConversation: true })).toBeNull()
+    })
+
+    it('the mark is kept on the lead', () => {
+        const save = parsed => buildExchangePatch({ phone: '972500000000', incomingText: 'x', parsed: { messages: ['y'], stage: 'engaged', ...parsed }, isNew: true }).patch
+        expect(save({ offer: MITZVAH_OFFER }).offer).toBe(MITZVAH_OFFER)
+        expect(save({})).not.toHaveProperty('offer')
+    })
+
+    it('a birthday asked about later is sold as a birthday', () => {
+        expect(isMitzvahLead(talking(), 'יש לכם גם ספר ליום הולדת?')).toBe(false)
+        expect(isMitzvahLead(talking(), 'כמה עולה?')).toBe(true)
+    })
+})
+
+describe('the first reply', () => {
+    it("is the owner's words, under the picture of a bar mitzvah book, with no price and no free book", () => {
+        const { reply, lead } = turn(PREFILL, newLead())
+        const card = firstReplyCard({ parsed: reply, lead, incomingText: PREFILL })
+        expect(card).toEqual({ key: 'first_card_bar_mitzvah', url: 'https://app.weddingtales.co.il/first-reply/bar_mitzvah.jpg', text: OPENING })
+        expect(card.text).not.toMatch(/₪|990|\/start|בחינם/)
+    })
+
+    it('a bat mitzvah gets the bat mitzvah picture', () => {
+        const text = 'ספר ברכות לבת מצווה'
+        const { reply, lead } = turn(text, newLead())
+        expect(firstReplyCard({ parsed: reply, lead, incomingText: text })?.key).toBe('first_card_bat_mitzvah')
+    })
+
+    it('a price asked first is answered: 990 with the stands', () => {
+        const { text } = turn('כמה עולה ספר לבר מצווה?', newLead())
+        expect(text).toContain('990 ₪')
+        expect(text).toContain('12 מעמדים שולחניים')
+        expect(text).toContain(DEMO_LINK)
+        expect(text).not.toMatch(NOT_THEIRS)
+    })
+
+    it('offers the sign sample with it when samples are on', () => {
+        const { decision, reply, lead } = turn(PREFILL, newLead())
+        const sample = { settings: { enabled: true }, mode: 'full_sales', lead, incomingText: PREFILL, reply, decision, openingBundle: true }
+        expect(shouldOfferSample(sample)).toBe('bar')
+        expect(shouldOfferSample({ ...sample, settings: { enabled: false } })).toBeNull()
+        // Everyone else still gets no offer on a first reply.
+        expect(shouldOfferSample({ ...sample, lead: { isNew: true, turns: [] } })).toBeNull()
+    })
+})
+
+describe('later in the chat', () => {
+    it('the price is 990, stands and delivery included', () => {
+        const { text } = turn('כמה עולה?')
+        expect(text).toContain('990 ₪')
+        expect(text).toContain('12 מעמדים שולחניים')
+        expect(text).toContain('משלוח')
+        expect(text).not.toMatch(NOT_THEIRS)
+    })
+
+    it.each(['המעמדים כלולים?', 'תוסיפו מעמדים'])('«%s»: the stands are in, and the chat goes on', incomingText => {
+        const { text, reply } = turn(incomingText)
+        expect(text).toContain('כלולים')
+        expect(reply.handoff).toBe(false)
+        expect(text).not.toMatch(NOT_THEIRS)
+    })
+
+    it('what the stands cost, after we said they are in, is answered and not handed over', () => {
+        const lead = talking()
+        lead.turns.push({ role: 'user', text: 'כמה עולה?' }, { role: 'assistant', text: turn('כמה עולה?').text })
+        const { text, reply } = turn('כמה עולים המעמדים?', lead)
+        expect(text).toContain('990 ₪')
+        expect(text).toContain('כלולים')
+        expect(reply.handoff).toBe(false)
+    })
+
+    it('when the stands arrive is for a person', () => {
+        expect(turn('מתי מגיעים המעמדים?').reply.handoff).toBe(true)
+    })
+
+    it.each(['אני רוצה להזמין', 'איך משלמים?', 'שלחו לי קישור', 'איך מתחילים?', 'אני רוצה להדפיס את הספר'])('«%s» goes to the owner, with no link and no terms', incomingText => {
+        const { text, reply } = turn(incomingText)
+        expect(reply.handoff).toBe(true)
+        expect(reply.stage).toBe('handoff')
+        expect(reply.handoffReason).toContain('990')
+        expect(text).not.toMatch(/https?:|₪/)
+    })
+
+    it('a model that wants a person does not erase the order handoff', () => {
+        const lead = talking()
+        const decision = decideSalesTurn({ lead, incomingText: 'אני רוצה להזמין' })
+        const reply = enforceSalesReply({ parsed: { messages: ['x'], handoff: true }, decision, lead, incomingText: 'אני רוצה להזמין' })
+        expect(reply.handoffReason).toContain('990')
+    })
+
+    it('«too expensive» gets what is included, with no deposit and no gift', () => {
+        const { text } = turn('זה יקר לי')
+        expect(text).toContain('12 מעמדים שולחניים')
+        expect(text).not.toMatch(NOT_THEIRS)
+    })
+
+    it('the ad button again gets the information again', () => {
+        const { text } = turn(PREFILL)
+        expect(text).toContain(DEMO_LINK)
+        expect(text).not.toMatch(NOT_THEIRS)
+    })
+
+    const EVERYTHING = [
+        'היי', 'אשמח לפרטים', 'איך זה עובד?', 'יש דוגמה?', 'כן', 'תודה', 'יקר לי', 'אחשוב על זה', 'יש עוד הרבה זמן', 'כמה ברכות אפשר?',
+        'מה הגודל של הספר?', 'באוגוסט', 'תתקשרו אליי', 'לא רלוונטי', 'כמה עולה עם משלוח?', 'בר מצווה', 'כבר פתחתי ספר', 'אני אשלם',
+        'כמה תמונות בכל ברכה?', 'אפשר לקבל מידע נוסף?', 'שני ספרים כמה זה?',
+    ]
+    it.each(EVERYTHING)('«%s» never reads the other track, on any road', incomingText => {
+        expect(turn(incomingText).text).not.toMatch(NOT_THEIRS)
+    })
+
+    it.each([
+        'הספר עולה 690 ₪.',
+        'פותחים בחינם כאן: https://app.weddingtales.co.il/start',
+        'משלמים מקדמה של 90 ₪ היום.',
+        'המעמדים בתוספת 300 ₪.',
+    ])('a model draft «%s» is thrown away', draft => {
+        const lead = talking()
+        const incomingText = 'מה מקבלים?'
+        const decision = decideSalesTurn({ lead, incomingText })
+        const reply = enforceSalesReply({ parsed: { messages: [draft], stage: 'engaged' }, decision, lead, incomingText })
+        expect(reply.messages.join('\n')).not.toMatch(NOT_THEIRS)
+    })
+
+    it('a model draft saying the stands are included is kept', () => {
+        const lead = talking()
+        const incomingText = 'מה מקבלים?'
+        const decision = decideSalesTurn({ lead, incomingText })
+        const draft = 'ספר בכריכה קשה, ואיתו 12 מעמדים שולחניים שכלולים במחיר.'
+        expect(enforceSalesReply({ parsed: { messages: [draft] }, decision, lead, incomingText }).messages[0]).toBe(draft)
+    })
+})
+
+describe('what else writes to a lead on this track', () => {
+    it('the reminder does not hand out the free book', () => {
+        expect(nudgeMessage(talking()).text).not.toMatch(NOT_THEIRS)
+        expect(nudgeMessage(talking()).variant).not.toBe('free_book')
+    })
+
+    it.each([1, 2, 3, 4])('follow-up %i names no price, no gift and no free book', attempt => {
+        const plan = planFollowUp(talking({ eventDate: '2027-02-01' }), { attempt, todayISO: '2026-12-12' })
+        expect(plan.templateText).not.toMatch(/₪|שח|בחינם|מקדמה|במתנה|690|990/)
+    })
+
+    it('the model is told this offer and no other', () => {
+        const system = buildSystemPrompt(talking(), '2026-12-12', { incomingText: 'כמה עולה?', turnDecision: decideSalesTurn({ lead: talking(), incomingText: 'כמה עולה?' }) })
+        expect(system).toContain('990')
+        expect(system).toContain('12 מעמדים שולחניים')
+        expect(system).not.toMatch(/690|weddingtales\.co\.il\/start|מקדמה של|checkout|עמוד המכירה: /)
+    })
+})

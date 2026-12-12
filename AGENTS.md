@@ -11,6 +11,23 @@ the ones that touch what you are about to change.
 
 ---
 
+## 12.12 — bar and bat mitzvah leads are on a track of their own
+
+The owner: 990 ₪ for bar **and bat** mitzvah, table stands included, hard cover and delivery; every
+new lead who writes about one (not only the ad); an order goes to the owner. Birthday, wedding and
+brit are unchanged (checked: 768 replies, nudges, follow-ups and prompts identical before and after).
+
+- Membership is `lead.offer = 'mitzvah_990'`, set once by the route when a NEW lead's first message
+  names bar/bat mitzvah (`salesAgent/mitzvahTrack.js`). Never from `eventType`: older bar mitzvah
+  leads were told 690 and stay there. A lead who first writes «היי» got /start and stays free too.
+- Words and price: `salesAgent/mitzvah.js`. No free book, no /start, no deposit, no concession. No
+  price unless asked. An order, a payment question or «איך מתחילים» hands over (no terms were set).
+- First reply: one picture card, the owner's opening and under it the sign-sample offer. No opening
+  experiment, no opening media. The model has its own offer block in the prompt and a draft that
+  mentions 690, /start, a deposit or a paid stand is replaced (`NOT_THIS_TRACK`).
+- `/start` itself still sells a bar mitzvah book at 690. The bot does not send the link to this
+  track; the site was not changed.
+
 ## 10.12 evening — /start redesigned, and it asks for the first blessing
 
 Two screens (the four sample books are the event buttons; then name, e-mail and the button above

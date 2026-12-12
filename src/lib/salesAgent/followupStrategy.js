@@ -1,4 +1,5 @@
 import { CONCESSION, DEPOSIT, proofLine, startsFree } from './catalog'
+import { isMitzvahLead } from './mitzvahTrack'
 import { preEventTouchDate, daysUntil } from './followupPolicy'
 const LANDING_URL = 'https://weddingtales.co.il'
 // The first nudge used to point at the website, then briefly at the
@@ -146,6 +147,15 @@ export function planFollowUp(lead = {}, {
             objective: 'לחזור רק במועד שהלקוח בחר, להזכיר את ההקשר ולשאול אם מתאים להמשיך. בלי מבצע, דחיפות או קישור תשלום.',
             cta: 'reply',
             templateText: `${name}, כתבת שתרצו לחזור לספר בהמשך. האם עכשיו זמן מתאים להמשיך?`,
+        })
+    }
+    // The bar/bat mitzvah track: a check-in alone, with no price, gift or free book.
+    if (isMitzvahLead(lead)) {
+        return plan({ name,
+            id: 'one_question',
+            objective: 'לבדוק אם אפשר לעזור. בלי מחיר, בלי מבצע ובלי ספר בחינם.',
+            cta: 'reply',
+            templateText: `${name}, רציתי לבדוק אם אפשר לעזור במשהו נוסף בקשר לספר.`,
         })
     }
 

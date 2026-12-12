@@ -53,8 +53,13 @@ const NO_OFFER_INTENTS = new Set(['price', 'objection'])
 export function shouldOfferSample({ settings, phone, mode, lead = {}, incomingText = '', reply = {}, decision = {}, openingBundle = false }) {
     const allowed = settings?.enabled === true || (settings?.testPhones || []).includes(phone)
     // With pictures and a closing line after the answer, the offer would be buried.
-    if (!allowed || mode !== 'full_sales' || lead.designSample || openingBundle) return null
+    if (!allowed || mode !== 'full_sales' || lead.designSample) return null
     const turns = Array.isArray(lead.turns) ? lead.turns : []
+    // 12.12.2026: on the bar/bat mitzvah track (lead.offer) the owner offers the sample with the first reply.
+    if (lead.offer && decision.nextBestAction === 'first_touch') {
+        return reply.messages?.length && !reply.handoff && !reply.noReply ? mitzvahKind([incomingText]) : null
+    }
+    if (openingBundle) return null
     if (lead.isNew === true || !turns.some(turn => turn.role === 'assistant')) return null
     if (!reply.messages?.length || reply.handoff || reply.noReply || reply.customerDeferred) return null
     if (NO_OFFER_STAGES.has(reply.stage) || NO_OFFER_STAGES.has(lead.stage)) return null

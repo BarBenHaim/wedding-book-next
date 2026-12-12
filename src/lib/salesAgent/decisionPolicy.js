@@ -7,6 +7,7 @@ import { PRINT_IN_BOOK_REPLY, PRINT_REQUEST_REPLY } from '../onboarding'
 import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
 import { isCustomerDeferral, customerWillReturn, applyCustomerTiming } from './journeyMemory'
+import * as mz from './mitzvah'
 
 // One bubble, two sentences, and a hard ceiling the model cannot talk
 // past. 24.9, Lord: "הוא מספים, כותב ישר המון טקסט, יורה מידע". 420 chars
@@ -85,6 +86,10 @@ const STANDS_TOTAL = /ביחד|סה["״']?כ|בסך\s+הכ|סך\s+הכל/
 const STANDS_PROMISED = /מעמדים\s+מוכנים|כולל(?:ת)?[^.!?\n]{0,30}מעמד|עם\s+מעמדים/
 const STANDS_WANT = /רוצה|רוצים|מעוניינ|תוסיפ|תוסיף|אקח|ניקח|נקח|מזמינ/
 function standsIntent(value, lead) {
+    if (mz.isMitzvahLead(lead, value)) {
+        if (!STANDS_QUESTION.test(value) || STANDS_DECLINED.test(value)) return null
+        return STANDS_DETAIL.test(value) ? 'needs_verified_answer' : 'stands_question'
+    }
     const offered = STANDS_OFFERED.test(lastAssistantText(lead))
     if (offered && STANDS_YES.test(value)) return 'stands_add'
     if (offered && STANDS_TOTAL.test(value)) return 'stands_question'
@@ -600,7 +605,9 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
 
     const intent = detectSalesIntent(incomingText, lead)
     const road = nextAction(intent, lead, incomingText)
-    const action = PAY_ROADS.has(road) && startsFree(recordedEvent(lead?.eventType, eventTypeOf(incomingText))) ? 'free_print' : road
+    const action = mz.isMitzvahLead(lead, incomingText)
+        ? mitzvahRoad(road, lead, incomingText)
+        : PAY_ROADS.has(road) && startsFree(recordedEvent(lead?.eventType, eventTypeOf(incomingText))) ? 'free_print' : road
     return {
         ...base,
         conversationKind: 'sales',
@@ -608,6 +615,13 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
         nextBestAction: base.openingBundleRequired && isFirstTouch(intent, action, incomingText) ? 'first_touch' : action,
         modelEligible: action !== 'sign_off',
     }
+}
+
+function mitzvahRoad(road, lead, incomingText) {
+    const value = normalizedText(incomingText)
+    if (PAY_ROADS.has(road) || road === 'diagnose_checkout' || (PRINT_OWN.test(value) && !PRINT_OTHER.test(value))) return 'mitzvah_order'
+    if (lead?.isNew !== true && mz.AD_PREFILL.test(value)) return 'send_demo'
+    return road
 }
 
 // A new lead who asks for details, names the event or asks the price gets one
@@ -769,7 +783,17 @@ const cardWords = type => [
     FREE_START.link,
 ].join('\n')
 
+function mitzvahCard({ parsed, lead, incomingText }) {
+    const opensAgain = mz.AD_PREFILL.test(normalizedText(incomingText)) && !gotFirstCard(lead)
+    if (lead?.isNew !== true && !opensAgain) return null
+    const text = (parsed?.messages || []).join('\n\n')
+    if (!text.startsWith(mz.HELLO) || !text.includes(DEMO.link) || text.length > CAPTION_LIMIT) return null
+    const name = soldFor({ parsed, lead, incomingText }) === 'bat_mitzvah' ? 'bat_mitzvah' : 'bar_mitzvah'
+    return { key: `first_card_${name}`, url: `${FIRST_CARDS}/${name}.jpg`, text }
+}
+
 export function firstReplyCard({ parsed, lead, incomingText }) {
+    if (mz.isMitzvahLead(lead, incomingText)) return mitzvahCard({ parsed, lead, incomingText })
     // A new lead, or a second tap on the ad that is getting the opening again: earlier turns, and
     // never a picture they already got (the same message can be handled twice).
     const opensAgain = isAdCta(incomingText) && lead?.turns?.length > 0 && !gotFirstCard(lead)
@@ -1012,7 +1036,59 @@ function freePrintMessage(turn) {
 const readyToPay = turn => ['payment_intent', 'print_own_book'].includes(turn.decision.intent)
     && ['opened', 'sent'].includes(freePrintKind(turn))
 
+function mitzvahOpening({ parsed, lead, incomingText }) {
+    const size = /גודל|מידות/.test(normalizedText(incomingText)) ? 'הספר בגודל 22x22 ס״מ.' : ''
+    return [
+        `${mz.HELLO} ${mz.PRODUCT_LINE}`,
+        mentionsPrice(incomingText) ? `הספר עולה ${mz.PRICE_LINE}` : '',
+        size,
+        mz.DEMO_LINE,
+        dateIsKnown({ parsed, lead, incomingText }) ? '' : mz.DATE_LINE,
+    ].filter(Boolean).join('\n')
+}
+
+// The mitzvah track's own words. Null where the words both tracks share already fit (a goodbye, a
+// later, a call, a no): none of those names a price or a link.
+function mitzvahMessage({ parsed, decision, lead, incomingText }) {
+    const action = decision.nextBestAction
+    const turn = { parsed, lead, incomingText }
+    const value = normalizedText(incomingText)
+    const askDate = !dateIsKnown(turn) && !asked(lead, DATE_ASK) ? mz.DATE_LINE : ''
+    const quote = () => [mz.PRICE_LINE, asked(lead, COVER_ASKED) ? '' : mz.DOOR_LINE, askDate].filter(Boolean).join('\n')
+    if (action === 'mitzvah_order') return mz.ORDER_LINE
+    if (action === 'first_touch') return mitzvahOpening(turn)
+    if (action === 'quote_price') return quote()
+    if (action === 'answer_stands') return STANDS_ASK_COST.test(value) ? mz.STANDS_PRICE : mz.STANDS_IN
+    if (['answer_pages', 'answer_blessing', 'answer_size'].includes(action)) {
+        const fact = action === 'answer_pages' ? PAGES_FACT : action === 'answer_blessing' ? BLESSING_FACT : SIZE_FACT
+        return [mentionsPrice(incomingText) ? mz.PRICE_LINE : '', fact].filter(Boolean).join(' ')
+    }
+    if (action === 'ack_value') return ACK_LINE
+    if (action === 'offer_open') return 'רשמתי 🙂'
+    if (action === 'show_workflow' || action === 'present_offer') {
+        const demo = asked(lead, /app\.weddingtales\.co\.il\/demo/) ? '' : `אפשר לראות ספר לדוגמה כאן: ${DEMO.link}`
+        return [eventTypeOf(incomingText) ? 'מזל טוב! 🎉' : '', demo, askDate].filter(Boolean).join('\n') || 'רשמתי 🙂'
+    }
+    if (action === 'send_demo') {
+        return gotFirstCard(lead) ? `בשמחה 🙂\nספר לדוגמה לדפדוף:\n${DEMO.link}` : mitzvahOpening(turn)
+    }
+    if (action === 'handle_objection') {
+        if (isPriceObjection(incomingText)) return mz.TOO_DEAR
+        return isFarDateObjection(incomingText) ? mz.TIME_YET : mz.THINKING
+    }
+    if (['answer', 'answer_then_qualify', 'show_proof'].includes(action)) {
+        if (decision.intent === 'price') return quote()
+        if (decision.intent === 'demo') return `ספר לדוגמה לדפדוף:\n${DEMO.link}`
+    }
+    return null
+}
+const STANDS_ASK_COST = /כמה|עול|מחיר|עלות|תוספת|ביחד|סה["״']?כ/
+
 function deterministicMessage({ parsed, decision, lead, incomingText }) {
+    if (mz.isMitzvahLead(lead, incomingText)) {
+        const own = mitzvahMessage({ parsed, decision, lead, incomingText })
+        if (own) return own
+    }
     if (decision.nextBestAction === 'free_print') return freePrintMessage({ decision, lead, incomingText })
     if (decision.nextBestAction === 'sign_off') return `בסדר גמור, ${greetingNow()} 😊`
     if (decision.nextBestAction === 'first_touch') return firstTouchMessage({ parsed, lead, incomingText })
@@ -1262,6 +1338,7 @@ function clipMessage(message, maxChars, fallback) {
  */
 export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingText = '' } = {}) {
     if (!decision) return parsed
+    const mitzvah = mz.isMitzvahLead(lead, incomingText)
     if (decision.nextBestAction === 'silence'
         || decision.conversationKind === 'paused'
         || decision.conversationKind === 'customer') {
@@ -1280,7 +1357,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     const unresolvedCheckoutQuestion = decision.intent === 'question_before_checkout'
         && (!(parsed.messages || []).length || hasCheckoutLink((parsed.messages || []).join(' ')))
     if ((parsed.handoff === true || decision.nextBestAction === 'handoff_question' || unresolvedCheckoutQuestion)
-        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'handoff_stands', 'send_demo'].includes(decision.nextBestAction)) {
+        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'handoff_stands', 'send_demo', 'mitzvah_order'].includes(decision.nextBestAction)) {
         return applyCustomerTiming({ result: {
             ...parsed,
             messages: ['השאלה הזו צריכה בדיקה של הצוות. אני מעבירה אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'],
@@ -1301,7 +1378,7 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     const candidates = inline.messages
         .map(compactMessage)
         .map(withoutUnbackedClaims)
-        .map(withoutStandsClaim)
+        .map(mitzvah ? message => message : withoutStandsClaim)
         .map(message => withoutRepeatedAsks(message, lead))
         .filter(Boolean)
         .slice(0, Math.max(1, decision.maxMessages || 1))
@@ -1319,6 +1396,8 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
         || decision.nextBestAction === 'handoff_print'
         || decision.nextBestAction === 'handoff_own_print'
         || decision.nextBestAction === 'handoff_stands'
+        || decision.nextBestAction === 'mitzvah_order'
+        || (mitzvah && mz.NOT_THIS_TRACK.test(candidates.join('\n')))
         || decision.nextBestAction === 'present_offer'
         || SCRIPTED_ACTIONS.has(decision.nextBestAction)
         || decision.nextBestAction === 'quote_price'
@@ -1484,6 +1563,13 @@ export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingTe
     if (decision.nextBestAction === 'handoff_own_print') {
         result.handoff = true
         result.handoffReason = 'מבקשים להדפיס ספר שנפתח בחינם: לשלוח קישור לתשלום, לא את עמוד המכירה'
+        result.stage = 'handoff'
+        result.image = null
+        result.openingMediaKeys = []
+    }
+    if (decision.nextBestAction === 'mitzvah_order') {
+        result.handoff = true
+        result.handoffReason = mz.ORDER_REASON
         result.stage = 'handoff'
         result.image = null
         result.openingMediaKeys = []

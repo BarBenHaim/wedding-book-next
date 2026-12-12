@@ -721,6 +721,8 @@ export function buildExchangePatch({ phone, incomingText, parsed, followUpAt, pr
     if (parsed.customerName) patch.name = parsed.customerName
     else if (profileName && !parsed.customerName) patch.profileName = String(profileName).slice(0, 80)
     if (parsed.eventType) patch.eventType = parsed.eventType
+    // Which track the lead is sold on (salesAgent/mitzvah.js). Set once, by the route.
+    if (parsed.offer) patch.offer = String(parsed.offer).slice(0, 40)
     if (parsed.eventDate) patch.eventDate = parsed.eventDate
     if (parsed.celebrantName) patch.celebrantName = parsed.celebrantName
     if (parsed.packageInterest) patch.packageInterest = parsed.packageInterest

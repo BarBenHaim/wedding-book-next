@@ -1,0 +1,41 @@
+// 12.12.2026, the owner: bar and bat mitzvah leads are sold on a track of their own. The book is
+// 990 ₪ with the table stands included, there is no free book, and an order goes to the owner (no
+// payment terms were set for this price). A birthday, a wedding and a brit stay as they were.
+// Who is on it: mitzvahTrack.js.
+
+import { DEMO, STANDS, FACTS, PAGES_FACT, proofLine } from './catalog'
+
+export { MITZVAH_OFFER, offerForNewLead, isMitzvahLead } from './mitzvahTrack'
+export const MITZVAH_PRICE = 990
+
+export const HELLO = 'היי, מזל טוב! 🎉'
+export const PRODUCT_LINE = 'האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים ספר בכריכה קשה.'
+export const PRICE_LINE = `${MITZVAH_PRICE} ₪ כולל הכול: ספר בכריכה קשה, משלוח עד הבית ו-${STANDS.name}.`
+export const DEMO_LINE = `הכי קל לראות: ${DEMO.link}`
+export const DATE_LINE = 'מתי האירוע?'
+export const DOOR_LINE = 'כשתרצו להזמין, כתבו לי.'
+export const ORDER_LINE = 'בשמחה 🙂 אני מעבירה לצוות, וחוזרים אליכם כאן להשלים את ההזמנה.'
+export const ORDER_REASON = `מבקשים להזמין ספר בר/בת מצווה (${MITZVAH_PRICE} ₪ כולל מעמדים): לסגור תשלום`
+export const STANDS_IN = `כן 🙂 ${STANDS.name} כלולים אצלכם.`
+export const STANDS_PRICE = `המעמדים כלולים, בלי תוספת. ${PRICE_LINE}`
+export const TOO_DEAR = `מבינה. במחיר כלולים הספר בכריכה קשה, משלוח עד הבית ו-${STANDS.name}. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
+export const TIME_YET = 'יש זמן 🙂 כשתרצו להמשיך, כתבו לי.'
+export const THINKING = 'ברור, זה משהו שמחליטים ביחד. כשתרצו להמשיך, כתבו לי.'
+// The same ad button gives the same first words again (designSamplesCore reads the kind from them).
+export const AD_PREFILL = /^מעניין\s+אותי\s+ספר\s+ברכות\s+ל(?:בר|בת)[\s-]מצו+ה[\s.!]*$/
+
+// What a lead on this track must never read. A model draft that carries any of it is replaced.
+export const NOT_THIS_TRACK = /690|weddingtales\.co\.il\/start|מקדמה|במתנה|תוספת\s+(?:של\s+)?₪?\s*300|(?<!\d)(?:90|300|600)\s*(?:₪|ש["״]?ח)|(?:ספר|פותחים|לפתוח)[^.!?\n]{0,30}בחינם/
+
+// The facts both tracks share, without any line about money, stands or the free book.
+const SHARED_FACTS = FACTS.filter(fact => fact === PAGES_FACT || !/690|מקדמה|מעמד|בחינם|תשלום|החזר|באתר|כריכה אישית/.test(fact))
+
+export const mitzvahPromptBlock = () => `## ההצעה ללקוח הזה: בר או בת מצווה (12.12.2026, החלטת הבעלים)
+ספר ברכות מודפס בכריכה קשה: ${PRICE_LINE}
+- לא אומרים מחיר בלי ששאלו. כששואלים: ${MITZVAH_PRICE} ₪, ומה כלול.
+- אין ספר בחינם ואין קישור פתיחה. מי שרוצה לראות: ${DEMO.link}.
+- המעמדים כלולים. כל פרט אחר עליהם (מועד, מראה) מעבירים לאדם.
+- מי שרוצה להזמין או לשלם: handoff=true. לא נקבעו תנאי תשלום, ולא שולחים קישור.
+
+## עובדות שמותר לך למסור
+${SHARED_FACTS.map(fact => `- ${fact}`).join('\n')}`

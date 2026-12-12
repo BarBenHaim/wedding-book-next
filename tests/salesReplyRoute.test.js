@@ -932,9 +932,9 @@ describe('conversation-learned decision contract', () => {
             ...parsed, messages: ['היי 😊 פותחים כאן: https://app.weddingtales.co.il/start'], stage: 'engaged',
         }))
 
-        const result = await post(inbound({ text: 'ספר ברכות לבר מצווה' }))
+        const result = await post(inbound({ text: 'ספר ברכות לחתונה' }))
 
-        const url = 'https://app.weddingtales.co.il/first-reply/bar_mitzvah.jpg'
+        const url = 'https://app.weddingtales.co.il/first-reply/wedding.jpg'
         const caption = 'היי 😊 פותחים כאן: https://app.weddingtales.co.il/start'
         expect(result.status).toBe(200)
         expect(result.body).toMatchObject({
@@ -952,7 +952,7 @@ describe('conversation-learned decision contract', () => {
         expect(result.body.openingMedia1Id).toMatch(/^[a-z0-9:_-]{8,}$/i)
         const { exchange, outcome } = mocks.completeSuccessfulExchange.mock.calls[0][0]
         expect(exchange.parsed.messages).toEqual([caption])
-        expect(exchange.parsed.image).toBe('first_card_bar_mitzvah')
+        expect(exchange.parsed.image).toBe('first_card_wedding')
         expect(outcome.sendText).toBe('')
     })
 
@@ -987,15 +987,15 @@ describe('conversation-learned decision contract', () => {
         }))
         mocks.buildOpeningPlan.mockReturnValue({
             eligible: true, qualificationTarget: null, closingText: '',
-            mediaParts: [{ partId: 'opening-part-token', key: 'book_bar_mitzvah', kind: 'image', url: 'https://cdn.test/bar.jpg', caption: 'ספר', order: 2 }],
+            mediaParts: [{ partId: 'opening-part-token', key: 'book_wedding', kind: 'image', url: 'https://cdn.test/wedding.jpg', caption: 'ספר', order: 2 }],
         })
 
-        const result = await post(inbound({ text: 'כמה עולה ספר לבר מצווה?' }))
+        const result = await post(inbound({ text: 'כמה עולה ספר לחתונה?' }))
 
         expect(result.body).toMatchObject({
             sendText: '',
             openingMediaCount: 1,
-            openingMedia1Url: 'https://app.weddingtales.co.il/first-reply/bar_mitzvah.jpg',
+            openingMedia1Url: 'https://app.weddingtales.co.il/first-reply/wedding.jpg',
             openingSequenceParts: [],
         })
         expect(mocks.buildOpeningPlan).not.toHaveBeenCalled()
@@ -2753,15 +2753,15 @@ describe('real opening runtime reaches the contextual reply policy', () => {
         mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'new' })
         mocks.parseAgentJson.mockReturnValue({
             malformed: false, messages: ['תשובה'], stage: 'engaged', handoff: false,
-            image: null, eventType: 'bar_mitzvah', eventDate: '2026-12-15', callbackPromised: null, followUpAt: null,
+            image: null, eventType: 'wedding', eventDate: '2026-12-15', callbackPromised: null, followUpAt: null,
         })
 
-        const result = await post(inbound({ text: 'בר מצווה ב-15/12/2026, כמה עולה?' }))
+        const result = await post(inbound({ text: 'חתונה ב-15/12/2026, כמה עולה?' }))
 
         expect(result.status).toBe(200)
         // The first-reply picture takes the opening picture's place (8.12.2026)
         expect(mocks.buildOpeningPlan).not.toHaveBeenCalled()
-        expect(result.body.openingMedia1Url).toBe('https://app.weddingtales.co.il/first-reply/bar_mitzvah.jpg')
+        expect(result.body.openingMedia1Url).toBe('https://app.weddingtales.co.il/first-reply/wedding.jpg')
         expect(result.body.sendImageCaption).toContain('app.weddingtales.co.il/start')
         expect(result.body.sendImageCaption).not.toMatch(/לאיזה אירוע|מתי האירוע|מתי הוא מתקיים/)
         expect(result.body.sendText).toBe('')
@@ -2949,5 +2949,49 @@ describe('the owner trying the bot as a lead', () => {
         expect(mocks.startOwnerTest).not.toHaveBeenCalled()
         expect(mocks.ownerTestActive).not.toHaveBeenCalled()
         expect(mocks.claimInboundEvent).toHaveBeenCalledWith(expect.objectContaining({ phone: 'test-phone-token' }))
+    })
+})
+
+// 12.12.2026, the owner: bar and bat mitzvah leads are on a track of their own. Run with the real
+// policy, to see what is actually handed to Make for sending.
+describe('the bar mitzvah track, as sent', () => {
+    const fresh = { isNew: true, stage: 'new', turns: [], followUpCount: 0, imagesSent: [], mediaSent: [] }
+    async function real(held) {
+        const policy = await vi.importActual('@/lib/salesAgent/decisionPolicy')
+        prepareDecisionPath()
+        mocks.getLead.mockResolvedValue(held)
+        for (const name of ['decideSalesTurn', 'enforceSalesReply', 'buildDeterministicSalesReply']) mocks[name].mockImplementation(policy[name])
+        mocks.readDesignSettings.mockResolvedValue({ enabled: true, testPhones: [] })
+        mocks.markSampleOffered.mockResolvedValue(undefined)
+    }
+    const saved = () => mocks.completeSuccessfulExchange.mock.calls[0][0].exchange.parsed
+
+    it('a new lead gets one picture with the words and the sample offer under it, and nothing else', async () => {
+        await real(fresh)
+
+        const result = await post(inbound({ text: 'מעניין אותי ספר ברכות לבר מצווה' }))
+
+        const caption = result.body.sendImageCaption
+        expect(result.body.sendImage).toBe('https://app.weddingtales.co.il/first-reply/bar_mitzvah.jpg')
+        expect(caption).toContain('מתי האירוע?')
+        expect(caption).toContain('https://app.weddingtales.co.il/demo')
+        expect(caption).toContain('הבן שלכם')
+        expect(caption).not.toMatch(/₪|690|990|\/start/)
+        expect(result.body.sendText).toBe('')
+        expect(result.body.openingSequenceParts).toEqual([])
+        expect(result.body.send).toEqual([caption])
+        expect(mocks.buildOpeningPlan).not.toHaveBeenCalled()
+        expect(mocks.prepareOpeningRuntime).not.toHaveBeenCalled()
+        expect(mocks.markSampleOffered).toHaveBeenCalledWith('test-phone-token', 'bar')
+        expect(saved().offer).toBe('mitzvah_990')
+    })
+
+    it('a new birthday lead is not marked', async () => {
+        await real(fresh)
+
+        const result = await post(inbound({ text: 'ספר ברכות ליום הולדת' }))
+
+        expect(result.body.sendImageCaption).toContain('https://app.weddingtales.co.il/start')
+        expect(saved()).not.toHaveProperty('offer')
     })
 })
