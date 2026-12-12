@@ -2990,6 +2990,8 @@ describe('the bar mitzvah track, as sent', () => {
     // words is still sold on the right track, before the free book is ever offered.
     it.each([
         ['ספר ברכות לבר מצווה', 'bar', 'הבן שלכם'],
+        // The words on the live ad.
+        ['ספר הברכות לבר המצווה', 'bar', 'הבן שלכם'],
         ['ספר ברכות לבת מצווה', 'bat', 'הבת שלכם'],
     ])('«היי» from the ad «%s» is on the track', async (headline, kind, child) => {
         await real(fresh)
