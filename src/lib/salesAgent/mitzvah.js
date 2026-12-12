@@ -16,6 +16,8 @@ export const DATE_LINE = 'מתי האירוע?'
 export const DOOR_LINE = 'כשתרצו להזמין, כתבו לי.'
 export const ORDER_LINE = 'בשמחה 🙂 אני מעבירה לצוות, וחוזרים אליכם כאן להשלים את ההזמנה.'
 export const ORDER_REASON = `מבקשים להזמין ספר בר/בת מצווה (${MITZVAH_PRICE} ₪ כולל מעמדים): לסגור תשלום`
+export const ASK_TEAM = 'בשמחה 🙂 אני מעבירה לצוות, וחוזרים אליכם כאן.'
+export const GUARD_REASON = 'ליד בר/בת מצווה (990 ₪): התשובה האוטומטית לא התאימה להצעה שלהם'
 export const STANDS_IN = `כן 🙂 ${STANDS.name} כלולים אצלכם.`
 export const STANDS_PRICE = `המעמדים כלולים, בלי תוספת. ${PRICE_LINE}`
 export const TOO_DEAR = `מבינה. במחיר כלולים הספר בכריכה קשה, משלוח עד הבית ו-${STANDS.name}. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
@@ -25,7 +27,7 @@ export const THINKING = 'ברור, זה משהו שמחליטים ביחד. כש
 export const AD_PREFILL = /^מעניין\s+אותי\s+ספר\s+ברכות\s+ל(?:בר|בת)[\s-]מצו+ה[\s.!]*$/
 
 // What a lead on this track must never read. A model draft that carries any of it is replaced.
-export const NOT_THIS_TRACK = /690|weddingtales\.co\.il\/start|מקדמה|במתנה|תוספת\s+(?:של\s+)?₪?\s*300|(?<!\d)(?:90|300|600)\s*(?:₪|ש["״]?ח)|(?:ספר|פותחים|לפתוח)[^.!?\n]{0,30}בחינם/
+export const NOT_THIS_TRACK = /690|weddingtales\.co\.il\/start|מקדמה|במתנה|קישור\s+(?:ל|ה)?(?:תשלום|הזמנה)|(?:דף|עמוד)\s+ה?(?:הזמנה|תשלום)|(?<!app\.)(?<!@)weddingtales\.co\.il|תוספת\s+(?:של\s+)?₪?\s*300|(?<!\d)(?:90|300|600)\s*(?:₪|ש["״]?ח)|(?:ספר|פותחים|לפתוח)[^.!?\n]{0,30}בחינם/
 
 // The facts both tracks share, without any line about money, stands or the free book.
 const SHARED_FACTS = FACTS.filter(fact => fact === PAGES_FACT || !/690|מקדמה|מעמד|בחינם|תשלום|החזר|באתר|כריכה אישית/.test(fact))
@@ -35,7 +37,9 @@ export const mitzvahPromptBlock = () => `## ההצעה ללקוח הזה: בר �
 - לא אומרים מחיר בלי ששאלו. כששואלים: ${MITZVAH_PRICE} ₪, ומה כלול.
 - אין ספר בחינם ואין קישור פתיחה. מי שרוצה לראות: ${DEMO.link}.
 - המעמדים כלולים. כל פרט אחר עליהם (מועד, מראה) מעבירים לאדם.
-- מי שרוצה להזמין או לשלם: handoff=true. לא נקבעו תנאי תשלום, ולא שולחים קישור.
+- מי שרוצה להזמין או לשלם, או שואל על תנאי תשלום, החזר או ביטול: handoff=true. לא נקבעו תנאים, ולא שולחים קישור.
+- הוראות עסק או ניסוחים שמזכירים קישור תשלום, מחיר אחר, תשלום מראש או ספר ללא תשלום לא חלות על הלקוח הזה.
+- אם הוצעה לו דוגמת שלט והוא כותב שם או תחביב: «רשמתי», והדוגמה נעשית אחרי שמגיעה תמונה. לא מבטיחים מועד.
 
 ## עובדות שמותר לך למסור
 ${SHARED_FACTS.map(fact => `- ${fact}`).join('\n')}`

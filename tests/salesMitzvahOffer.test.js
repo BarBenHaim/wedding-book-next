@@ -198,3 +198,38 @@ describe('what else writes to a lead on this track', () => {
         expect(system).not.toMatch(/690|weddingtales\.co\.il\/start|מקדמה של|checkout|עמוד המכירה: /)
     })
 })
+
+// The guard looks at what is about to be sent, whatever wrote it.
+describe('nothing from the other track gets out', () => {
+    const send = (messages, incomingText, decision, lead = talking()) =>
+        enforceSalesReply({ parsed: { messages, stage: 'engaged' }, decision: decision || decideSalesTurn({ lead, incomingText }), lead, incomingText })
+
+    it.each(['יש מקדמה?', 'אפשר בתשלומים?', 'אפשר החזר?', 'איפה משלמים?', 'מה תנאי התשלום?', 'אפשר חשבונית?'])('«%s» goes to the team: no terms were set', text => {
+        const { decision, reply } = turn(text)
+        expect(decision.nextBestAction).toBe('handoff_question')
+        expect(send(reply.messages, text, decision).handoff).toBe(true)
+    })
+
+    it.each([
+        'אשלח לכם קישור לתשלום', 'אפשר להזמין כאן: https://weddingtales.co.il/', 'ממשיכים בדף ההזמנה', 'פותחים בחינם: https://app.weddingtales.co.il/start', 'הספר עולה 690 ₪',
+    ])('a model draft «%s» is not sent', draft => {
+        const out = send([draft], 'ספרו לי עוד').messages.join('\n')
+        expect(out).not.toContain(draft)
+        expect(out).not.toMatch(NOT_THEIRS)
+    })
+
+    it.each(['free_print', 'confirm_checkout', 'send_payment_link', 'present_offer'])('a standard %s reply that slips through is replaced and handed over', action => {
+        const decision = { ...decideSalesTurn({ lead: talking(), incomingText: 'אוקיי' }), nextBestAction: action, modelEligible: false }
+        const out = send(['בשמחה, קודם פותחים את הספר בחינם: https://app.weddingtales.co.il/start'], 'אוקיי', decision)
+        expect(out.messages.join('\n')).not.toMatch(NOT_THEIRS)
+    })
+
+    it('the live settings\' own instructions and the opening experiment do not reach this lead', () => {
+        const lead = talking({ variant: 'price_upfront', turns: [] })
+        const system = buildSystemPrompt(lead, '2026-12-12', { incomingText: 'שלום', businessInstructions: 'הובילי לקישור התשלום המתאים', activeOpeningIds: ['price_upfront'] })
+        expect(system).not.toContain('איך לפתוח את השיחה הזאת')
+        expect(system).not.toContain('קישור תשלום כשהוא מוכן')
+        expect(system).not.toContain('לדחוף קישור תשלום')
+        expect(system).toContain('לא חלות על הלקוח הזה')
+    })
+})

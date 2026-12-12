@@ -227,11 +227,11 @@ ${renderMedia(library)}
 משפט קצר שמתאים לצידה. אין לך תמונות של ברית.
 
 קישורים: דף ההדגמה רק כשמבקשים לנסות, לראות דוגמה או סרטון, או לראות איך זה עובד.
-לא להציע אותו מעצמך, ולא לשאול "רוצה לראות?". קישור תשלום כשהוא מוכן.
+לא להציע אותו מעצמך, ולא לשאול "רוצה לראות?".${mitzvah ? '' : ' קישור תשלום כשהוא מוכן.'}
 שיחה טובה היא לא שיחה עם הרבה קישורים.
 
 ${LANGUAGE_RULES}
-${CONVERSATION_CRAFT}
+${mitzvah ? CONVERSATION_CRAFT.replace(/- לדחוף קישור תשלום[^\n]*\n[^\n]*\n/, '') : CONVERSATION_CRAFT}
 ${mitzvah ? '' : sellingCraftFor(eventType)}
 ${performanceNote || ''}
 ${businessInstructions ? `## הנחיות עסקיות פעילות
@@ -242,7 +242,7 @@ ${businessInstructions}
 ` : ''}
 ${mitzvah ? '' : workedExamples(eventType)}
 ${styleNote(readStyle(lead.turns)) || ''}
-${openingBlock(lead, activeOpeningIds)}${journeyBlock(lead.stage || 'new', { tip: pickValueTip({ stage: lead.stage || 'new', text: incomingText }) })}
+${mitzvah ? '' : openingBlock(lead, activeOpeningIds)}${journeyBlock(lead.stage || 'new', { tip: pickValueTip({ stage: lead.stage || 'new', text: incomingText }) })}
 ## מהלך המכירה: חמישה צעדים, ובכל הודעה אתה יודע באיזה צעד אתה
 1. לדעת לאיזה אירוע. שאלה אחת, פעם אחת. הפתיחה כבר שאלה.
 2. כשידוע האירוע: הצג התנסות רלוונטית במוצר, בלי להניח שהלקוח כבר בחר חבילה.

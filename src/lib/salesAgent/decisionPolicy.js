@@ -617,9 +617,12 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
     }
 }
 
+const PAY_TERMS = /מקדמה|תשלומים|משלמים|תנאי\s+(?:ה)?תשלום|החזר|ביטול|לבטל|חשבונית|אשראי/
 function mitzvahRoad(road, lead, incomingText) {
     const value = normalizedText(incomingText)
     if (PAY_ROADS.has(road) || road === 'diagnose_checkout' || (PRINT_OWN.test(value) && !PRINT_OTHER.test(value))) return 'mitzvah_order'
+    // No terms were set for this price: a question about them is the owner's to answer.
+    if (road !== 'silence' && PAY_TERMS.test(value)) return 'handoff_question'
     if (lead?.isNew !== true && mz.AD_PREFILL.test(value)) return 'send_demo'
     return road
 }
@@ -1336,7 +1339,16 @@ function clipMessage(message, maxChars, fallback) {
  * Enforce the customer-visible contract after the model has returned.
  * The result is the only object the route may persist or deliver.
  */
-export function enforceSalesReply({ parsed = {}, decision, lead = {}, incomingText = '' } = {}) {
+// The last look on the mitzvah track, at what is about to be sent, whatever wrote it: a standard
+// line (690, the free link, a deposit, the shop) goes to the owner instead of to the lead.
+export function enforceSalesReply(args = {}) {
+    const result = enforceReply(args)
+    const { lead = {}, incomingText = '' } = args
+    if (!mz.isMitzvahLead(lead, incomingText) || !mz.NOT_THIS_TRACK.test((result.messages || []).join('\n'))) return result
+    return { ...result, messages: [mz.ASK_TEAM], handoff: true, handoffReason: mz.GUARD_REASON, stage: 'handoff', image: null, openingMediaKeys: [] }
+}
+
+function enforceReply({ parsed = {}, decision, lead = {}, incomingText = '' } = {}) {
     if (!decision) return parsed
     const mitzvah = mz.isMitzvahLead(lead, incomingText)
     if (decision.nextBestAction === 'silence'
