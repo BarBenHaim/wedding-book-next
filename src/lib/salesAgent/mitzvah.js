@@ -5,7 +5,7 @@
 
 import { DEMO, STANDS, FACTS, PAGES_FACT, proofLine } from './catalog'
 
-export { MITZVAH_OFFER, offerForNewLead, isMitzvahLead } from './mitzvahTrack'
+export { MITZVAH_OFFER, offerForNewLead, firstMessageKind, isMitzvahLead } from './mitzvahTrack'
 export const MITZVAH_PRICE = 990
 
 export const HELLO = 'היי, מזל טוב! 🎉'

@@ -57,7 +57,7 @@ export function shouldOfferSample({ settings, phone, mode, lead = {}, incomingTe
     const turns = Array.isArray(lead.turns) ? lead.turns : []
     // 12.12.2026: on the bar/bat mitzvah track (lead.offer) the owner offers the sample with the first reply.
     if (lead.offer && decision.nextBestAction === 'first_touch') {
-        return reply.messages?.length && !reply.handoff && !reply.noReply ? mitzvahKind([incomingText]) : null
+        return reply.messages?.length && !reply.handoff && !reply.noReply ? mitzvahKind([incomingText]) || lead.adKind || null : null
     }
     if (openingBundle) return null
     if (lead.isNew === true || !turns.some(turn => turn.role === 'assistant')) return null

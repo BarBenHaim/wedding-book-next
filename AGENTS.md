@@ -20,6 +20,9 @@ brit are unchanged (checked: 768 replies, nudges, follow-ups and prompts identic
 - Membership is `lead.offer = 'mitzvah_990'`, set once by the route when a NEW lead's first message
   names bar/bat mitzvah (`salesAgent/mitzvahTrack.js`). Never from `eventType`: older bar mitzvah
   leads were told 690 and stay there. A lead who first writes «היי» got /start and stays free too.
+- The first message counts together with the ad's headline (`body.referral.headline`, sent by Make),
+  so an ad lead who deletes the prepared words is on the track before /start is ever sent. Their own
+  words win: a birthday, wedding or brit named by the lead is not moved by the headline.
 - Words and price: `salesAgent/mitzvah.js`. No free book, no /start, no deposit, no concession. No
   price unless asked. An order, a payment question or «איך מתחילים» hands over (no terms were set).
 - First reply: one picture card, the owner's opening and under it the sign-sample offer. No opening

@@ -2986,6 +2986,47 @@ describe('the bar mitzvah track, as sent', () => {
         expect(saved().offer).toBe('mitzvah_990')
     })
 
+    // The ad's headline reaches us with the first message, so a lead who deleted the prepared
+    // words is still sold on the right track, before the free book is ever offered.
+    it.each([
+        ['ספר ברכות לבר מצווה', 'bar', 'הבן שלכם'],
+        ['ספר ברכות לבת מצווה', 'bat', 'הבת שלכם'],
+    ])('«היי» from the ad «%s» is on the track', async (headline, kind, child) => {
+        await real(fresh)
+
+        const result = await post(inbound({ text: 'היי אשמח לפרטים', referral: { headline } }))
+
+        const caption = result.body.sendImageCaption
+        expect(result.body.sendImage).toBe(`https://app.weddingtales.co.il/first-reply/${kind}_mitzvah.jpg`)
+        expect(caption).toContain(child)
+        expect(caption).not.toMatch(/₪|690|990|\/start|בחינם/)
+        expect(mocks.markSampleOffered).toHaveBeenCalledWith('test-phone-token', kind)
+        expect(saved().offer).toBe('mitzvah_990')
+        expect(saved().eventType).toBe(`${kind}_mitzvah`)
+    })
+
+    it('an ad for both gets the track without guessing which child', async () => {
+        await real(fresh)
+
+        const result = await post(inbound({ text: 'היי', referral: { headline: 'ספר ברכות לבר/בת מצווה' } }))
+
+        expect(result.body.sendImageCaption).toContain('הילד שלכם')
+        expect(saved().offer).toBe('mitzvah_990')
+        expect(saved().eventType || null).toBeNull()
+    })
+
+    it.each([
+        ['a lead who names another event', 'ספר ליום הולדת', 'ספר ברכות לבר מצווה'],
+        ['another ad', 'היי', 'ספר ברכות מהאורחים'],
+    ])('%s is not', async (_, text, headline) => {
+        await real(fresh)
+
+        const result = await post(inbound({ text, referral: { headline } }))
+
+        expect(result.body.sendImageCaption).toContain('https://app.weddingtales.co.il/start')
+        expect(saved()).not.toHaveProperty('offer')
+    })
+
     it('a new birthday lead is not marked', async () => {
         await real(fresh)
 

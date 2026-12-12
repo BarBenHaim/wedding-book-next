@@ -53,7 +53,7 @@ import { costOfClaudeUsage } from '@/lib/salesAgent/pricing'
 import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/lib/salesAgent/inbound'
 import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
-import { isMitzvahLead, offerForNewLead } from '@/lib/salesAgent/mitzvah'
+import { firstMessageKind, isMitzvahLead, offerForNewLead } from '@/lib/salesAgent/mitzvah'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
 import { eventTypeOf } from '@/lib/salesAgent/eventType'
@@ -762,10 +762,14 @@ export async function POST(req) {
         messageType = 'text'
     }
 
-    // Which track a new lead is sold on, decided from their first message and kept (12.12.2026,
-    // the owner: bar and bat mitzvah are 990 with the stands, with no free book).
-    const newOffer = offerForNewLead({ lead, text })
-    if (newOffer) lead = { ...lead, offer: newOffer }
+    // Which track a new lead is sold on, decided from their first message or the ad's headline and
+    // kept (12.12.2026, the owner: bar and bat mitzvah are 990 with the stands, with no free book).
+    const adHeadline = body.referral?.headline
+    const newOffer = offerForNewLead({ lead, text, adHeadline })
+    // What only the ad says (their words do not) is carried along: which child, and the event.
+    const adKind = newOffer && !eventTypeOf(text) ? firstMessageKind(text, adHeadline) : null
+    const adEvent = adKind && adKind !== 'both' ? `${adKind}_mitzvah` : null
+    if (newOffer) lead = { ...lead, offer: newOffer, adKind, ...(adEvent ? { eventType: adEvent } : {}) }
 
     // A picture that answers the free-sample offer: queued for drawing, and
     // the chat stays with the bot. If it cannot be queued, it falls through to
@@ -1556,6 +1560,7 @@ export async function POST(req) {
     // next action selected before the model call.
     parsed = enforceSalesReply({ parsed, decision: turnDecision, lead, incomingText: text })
     if (newOffer) parsed.offer = newOffer
+    if (adEvent && !parsed.eventType) parsed.eventType = adEvent
 
     // The evidence bundle is also customer-facing copy. A safe answer
     // above must not be followed by a fresh pitch after a no, a request to
