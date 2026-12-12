@@ -770,6 +770,10 @@ export async function POST(req) {
     const adKind = newOffer && !eventTypeOf(text) ? firstMessageKind(text, adHeadline) : null
     const adEvent = adKind && adKind !== 'both' ? `${adKind}_mitzvah` : null
     if (newOffer) lead = { ...lead, offer: newOffer, adKind, ...(adEvent ? { eventType: adEvent } : {}) }
+    // Ad copy only, nothing about the person: the one way to see what a real tap sends.
+    if (lead.isNew === true && adHeadline) {
+        console.log('[sales-agent] first message from an ad', { headline: String(adHeadline).slice(0, 80), track: newOffer || 'standard' })
+    }
 
     // A picture that answers the free-sample offer: queued for drawing, and
     // the chat stays with the bot. If it cannot be queued, it falls through to

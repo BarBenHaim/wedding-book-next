@@ -11,6 +11,8 @@ export const MITZVAH_OFFER = 'mitzvah_990'
 const OTHER_EVENTS = new Set(['birthday', 'wedding', 'brit'])
 // "בר/בת מצווה" names both, though only the second word touches «מצווה».
 const BAR_AND_BAT = /בר\s*(?:\/|ו-?|או)\s*בת/
+// An ad that also sells to other events says nothing about who tapped it.
+const NAMES_ANOTHER_EVENT = /חתונ|חופה|ברית|יום\s*הולדת|יומולדת|wedding|birthday/i
 
 // The child a first message is about: the lead's own words, else the headline of the ad they tapped
 // (Make sends it). A lead who deletes the prepared message must not be offered the free book first
@@ -18,7 +20,9 @@ const BAR_AND_BAT = /בר\s*(?:\/|ו-?|או)\s*בת/
 export function firstMessageKind(text, adHeadline = '') {
     const own = mitzvahKind([text])
     if (own || OTHER_EVENTS.has(eventTypeOf(text))) return own
-    return mitzvahKind([String(adHeadline || '').replace(BAR_AND_BAT, 'בר מצווה ובת')])
+    const headline = String(adHeadline || '')
+    if (NAMES_ANOTHER_EVENT.test(headline)) return null
+    return mitzvahKind([headline.replace(BAR_AND_BAT, 'בר מצווה ובת')])
 }
 
 export function offerForNewLead({ lead, text, adHeadline }) {

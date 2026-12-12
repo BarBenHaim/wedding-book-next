@@ -3005,6 +3005,16 @@ describe('the bar mitzvah track, as sent', () => {
         expect(saved().eventType).toBe(`${kind}_mitzvah`)
     })
 
+    it('writes down what the ad said, so a real tap can be checked', async () => {
+        await real(fresh)
+        const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+        await post(inbound({ text: 'היי', referral: { headline: 'ספר ברכות לבר מצווה' } }))
+
+        expect(log).toHaveBeenCalledWith('[sales-agent] first message from an ad', { headline: 'ספר ברכות לבר מצווה', track: 'mitzvah_990' })
+        log.mockRestore()
+    })
+
     it('an ad for both gets the track without guessing which child', async () => {
         await real(fresh)
 
@@ -3018,6 +3028,7 @@ describe('the bar mitzvah track, as sent', () => {
     it.each([
         ['a lead who names another event', 'ספר ליום הולדת', 'ספר ברכות לבר מצווה'],
         ['another ad', 'היי', 'ספר ברכות מהאורחים'],
+        ['an ad that names other events too', 'היי', 'ספר ברכות לחתונה, לבר מצווה וליום הולדת'],
     ])('%s is not', async (_, text, headline) => {
         await real(fresh)
 
