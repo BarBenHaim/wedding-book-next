@@ -19,8 +19,10 @@ const NOT_THEIRS = /690|weddingtales\.co\.il\/start|מקדמה|במתנה|תוס
 
 const newLead = extra => ({ isNew: true, turns: [], offer: MITZVAH_OFFER, ...extra })
 const OPENING = [
-    'היי, מזל טוב! 🎉 האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים ספר בכריכה קשה.',
-    `הכי קל לראות: ${DEMO_LINK}`,
+    'היי, מזל טוב! 🎉',
+    'המשפחה והחברים כותבים ברכה מהטלפון, ואתם מקבלים ספר כזה בכריכה קשה.',
+    'לדפדף בספר לדוגמה:',
+    DEMO_LINK,
     'מתי האירוע?',
 ].join('\n')
 const talking = extra => ({
@@ -65,7 +67,7 @@ describe('the first reply', () => {
     it("is the owner's words, under the picture of a bar mitzvah book, with no price and no free book", () => {
         const { reply, lead } = turn(PREFILL, newLead())
         const card = firstReplyCard({ parsed: reply, lead, incomingText: PREFILL })
-        expect(card).toEqual({ key: 'first_card_bar_mitzvah', url: 'https://app.weddingtales.co.il/first-reply/bar_mitzvah.jpg', text: OPENING })
+        expect(card).toEqual({ key: 'first_card_bar_mitzvah', url: 'https://app.weddingtales.co.il/first-reply/bar_mitzvah_noam.jpg', text: OPENING })
         expect(card.text).not.toMatch(/₪|990|\/start|בחינם/)
     })
 
@@ -73,6 +75,12 @@ describe('the first reply', () => {
         const text = 'ספר ברכות לבת מצווה'
         const { reply, lead } = turn(text, newLead())
         expect(firstReplyCard({ parsed: reply, lead, incomingText: text })?.key).toBe('first_card_bat_mitzvah')
+    })
+
+    it('a bat mitzvah keeps the picture of a girl\'s book', () => {
+        const text = 'ספר ברכות לבת מצווה'
+        const { reply, lead } = turn(text, newLead())
+        expect(firstReplyCard({ parsed: reply, lead, incomingText: text })?.url).toBe('https://app.weddingtales.co.il/first-reply/bat_mitzvah.jpg')
     })
 
     it('a price asked first is answered: 990 with the stands', () => {
@@ -90,6 +98,44 @@ describe('the first reply', () => {
         expect(shouldOfferSample({ ...sample, settings: { enabled: false } })).toBeNull()
         // Everyone else still gets no offer on a first reply.
         expect(shouldOfferSample({ ...sample, lead: { isNew: true, turns: [] } })).toBeNull()
+    })
+})
+
+// 13.12, the owner: whenever the link is sent, the picture goes with it.
+describe('the sample book link and its picture', () => {
+    const card = (incomingText, lead) => {
+        const { reply } = turn(incomingText, lead)
+        return { card: firstReplyCard({ parsed: reply, lead, incomingText }), text: reply.messages.join('\n\n') }
+    }
+    const had = { mediaRequested: ['first_card_bar_mitzvah'] }
+
+    it('a later reply with the link gets the picture when they never had one', () => {
+        const sent = card('יש דוגמה?', talking())
+        expect(sent.text).toContain(DEMO_LINK)
+        expect(sent.card).toEqual({ key: 'first_card_bar_mitzvah', url: 'https://app.weddingtales.co.il/first-reply/bar_mitzvah_noam.jpg', text: sent.text })
+    })
+
+    it('and in her own picture for a bat mitzvah', () => {
+        const sent = card('יש דוגמה?', talking({ eventType: 'bat_mitzvah' }))
+        expect(sent.card?.url).toBe('https://app.weddingtales.co.il/first-reply/bat_mitzvah.jpg')
+    })
+
+    it('a lead who already has the picture gets the link alone', () => {
+        const sent = card('יש דוגמה?', talking(had))
+        expect(sent.text).toContain(DEMO_LINK)
+        expect(sent.card).toBeNull()
+    })
+
+    it('the opening sent again keeps its picture, because its words point at it', () => {
+        const lead = talking(had)
+        const parsed = { messages: [OPENING], stage: 'engaged' }
+        expect(firstReplyCard({ parsed, lead, incomingText: PREFILL })?.text).toBe(OPENING)
+    })
+
+    it('a reply without the link has no picture', () => {
+        const sent = card('כמה עולה?', talking())
+        expect(sent.text).not.toContain(DEMO_LINK)
+        expect(sent.card).toBeNull()
     })
 })
 

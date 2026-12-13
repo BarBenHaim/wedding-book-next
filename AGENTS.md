@@ -11,6 +11,14 @@ the ones that touch what you are about to change.
 
 ---
 
+## 13.12 — the mitzvah opening, and the sample link travels with a picture
+
+The owner picked a new opening for bar and bat mitzvah from three mock chats: it points at the picture above it
+(«ספר כזה»), links the sample book and asks the child's name (`salesAgent/mitzvah.js`). Bar mitzvah leads get
+`first-reply/bar_mitzvah_noam.jpg`, the book behind `/demo`; bat mitzvah and the standard track keep their pictures.
+On this track any reply that carries the demo link goes out as that picture with the words as its caption, once per
+lead (`first_card_*`); the opening itself always keeps its picture. Reminders and follow-ups are still text.
+
 ## 12.12 — bar and bat mitzvah leads are on a track of their own
 
 The owner: 990 ₪ for bar **and bat** mitzvah, table stands included, hard cover and delivery; every

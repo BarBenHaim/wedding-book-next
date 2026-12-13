@@ -9,17 +9,18 @@ export { MITZVAH_OFFER, offerForNewLead, firstMessageKind, isMitzvahLead } from 
 export const MITZVAH_PRICE = 990
 
 export const HELLO = 'היי, מזל טוב! 🎉'
-export const PRODUCT_LINE = 'האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים ספר בכריכה קשה.'
+// 13.12.2026, the owner picked this opening («את א»): it points at the picture of the sample book above it.
+export const PRODUCT_LINE = 'המשפחה והחברים כותבים ברכה מהטלפון, ואתם מקבלים ספר כזה בכריכה קשה.'
 export const PRICE_LINE = `${MITZVAH_PRICE} ₪ כולל הכול: ספר בכריכה קשה, משלוח עד הבית ו-${STANDS.name}.`
-export const DEMO_LINE = `הכי קל לראות: ${DEMO.link}`
+export const DEMO_LINE = `לדפדף בספר לדוגמה:\n${DEMO.link}`
 export const DATE_LINE = 'מתי האירוע?'
 // 13.12.2026: the first reply closes on one easy question. With the sign sample to offer, it is the
 // child's name and the date waits for a later turn; without it, the date line stays.
-const CHILD_NAME = { bar: ['לבן', 'איתו'], bat: ['לבת', 'איתה'], both: ['לילד', 'איתו'] }
+const CHILD_NAME = { bar: ['לבן', 'לו'], bat: ['לבת', 'לה'], both: ['לילד', 'לו'] }
 export function withSampleQuestion(text, kind) {
-    const [child, withThem] = CHILD_NAME[kind] || CHILD_NAME.both
+    const [child, forThem] = CHILD_NAME[kind] || CHILD_NAME.both
     const words = text.endsWith(DATE_LINE) ? text.slice(0, -DATE_LINE.length).trimEnd() : text
-    const question = `איך קוראים ${child}? שלחו את השם ונעצב לכם דוגמה של שלט "ברכו את" ${withThem}, ללא עלות.`
+    const question = `איך קוראים ${child}? שלחו שם, ונעצב ${forThem} שלט "ברכו את" לדוגמה, בלי עלות.`
     return [words, question].filter(Boolean).join('\n\n')
 }
 export const DOOR_LINE = 'כשתרצו להזמין, כתבו לי.'

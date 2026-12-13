@@ -1605,7 +1605,8 @@ export async function POST(req) {
     // a second bubble would be lost beside a caption, and most leads never write again.
     let sampleKind = null
     if (card && isMitzvahLead(lead, text)) {
-        const turn = { phone, mode: settings.mode, lead, incomingText: text, reply: parsed, decision: turnDecision, openingBundle: true }
+        // Not a bundle: a later reply that gets the picture can still carry the offer under it.
+        const turn = { phone, mode: settings.mode, lead, incomingText: text, reply: parsed, decision: turnDecision, openingBundle: false }
         sampleKind = shouldOfferSample({ ...turn, settings: { enabled: true } })
         if (sampleKind) sampleKind = shouldOfferSample({ ...turn, settings: await readDesignSettings() })
         if (sampleKind) card.text = withSampleQuestion(card.text, sampleKind)

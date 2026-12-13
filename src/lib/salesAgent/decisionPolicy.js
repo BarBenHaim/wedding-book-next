@@ -786,13 +786,16 @@ const cardWords = type => [
     FREE_START.link,
 ].join('\n')
 
+// 13.12.2026, the owner: whenever the sample book link is sent, the picture goes with it. Once per lead,
+// except the opening itself, whose words point at the picture above them.
 function mitzvahCard({ parsed, lead, incomingText }) {
-    const opensAgain = mz.AD_PREFILL.test(normalizedText(incomingText)) && !gotFirstCard(lead)
-    if (lead?.isNew !== true && !opensAgain) return null
     const text = (parsed?.messages || []).join('\n\n')
-    if (!text.startsWith(mz.HELLO) || !text.includes(DEMO.link) || text.length > CAPTION_LIMIT) return null
+    if (!text.includes(DEMO.link) || text.length > CAPTION_LIMIT) return null
+    if (!text.startsWith(mz.HELLO) && gotFirstCard(lead)) return null
     const name = soldFor({ parsed, lead, incomingText }) === 'bat_mitzvah' ? 'bat_mitzvah' : 'bar_mitzvah'
-    return { key: `first_card_${name}`, url: `${FIRST_CARDS}/${name}.jpg`, text }
+    // The boy's picture is the sample book behind the link; the standard track keeps bar_mitzvah.jpg.
+    const file = name === 'bar_mitzvah' ? 'bar_mitzvah_noam' : name
+    return { key: `first_card_${name}`, url: `${FIRST_CARDS}/${file}.jpg`, text }
 }
 
 export function firstReplyCard({ parsed, lead, incomingText }) {
@@ -1042,7 +1045,8 @@ const readyToPay = turn => ['payment_intent', 'print_own_book'].includes(turn.de
 function mitzvahOpening({ parsed, lead, incomingText }) {
     const size = /גודל|מידות/.test(normalizedText(incomingText)) ? 'הספר בגודל 22x22 ס״מ.' : ''
     return [
-        `${mz.HELLO} ${mz.PRODUCT_LINE}`,
+        mz.HELLO,
+        mz.PRODUCT_LINE,
         mentionsPrice(incomingText) ? `הספר עולה ${mz.PRICE_LINE}` : '',
         size,
         mz.DEMO_LINE,
