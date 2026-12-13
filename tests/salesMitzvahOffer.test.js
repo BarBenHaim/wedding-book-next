@@ -132,6 +132,20 @@ describe('the sample book link and its picture', () => {
         expect(firstReplyCard({ parsed, lead, incomingText: PREFILL })?.text).toBe(OPENING)
     })
 
+    it('a reply that already carries a picture keeps it, because its words may point at it', () => {
+        const parsed = { messages: [`כך נראה מסך האורחים. ספר לדוגמה: ${DEMO_LINK}`], image: 'guest_screen', stage: 'engaged' }
+        expect(firstReplyCard({ parsed, lead: talking(), incomingText: 'איך נראה המסך?' })).toBeNull()
+    })
+
+    it.each(['present_offer', 'show_workflow'])('«%s» with the link leaves room for the sample picture', nextBestAction => {
+        const lead = talking({ turns: [{ role: 'user', text: 'כמה עולה?' }, { role: 'assistant', text: '990 ₪. מתי האירוע?' }] })
+        const incomingText = 'זה לבר מצווה'
+        const decision = { ...decideSalesTurn({ lead, incomingText, todayISO: '2026-12-13' }), nextBestAction }
+        const reply = enforceSalesReply({ parsed: { messages: ['x'], stage: 'engaged' }, decision, lead, incomingText })
+        expect(reply.messages.join('\n')).toContain(DEMO_LINK)
+        expect(reply.image).toBeNull()
+    })
+
     it('a reply without the link has no picture', () => {
         const sent = card('כמה עולה?', talking())
         expect(sent.text).not.toContain(DEMO_LINK)

@@ -787,11 +787,12 @@ const cardWords = type => [
 ].join('\n')
 
 // 13.12.2026, the owner: whenever the sample book link is sent, the picture goes with it. Once per lead,
-// except the opening itself, whose words point at the picture above them.
+// and never over a picture the reply already carries. The opening is the exception to both: its words
+// point at the picture above them.
 function mitzvahCard({ parsed, lead, incomingText }) {
     const text = (parsed?.messages || []).join('\n\n')
     if (!text.includes(DEMO.link) || text.length > CAPTION_LIMIT) return null
-    if (!text.startsWith(mz.HELLO) && gotFirstCard(lead)) return null
+    if (!text.startsWith(mz.HELLO) && (parsed?.image || gotFirstCard(lead))) return null
     const name = soldFor({ parsed, lead, incomingText }) === 'bat_mitzvah' ? 'bat_mitzvah' : 'bar_mitzvah'
     // The boy's picture is the sample book behind the link; the standard track keeps bar_mitzvah.jpg.
     const file = name === 'bar_mitzvah' ? 'bar_mitzvah_noam' : name
@@ -1553,6 +1554,9 @@ function enforceReply({ parsed = {}, decision, lead = {}, incomingText = '' } = 
         result.handoff = false
         result.handoffReason = null
     }
+    // On the mitzvah track an offer that hands over the sample link goes with that book's own picture.
+    if (mitzvah && ['show_workflow', 'present_offer'].includes(decision.nextBestAction)
+        && result.messages.join(' ').includes(DEMO.link)) result.image = null
     if (decision.nextBestAction === 'handle_objection') {
         // The page goes with the first price objection only; the
         // concession and the plain price stand on their own.
