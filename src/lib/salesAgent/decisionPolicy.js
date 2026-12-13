@@ -279,7 +279,7 @@ export function detectSalesIntent(text = '', lead = null) {
     if (asksPrice(value) || /^כמה[\s?!.]*$/.test(value)) return 'price'
     if (/מחיר|כמה.{0,12}עולה|עלות|חבילות|טווח\s+מחירים/.test(value) && !pricesRecentlyStated(lead)) return 'price'
     if (/דוגמ|תמונה|תמונות|סרטון|וידאו|לראות.{0,18}(ספר|איך|מוצר)|איך\s+זה\s+נראה/.test(value)) return 'demo'
-    if (/יקר|להתייעץ|לחשוב|אחשוב|נדבר\s+על\s+זה|רחוק|לא\s+בטוח|מתלבט|תקציב/.test(value)) return 'objection'
+    if (/יקר|להתייעץ|לחשוב|אחשוב|נדבר\s+על\s+זה|רחוק|לא\s+בטוח|מתלבט|תקציב/.test(value) && !isGuestWorry(value)) return 'objection'
     if (/וואו|מדהים|אהבתי|נראה.{0,8}אש|מושלם|יפה\s+ממש|זה\s+בדיוק|נשמע\s+(?:טוב|מעולה|מצוין)/.test(value)) return 'positive_signal'
     // "כן", "סבבה", "יאללה" on its own. What it means depends on what we
     // asked last; nextAction reads the previous bot line for that.
@@ -981,6 +981,12 @@ function lastResortMessage({ parsed, lead, incomingText }) {
     return `רשמתי 🙂 אפשר לשאול כאן כל דבר על הספר, על המחיר או על איך זה עובד.${ask}`
 }
 
+// 13.12: "will people write?" and "grandma lives far" are questions about the product, for the model
+// to answer. Read as objections they got "that is something you decide together" or "there is time".
+function isGuestWorry(text) {
+    const value = normalizedText(text)
+    return /יכתבו|ישתתפו|יסתדרו|יצליחו|(?<![א-ת])ו?לא\s+(?:יגיעו?|תגיע)(?![א-ת])|(?<![א-ת])גר(?:ה|ים)?\s+(?:רחוק|בחו)/.test(value) && !isPriceObjection(value)
+}
 function isPriceObjection(text) {
     return /יקר|מחיר|כסף|תקציב|הרבה|עולה/.test(normalizedText(text))
 }

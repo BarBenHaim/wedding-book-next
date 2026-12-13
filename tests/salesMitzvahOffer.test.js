@@ -351,3 +351,26 @@ describe('how it works and what it costs, asked in one message', () => {
         expect(reply('כמה זה עולה?')).not.toContain('כותבים ברכה ומצרפים תמונה מהטלפון')
     })
 })
+
+// 13.12, a trial of these moments: a worry about the guests got "that is something you decide together".
+describe('a worry about the guests is not a "let me think"', () => {
+    const lead = () => newLead({ isNew: false, eventType: 'bar_mitzvah', stage: 'engaged', turns: [{ role: 'user', text: PREFILL }, { role: 'assistant', text: OPENING }] })
+    const DRAFT = 'זה קל: נכנסים לקישור, כותבים ברכה ומצרפים תמונה, בלי אפליקציה.'
+    const sent = text => {
+        const decision = decideSalesTurn({ lead: lead(), incomingText: text, todayISO: '2026-12-13' })
+        return enforceSalesReply({ parsed: { malformed: false, messages: [DRAFT], handoff: false, stage: 'engaged' }, decision, lead: lead(), incomingText: text }).messages.join('\n')
+    }
+
+    it.each([
+        'לא בטוח שאנשים יכתבו',
+        'אני מתלבטת אם האורחים יסתדרו עם זה',
+        'חלק מהמשפחה גרים רחוק ולא יגיעו',
+        'סבתא שלו לא תגיע, היא רחוק',
+    ])('«%s» keeps the answer written for it', text => {
+        expect(sent(text)).toBe(DRAFT)
+    })
+
+    it.each(['אחשוב על זה', 'אני לא בטוח', 'יקר לי, לא בטוח שאנשים יכתבו', 'יש עוד הרבה זמן, זה רחוק'])('«%s» keeps its own rule', text => {
+        expect(sent(text)).not.toBe(DRAFT)
+    })
+})
