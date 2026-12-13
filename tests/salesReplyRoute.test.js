@@ -3061,9 +3061,30 @@ describe('the bar mitzvah track, as sent', () => {
         expect(saved()).not.toHaveProperty('offer')
     })
 
+    // A first message that asked something got no offer; it comes on a later turn, in the same words.
+    it('offers the sample on a later turn by asking for the name, never for a photo', async () => {
+        await real({
+            isNew: false, stage: 'engaged', offer: 'mitzvah_990', eventType: 'bar_mitzvah', followUpCount: 0, imagesSent: [], mediaSent: [],
+            turns: [{ role: 'user', text: 'ספר לבר מצווה, איזה נייר?' }, { role: 'assistant', text: 'נייר איכותי.' }],
+        })
+        mocks.parseAgentJson.mockReturnValue({
+            malformed: false, messages: ['האורחים סורקים וכותבים מהטלפון.'], stage: 'engaged', handoff: false,
+            image: null, eventType: null, callbackPromised: null, followUpAt: null,
+        })
+
+        const result = await post(inbound({ text: 'ואיך האורחים כותבים?' }))
+
+        const words = result.body.send.join('\n')
+        expect(words).toContain('האורחים סורקים וכותבים מהטלפון.')
+        expect(words).toContain('איך קוראים לבן? שלחו את השם')
+        expect(words).not.toMatch(/תמונה שלו|מתי האירוע/)
+        expect(mocks.markSampleOffered).toHaveBeenCalledWith('test-phone-token', 'bar')
+    })
+
     // 13.12, the owner: the name alone is enough for the sign sample.
     describe('the name they send back', () => {
-        const card = 'היי, מזל טוב! 🎉\nhttps://app.weddingtales.co.il/demo\n\nאיך קוראים לבן? שלחו את השם ונעצב לכם דוגמה.'
+        // The caption as the first reply really ends.
+        const card = 'היי, מזל טוב! 🎉\nהכי קל לראות: https://app.weddingtales.co.il/demo\n\nאיך קוראים לבן? שלחו את השם ונעצב לכם דוגמה של שלט "ברכו את" איתו, ללא עלות.'
         const waiting = {
             isNew: false, stage: 'engaged', offer: 'mitzvah_990', eventType: 'bar_mitzvah', followUpCount: 0, imagesSent: [], mediaSent: [],
             designSample: { status: 'offered', kind: 'bar', offeredAt: Date.now() - 1000 },
@@ -3086,6 +3107,18 @@ describe('the bar mitzvah track, as sent', () => {
             expect(mocks.notifyOwnerOfPhoto).toHaveBeenCalledWith(expect.stringMatching(/שם לדוגמת שלט[\s\S]*איתמר/))
             expect(result.body.send).toEqual([answer])
             expect(result.body.handoff).toBe(false)
+        })
+
+        // Names that are also everyday words.
+        it.each(['אור', 'טל', 'בר', 'חן', 'שי', 'גיל', 'שחר'])('takes «%s» as a name', async name => {
+            await real(waiting)
+            modelSays(name)
+            mocks.requestNameSample.mockResolvedValue({ id: 'sample-1', repeat: false })
+
+            const result = await post(inbound({ text: name }))
+
+            expect(mocks.requestNameSample).toHaveBeenCalledWith(expect.objectContaining({ childName: name }))
+            expect(result.body.send.join(' ')).toContain(`ברכו את ${name}`)
         })
 
         it('keeps the model answer when they also asked something', async () => {

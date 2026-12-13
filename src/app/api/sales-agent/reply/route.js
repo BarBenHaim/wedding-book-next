@@ -1672,7 +1672,12 @@ export async function POST(req) {
     if (!sampleKind) {
         sampleKind = shouldOfferSample({ ...sampleTurn, settings: { enabled: true } })
         if (sampleKind) sampleKind = shouldOfferSample({ ...sampleTurn, settings: await readDesignSettings() })
-        if (sampleKind) parsed.messages = [...parsed.messages, offerText(sampleKind)]
+        // On the mitzvah track the offer is always the name question, never the photo wording.
+        if (sampleKind) {
+            parsed.messages = lead.offer
+                ? [withSampleQuestion(parsed.messages.join('\n'), sampleKind)]
+                : [...parsed.messages, offerText(sampleKind)]
+        }
     }
 
     // Empty with a card, or Make's text module would send the words a second time.

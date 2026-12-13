@@ -18,8 +18,9 @@ export const DATE_LINE = 'מתי האירוע?'
 const CHILD_NAME = { bar: ['לבן', 'איתו'], bat: ['לבת', 'איתה'], both: ['לילד', 'איתו'] }
 export function withSampleQuestion(text, kind) {
     const [child, withThem] = CHILD_NAME[kind] || CHILD_NAME.both
-    const words = text.endsWith(`\n${DATE_LINE}`) ? text.slice(0, -DATE_LINE.length - 1) : text
-    return `${words}\n\nאיך קוראים ${child}? שלחו את השם ונעצב לכם דוגמה של שלט "ברכו את" ${withThem}, ללא עלות.`
+    const words = text.endsWith(DATE_LINE) ? text.slice(0, -DATE_LINE.length).trimEnd() : text
+    const question = `איך קוראים ${child}? שלחו את השם ונעצב לכם דוגמה של שלט "ברכו את" ${withThem}, ללא עלות.`
+    return [words, question].filter(Boolean).join('\n\n')
 }
 export const DOOR_LINE = 'כשתרצו להזמין, כתבו לי.'
 export const ORDER_LINE = 'בשמחה 🙂 אני מעבירה לצוות, וחוזרים אליכם כאן להשלים את ההזמנה.'

@@ -45,19 +45,16 @@ export function samplePhotoAck(kind, { disclose = false } = {}) {
     return disclose ? `${words} ${PHOTO_PROMISE}` : words
 }
 
-// 13.12.2026, the owner: the sample is made from the child's name alone. The first reply asks for it
-// with these words (mitzvah.js), and only a lead who was asked is read for a name.
-export const NAME_QUESTION = 'איך קוראים'
+// 13.12.2026, the owner: the sample is made from the child's name alone.
 const NAME = /^[א-ת]([א-ת׳״'\- ]*[א-ת׳'])?$/
 const NOT_A_NAME = new Set(('תודה כן לא היי הי שלום מעניין אוקיי אוקי בסדר אולי סבבה יקר מעולה אחלה סגור יופי מגניב וואו '
     + 'נשמח אשמח טוב נחמד ברור בטח רגע בהמשך עדיין עוד תמונה שלט ספר מצווה מחיר כמה מה איך מתי למה איפה תאריך '
     + 'שם ילד ילדה אין יש נחשוב חושבים נדבר מחר היום').split(' '))
 
-// The name the model read (`celebrantName`), only when it stands in the lead's own words.
+// The name the model read (`celebrantName`), only when it stands in the lead's own words. Every offer
+// made to a lead on the track asked for the name, the older photo wording too.
 export function nameForSample({ lead, incomingText = '', celebrantName }) {
     if (!lead?.offer || lead.designSample?.status !== 'offered') return null
-    const asked = (lead.turns || []).some(turn => turn.role === 'assistant' && String(turn.text || '').includes(NAME_QUESTION))
-    if (!asked) return null
     const name = String(celebrantName || '').trim().replace(/ {2,}/g, ' ')
     const words = name.split(' ')
     if (name.length > 24 || words.length > 3 || !NAME.test(name) || words.some(word => NOT_A_NAME.has(word))) return null

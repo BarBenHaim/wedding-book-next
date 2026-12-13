@@ -130,6 +130,11 @@ describe('the name that opens a sample', () => {
         expect(read(text, name)).toBe(name)
     })
 
+    // The older offer asked for the name too, and the name is now enough.
+    it('reads it from a lead offered with the older words', () => {
+        expect(read('איתמר', 'איתמר', asked({ turns: [{ role: 'assistant', text: offerText('bar') }] }))).toBe('איתמר')
+    })
+
     it.each(['תודה', 'כן', 'לא', 'היי', 'מעניין', 'אוקיי', 'בסדר', 'אולי', 'סבבה', 'יקר'])('«%s» is not a name', word => {
         expect(read(word, word)).toBeNull()
     })
@@ -148,7 +153,6 @@ describe('the name that opens a sample', () => {
         ['a lead on the standard track', asked({ offer: undefined })],
         ['a lead who was never offered one', asked({ designSample: undefined })],
         ['a request already open', asked({ designSample: { status: 'received' } })],
-        ['the older offer, which asked for a photo', asked({ turns: [{ role: 'assistant', text: 'שלחו כאן תמונה שלו, את השם' }] })],
     ])('nothing for %s', (_, lead) => {
         expect(read('איתמר', 'איתמר', lead)).toBeNull()
     })
