@@ -10,6 +10,7 @@ import { heeboDisplay } from '@/app/fonts'
 import BookCoverTemplate from '@/components/BookCoverTemplate/BookCoverTemplate'
 import GlassBackdrop from '@/components/GlassStage/GlassBackdrop'
 import { pageStands } from '@/lib/glassGeometry'
+import { DEMO_CHAT_URL } from '@/lib/demoBook'
 import CoverFan from './CoverFan'
 import css from './thanks-glass.module.css'
 
@@ -190,7 +191,11 @@ export default function ThanksGlass({
                         {phase === 'arrived' && (
                             <div className={css.actions}>
                                 {sampleBook ? (
-                                    <a className={css.main} href={sampleBook}>לדפדף בספר</a>
+                                    // the sample's visitor came from the chat: no price, no free book, back to the chat
+                                    <>
+                                        <a className={css.main} href={sampleBook}>לדפדף בספר</a>
+                                        <a className={css.more} href={DEMO_CHAT_URL}>רוצים ספר כזה? כותבים לנו בוואטסאפ</a>
+                                    </>
                                 ) : (
                                     <>
                                         <a className={css.whatsapp} href={shareHref} target='_blank' rel='noopener noreferrer'>
@@ -202,12 +207,12 @@ export default function ThanksGlass({
                                             <button type='button' className={css.soft} onClick={onCopy}>{linkCopied ? t('linkCopied') : t('copyLink')}</button>
                                         </div>
                                         {guestCount > 0 && <p className={css.small}>{t('glassCount', { count: guestCount })}</p>}
+                                        <button type='button' className={css.more} onClick={() => floorRef.current?.scrollIntoView({ behavior: 'smooth' })}>
+                                            {t('glassOwn')}
+                                            <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2.4' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'><path d='m6 9 6 6 6-6' /></svg>
+                                        </button>
                                     </>
                                 )}
-                                <button type='button' className={css.more} onClick={() => floorRef.current?.scrollIntoView({ behavior: 'smooth' })}>
-                                    {t('glassOwn')}
-                                    <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2.4' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'><path d='m6 9 6 6 6-6' /></svg>
-                                </button>
                             </div>
                         )}
                     </div>
@@ -215,17 +220,19 @@ export default function ThanksGlass({
             </section>
 
             {/* the guest who enjoyed it, and has an event of their own */}
-            <section ref={floorRef} className={css.floor}>
-                <div className={css.card}>
-                    <h2>{t('glassBookTitle')}</h2>
-                    <CoverFan />
-                    <p>{t('pitchBody')}</p>
-                    <p className={css.price}>{t('pitchPrice')}</p>
-                    <a className={css.main} href={pitchHref} target='_blank' rel={pitchRel}>{t('pitchCta')}</a>
-                </div>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img className={css.mark} src='/brand/logo-on-dark.png' alt='Wedding Tales' />
-            </section>
+            {!sampleBook && (
+                <section ref={floorRef} className={css.floor}>
+                    <div className={css.card}>
+                        <h2>{t('glassBookTitle')}</h2>
+                        <CoverFan />
+                        <p>{t('pitchBody')}</p>
+                        <p className={css.price}>{t('pitchPrice')}</p>
+                        <a className={css.main} href={pitchHref} target='_blank' rel={pitchRel}>{t('pitchCta')}</a>
+                    </div>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img className={css.mark} src='/brand/logo-on-dark.png' alt='Wedding Tales' />
+                </section>
+            )}
         </div>
     )
 }

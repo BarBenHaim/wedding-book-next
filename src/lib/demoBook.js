@@ -6,6 +6,10 @@
 
 export const SAMPLE_ENTRY_PREFIX = 'demo-entry-'
 
+// The way back to the chat from the demo. The words are one the bot reads as interest: naming the
+// sample («דוגמה») would make it send the demo link again.
+export const DEMO_CHAT_URL = `https://wa.me/972515350253?text=${encodeURIComponent('אשמח לספר ברכות כזה')}`
+
 export function visibleBookEntries(wedding, entries, ownIds = []) {
     if (wedding?.isDemo !== true) return entries
     const own = new Set(ownIds)

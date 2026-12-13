@@ -3,13 +3,13 @@
 // on 13.12.2026). Public, saves nothing. No price: a price is said only when asked, in the chat.
 import { heebo, heeboDisplay } from '@/app/fonts'
 import { DEMO } from '@/lib/salesAgent/catalog'
+import { DEMO_CHAT_URL } from '@/lib/demoBook'
 import '../start/start-glass.css'
 import styles from './demo.module.css'
 
 const TITLE = 'ספר ברכות לבר מצווה, לדוגמה | Wedding Tales'
 const DESCRIPTION = 'מדפדפים בספר של נועם, ומנסים לכתוב ברכה כמו אורח'
 const IMAGE = 'https://app.weddingtales.co.il/demo/noam/og.jpg'
-const CHAT = `https://wa.me/972515350253?text=${encodeURIComponent('ראיתי את ספר הדוגמה, אשמח לספר כזה')}`
 const PAGES = ['אמא ואבא', 'סבתא רחל', 'סבא יוסף', 'אחות גדולה']
 
 export const metadata = {
@@ -71,7 +71,7 @@ export default function DemoPage() {
 
                     <div className={`wtg-glass ${styles.end}`}>
                         <h2>רוצים ספר כזה?</h2>
-                        <a className='wtg-cta is-wa' href={CHAT}>כותבים לנו בוואטסאפ</a>
+                        <a className='wtg-cta is-wa' href={DEMO_CHAT_URL}>כותבים לנו בוואטסאפ</a>
                     </div>
                 </main>
             </div>
