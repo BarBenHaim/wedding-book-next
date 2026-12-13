@@ -526,6 +526,7 @@ function nextAction(intent, lead, incomingText) {
         && !pricesStated(lead)
         && !assistantTexts(lead).some(text => text.includes(DEMO.link) || text.includes(DEMO.birthdayLink))
         && !isQuestion(incomingText)
+        && !isGuestWorry(incomingText)
         && ['new', 'opening_completed', 'engaged', undefined, null, ''].includes(lead?.stage)) {
         return 'show_workflow'
     }

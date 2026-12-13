@@ -374,3 +374,14 @@ describe('a worry about the guests is not a "let me think"', () => {
         expect(sent(text)).not.toBe(DRAFT)
     })
 })
+
+// The same worry on the free track, before any sample link: it used to get the sample link line.
+describe('a birthday lead with a worry about the guests', () => {
+    const lead = () => ({ eventType: 'birthday', stage: 'engaged', turns: [{ role: 'user', text: 'שלום', at: 1 }, { role: 'assistant', text: 'היי, אפשר לשאול כאן כל דבר.', at: Date.now() - 1000 }] })
+
+    it.each(['לא בטוח שאנשים יכתבו', 'חלק מהמשפחה גרים רחוק ולא יגיעו'])('«%s» keeps the answer written for it', text => {
+        const decision = decideSalesTurn({ lead: lead(), incomingText: text, todayISO: '2026-12-13' })
+        expect(decision.nextBestAction).toBe('answer_then_qualify')
+        expect(enforceSalesReply({ parsed: { malformed: false, messages: ['זה קל, בלי אפליקציה.'], handoff: false, stage: 'engaged' }, decision, lead: lead(), incomingText: text }).messages).toEqual(['זה קל, בלי אפליקציה.'])
+    })
+})
