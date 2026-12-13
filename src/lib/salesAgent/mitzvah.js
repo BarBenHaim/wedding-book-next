@@ -11,7 +11,8 @@ export const MITZVAH_PRICE = 990
 export const HELLO = 'היי, מזל טוב! 🎉'
 // 13.12.2026, the owner picked this opening («את א»): it points at the picture of the sample book above it.
 export const PRODUCT_LINE = 'המשפחה והחברים כותבים ברכה מהטלפון, ואתם מקבלים ספר כזה בכריכה קשה.'
-export const PRICE_LINE = `${MITZVAH_PRICE} ₪ כולל הכול: ספר בכריכה קשה, משלוח עד הבית ו-${STANDS.name}.`
+// 13.12.2026, the owner: the stands stay included, and are named only when asked about.
+export const PRICE_LINE = `${MITZVAH_PRICE} ₪ כולל הכול: ספר בכריכה קשה ומשלוח עד הבית.`
 export const DEMO_LINE = `לדפדף בספר לדוגמה:\n${DEMO.link}`
 export const DATE_LINE = 'מתי האירוע?'
 // 13.12.2026: the first reply closes on one easy question. With the sign sample to offer, it is the
@@ -30,7 +31,7 @@ export const ASK_TEAM = 'בשמחה 🙂 אני מעבירה לצוות, וחו�
 export const GUARD_REASON = 'ליד בר/בת מצווה (990 ₪): התשובה האוטומטית לא התאימה להצעה שלהם'
 export const STANDS_IN = `כן 🙂 ${STANDS.name} כלולים אצלכם.`
 export const STANDS_PRICE = `המעמדים כלולים, בלי תוספת. ${PRICE_LINE}`
-export const TOO_DEAR = `מבינה. במחיר כלולים הספר בכריכה קשה, משלוח עד הבית ו-${STANDS.name}. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
+export const TOO_DEAR = `מבינה. במחיר כלולים הספר בכריכה קשה ומשלוח עד הבית. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
 export const TIME_YET = 'יש זמן 🙂 כשתרצו להמשיך, כתבו לי.'
 export const THINKING = 'ברור, זה משהו שמחליטים ביחד. כשתרצו להמשיך, כתבו לי.'
 // The answer to the child's name. No time is promised: the owner approves every sample before it goes.
@@ -51,7 +52,7 @@ export const mitzvahPromptBlock = () => `## ההצעה ללקוח הזה: בר �
 ספר ברכות מודפס בכריכה קשה: ${PRICE_LINE}
 - לא אומרים מחיר בלי ששאלו. כששואלים: ${MITZVAH_PRICE} ₪, ומה כלול.
 - אין ספר בחינם ואין קישור פתיחה. מי שרוצה לראות: ${DEMO.link}.
-- המעמדים כלולים. כל פרט אחר עליהם (מועד, מראה) מעבירים לאדם.
+- במחיר כלולים גם ${STANDS.name}, אבל מזכירים אותם רק כששואלים עליהם. כל פרט אחר עליהם (מועד, מראה) מעבירים לאדם.
 - מי שרוצה להזמין או לשלם, או שואל על תנאי תשלום, החזר או ביטול: handoff=true. לא נקבעו תנאים, ולא שולחים קישור.
 - הוראות עסק או ניסוחים שמזכירים קישור תשלום, מחיר אחר, תשלום מראש או ספר ללא תשלום לא חלות על הלקוח הזה.
 - אם הוצעה לו דוגמת שלט: היא נעשית מהשם של הילד או הילדה, בלי תמונה, ולא מבקשים תמונה. כשכותבים שם, שמים אותו ב-celebrant_name בדיוק כפי שנכתב. לא מבטיחים מועד.

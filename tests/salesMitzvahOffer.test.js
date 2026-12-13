@@ -83,10 +83,11 @@ describe('the first reply', () => {
         expect(firstReplyCard({ parsed: reply, lead, incomingText: text })?.url).toBe('https://app.weddingtales.co.il/first-reply/bat_mitzvah.jpg')
     })
 
-    it('a price asked first is answered: 990 with the stands', () => {
+    // 13.12, the owner: the stands stay in the 990, and are not brought up unless asked about.
+    it('a price asked first is answered: 990, with no word about the stands', () => {
         const { text } = turn('כמה עולה ספר לבר מצווה?', newLead())
         expect(text).toContain('990 ₪')
-        expect(text).toContain('12 מעמדים שולחניים')
+        expect(text).not.toMatch(/מעמד/)
         expect(text).toContain(DEMO_LINK)
         expect(text).not.toMatch(NOT_THEIRS)
     })
@@ -154,10 +155,10 @@ describe('the sample book link and its picture', () => {
 })
 
 describe('later in the chat', () => {
-    it('the price is 990, stands and delivery included', () => {
+    it('the price is 990 with delivery, and the stands are not brought up', () => {
         const { text } = turn('כמה עולה?')
         expect(text).toContain('990 ₪')
-        expect(text).toContain('12 מעמדים שולחניים')
+        expect(text).not.toMatch(/מעמד/)
         expect(text).toContain('משלוח')
         expect(text).not.toMatch(NOT_THEIRS)
     })
@@ -199,7 +200,8 @@ describe('later in the chat', () => {
 
     it('«too expensive» gets what is included, with no deposit and no gift', () => {
         const { text } = turn('זה יקר לי')
-        expect(text).toContain('12 מעמדים שולחניים')
+        expect(text).toContain('משלוח')
+        expect(text).not.toMatch(/מעמד/)
         expect(text).not.toMatch(NOT_THEIRS)
     })
 
@@ -216,6 +218,10 @@ describe('later in the chat', () => {
     ]
     it.each(EVERYTHING)('«%s» never reads the other track, on any road', incomingText => {
         expect(turn(incomingText).text).not.toMatch(NOT_THEIRS)
+    })
+
+    it.each(EVERYTHING)('«%s» is not told about stands they did not ask about', incomingText => {
+        expect(turn(incomingText).text).not.toMatch(/מעמד/)
     })
 
     it.each([
@@ -255,6 +261,7 @@ describe('what else writes to a lead on this track', () => {
         const system = buildSystemPrompt(talking(), '2026-12-12', { incomingText: 'כמה עולה?', turnDecision: decideSalesTurn({ lead: talking(), incomingText: 'כמה עולה?' }) })
         expect(system).toContain('990')
         expect(system).toContain('12 מעמדים שולחניים')
+        expect(system).toContain('מזכירים אותם רק כששואלים עליהם')
         expect(system).not.toMatch(/690|weddingtales\.co\.il\/start|מקדמה של|checkout|עמוד המכירה: /)
     })
 })
