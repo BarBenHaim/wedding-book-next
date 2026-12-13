@@ -3093,3 +3093,9 @@ that site change waits on local branch keep/default-900-new-books until he says 
 The bot answers it from `BLESSING_FACT` (one photo, another blessing for more, length can be raised to 900),
 and it and the page-count answer stay with the bot even when the model asks for a person.
 The guest page default is still 210 (`blessingMaxChars`); a lead who asks for more needs it raised in the admin.
+
+## 13.12 — "I see" gets no answer; synagogue events
+
+- A bare «אה אוקיי»/«הבנתי» after a statement is silence (`isUnderstood`); after a question or offer it still goes to the model.
+- Mitzvah prompt: a synagogue event is told to write from home before or after, never to scan there on shabbat.
+- Open, not code: replies typed on the business phone never reach the bot (the Make flow passes only `messages[]`), so it does not step back. Mute from /admin/sales-leads or «שקט <number>».

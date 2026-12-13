@@ -310,3 +310,12 @@ describe('what the model is told about the sign sample', () => {
         expect(mitzvahPromptBlock()).not.toContain('אחרי שמגיעה תמונה')
     })
 })
+
+// 13.12: a lead celebrating only at the synagogue was told to stand the sign by the kiddush.
+describe('an event at the synagogue', () => {
+    it('is told to write ahead from home, never to scan there on shabbat', () => {
+        const prompt = buildSystemPrompt(newLead(), '2026-12-13')
+        expect(prompt).toContain('בית כנסת')
+        expect(prompt).toContain('בשבת לא סורקים')
+    })
+})

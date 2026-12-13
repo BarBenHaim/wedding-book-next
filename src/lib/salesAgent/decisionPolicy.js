@@ -412,6 +412,15 @@ export function isAckOnly(text) {
     const value = normalizedText(text)
     return value.length <= 40 && ACK_ONLY.test(value) && ACK_WARMTH.test(value)
 }
+// 13.12: "אה אוקיי" after an explanation got the same explanation again. A bare "I see" is
+// silence, unless what we last said asked or offered something it could be answering.
+const UNDERSTOOD = /^(?:(?:אה+|אוקיי|אוקי|או קיי|הבנתי)(?![א-ת])[\s,!.🙏🙂😊❤️]*)+$/u
+const WE_ASKED = /\?|כתבו|שלחו|אשלח|נשלח|אכין|נכין|אעצב|נעצב|רוצים|אם תרצ/
+export function isUnderstood(text) {
+    const value = normalizedText(text)
+    return value.length <= 30 && UNDERSTOOD.test(value)
+}
+
 // What the bot says to an acknowledgment. The value step is said once; after it, or after a goodbye, nothing.
 export const ACK_LINE = 'בשמחה 🙂'
 export const ACK_VALUE_STEP = 'בשמחה 🙂 ברגע שהספר פתוח, הצעד שהכי עוזר הוא לשלוח את הקישור לאורחים שבתוכו לכמה מהמשפחה והחברים, ולכתוב גם ברכה ראשונה בעצמכם כדי לראות איך זה נראה.'
@@ -564,6 +573,18 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
             qualificationTarget: null,
             conversationKind: 'sales',
             intent: 'courtesy_after_close',
+            nextBestAction: 'silence',
+            modelEligible: false,
+        }
+    }
+
+    if (!lead?.isNew && isUnderstood(incomingText) && lastAssistantText(lead) && !WE_ASKED.test(lastAssistantText(lead))) {
+        return {
+            ...base,
+            openingBundleRequired: false,
+            qualificationTarget: null,
+            conversationKind: 'sales',
+            intent: 'understood',
             nextBestAction: 'silence',
             modelEligible: false,
         }

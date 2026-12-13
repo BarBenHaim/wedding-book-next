@@ -91,3 +91,27 @@ describe('what an acknowledgment must not swallow', () => {
         expect(decision.nextBestAction).not.toBe('ack_value')
     })
 })
+
+// 13.12: after "it works in a synagogue too" the lead wrote "אה אוקיי" and the bot answered it,
+// saying the same thing again.
+describe('a bare "I see" after something we told', () => {
+    const TOLD = 'זה עובד גם בבית כנסת. הקישור נשאר פתוח גם אחרי, כך שמי שלא הספיק כותב מהבית.'
+    const said = (text, bot = TOLD, extra = {}) => decideSalesTurn({ lead: chat([bot], extra), incomingText: text, todayISO: '2026-12-13' }).nextBestAction
+
+    it.each(['אה אוקיי', 'אה, אוקי', 'אוקיי', 'אה הבנתי', 'הבנתי', 'אהה הבנתי 🙂', 'אה'])('«%s» gets no answer', text => {
+        expect(said(text)).toBe('silence')
+    })
+
+    it.each([
+        'מתי האירוע?',
+        'כדי להוסיף אותם, כתבו לי.',
+        'אם תרצו, אשלח לכאן דוגמה של שלט.',
+        'שלחו שם, ונעצב שלט לדוגמה.',
+    ])('but after «%s» it can be a yes', bot => {
+        expect(said('אוקיי', bot)).not.toBe('silence')
+    })
+
+    it.each(['אוקיי, וכמה זה עולה?', 'אה אוקיי אז איך מתחילים', 'כן', 'לא הבנתי'])('«%s» is not one', text => {
+        expect(said(text)).not.toBe('silence')
+    })
+})
