@@ -111,6 +111,20 @@ describe('a bare "I see" after something we told', () => {
         expect(said('אוקיי', bot)).not.toBe('silence')
     })
 
+    it('sends nothing at all, not even a filler line', () => {
+        const lead = chat([TOLD])
+        const { decision, out, text } = turn(lead, 'אה אוקיי')
+        expect(text).toBe('')
+        const sent = enforceSalesReply({ parsed: out, decision, lead, incomingText: 'אה אוקיי' })
+        expect(sent.messages).toEqual([])
+        expect(sent.handoff).toBeFalsy()
+    })
+
+    it('a question in an earlier bubble of the same answer still counts', () => {
+        const lead = chat(['מתי האירוע?', 'אשמח לדעת.'])
+        expect(decideSalesTurn({ lead, incomingText: 'אוקיי', todayISO: '2026-12-13' }).nextBestAction).not.toBe('silence')
+    })
+
     it.each(['אוקיי, וכמה זה עולה?', 'אה אוקיי אז איך מתחילים', 'כן', 'לא הבנתי'])('«%s» is not one', text => {
         expect(said(text)).not.toBe('silence')
     })

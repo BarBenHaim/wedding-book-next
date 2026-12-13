@@ -420,6 +420,13 @@ export function isUnderstood(text) {
     const value = normalizedText(text)
     return value.length <= 30 && UNDERSTOOD.test(value)
 }
+// Everything we said since the lead last wrote: an answer is stored one turn per bubble.
+function ourLastAnswer(lead) {
+    const turns = lead?.turns || []
+    let from = turns.length
+    while (from > 0 && turns[from - 1]?.role === 'assistant') from -= 1
+    return turns.slice(from).map(turn => String(turn.text || '')).join('\n')
+}
 
 // What the bot says to an acknowledgment. The value step is said once; after it, or after a goodbye, nothing.
 export const ACK_LINE = 'בשמחה 🙂'
@@ -578,7 +585,7 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
         }
     }
 
-    if (!lead?.isNew && isUnderstood(incomingText) && lastAssistantText(lead) && !WE_ASKED.test(lastAssistantText(lead))) {
+    if (!lead?.isNew && isUnderstood(incomingText) && ourLastAnswer(lead) && !WE_ASKED.test(ourLastAnswer(lead).replace(/https?:\/\/\S+/g, ''))) {
         return {
             ...base,
             openingBundleRequired: false,
