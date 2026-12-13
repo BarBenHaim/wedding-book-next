@@ -233,3 +233,13 @@ describe('nothing from the other track gets out', () => {
         expect(system).toContain('לא חלות על הלקוח הזה')
     })
 })
+
+describe('what the model is told about the sign sample', () => {
+    it('makes it from the name alone', async () => {
+        const { mitzvahPromptBlock } = await import('@/lib/salesAgent/mitzvah')
+
+        expect(mitzvahPromptBlock()).toContain('בלי תמונה')
+        expect(mitzvahPromptBlock()).toContain('celebrant_name')
+        expect(mitzvahPromptBlock()).not.toContain('אחרי שמגיעה תמונה')
+    })
+})

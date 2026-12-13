@@ -31,6 +31,14 @@ describe('the name that gets drawn', () => {
 })
 
 describe('the drawing request', () => {
+    it('draws from the name alone, with no people in it', () => {
+        const prompt = buildDrawPrompt({ name: 'איתמר', kind: 'bar', concept: 'Golden Kotel at dusk.', photo: false })
+
+        expect(prompt).toContain('ברכו את איתמר')
+        expect(prompt).toContain('no people and no faces')
+        expect(prompt).not.toMatch(/attached|photo of/)
+    })
+
     const prompt = buildDrawPrompt({ name: 'איתמר', kind: 'bar', concept: 'A basketball court at dusk, gouache.' })
 
     it('always carries the rules that may not change', () => {

@@ -31,6 +31,11 @@ export const STANDS_PRICE = `המעמדים כלולים, בלי תוספת. ${P
 export const TOO_DEAR = `מבינה. במחיר כלולים הספר בכריכה קשה, משלוח עד הבית ו-${STANDS.name}. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
 export const TIME_YET = 'יש זמן 🙂 כשתרצו להמשיך, כתבו לי.'
 export const THINKING = 'ברור, זה משהו שמחליטים ביחד. כשתרצו להמשיך, כתבו לי.'
+// The answer to the child's name. No time is promised: the owner approves every sample before it goes.
+export const nameReceived = (name, askDate) => [
+    `איזה כיף 🙂 נעצב לכם דוגמה של שלט "ברכו את ${name}" ונשלח אותה לכאן.`,
+    askDate ? DATE_LINE : '',
+].filter(Boolean).join('\n')
 // The same ad button gives the same first words again (designSamplesCore reads the kind from them).
 export const AD_PREFILL = /^מעניין\s+אותי\s+ספר\s+ברכות\s+ל(?:בר|בת)[\s-]מצו+ה[\s.!]*$/
 
@@ -47,7 +52,7 @@ export const mitzvahPromptBlock = () => `## ההצעה ללקוח הזה: בר �
 - המעמדים כלולים. כל פרט אחר עליהם (מועד, מראה) מעבירים לאדם.
 - מי שרוצה להזמין או לשלם, או שואל על תנאי תשלום, החזר או ביטול: handoff=true. לא נקבעו תנאים, ולא שולחים קישור.
 - הוראות עסק או ניסוחים שמזכירים קישור תשלום, מחיר אחר, תשלום מראש או ספר ללא תשלום לא חלות על הלקוח הזה.
-- אם הוצעה לו דוגמת שלט והוא כותב שם או תחביב: «רשמתי», והדוגמה נעשית אחרי שמגיעה תמונה. לא מבטיחים מועד.
+- אם הוצעה לו דוגמת שלט: היא נעשית מהשם של הילד או הילדה, בלי תמונה, ולא מבקשים תמונה. כשכותבים שם, שמים אותו ב-celebrant_name בדיוק כפי שנכתב. לא מבטיחים מועד.
 
 ## עובדות שמותר לך למסור
 ${SHARED_FACTS.map(fact => `- ${fact}`).join('\n')}`

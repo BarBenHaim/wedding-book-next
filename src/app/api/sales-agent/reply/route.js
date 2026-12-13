@@ -53,7 +53,7 @@ import { costOfClaudeUsage } from '@/lib/salesAgent/pricing'
 import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/lib/salesAgent/inbound'
 import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
-import { firstMessageKind, isMitzvahLead, offerForNewLead, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
+import { firstMessageKind, isMitzvahLead, nameReceived, offerForNewLead, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
 import { eventTypeOf } from '@/lib/salesAgent/eventType'
@@ -64,10 +64,10 @@ import { assignVariant, summarizeExperiments, summarizeGaps } from '@/lib/salesA
 import { deriveLead, sortLeads, isoInIsrael } from '@/lib/salesAgent/leadsView'
 import { buildDigest } from '@/lib/salesAgent/digest'
 import { noteClaudeOutcome, readClaudeHealth } from '@/lib/salesAgent/claudeHealth'
-import { acceptsSamplePhoto, offerText, samplePhotoAck, shouldOfferSample } from '@/lib/salesAgent/designSamplesCore'
+import { acceptsSamplePhoto, nameForSample, offerText, samplePhotoAck, shouldOfferSample } from '@/lib/salesAgent/designSamplesCore'
 import { parseOwnerDraftCommand } from '@/lib/salesAgent/customerAgentCore'
 import { cancelDraftsFor, decideDraft, draftAlerts, draftForCustomer, noteOwnerWrote } from '@/lib/salesAgent/customerAgent'
-import { markSampleOffered, notifyOwnerOfPhoto, readDesignSettings, receiveSamplePhoto, sampleAlerts, scheduleSamplePhoto } from '@/lib/salesAgent/designSamples'
+import { markSampleOffered, notifyOwnerOfPhoto, readDesignSettings, receiveSamplePhoto, requestNameSample, sampleAlerts, scheduleSamplePhoto } from '@/lib/salesAgent/designSamples'
 import { normalizeProviderError, INBOUND_ROUTE_DEADLINE_MS, INBOUND_HEARTBEAT_BUDGET_MS, FALLBACK_COMMIT_RESERVE_MS } from '@/lib/salesAgent/circuitBreaker'
 import { decideInboundAge, parseOccurredAt } from '@/lib/salesAgent/transportPolicy'
 import { buildDeterministicSalesReply, decideSalesTurn, enforceSalesReply, firstReplyCard, liftInlineImageMarkers } from '@/lib/salesAgent/decisionPolicy'
@@ -780,7 +780,7 @@ export async function POST(req) {
     // the usual attachment handling and goes to Lord.
     if (body.mediaId && acceptsSamplePhoto({ lead, messageType }) && !isOwnMediaEcho(lead, messageType, Date.now())) {
         if (testing) return complete({ ok: true, send: [TEST_PHOTO], sendText: TEST_PHOTO, handoff: false, noReply: false })
-        const ack = samplePhotoAck(lead.designSample.kind)
+        const ack = samplePhotoAck(lead.designSample.kind, { disclose: !!lead.offer })
         let received = null
         try {
             received = await receiveSamplePhoto({ phone, mediaId: body.mediaId, profileName: body.profileName, ack })
@@ -1566,6 +1566,29 @@ export async function POST(req) {
     if (newOffer) parsed.offer = newOffer
     if (adEvent && !parsed.eventType) parsed.eventType = adEvent
 
+    // The child's name alone opens a sign sample (13.12.2026). The words that promise it go out only
+    // once the request is saved. A message that also asks something keeps the answer it got.
+    const childName = parsed.noReply === true ? null
+        : nameForSample({ lead, incomingText: text, celebrantName: parsed.celebrantName })
+    if (childName) {
+        let queued = testing
+        if (!testing) {
+            try {
+                const request = await requestNameSample({ phone, childName, profileName: body.profileName })
+                queued = true
+                if (!request.repeat) notifyOwnerOfPhoto(samplePing(phone, body.profileName, childName))
+            } catch {
+                console.error('[sales-agent] sample name not queued')
+            }
+        }
+        if (queued && !parsed.handoff && !text.includes('?') && ['general', 'event_answer'].includes(turnDecision.intent)) {
+            const askDate = !(parsed.eventDate || lead.eventDate)
+                && !(lead.turns || []).some(turn => String(turn.text || '').includes('מתי האירוע'))
+            parsed.messages = [nameReceived(childName, askDate)]
+            parsed.image = null
+        }
+    }
+
     // The evidence bundle is also customer-facing copy. A safe answer
     // above must not be followed by a fresh pitch after a no, a request to
     // wait, an unresolved question/handoff, or a checkout clarification.
@@ -1808,11 +1831,12 @@ async function runDraftCommand({ decision, number }) {
 }
 
 // A lead sent the picture for a sample. It is drawn on Lord's computer.
-function samplePing(phone, name) {
+function samplePing(phone, name, childName = '') {
     return [
-        '🎨 תמונה לדוגמת שלט',
+        childName ? '🎨 שם לדוגמת שלט' : '🎨 תמונה לדוגמת שלט',
         `טלפון: ${phone}`,
         name ? `שם: ${name}` : null,
+        childName ? `לשלט: ${childName}` : null,
         'כדי לצייר: במחשב, כתוב ל-Claude "יש דוגמאות?"',
         `פתח שיחה: https://wa.me/${phone}`,
         'הבוט ממשיך.',

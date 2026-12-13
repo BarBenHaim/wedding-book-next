@@ -76,6 +76,7 @@ async function list() {
         const inbound = lead.lastInboundAt?.toMillis?.() || 0
         const hours = inbound ? Math.max(0, Math.floor(24 - (Date.now() - inbound) / 3_600_000)) : 0
         console.log(`\n${row.id.slice(0, 12)} | ${row.status} | ${row.kind} | …${String(row.leadId).slice(-4)} | ${row.profileName || 'no name'}`)
+        if (row.childName) console.log(`  name for the sign: ${JSON.stringify(row.childName)}`)
         console.log(`  photos: ${row.photos?.length || 0}${row.errorCode ? ` | ${row.errorCode}` : ''} | hours left to send: ${hours}`)
         for (const words of wordsSinceOffer(lead)) console.log(`  lead wrote (data): ${JSON.stringify(words)}`)
     }
@@ -84,16 +85,16 @@ async function list() {
 async function get() {
     const { db, bucket } = await firebase()
     const row = await find(db, target)
-    if (!row.photos?.length) fail(`no saved photo (status: ${row.status}${row.errorCode ? `, ${row.errorCode}` : ''})`)
+    if (!row.photos?.length && !row.childName) fail(`no saved photo (status: ${row.status}${row.errorCode ? `, ${row.errorCode}` : ''})`)
     const folder = path.join(WORK, row.id.slice(0, 12))
     fs.mkdirSync(folder, { recursive: true })
-    for (const [index, photo] of row.photos.entries()) {
+    for (const [index, photo] of (row.photos || []).entries()) {
         const [bytes] = await bucket.file(photo.path).download()
         await sharp(bytes).rotate().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).png()
             .toFile(path.join(folder, index === row.photos.length - 1 ? 'photo.png' : `photo-earlier-${index + 1}.png`))
     }
     const lead = (await db.collection('sales_leads').doc(row.leadId).get()).data() || {}
-    console.log(JSON.stringify({ folder, id: row.id, kind: row.kind, profileName: row.profileName, leadWrote: wordsSinceOffer(lead) }, null, 2))
+    console.log(JSON.stringify({ folder, id: row.id, kind: row.kind, childName: row.childName || null, photos: row.photos?.length || 0, profileName: row.profileName, leadWrote: wordsSinceOffer(lead) }, null, 2))
 }
 
 function codexExe() {
@@ -109,11 +110,12 @@ function draw() {
     const folder = folderOf(target)
     const photo = path.join(folder, 'photo.png')
     const conceptFile = path.join(folder, 'concept.txt')
-    if (!fs.existsSync(photo)) fail(`no photo.png in ${folder}`)
+    const hasPhoto = fs.existsSync(photo)
+    if (!hasPhoto) console.log('no photo.png: drawing from the name alone, with no people')
     if (!fs.existsSync(conceptFile)) fail(`write the art direction to ${conceptFile} first`)
-    const prompt = buildDrawPrompt({ name: flag('name'), kind: flag('kind'), concept: fs.readFileSync(conceptFile, 'utf8') })
+    const prompt = buildDrawPrompt({ name: flag('name'), kind: flag('kind'), concept: fs.readFileSync(conceptFile, 'utf8'), photo: hasPhoto })
     // --ephemeral: Codex keeps no session record of the child's photo.
-    const run = spawnSync(codexExe(), ['exec', '--ephemeral', '--skip-git-repo-check', '-s', 'workspace-write', '-i', 'photo.png'], {
+    const run = spawnSync(codexExe(), ['exec', '--ephemeral', '--skip-git-repo-check', '-s', 'workspace-write', ...(hasPhoto ? ['-i', 'photo.png'] : [])], {
         cwd: folder, input: prompt, encoding: 'utf8', timeout: 420_000, env: { ...process.env, CODEX_HOME },
     })
     const session = `${run.stdout || ''}\n${run.stderr || ''}`.match(/session id: ([0-9a-f-]{36})/)?.[1]

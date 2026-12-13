@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     receiveSamplePhoto: vi.fn(),
     scheduleSamplePhoto: vi.fn(),
     notifyOwnerOfPhoto: vi.fn(),
+    requestNameSample: vi.fn(),
     sampleAlerts: vi.fn(),
     draftForCustomer: vi.fn(),
     decideDraft: vi.fn(),
@@ -100,7 +101,7 @@ vi.mock('@/lib/salesAgent/claudeHealth', () => ({ noteClaudeOutcome: mocks.noteC
 vi.mock('@/lib/salesAgent/designSamples', () => ({
     readDesignSettings: mocks.readDesignSettings, markSampleOffered: mocks.markSampleOffered,
     receiveSamplePhoto: mocks.receiveSamplePhoto, scheduleSamplePhoto: mocks.scheduleSamplePhoto, sampleAlerts: mocks.sampleAlerts,
-    notifyOwnerOfPhoto: mocks.notifyOwnerOfPhoto,
+    notifyOwnerOfPhoto: mocks.notifyOwnerOfPhoto, requestNameSample: mocks.requestNameSample,
 }))
 vi.mock('@/lib/salesAgent/customerAgent', () => ({
     draftForCustomer: mocks.draftForCustomer, decideDraft: mocks.decideDraft, cancelDraftsFor: mocks.cancelDraftsFor,
@@ -3058,6 +3059,79 @@ describe('the bar mitzvah track, as sent', () => {
 
         expect(result.body.sendImageCaption).toContain('https://app.weddingtales.co.il/start')
         expect(saved()).not.toHaveProperty('offer')
+    })
+
+    // 13.12, the owner: the name alone is enough for the sign sample.
+    describe('the name they send back', () => {
+        const card = 'היי, מזל טוב! 🎉\nhttps://app.weddingtales.co.il/demo\n\nאיך קוראים לבן? שלחו את השם ונעצב לכם דוגמה.'
+        const waiting = {
+            isNew: false, stage: 'engaged', offer: 'mitzvah_990', eventType: 'bar_mitzvah', followUpCount: 0, imagesSent: [], mediaSent: [],
+            designSample: { status: 'offered', kind: 'bar', offeredAt: Date.now() - 1000 },
+            turns: [{ role: 'user', text: 'מעניין אותי ספר ברכות לבר מצווה' }, { role: 'assistant', text: card }],
+        }
+        const modelSays = (name, words = 'רשמתי, מחכים לתמונה.') => mocks.parseAgentJson.mockReturnValue({
+            malformed: false, messages: [words], stage: 'engaged', handoff: false, image: null,
+            eventType: null, callbackPromised: null, followUpAt: null, celebrantName: name,
+        })
+        const answer = 'איזה כיף 🙂 נעצב לכם דוגמה של שלט "ברכו את איתמר" ונשלח אותה לכאן.\nמתי האירוע?'
+
+        it('opens the request, tells the owner and answers in fixed words', async () => {
+            await real(waiting)
+            modelSays('איתמר')
+            mocks.requestNameSample.mockResolvedValue({ id: 'sample-1', repeat: false })
+
+            const result = await post(inbound({ text: 'איתמר' }))
+
+            expect(mocks.requestNameSample).toHaveBeenCalledWith(expect.objectContaining({ phone: 'test-phone-token', childName: 'איתמר' }))
+            expect(mocks.notifyOwnerOfPhoto).toHaveBeenCalledWith(expect.stringMatching(/שם לדוגמת שלט[\s\S]*איתמר/))
+            expect(result.body.send).toEqual([answer])
+            expect(result.body.handoff).toBe(false)
+        })
+
+        it('keeps the model answer when they also asked something', async () => {
+            await real(waiting)
+            modelSays('איתמר', 'האורחים סורקים וכותבים.')
+            mocks.requestNameSample.mockResolvedValue({ id: 'sample-1', repeat: false })
+
+            const result = await post(inbound({ text: 'איתמר. ואיך האורחים כותבים?' }))
+
+            expect(mocks.requestNameSample).toHaveBeenCalled()
+            expect(result.body.send.join(' ')).toContain('האורחים סורקים וכותבים.')
+        })
+
+        it('promises nothing when the request cannot be saved', async () => {
+            await real(waiting)
+            modelSays('איתמר', 'רשמתי.')
+            mocks.requestNameSample.mockRejectedValue(new Error('down'))
+            const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+            const result = await post(inbound({ text: 'איתמר' }))
+
+            expect(result.body.send.join(' ')).not.toContain('נעצב')
+            expect(mocks.notifyOwnerOfPhoto).not.toHaveBeenCalled()
+            log.mockRestore()
+        })
+
+        it('does nothing with a word that is not a name', async () => {
+            await real(waiting)
+            modelSays('תודה', 'בכיף.')
+
+            await post(inbound({ text: 'תודה' }))
+
+            expect(mocks.requestNameSample).not.toHaveBeenCalled()
+        })
+
+        it('in the owner test answers the same and queues nothing', async () => {
+            await real(waiting)
+            modelSays('איתמר')
+            mocks.ownerTestActive.mockResolvedValue(true)
+
+            const result = await post(inbound({ phone: 'owner-token', from: 'owner-token', text: 'איתמר' }))
+
+            expect(mocks.requestNameSample).not.toHaveBeenCalled()
+            expect(mocks.notifyOwnerOfPhoto).not.toHaveBeenCalled()
+            expect(result.body.send).toEqual([answer])
+        })
     })
 
     it('a new birthday lead is not marked', async () => {

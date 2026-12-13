@@ -7,7 +7,7 @@ vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () =
 
 import {
     decideSample, listSamples, markSampleOffered, purgeOldSamples, readDesignSettings, receiveSamplePhoto,
-    notifyOwnerOfPhoto, sampleAlerts, sampleId, storeSamplePhoto, writeDesignSettings,
+    notifyOwnerOfPhoto, requestNameSample, sampleAlerts, sampleId, storeSamplePhoto, writeDesignSettings,
 } from '@/lib/salesAgent/designSamples'
 import { isOwnMediaEcho } from '@/lib/salesAgent/leadsCore'
 
@@ -274,5 +274,51 @@ describe('the board, the report and the cleanup', () => {
         expect(remove).toHaveBeenCalledWith('design-samples/old/')
         expect(db.rows.get('sales_design_samples/old')).toMatchObject({ status: 'expired', photos: [], samplePath: null })
         expect(db.rows.get('sales_design_samples/new').status).toBe('ready')
+    })
+})
+
+describe('a request from the name alone', () => {
+    const asked = () => fakeDb({ [`sales_leads/${PHONE}`]: leadRow() })
+    const row = db => db.rows.get(`sales_design_samples/${ID}`)
+
+    it('waits to be drawn with no photo, once', async () => {
+        const db = asked()
+
+        expect(await requestNameSample({ phone: PHONE, childName: 'איתמר', profileName: 'דנה' }, { db, nowMs: NOW })).toEqual({ id: ID, repeat: false })
+        expect(row(db)).toMatchObject({ leadId: PHONE, status: 'pending', kind: 'bar', childName: 'איתמר', profileName: 'דנה', photos: [], createdAt: NOW })
+        expect(db.rows.get(`sales_leads/${PHONE}`).designSample.status).toBe('received')
+
+        expect(await requestNameSample({ phone: PHONE, childName: 'נועם' }, { db, nowMs: NOW + 1000 })).toEqual({ id: ID, repeat: true })
+        expect(row(db).childName).toBe('איתמר')
+    })
+
+    it('takes a photo sent afterwards as news, answers it, and stays in the queue', async () => {
+        const db = asked()
+        await requestNameSample({ phone: PHONE, childName: 'איתמר' }, { db, nowMs: NOW })
+
+        const result = await receiveSamplePhoto({ phone: PHONE, mediaId: 'm1', ack: 'קיבלתי' }, { db, nowMs: NOW + 1000 })
+
+        expect(result).toEqual({ id: ID, repeat: false })
+        expect(row(db)).toMatchObject({ status: 'pending', childName: 'איתמר', createdAt: NOW })
+        expect(db.rows.get(`sales_leads/${PHONE}`).turns.at(-1)).toMatchObject({ role: 'assistant', text: 'קיבלתי' })
+    })
+
+    it('can still be drawn when that photo does not download', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const db = asked()
+        await requestNameSample({ phone: PHONE, childName: 'איתמר' }, { db, nowMs: NOW })
+
+        await storeSamplePhoto(ID, 'm1', { db, save: vi.fn(), download: async () => { throw new Error('x') }, nowMs: NOW })
+
+        expect(row(db).status).toBe('pending')
+    })
+
+    it('forgets the name with the photos after 30 days', async () => {
+        const db = asked()
+        await requestNameSample({ phone: PHONE, childName: 'איתמר' }, { db, nowMs: NOW })
+
+        await purgeOldSamples({ db, remove: vi.fn(), nowMs: NOW + 31 * DAY })
+
+        expect(row(db)).toMatchObject({ status: 'expired', childName: '' })
     })
 })

@@ -28,17 +28,40 @@ const CHILD = {
 }
 const child = kind => CHILD[kind] || CHILD.both
 
+const PHOTO_PROMISE = 'אנחנו משתמשים בתמונה רק להכנת הדוגמה, בעזרת כלי עיצוב חיצוני, ומוחקים אותה אצלנו אחרי 30 יום.'
+
 // Fixed words Lord approves. Never written by a model.
 export function offerText(kind) {
     const c = child(kind)
     return `אפשר גם לראות איך שלט "ברכו את" ייראה עם ${c.who}: שלחו כאן תמונה ${c.of}, את השם ומה ${c.likes}, `
         // Promise only what is true of our own storage.
-        + `ונעצב דוגמה ${c.forThem}, ללא עלות. אנחנו משתמשים בתמונה רק להכנת הדוגמה, בעזרת כלי עיצוב חיצוני, ומוחקים אותה אצלנו אחרי 30 יום.`
+        + `ונעצב דוגמה ${c.forThem}, ללא עלות. ${PHOTO_PROMISE}`
 }
 
-export function samplePhotoAck(kind) {
+// `disclose`: the lead was asked for a name only, so this is the first word about their photo.
+export function samplePhotoAck(kind, { disclose = false } = {}) {
     const c = child(kind)
-    return `קיבלתי את התמונה, תודה. אם עוד לא כתבתם, שלחו גם את השם ${c.of} ומה ${c.likes}. את הדוגמה נשלח לכאן כשתהיה מוכנה.`
+    const words = `קיבלתי את התמונה, תודה. אם עוד לא כתבתם, שלחו גם את השם ${c.of} ומה ${c.likes}. את הדוגמה נשלח לכאן כשתהיה מוכנה.`
+    return disclose ? `${words} ${PHOTO_PROMISE}` : words
+}
+
+// 13.12.2026, the owner: the sample is made from the child's name alone. The first reply asks for it
+// with these words (mitzvah.js), and only a lead who was asked is read for a name.
+export const NAME_QUESTION = 'איך קוראים'
+const NAME = /^[א-ת]([א-ת׳״'\- ]*[א-ת׳'])?$/
+const NOT_A_NAME = new Set(('תודה כן לא היי הי שלום מעניין אוקיי אוקי בסדר אולי סבבה יקר מעולה אחלה סגור יופי מגניב וואו '
+    + 'נשמח אשמח טוב נחמד ברור בטח רגע בהמשך עדיין עוד תמונה שלט ספר מצווה מחיר כמה מה איך מתי למה איפה תאריך '
+    + 'שם ילד ילדה אין יש נחשוב חושבים נדבר מחר היום').split(' '))
+
+// The name the model read (`celebrantName`), only when it stands in the lead's own words.
+export function nameForSample({ lead, incomingText = '', celebrantName }) {
+    if (!lead?.offer || lead.designSample?.status !== 'offered') return null
+    const asked = (lead.turns || []).some(turn => turn.role === 'assistant' && String(turn.text || '').includes(NAME_QUESTION))
+    if (!asked) return null
+    const name = String(celebrantName || '').trim().replace(/ {2,}/g, ' ')
+    const words = name.split(' ')
+    if (name.length > 24 || words.length > 3 || !NAME.test(name) || words.some(word => NOT_A_NAME.has(word))) return null
+    return new RegExp(`(?<![א-ת])${name}(?![א-ת])`).test(incomingText) ? name : null
 }
 
 export const SAMPLE_CAPTION = 'הנה הדוגמה שעיצבנו במיוחד ✨ זו דוגמה להמחשה.'

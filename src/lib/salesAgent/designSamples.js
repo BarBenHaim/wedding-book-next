@@ -56,6 +56,32 @@ export async function markSampleOffered(phone, kind, { db, nowMs = Date.now() } 
     await leadRef(db, phone).set({ designSample: { status: 'offered', kind, offeredAt: nowMs } }, { merge: true })
 }
 
+// A request from the child's name alone: it waits to be drawn with no photo.
+export async function requestNameSample({ phone, childName, profileName = '' }, { db, nowMs = Date.now() } = {}) {
+    const id = sampleId(phone)
+    return store(db).runTransaction(async tx => {
+        const sample = sampleRef(db, id)
+        const lead = leadRef(db, phone)
+        const [sampleSnap, leadSnap] = [await tx.get(sample), await tx.get(lead)]
+        const current = sampleSnap.exists ? sampleSnap.data() : null
+        if (current && current.status !== 'rejected') return { id, repeat: true }
+        const held = (leadSnap.exists && leadSnap.data()) || {}
+        tx.set(sample, {
+            leadId: String(phone),
+            kind: held.designSample?.kind || 'both',
+            childName: String(childName).slice(0, 24),
+            profileName: String(profileName || held.profileName || '').slice(0, 120),
+            status: 'pending',
+            photos: [],
+            mediaIds: [],
+            createdAt: nowMs,
+            updatedAt: nowMs,
+        }, { merge: true })
+        tx.set(lead, { designSample: { status: 'received' } }, { merge: true })
+        return { id, repeat: false }
+    })
+}
+
 // One request per lead. Keeps the lead's chat open (no pause) and counts the
 // photo as a message from them, which is what the 24 hour window runs on.
 export async function receiveSamplePhoto({ phone, mediaId, profileName = '', ack }, { db, nowMs = Date.now() } = {}) {
@@ -70,12 +96,14 @@ export async function receiveSamplePhoto({ phone, mediaId, profileName = '', ack
         const seen = Array.isArray(current?.mediaIds) ? current.mediaIds : []
         const picture = String(mediaId).slice(0, 500)
         if (seen.includes(picture)) return { id, repeat: seen.indexOf(picture) > 0 }
-        const repeat = !!current && current.status !== 'rejected'
+        const open = !!current && current.status !== 'rejected'
+        // A first photo on a request made from a name is news, and is answered.
+        const repeat = open && !(current.childName && !seen.length)
         tx.set(sample, {
             leadId: String(phone),
             kind: held.designSample?.kind || 'both',
             profileName: String(profileName || held.profileName || '').slice(0, 120),
-            status: repeat ? current.status : 'receiving',
+            status: open ? current.status : 'receiving',
             mediaIds: [...seen, picture],
             createdAt: current?.createdAt || nowMs,
             updatedAt: nowMs,
@@ -122,7 +150,7 @@ export async function storeSamplePhoto(id, mediaId, { db, download = downloadInb
         const code = String(error?.code || 'PHOTO_SAVE_FAILED')
         console.warn('[design-samples] photo not saved', code)
         const now = (await ref.get()).data() || {}
-        if (!now.photos?.length) await ref.set({ status: 'failed', errorCode: code, updatedAt: nowMs }, { merge: true })
+        if (!now.photos?.length && !now.childName) await ref.set({ status: 'failed', errorCode: code, updatedAt: nowMs }, { merge: true })
         return { action: 'failed', errorCode: code }
     }
 }
@@ -169,6 +197,7 @@ export async function listSamples({ db, sign = signFile, nowMs = Date.now() } = 
             status: row.status,
             phone: row.leadId,
             name: row.profileName || '',
+            childName: row.childName || '',
             createdAt: row.createdAt,
             errorCode: row.errorCode || null,
             previewUrl: path ? await sign(path).catch(() => null) : null,
@@ -247,7 +276,7 @@ export async function purgeOldSamples({ db, remove = removeFolder, nowMs = Date.
     const old = (await allSamples(db)).filter(row => row.status !== 'expired' && nowMs - Number(row.createdAt) >= KEEP_MS)
     for (const row of old) {
         await remove(`design-samples/${row.id}/`)
-        await sampleRef(db, row.id).set({ status: 'expired', photos: [], samplePath: null, profileName: '', updatedAt: nowMs }, { merge: true })
+        await sampleRef(db, row.id).set({ status: 'expired', photos: [], samplePath: null, profileName: '', childName: '', updatedAt: nowMs }, { merge: true })
     }
     return old.length
 }
