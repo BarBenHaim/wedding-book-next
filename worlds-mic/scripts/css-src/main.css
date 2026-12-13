@@ -392,3 +392,22 @@ body::after{display:none}
 .sheet{max-height:min(94svh,900px);min-height:42svh}
 .topics-note{margin:0;color:var(--ink-2);font-size:16px;line-height:1.5}
 .chip{height:40px;padding:0 18px;font-size:16px}
+
+/* ---- feedback round: one-line booth title, tidy hint, queue meter, interest tags, intro ---- */
+.booth-h.one{font:400 clamp(24px,7.4vw,32px)/1.15 var(--f-serif);white-space:nowrap;letter-spacing:-.01em}
+.rec-hint.two{max-width:none;display:flex;flex-direction:column;gap:2px;font-size:14px;text-wrap:initial}
+.rec-hint.two span{display:block;white-space:nowrap}
+.lets .rec-hint.two{text-align:start}
+.qmeter{height:8px;border-radius:4px;background:var(--fill);overflow:hidden;margin:18px 0 8px}
+.qmeter i{display:block;height:100%;border-radius:4px;background:var(--accent);transition:width .8s var(--ease-out,ease)}
+.qm-l{display:flex;justify-content:space-between;gap:6px;font:500 12px/1.3 var(--f-ui);color:var(--ink-3)}
+.qm-l span:nth-child(2){color:var(--accent-lo);font-weight:600}
+.tags{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px auto 0;max-width:30ch;min-height:0}
+.tag{display:inline-flex;align-items:center;height:26px;padding:0 11px;border-radius:13px;background:rgba(46,160,240,.12);color:var(--accent-lo);font:500 12.5px/1 var(--f-ui)}
+.intro .intro-brand{align-self:flex-start}
+.intro .intro-h{font-size:clamp(30px,9vw,40px);line-height:1.12;text-align:start}
+.intro .booth-in{align-items:stretch}
+.intro .booth-foot{gap:10px}
+.btn-speak.alt{background:var(--fill);color:var(--accent-lo);box-shadow:none}
+.intro .btn-speak:focus-visible{outline:2px solid var(--accent-lo);outline-offset:3px}
+@media (max-height:700px){.rec-time b{font-size:60px}.ticket .no{font-size:104px;margin:4px 0 2px}.ticket{padding:22px 20px 18px}.booth-in{gap:14px}}

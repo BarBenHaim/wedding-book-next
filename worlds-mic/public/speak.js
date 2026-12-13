@@ -8,6 +8,7 @@ const flow = { kind: 'personal', title: '', blob: null, mime: '', durMs: 0, url:
 let booth = null; let rec = null;    // rec = { mr, stream, ctx, an, timer, t0 }
 const me = () => S.snap?.me;
 const art = (e) => (AVATARS.includes(e) ? e : AVATARS[6]);
+const qPct = (q) => Math.max(8, Math.round((1 - (q.position - 1) / Math.max(q.total, q.position)) * 100));
 const etaLine = (ms) => { if (!ms) return ''; const d = ms - serverNow(); if (d <= 1500) return 'עוד רגע'; if (d < 75000) return 'בעוד פחות מדקה'; return `בעוד כ-${Math.round(d / 60000)} דקות · בסביבות ${hm(ms)}`; };
 const avatarPicker = () => '';   // no character art any more: a photo or the first letter of the name
 const pickAvatar = () => {};
@@ -37,28 +38,29 @@ export function openBooth({ daily = false, view = null } = {}) {
   const el = document.createElement('div'); el.className = 'booth'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'הקלטה');
   el.innerHTML = `<i class="bloom"></i><button class="booth-x" aria-label="סגירה">${I.close}</button><div class="booth-in" id="bin"></div>`;
   document.body.append(el); requestAnimationFrame(() => el.classList.add('show'));
-  let raf = 0; let step = ''; let sig = ''; let audio = null;
+  let raf = 0; let step = ''; let sig = ''; let audio = null; let etaT = 0;
   const key = (e) => { if (e.key === 'Escape') close(); };
-  const close = () => { cancelAnimationFrame(raf); stopRecorder(true); audio?.pause(); if (flow.url && !flow.recId) { try { URL.revokeObjectURL(flow.url); } catch { /* gone */ } } el.classList.remove('show'); document.removeEventListener('keydown', key); setTimeout(() => el.remove(), 450); booth = null; };
+  const close = () => { cancelAnimationFrame(raf); clearInterval(etaT); stopRecorder(true); audio?.pause(); if (flow.url && !flow.recId) { try { URL.revokeObjectURL(flow.url); } catch { /* gone */ } } el.classList.remove('show'); document.removeEventListener('keydown', key); setTimeout(() => el.remove(), 450); booth = null; };
   booth = { el, close, refresh: () => { if (step === 'status') renderStatus(true); } };
   document.addEventListener('keydown', key); $('.booth-x', el).onclick = close;
   const box = $('#bin', el);
-  const go = (s) => { step = s; sig = ''; el.classList.remove('recording'); el.scrollTo?.(0, 0); ({ rec: renderRec, review: renderReview, status: renderStatus })[s](); };
+  const go = (s) => { clearInterval(etaT); step = s; sig = ''; el.classList.remove('recording'); el.scrollTo?.(0, 0); ({ rec: renderRec, review: renderReview, status: renderStatus })[s](); };
 
   // ---------- 1. record ----------
   function renderRec() {
     cancelAnimationFrame(raf); const max = S.snap.config.maxRecordingMs; const q = S.snap.question; const isDaily = flow.kind === 'daily';
-    box.innerHTML = `<h2 class="booth-h ${isDaily ? 'q' : ''}" id="bh">${isDaily ? esc(q.text) : 'על מה אתם<br><span>רוצים לדבר?</span>'}</h2>
+    box.innerHTML = `<h2 class="booth-h ${isDaily ? 'q' : 'one'}" id="bh">${isDaily ? esc(q.text) : 'על מה אתם רוצים לדבר?'}</h2>
       ${isDaily ? '' : `<label class="topic"><input type="text" id="topic" maxlength="80" value="${esc(flow.title)}" placeholder="כתבו כאן את הנושא" autocomplete="off" aria-label="הנושא"></label>`}
-      <div class="lets"><h3>בואו נדבר</h3><p class="rec-hint" id="rhint">לחצו על הכפתור מטה כדי להתחיל את ההקלטה. ההקלטה תסתיים לבד בתום הדקה או שתוכלו לסיים אותה קודם.</p></div>
+      <div class="lets"><h3>בואו נדבר</h3><p class="rec-hint two" id="rhint"><span>לחצו על הכפתור מטה כדי להתחיל את ההקלטה.</span><span>היא תסתיים לבד בתום הדקה, או שתסיימו קודם.</span></p></div>
       <div class="rec-zone">
         <canvas class="wave" id="rcv" aria-hidden="true"></canvas>
         <div class="rec-time" aria-live="off"><b id="rt">0:00</b><span>/ ${clock(max)}</span></div>
         <button class="rec-btn" id="rbtn" aria-label="התחלת הקלטה"><i class="core"></i></button>
         <div class="err" id="re" hidden role="alert"></div>
-        <label class="link-btn">${I.upload}<span>או להעלות קובץ שמע</span><input id="file" type="file" accept="audio/*" hidden></label>
+        <label class="link-btn">${I.upload}<span>העלאת קובץ שמע</span><input id="file" type="file" accept="audio/*" hidden></label>
       </div>`;
     const err = (m) => { const e = $('#re', box); e.hidden = false; e.textContent = m; };
+    const setHint = (t) => { const h = $('#rhint', box); h.classList.remove('two'); h.textContent = t; };
     $('#topic', box)?.addEventListener('input', (e) => { flow.title = e.target.value; });
     const file = $('#file', box);
     file.onchange = () => { const f = file.files[0]; if (!f) return; const url = URL.createObjectURL(f); const a = new Audio(url);
@@ -76,19 +78,31 @@ export function openBooth({ daily = false, view = null } = {}) {
     raf = requestAnimationFrame(paint);
     const toggle = async () => {
       if (rec) { rec.mr.stop(); return; }
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return err('הדפדפן הזה לא יכול להקליט ישירות. אפשר להעלות קובץ שמע (בטלפון זה פותח את מקליט הקול).');
-      let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
-      catch (e) { return err(e.name === 'NotAllowedError' ? 'המיקרופון חסום. אפשרו גישה בהגדרות הדפדפן, או העלו קובץ שמע.' : location.protocol === 'http:' && location.hostname !== 'localhost' ? 'הקלטה בטלפון עובדת רק בכתובת מאובטחת (https).' : 'לא מצאנו מיקרופון במכשיר הזה.'); }
+      if (!window.MediaRecorder) return err('הדפדפן הזה לא יכול להקליט ישירות. אפשר להעלות קובץ שמע, ובטלפון זה פותח את מקליט הקול.');
+      if (!navigator.mediaDevices?.getUserMedia) return err(window.isSecureContext === false ? 'הקלטה עובדת רק בכתובת מאובטחת (https).' : 'ההקלטה לא זמינה בדפדפן הזה. פתחו את הקישור ב-Safari או ב-Chrome, או העלו קובץ שמע.');
+      const ask = (audio) => navigator.mediaDevices.getUserMedia({ audio });
+      let stream;
+      try { btn.disabled = true; stream = await ask({ echoCancellation: true, noiseSuppression: true, channelCount: 1 }); }
+      catch (e0) {
+        // some phones refuse the tuned request: try the plain one before giving up (a refusal by the person is final)
+        if (e0?.name !== 'NotAllowedError' && e0?.name !== 'SecurityError') { try { stream = await ask(true); } catch (e1) { e0 = e1; } }
+        if (!stream) { btn.disabled = false; const n = e0?.name;
+          return err(n === 'NotAllowedError' || n === 'SecurityError' ? 'המיקרופון חסום. אפשרו גישה למיקרופון בהגדרות הדפדפן, או העלו קובץ שמע.'
+            : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'לא נמצא מיקרופון במכשיר הזה. אפשר להעלות קובץ שמע.'
+            : n === 'NotReadableError' || n === 'AbortError' ? 'המיקרופון תפוס על ידי אפליקציה אחרת. סגרו אותה ונסו שוב.'
+            : 'לא הצלחנו לפתוח את המיקרופון. נסו שוב, או העלו קובץ שמע.'); }
+      }
+      btn.disabled = false;
       const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => window.MediaRecorder?.isTypeSupported?.(m)) || '';
       const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : {}); const chunks = []; mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       const ctx = new (window.AudioContext || window.webkitAudioContext)(); const an = ctx.createAnalyser(); an.fftSize = 256; ctx.createMediaStreamSource(stream).connect(an);
       const t0 = performance.now();
       mr.onstop = () => { const ms = Math.round(performance.now() - t0); const type = (mr.mimeType || mime || 'audio/webm').split(';')[0]; const blob = new Blob(chunks, { type }); stopRecorder(true); el.classList.remove('recording');
-        if (ms < 1500) { btn.classList.remove('on'); btn.setAttribute('aria-label', 'התחלת הקלטה'); $('#rhint', box).textContent = 'זה היה קצר מדי. נסו שוב.'; return; }
+        if (ms < 1500) { btn.classList.remove('on'); btn.setAttribute('aria-label', 'התחלת הקלטה'); setHint('זה היה קצר מדי. נסו שוב.'); return; }
         Object.assign(flow, { blob, mime: type, durMs: Math.min(ms, max), url: URL.createObjectURL(blob) }); haptic(20); go('review'); };
       mr.start(250); btn.classList.add('on'); btn.setAttribute('aria-label', 'עצירה ושמירה'); el.classList.add('recording'); haptic(15);
       rec = { mr, stream, ctx, an, t0, timer: setInterval(() => { const el_ = performance.now() - t0; $('#rt', box).textContent = clock(el_); if (el_ >= max - 100 && mr.state === 'recording') mr.stop(); }, 200) };
-      $('#rhint', box).textContent = 'מקליטים… לחצו שוב כשסיימתם.'; $('#re', box).hidden = true;
+      setHint('מקליטים… לחצו שוב כשסיימתם.'); $('#re', box).hidden = true;
     };
     btn.onclick = toggle;
   }
@@ -140,7 +154,8 @@ export function openBooth({ daily = false, view = null } = {}) {
     } else if (q?.position && flow.fresh) { flow.fresh = false; close(); return; }
     else if (q?.position) {
       s2 = 'q' + q.position + (q.etaMs ? Math.floor(q.etaMs / 20000) : '');
-      html = `<div class="booth-kicker">${q.position === 1 ? 'אתם הבאים' : 'אתם בתור'}</div><div class="ticket"><div class="lbl">המקום שלכם בתור</div><div class="no" aria-label="מקום ${q.position}">${q.position}</div><div class="eta">${esc(etaLine(q.etaMs))}</div><div class="perf"></div><div class="lbl">מתוך ${q.total} · “${esc(q.title)}”</div></div>
+      html = `<div class="booth-kicker">${q.position === 1 ? 'אתם הבאים' : 'אתם בתור'}</div><div class="ticket"><div class="lbl">המקום שלכם בתור</div><div class="no" aria-label="מקום ${q.position}">${q.position}</div><div class="eta" id="eta">${esc(etaLine(q.etaMs))}</div>
+        <div class="qmeter" role="progressbar" aria-label="ההתקדמות שלכם בתור" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${qPct(q)}"><i style="width:${qPct(q)}%"></i></div><div class="qm-l"><span>הצטרפתם</span><span>${q.position === 1 ? 'אתם הבאים' : `עוד ${q.position - 1} לפניכם`}</span><span>על המיקרופון</span></div><div class="perf"></div><div class="lbl">מתוך ${q.total} · “${esc(q.title)}”</div></div>
         <p class="rec-hint">כשיגיע התור, ההקלטה תעלה לשידור. אפשר לסגור ולחזור, נעדכן אתכם.</p>
         <div class="booth-foot"><button class="btn-speak" id="close2"><span class="tx"><b>להקשיב בינתיים</b></span></button>
         <div class="row c"><button class="btn plain sm" id="notify">${I.bell}<span>עדכנו אותי</span></button><button class="btn plain sm" id="share">${I.share}<span>הזמנת חברים</span></button></div>
@@ -148,6 +163,7 @@ export function openBooth({ daily = false, view = null } = {}) {
     } else if (flow.recId) { s2 = 'done'; html = `<div class="big-mark">${I.mark}</div><h2 class="booth-h">הקול שלכם<br><span>נשמע</span></h2><p class="rec-hint">רוצים סבב נוסף? הקלטה חדשה מצטרפת לסוף התור.</p><div class="booth-foot"><button class="btn-speak" id="again"><span class="tx"><b>הקלטה חדשה</b></span></button></div>`; }
     else { go('rec'); return; }
     if (fromState && s2 === sig) return; sig = s2; box.innerHTML = html;
+    if (q?.position && $('#eta', box)) etaT = setInterval(() => { const e = $('#eta', box); if (e) e.textContent = etaLine(q.etaMs); }, 1000);
     const again = $('#again', box); if (again) again.onclick = () => { flow.recId = null; flow.title = ''; go('rec'); };
     $('#close2', box)?.addEventListener('click', () => { close(); window.__listen?.(true); });
     $('#more', box)?.addEventListener('click', () => { flow.recId = null; flow.title = ''; go('rec'); });

@@ -133,13 +133,13 @@ export function openIntro({ first = false } = {}) {
   const el = document.createElement('div'); el.className = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'מה זה קול');
   el.innerHTML = `<i class="bloom"></i><button class="booth-x" aria-label="סגירה">${I.close}</button><div class="booth-in">
     <div class="intro-brand"><span class="big-mark">${I.mark}</span><b>קול</b></div>
-    <h2 class="booth-h">איך זה עובד</h2>
+    <h2 class="booth-h intro-h">דקה אחת על המיקרופון,<br><span>כולם מקשיבים.</span></h2>
     <div class="feats">
-      <div class="feat"><span class="ico">${I.mic}</span><div><b>מקליטים עד דקה</b><span>ברכה, סיפור, שאלה או שיר. מה שבא לכם.</span></div></div>
-      <div class="feat"><span class="ico">${I.user}</span><div><b>מצטרפים לתור</b><span>קול אחד על המיקרופון בכל פעם. התור הוגן, וזה חינם.</span></div></div>
-      <div class="feat"><span class="ico">${I.headphones}</span><div><b>העולם שומע אתכם</b><span>כשמגיע התור, ההקלטה יוצאת לכולם ואתם רואים כמה האזינו.</span></div></div>
+      <div class="feat"><span class="ico">${I.mic}</span><div><b>עד דקה על הבמה של כולם</b><span>מחשבה, סיפור, רעיון או רגע מצחיק.</span></div></div>
+      <div class="feat"><span class="ico">${I.user}</span><div><b>נכנסים לתור</b><span>שמים כותרת קצרה לנושא ומחכים לתור שלכם.</span></div></div>
+      <div class="feat"><span class="ico">${I.headphones}</span><div><b>הפוקוס עליכם</b><span>בלי הפרעות באמצע, ורואים את התגובות בזמן אמת.</span></div></div>
     </div>
-    <div class="booth-foot"><button class="btn-speak" id="in-listen"><span class="tx"><b>קודם להקשיב</b><small>לשמוע מי על המיקרופון עכשיו</small></span></button><button class="btn plain" id="in-speak">אני רוצה לדבר</button></div>
+    <div class="booth-foot"><button class="btn-speak" id="in-listen"><span class="tx"><b>אני רוצה לשמוע על מה מדברים</b></span></button><button class="btn-speak alt" id="in-speak"><span class="tx"><b>אני רוצה לדבר</b></span></button></div>
   </div>`;
   document.body.append(el); requestAnimationFrame(() => el.classList.add('show'));
   const close = () => { localStorage.setItem('wm_intro', '1'); el.classList.remove('show'); setTimeout(() => el.remove(), 450); document.removeEventListener('keydown', esc_); };

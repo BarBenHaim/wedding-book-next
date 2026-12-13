@@ -39,7 +39,8 @@ try {
   // the first speaker goes on the air at the next minute; both phones listen and must hear the same second
   await Promise.all([A, B].map((p) => p.waitForFunction(() => document.querySelector('#who').textContent.includes('Elise'), null, { timeout: 40000 })));
   const w = await A.textContent('#who'); if (!w.includes('Elise')) throw new Error('A should be the first on the air: ' + w);
-  await A.click('#sw'); await A.waitForTimeout(6000); await B.click('#sw'); await B.waitForFunction(() => window.__wm.player.position() != null, null, { timeout: 8000 });
+  const listen = (p) => p.evaluate(() => { if (!window.__wm.player.enabled) document.querySelector('#sw').click(); });   // listening may already have started by itself
+  await listen(A); await A.waitForTimeout(6000); await listen(B); await B.waitForFunction(() => window.__wm.player.position() != null, null, { timeout: 8000 });
   const read = async (p) => p.evaluate(() => ({ pos: window.__wm.player.position(), srv: (Date.now() + window.__wm.S.offset - window.__wm.S.snap.now.startsAt) / 1000 }));
   const [ra, rb] = await Promise.all([read(A), read(B)]);
   log('A position', ra.pos.toFixed(2), 'B position', rb.pos.toFixed(2), 'server says', ra.srv.toFixed(2));

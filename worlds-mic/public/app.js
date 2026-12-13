@@ -6,7 +6,7 @@ import { openProfile, openSettings, openLine, openResult, openIntro, openAuth, s
 import { haptic, bump, setNum, chime } from './fx.js';
 paintIcons();
 
-const REACT = [['agree', 'אהבתי', 'heart'], ['more', 'רוצה עוד', 'more']];   // a heart under the listeners, a plus on the right
+const REACT = [['agree', 'אהבתי', 'heart'], ['more', 'מעקב אחרי הדובר/ת', 'more']];   // a heart under the listeners; the plus on the right follows the speaker (and tells them: more please)
 const player = new Player();
 const stage = $('#device'); let shown = { key: '', idx: null, snap: null }; let handoffT = null; let lastListened = null;
 const mine = { idx: null, set: new Set() };      // my reactions on the broadcast that is on screen
@@ -74,13 +74,13 @@ function fillStage(n) {
   const live = n.status === 'live';
   stage.classList.toggle('live', live); stage.classList.toggle('idle', n.status === 'empty');
   orb.listeners = n.listeners;
-  const who = $('#who'), quote = $('#quote');
+  const who = $('#who'), quote = $('#quote'), tags = $('#tags'); tags.innerHTML = '';
   if (live) {
     const sp = n.speaker;
     who.innerHTML = `<button class="who-btn" data-sp="${esc(sp.id)}" aria-label="הפרופיל של ${esc(sp.name)}"><b>${esc(sp.name)}</b>${sp.city ? `<small>${esc(sp.city)}</small>` : ''}</button>`;
     const muted = (S.snap?.me?.blocked || []).includes(sp.id);
     quote.className = 'quote' + (muted ? ' q-empty' : ''); quote.textContent = muted ? 'חסמתם את הדובר/ת הזה. לא תשמעו אותם.' : n.recording.title;
-    $('#onair-lbl').textContent = 'ON AIR';
+    $('#onair-lbl').textContent = 'ON AIR'; tags.innerHTML = (n.recording.topics || []).slice(0, 3).map((t) => `<span class="tag">${esc(t)}</span>`).join('');
   } else if (n.status === 'empty') {
     who.innerHTML = `<span class="who-empty">המיקרופון פנוי</span>`; quote.className = 'quote q-empty'; quote.textContent = 'היו הקול הראשון.'; $('#onair-lbl').textContent = 'מיקרופון פתוח';
   } else { who.innerHTML = '<span class="who-empty">הקול הבא…</span>'; quote.textContent = ''; }
@@ -122,7 +122,8 @@ const onReact = async (e) => {
   if (turnOn) { haptic(12); mine.set.add(k); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } else mine.set.delete(k);
   const curNow = () => (S.snap.now.idx === shown.snap.now.idx ? S.snap.now : shown.snap.now); renderReacts(curNow());
   const r = await api('/api/react', { method: 'POST', body: { slotIdx: idx, type: k, on: turnOn } });
-  if (r.ok) toast(turnOn ? `${esc(meta[1])}<span class="sub">נשלח ל${esc(sp?.name || 'דובר/ת')}</span>` : `הוסר · ${esc(meta[1])}`, { ms: 1500 });
+  if (r.ok && k === 'more' && sp && sp.id !== S.userId) api('/api/follow', { method: 'POST', body: { speakerId: sp.id, on: turnOn, slotIdx: idx } });
+  if (r.ok) toast(k === 'more' ? (turnOn ? `עוקבים אחרי ${esc(sp?.name || 'הדובר/ת')}<span class="sub">נעדכן כשיעלו שוב</span>` : 'הפסקתם לעקוב') : turnOn ? `${esc(meta[1])}<span class="sub">נשלח ל${esc(sp?.name || 'דובר/ת')}</span>` : `הוסר · ${esc(meta[1])}`, { ms: 1700 });
   else { toast(esc(r.message || 'לא הצלחנו לשמור'), { kind: 'bad' }); if (turnOn) mine.set.delete(k); renderReacts(curNow()); }
 };
 $('#reacts').addEventListener('click', onReact); $('#heart').addEventListener('click', onReact);
@@ -158,10 +159,11 @@ function updateListenLabel() {
   stage.classList.toggle('listening', l);
   $('#sw').setAttribute('aria-label', l ? 'מאזינים. הקישו להשתקה' : 'האזנה לשידור החי. הקישו להאזנה');
 }
-async function setListening(want) {
+async function setListening(want, quiet = false) {
   const sw = $('#sw');
   if (want) {
-    try { await player.enable(); } catch { toast('הדפדפן חסם את השמע. הקישו שוב.', { kind: 'bad' }); return; }
+    if (player.enabled) return;
+    try { await player.enable(); } catch { if (!quiet) toast('הדפדפן חסם את השמע. הקישו שוב.', { kind: 'bad' }); return; }
     sw.setAttribute('aria-pressed', 'true'); localStorage.setItem('wm_listen', '1');
     const res = await player.sync(S.snap.now); if (res === 'failed') toast('לא הצלחנו לטעון את ההקלטה. ננסה שוב בשידור הבא.', { kind: 'bad' });
     player.heartbeat(() => (S.snap.now.status === 'live' ? (lastListened = S.snap.now.idx) : null)); lastListened = S.snap.now.status === 'live' ? S.snap.now.idx : null;
@@ -169,7 +171,14 @@ async function setListening(want) {
   updateListenLabel();
 }
 $('#sw').addEventListener('click', () => { haptic(8); setListening(!player.enabled); });
-if (localStorage.getItem('wm_listen') === '1') document.addEventListener('pointerdown', () => { if (!player.enabled) setListening(true); }, { once: true });
+// listening starts by itself: right away where the browser allows it, otherwise on the first touch (a browser never lets sound start without one).
+// Someone who turned it off with the button is left alone; so is anyone who is in the middle of recording or signing in.
+function armAutoListen() {
+  if (localStorage.getItem('wm_listen') === '0') return;
+  const go = (e) => { if (player.enabled || localStorage.getItem('wm_listen') === '0') return; if (e?.target?.closest?.('#sw,.booth,.auth,.intro,.sheet,#btn-speak')) return; setListening(true, true); };
+  for (const ev of ['pointerdown', 'keydown', 'touchend']) document.addEventListener(ev, go, { capture: true });
+  try { const c = new (window.AudioContext || window.webkitAudioContext)(); const ok = c.state === 'running'; c.close(); if (ok) go(); } catch { /* wait for a touch */ }
+}
 window.__listen = setListening; window.__settings = () => openSettings(); window.__history = () => openHistory(); window.__intro = () => openIntro(); window.__auth = (o) => openAuth(o); window.__signOut = () => signOut(); window.__blocked = () => openBlocked(); window.__deleteAccount = () => openDeleteAccount();
 
 // ======== openers ========
@@ -212,7 +221,7 @@ setTimeout(() => $('#app').classList.remove('boot'), 2500);
   setTimeout(() => $('#app').classList.remove('boot'), 60);
   deepLink(location.search ? location.href : '/');
   if ('serviceWorker' in navigator && !NATIVE) navigator.serviceWorker.register('/sw.js').catch(() => {});
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); armAutoListen();
   if (!localStorage.getItem('wm_intro')) setTimeout(() => openIntro({ first: true }), 700);
   window.__wm = { S, player, openBooth, orb };   // handy for tests and the console
 })();
