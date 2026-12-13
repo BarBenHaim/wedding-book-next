@@ -437,6 +437,15 @@ The bot had been sending leads to a demo event that no longer exists.
   and a designer laying out every page. They are out of the catalogue, and
   `withoutUnbackedClaims` drops a model sentence that makes them.
 
+## 13.12 — `/demo` rebuilt in the /start look, on a new sample event
+
+- The sample event is now `4ETlgyKb9k20lohkrNo1` (`createdVia: demo`, `isDemo: true`),
+  opened through /start with made-up people and blessings sent as guests. `DEMO` in
+  `catalog.js` and `DEMO_LINK` in `scripts/lib/sign-compose.mjs` point at it. Keep the
+  old `ariel` event too: links already sent to leads still open it.
+- Every picture in `public/demo/noam/` and `upload-screen-book.jpg` is a real screen of
+  that event. `tests/demoPage.test.js`: no price and no /start link on the page.
+
 ## 27.11 — a new blessing page: writing straight onto the book's page
 
 Opt-in only: an event gets it with `designVariant: 'book'` (chosen in

@@ -1,47 +1,31 @@
-/* The demo page in the glass look: the evening sky and the wall at the head,
-   white cards on a warm ground. Phone first: it is opened from a WhatsApp chat. */
+/* The demo page on top of the /start glass (start-glass.css): only what that screen does not have.
+   Phone first: it is opened from a WhatsApp chat. */
 
-.page { min-height: 100dvh; padding-bottom: 40px; color: #1c160d; background: #f4efe6; text-align: center; }
-.page h1, .page h2 { font-family: var(--serif), 'Heebo', sans-serif; font-weight: 900; text-wrap: balance; }
-.page p { margin: 0 auto; max-width: 30ch; line-height: 1.55; text-wrap: pretty; }
+.top { justify-content: center; }
 
-.sky { position: relative; isolation: isolate; padding: 44px 20px 104px; color: #fff; }
-.sky::before {
-    content: ''; position: absolute; inset: 0; z-index: -1;
-    background: linear-gradient(180deg, rgba(48, 86, 140, .55), rgba(48, 86, 140, 0) 60%), #3f6dab url('/start-assets/glass/wide.webp') center 47% / cover no-repeat;
+.main { padding-bottom: 24px; }
+.gap { margin-top: 26px !important; }
+
+/* a closed hardcover: the spine on the right, the pages showing on the left, as a Hebrew book */
+.book {
+    display: block; align-self: center; width: min(82%, 330px); margin: 8px 0 12px; border-radius: 6px 3px 3px 6px; overflow: hidden;
+    box-shadow: -5px 4px 0 #e9e0cd, -9px 8px 0 #d9cdb2, 0 30px 44px -18px rgba(25, 12, 0, .75);
+    transition: transform .5s var(--spring);
 }
-.sky h1 { font-size: 34px; line-height: 1.2; text-shadow: 0 2px 14px rgba(12, 24, 52, .6); }
-.page .sky p { margin-top: 8px; font-size: 17px; font-weight: 500; text-shadow: 0 1px 10px rgba(12, 24, 52, .85); }
+.book:active { transform: scale(.97); }
+.book img { display: block; width: 100%; height: auto; }
 
-.card {
-    position: relative; max-width: 440px; margin: -52px auto 0; padding: 24px 20px 22px; border-radius: 24px;
-    background: #fffdf8; border: 1px solid rgba(122, 84, 22, .16);
-    box-shadow: 0 22px 44px -26px rgba(40, 24, 4, .6);
+.pages { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pages a { display: block; padding: 8px; border-radius: 22px; transition: transform .4s var(--spring); }
+.pages a:active { transform: scale(.95); }
+.pages img { display: block; width: 100%; height: auto; border-radius: 14px; }
+
+/* a guest's phone */
+.phone {
+    display: block; align-self: center; width: min(68%, 262px); margin: 6px 0 8px; padding: 7px; border-radius: 34px;
+    background: #1c160d; box-shadow: 0 30px 44px -20px rgba(25, 12, 0, .8), inset 0 0 0 1px rgba(255, 255, 255, .22);
 }
-.card + .card { margin-top: 18px; }
-.card h2 { font-size: 25px; margin-bottom: 6px; }
-.card p { font-size: 16px; color: #54462f; }
-.sky + .card { margin-inline: auto; }
+.phone img { display: block; width: 100%; height: auto; border-radius: 27px; }
 
-/* a closed hardcover lying on the card: spine on the right, as a Hebrew book */
-.book { display: block; width: min(78%, 300px); margin: 20px auto; border-radius: 4px 10px 10px 4px; box-shadow: -3px 3px 0 #efe6d2, -6px 6px 0 #e2d5b8, -10px 20px 30px -8px rgba(45, 30, 16, .55); }
-.book img { display: block; width: 100%; height: auto; border-radius: inherit; }
-
-/* the guest's phone, showing the top of the page */
-.phone { display: block; width: min(66%, 250px); margin: 20px auto; padding: 7px; border-radius: 30px; background: #241708; box-shadow: 0 18px 30px -12px rgba(40, 24, 4, .6); }
-.phone img { display: block; width: 100%; height: auto; border-radius: 23px; }
-
-.primary, .secondary {
-    display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 10px 18px; border-radius: 16px;
-    font-size: 19px; font-weight: 700; text-decoration: none;
-}
-.primary { color: #fff; background: linear-gradient(180deg, #46331c, #241708); box-shadow: 0 12px 20px -12px rgba(36, 23, 8, .85); }
-.secondary { color: #1c160d; background: #fff; border: 1px solid rgba(122, 84, 22, .32); }
-.card .note { margin-top: 12px; font-size: 14px; }
-
-.end { max-width: 440px; margin: 28px auto 0; padding: 0 20px; display: grid; gap: 16px; }
-.back { font-size: 16px; font-weight: 500; color: #7a5416; text-underline-offset: 4px; text-decoration: underline; }
-
-.page a:focus-visible { outline: 3px solid #ffb938; outline-offset: 3px; }
-
-@media (max-width: 479px) { .card { margin-left: 12px; margin-right: 12px; } }
+.end { display: flex; flex-direction: column; gap: 12px; margin-top: 26px; padding: 20px 18px; }
+.end h2 { margin: 0; }

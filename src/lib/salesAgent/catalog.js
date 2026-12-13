@@ -70,14 +70,15 @@ export const BUSINESS = {
 // has already imagined their own event. `link` is the one address a lead
 // gets: a page that opens a sample book to flip and the guest's blessing page.
 // Until 30.11.2026 this pointed at an event that had been deleted.
-const DEMO_EVENT = 'https://app.weddingtales.co.il/wedding/dT0ZBrV4doQag3eHBNPL'
+// 13.12.2026: the sample bar mitzvah of נועם, opened through /start with blessings sent as guests.
+const DEMO_EVENT = 'https://app.weddingtales.co.il/wedding/4ETlgyKb9k20lohkrNo1'
 export const DEMO = {
     link: 'https://app.weddingtales.co.il/demo',
     // A birthday lead gets its own sample: the birthday page (a book to flip through and a
     // blessing to try from the phone). No stands and no QR at an event.
     birthdayLink: 'https://app.weddingtales.co.il/birthday',
     blessingPage: `${DEMO_EVENT}/photo?dv=book`,
-    sampleBook: `${DEMO_EVENT}/book/38bb66f2-831d-4023-aa8f-da7a635e6dc1`,
+    sampleBook: `${DEMO_EVENT}/book/89dc96eb-ebac-4f79-8ddf-f3b890fadb62`,
     label: 'ספר לדוגמה לדפדוף, וכתיבת ברכה מהטלפון כמו אורח',
 }
 

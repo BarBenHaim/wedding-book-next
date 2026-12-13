@@ -26,8 +26,8 @@ describe('the sample book', () => {
 describe('the links the bot sends', () => {
     it('points leads at the demo page, which leads to the new blessing page', () => {
         expect(DEMO.link).toBe('https://app.weddingtales.co.il/demo')
-        expect(DEMO.blessingPage).toMatch(/\/wedding\/dT0ZBrV4doQag3eHBNPL\/photo\?dv=book$/)
-        expect(DEMO.sampleBook).toMatch(/\/wedding\/dT0ZBrV4doQag3eHBNPL\/book\/[0-9a-f-]{36}$/)
+        expect(DEMO.blessingPage).toMatch(/\/wedding\/4ETlgyKb9k20lohkrNo1\/photo\?dv=book$/)
+        expect(DEMO.sampleBook).toMatch(/\/wedding\/4ETlgyKb9k20lohkrNo1\/book\/[0-9a-f-]{36}$/)
         expect(JSON.stringify(DEMO)).not.toContain('0oeixSvNuY9uKEmZ0GVg')
     })
     it('shows the new blessing page in the picture of the guest screen', () => {
