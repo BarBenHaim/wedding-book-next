@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node server/index.js",
+    "build": "node -e 0",
     "dev": "DEMO=1 node server/index.js",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "e2e:ui": "node scripts/ui-e2e.mjs"
