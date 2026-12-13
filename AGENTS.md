@@ -28,6 +28,9 @@ brit are unchanged (checked: 768 replies, nudges, follow-ups and prompts identic
 - First reply: one picture card, the owner's opening and under it the sign-sample offer. No opening
   experiment, no opening media. The model has its own offer block in the prompt and a draft that
   mentions 690, /start, a deposit or a paid stand is replaced (`NOT_THIS_TRACK`).
+- 13.12: every sample offer on this track ends on the child's name, and a name alone (no photo)
+  queues a sample (`nameForSample`, `requestNameSample`; needs the model's `celebrant_name`). In
+  owner test mode the name is acknowledged and nothing is queued.
 - `/start` itself still sells a bar mitzvah book at 690. The bot does not send the link to this
   track; the site was not changed.
 
