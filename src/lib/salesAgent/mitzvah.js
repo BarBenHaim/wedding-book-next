@@ -13,6 +13,14 @@ export const PRODUCT_LINE = 'האורחים סורקים QR באירוע, כות
 export const PRICE_LINE = `${MITZVAH_PRICE} ₪ כולל הכול: ספר בכריכה קשה, משלוח עד הבית ו-${STANDS.name}.`
 export const DEMO_LINE = `הכי קל לראות: ${DEMO.link}`
 export const DATE_LINE = 'מתי האירוע?'
+// 13.12.2026: the first reply closes on one easy question. With the sign sample to offer, it is the
+// child's name and the date waits for a later turn; without it, the date line stays.
+const CHILD_NAME = { bar: ['לבן', 'איתו'], bat: ['לבת', 'איתה'], both: ['לילד', 'איתו'] }
+export function withSampleQuestion(text, kind) {
+    const [child, withThem] = CHILD_NAME[kind] || CHILD_NAME.both
+    const words = text.endsWith(`\n${DATE_LINE}`) ? text.slice(0, -DATE_LINE.length - 1) : text
+    return `${words}\n\nאיך קוראים ${child}? שלחו את השם ונעצב לכם דוגמה של שלט "ברכו את" ${withThem}, ללא עלות.`
+}
 export const DOOR_LINE = 'כשתרצו להזמין, כתבו לי.'
 export const ORDER_LINE = 'בשמחה 🙂 אני מעבירה לצוות, וחוזרים אליכם כאן להשלים את ההזמנה.'
 export const ORDER_REASON = `מבקשים להזמין ספר בר/בת מצווה (${MITZVAH_PRICE} ₪ כולל מעמדים): לסגור תשלום`

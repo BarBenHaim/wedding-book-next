@@ -53,7 +53,7 @@ import { costOfClaudeUsage } from '@/lib/salesAgent/pricing'
 import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/lib/salesAgent/inbound'
 import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
-import { firstMessageKind, isMitzvahLead, offerForNewLead } from '@/lib/salesAgent/mitzvah'
+import { firstMessageKind, isMitzvahLead, offerForNewLead, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
 import { eventTypeOf } from '@/lib/salesAgent/eventType'
@@ -1585,7 +1585,7 @@ export async function POST(req) {
         const turn = { phone, mode: settings.mode, lead, incomingText: text, reply: parsed, decision: turnDecision, openingBundle: true }
         sampleKind = shouldOfferSample({ ...turn, settings: { enabled: true } })
         if (sampleKind) sampleKind = shouldOfferSample({ ...turn, settings: await readDesignSettings() })
-        if (sampleKind) card.text = `${card.text}\n\n${offerText(sampleKind)}`
+        if (sampleKind) card.text = withSampleQuestion(card.text, sampleKind)
     }
     if (card) {
         parsed.messages = [card.text]

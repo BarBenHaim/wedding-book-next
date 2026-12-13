@@ -2973,9 +2973,10 @@ describe('the bar mitzvah track, as sent', () => {
 
         const caption = result.body.sendImageCaption
         expect(result.body.sendImage).toBe('https://app.weddingtales.co.il/first-reply/bar_mitzvah.jpg')
-        expect(caption).toContain('מתי האירוע?')
         expect(caption).toContain('https://app.weddingtales.co.il/demo')
-        expect(caption).toContain('הבן שלכם')
+        // 13.12: one easy question, the son's name, and it closes the message.
+        expect(caption.endsWith('\n\nאיך קוראים לבן? שלחו את השם ונעצב לכם דוגמה של שלט "ברכו את" איתו, ללא עלות.')).toBe(true)
+        expect(caption).not.toMatch(/מתי האירוע|תמונה של/)
         expect(caption).not.toMatch(/₪|690|990|\/start/)
         expect(result.body.sendText).toBe('')
         expect(result.body.openingSequenceParts).toEqual([])
@@ -2989,10 +2990,10 @@ describe('the bar mitzvah track, as sent', () => {
     // The ad's headline reaches us with the first message, so a lead who deleted the prepared
     // words is still sold on the right track, before the free book is ever offered.
     it.each([
-        ['ספר ברכות לבר מצווה', 'bar', 'הבן שלכם'],
+        ['ספר ברכות לבר מצווה', 'bar', 'איך קוראים לבן?'],
         // The words on the live ad.
-        ['ספר הברכות לבר המצווה', 'bar', 'הבן שלכם'],
-        ['ספר ברכות לבת מצווה', 'bat', 'הבת שלכם'],
+        ['ספר הברכות לבר המצווה', 'bar', 'איך קוראים לבן?'],
+        ['ספר ברכות לבת מצווה', 'bat', 'איך קוראים לבת?'],
     ])('«היי» from the ad «%s» is on the track', async (headline, kind, child) => {
         await real(fresh)
 
@@ -3022,9 +3023,28 @@ describe('the bar mitzvah track, as sent', () => {
 
         const result = await post(inbound({ text: 'היי', referral: { headline: 'ספר ברכות לבר/בת מצווה' } }))
 
-        expect(result.body.sendImageCaption).toContain('הילד שלכם')
+        expect(result.body.sendImageCaption).toContain('איך קוראים לילד? שלחו את השם')
         expect(saved().offer).toBe('mitzvah_990')
         expect(saved().eventType || null).toBeNull()
+    })
+
+    it('asks the daughter\'s name in her own words', async () => {
+        await real(fresh)
+
+        const result = await post(inbound({ text: 'מעניין אותי ספר ברכות לבת מצווה' }))
+
+        expect(result.body.sendImageCaption).toContain('איך קוראים לבת? שלחו את השם ונעצב לכם דוגמה של שלט "ברכו את" איתה, ללא עלות.')
+    })
+
+    it('without a sample to offer, the date stays the closing question', async () => {
+        await real(fresh)
+        mocks.readDesignSettings.mockResolvedValue({ enabled: false, testPhones: [] })
+
+        const result = await post(inbound({ text: 'מעניין אותי ספר ברכות לבר מצווה' }))
+
+        expect(result.body.sendImageCaption.endsWith('\nמתי האירוע?')).toBe(true)
+        expect(result.body.sendImageCaption).not.toContain('איך קוראים')
+        expect(mocks.markSampleOffered).not.toHaveBeenCalled()
     })
 
     it.each([
