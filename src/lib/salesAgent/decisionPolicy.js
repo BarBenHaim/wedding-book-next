@@ -213,21 +213,37 @@ function isPayStatement(text) {
     return PAY_STATEMENT.test(value) && !isQuestion(value)
 }
 
+const BY_HAND = /בכתב\s+יד|לכתוב\s+ביד|ספר\s+אורחים\s+(?:רגיל|פיזי|קלאסי)|ספר\s+(?:אורחים\s+)?ריק/
+const SOME_GUESTS = /סבא|סבתא|מבוגר|(?<![א-ת])(?:דתי|דצי)|שבת|בלי\s+(?:ה)?(?:סמארט?פונים|טלפונים|פלאפונים)/
+const ASKS_IF_BOT = /(?<![א-ת])(?:אתה|את|אתם|זה)\s+(?:בוט|רובוט|בן\s+אדם|אדם\s+אמיתי|אנושי)(?![א-ת])|מדבר(?:ת|ים)?\s+(?:עם\s+)?(?:בוט|רובוט|מחשב)(?![א-ת])/
+const HAND_LINE = 'אין אצלנו כתיבה ביד. כותבים מהטלפון, גם מהבית לפני האירוע או אחריו, ומי שלא מסתדר, בן משפחה כותב בשבילו ומצרף תמונה.'
+const COMMITS = /אסגור|סוגר|נסגור|סגרנו|אעביר|יעביר|אשלם|נשלם/
+const PRICE_TALK_LINE = 'על המחיר אני מעבירה לצוות, וחוזרים אליכם כאן.'
+// A sum that is not ours, said about what they would pay: agreeing to it is not the bot's to do.
+const NAMED_SUM = /(?<!\d)(\d{3,4})\s*(?:₪|ש["״]?ח|שקל)|(?:נלך\s+על|סגור\s+על|אעביר(?:\s+לך)?|יעביר(?:\s+לך)?)\s+(\d{3,4})(?!\d)/
+function namesAnotherSum(text) {
+    const found = NAMED_SUM.exec(normalizedText(text))
+    return !!found && Number(found[1] || found[2]) !== mz.MITZVAH_PRICE
+}
+
 export function detectSalesIntent(text = '', lead = null) {
     const value = normalizedText(text)
 
     // Terminal intent comes before generic phrases such as "דיברתי עם בן
     // אדם". A polite no is a closed loop, not a human-handoff request.
-    if (/ויתר|לוותר|מוותר|החלטנו\s+שלא|לא\s+רלוונט|לא\s+מעוניינ|לא\s+מתאים\s+לנו|ירדנו\s+מזה|^לא\s+תודה[\s!.]*$|לא\s+מה\s+ש(?:אני|אנחנו)\s+מחפש/.test(value)) return 'negative_exit'
+    if (/ויתר|לוותר|מוותר|החלטנו\s+שלא|לא\s+רלוונט|לא\s+מעוניי[נן]|תפסיק(?:ו|י)?\s+(?:לשלוח|להציק)|אל\s+תשלח(?:ו|י)?\s+(?:לי\s+)?(?:יותר|עוד)|לא\s+מתאים\s+לנו|ירדנו\s+מזה|^לא\s+תודה[\s!.]*$|לא\s+מה\s+ש(?:אני|אנחנו)\s+מחפש/.test(value)) return 'negative_exit'
     // A guest book to write in by hand is a different product (30.9, שלומית:
     // "מעדיפה שייכתבו בכתב יד… צריכה רק את הספר שהאורחים ייכתבו לה"). Three
     // closes in a row did not change that. One honest line, and let go.
-    if (/בכתב\s+יד|לכתוב\s+ביד|ספר\s+אורחים\s+(?:רגיל|פיזי|קלאסי)|ספר\s+(?:אורחים\s+)?ריק/.test(value)) return 'not_our_product'
+    // Writing by hand raised as a worry about some of the guests, or about a religious event, is
+    // not a wish for another product (14.12).
+    if (BY_HAND.test(value)) return SOME_GUESTS.test(value) ? 'hand_writing_doubt' : 'not_our_product'
     if (isCustomerDeferral(value) && /תתקשר|להתקשר|שיחת\s+טלפון|אפשר\s+לדבר/.test(value)) return 'defer_request'
     // A 690 ₪ decision made by parents in Israel is often made on the
     // phone. Until 1.10 the bot refused every mention of a call; now a
     // request for one is the warmest lead there is, and it goes to Bar.
-    if (/תתקשר|להתקשר|תתקשרו|שיחת\s+טלפון|אפשר\s+לדבר|לדבר\s+עם|נציג|בן\s+אדם|מישהו\s+אמיתי|טלפון\s+שלכם|מספר\s+טלפון/.test(value)) return 'call_request'
+    // «אתה בן אדם?» asks who is answering and asks for nobody: the prompt tells the model to say what it is.
+    if (/תתקשר|להתקשר|תתקשרו|שיחת\s+טלפון|אפשר\s+לדבר|לדבר\s+עם|נציג|בן\s+אדם|מישהו\s+אמיתי|טלפון\s+שלכם|מספר\s+טלפון/.test(value.replace(ASKS_IF_BOT, ' '))) return 'call_request'
 
     // Checkout trouble has to beat both the word "מחיר" and a second
     // payment-link send. The useful move is diagnosis, not another pitch.
@@ -474,6 +490,7 @@ function nextAction(intent, lead, incomingText) {
     if (intent === 'negative_exit') return 'close_lost'
     if (intent === 'not_our_product') return 'close_lost'
     if (intent === 'call_request') return 'offer_call'
+    if (intent === 'hand_writing_doubt') return 'answer_handwriting'
     if (intent === 'needs_verified_answer') return 'handoff_question'
     if (intent === 'defer_request') return 'respect_timing'
     if (intent === 'question_before_checkout') return 'answer'
@@ -647,8 +664,13 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
 }
 
 const PAY_TERMS = /מקדמה|תשלומים|משלמים|תנאי\s+(?:ה)?תשלום|החזר|ביטול|לבטל|חשבונית|אשראי/
+const ASKS_TERMS = /מקדמה|תשלומים|תנאי\s+(?:ה)?תשלום|החזר|ביטול|לבטל|חשבונית/
 function mitzvahRoad(road, lead, incomingText) {
     const value = normalizedText(incomingText)
+    // «אפשר בתשלומים?» asks for a term nobody set, it is not an order yet.
+    const ordering = /להזמין|מזמינ|להדפיס/.test(value)
+    if (road !== 'silence' && !ordering && ASKS_TERMS.test(value) && isQuestion(incomingText)) return 'handoff_question'
+    if (!['silence', 'close_lost'].includes(road) && COMMITS.test(value) && namesAnotherSum(incomingText)) return 'mitzvah_order'
     if (PAY_ROADS.has(road) || road === 'diagnose_checkout' || (PRINT_OWN.test(value) && !PRINT_OTHER.test(value))) return 'mitzvah_order'
     // No terms were set for this price: a question about them is the owner's to answer.
     if (road !== 'silence' && PAY_TERMS.test(value)) return 'handoff_question'
@@ -1098,7 +1120,7 @@ function mitzvahMessage({ parsed, decision, lead, incomingText }) {
     const value = normalizedText(incomingText)
     const askDate = !dateIsKnown(turn) && !asked(lead, DATE_ASK) ? mz.DATE_LINE : ''
     const quote = () => [ASKS_HOW.test(value) ? mz.HOW_LINE : '', mz.PRICE_LINE, asked(lead, COVER_ASKED) ? '' : mz.DOOR_LINE, askDate].filter(Boolean).join('\n')
-    if (action === 'mitzvah_order') return mz.ORDER_LINE
+    if (action === 'mitzvah_order') return namesAnotherSum(incomingText) ? PRICE_TALK_LINE : mz.ORDER_LINE
     if (action === 'first_touch') return mitzvahOpening(turn)
     if (action === 'quote_price') return quote()
     if (action === 'answer_stands') return STANDS_ASK_COST.test(value) ? mz.STANDS_PRICE : mz.STANDS_IN
@@ -1132,6 +1154,7 @@ function deterministicMessage({ parsed, decision, lead, incomingText }) {
         const own = mitzvahMessage({ parsed, decision, lead, incomingText })
         if (own) return own
     }
+    if (decision.nextBestAction === 'answer_handwriting') return HAND_LINE
     if (decision.nextBestAction === 'free_print') return freePrintMessage({ decision, lead, incomingText })
     if (decision.nextBestAction === 'sign_off') return `בסדר גמור, ${greetingNow()} 😊`
     if (decision.nextBestAction === 'first_touch') return firstTouchMessage({ parsed, lead, incomingText })
@@ -1409,7 +1432,7 @@ function enforceReply({ parsed = {}, decision, lead = {}, incomingText = '' } = 
     const unresolvedCheckoutQuestion = decision.intent === 'question_before_checkout'
         && (!(parsed.messages || []).length || hasCheckoutLink((parsed.messages || []).join(' ')))
     if ((parsed.handoff === true || decision.nextBestAction === 'handoff_question' || unresolvedCheckoutQuestion)
-        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'handoff_stands', 'send_demo', 'mitzvah_order'].includes(decision.nextBestAction)) {
+        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'handoff_stands', 'send_demo', 'mitzvah_order', 'answer_handwriting'].includes(decision.nextBestAction)) {
         return applyCustomerTiming({ result: {
             ...parsed,
             messages: ['השאלה הזו צריכה בדיקה של הצוות. אני מעבירה אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'],
@@ -1442,6 +1465,7 @@ function enforceReply({ parsed = {}, decision, lead = {}, incomingText = '' } = 
     const mustUseDeterministic = (
         decision.nextBestAction === 'close_lost'
         || decision.nextBestAction === 'offer_call'
+        || decision.nextBestAction === 'answer_handwriting'
         || decision.nextBestAction === 'diagnose_checkout'
         || decision.nextBestAction === 'send_payment_link'
         || decision.nextBestAction === 'send_demo'
@@ -1624,7 +1648,7 @@ function enforceReply({ parsed = {}, decision, lead = {}, incomingText = '' } = 
     }
     if (decision.nextBestAction === 'mitzvah_order') {
         result.handoff = true
-        result.handoffReason = mz.ORDER_REASON
+        result.handoffReason = namesAnotherSum(incomingText) ? `נקבו בסכום אחר («${incomingText}»): להחליט על המחיר ולחזור אליהם` : mz.ORDER_REASON
         result.stage = 'handoff'
         result.image = null
         result.openingMediaKeys = []

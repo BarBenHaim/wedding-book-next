@@ -385,3 +385,76 @@ describe('a birthday lead with a worry about the guests', () => {
         expect(enforceSalesReply({ parsed: { malformed: false, messages: ['זה קל, בלי אפליקציה.'], handoff: false, stage: 'engaged' }, decision, lead: lead(), incomingText: text }).messages).toEqual(['זה קל, בלי אפליקציה.'])
     })
 })
+
+// 14.12: hard moments that got a fixed line that did not fit.
+describe('a mitzvah lead in a hard moment', () => {
+    const opening = 'היי, מזל טוב! לדפדף בספר לדוגמה: https://app.weddingtales.co.il/demo'
+    const lead = () => ({ offer: 'mitzvah_990', eventType: 'bar_mitzvah', stage: 'engaged', turns: [{ role: 'user', text: 'שלום', at: 1 }, { role: 'assistant', text: opening, at: Date.now() - 1000 }] })
+    const reply = text => {
+        const decision = decideSalesTurn({ lead: lead(), incomingText: text, todayISO: '2026-12-14' })
+        return { action: decision.nextBestAction, ...enforceSalesReply({ parsed: { malformed: false, messages: ['תשובת המודל.'], handoff: false, stage: 'engaged' }, decision, lead: lead(), incomingText: text }) }
+    }
+
+    it.each(['ב-700 שקל אני סוגר', 'אעביר לך 200', 'סגרנו על 850 ש"ח, תשלחו קישור'])('does not sound like a yes to another price: %s', text => {
+        const out = reply(text)
+        expect(out.messages).toEqual(['על המחיר אני מעבירה לצוות, וחוזרים אליכם כאן.'])
+        expect(out.handoff).toBe(true)
+    })
+
+    it('still takes an order that names our own price', () => {
+        expect(reply('אשלם 990 ₪, שלחו קישור לתשלום').messages).toEqual(['בשמחה 🙂 אני מעבירה לצוות, וחוזרים אליכם כאן להשלים את ההזמנה.'])
+    })
+
+    it('hands a question about instalments to the team instead of closing an order', () => {
+        const out = reply('אפשר לשלם בתשלומים?')
+        expect(out.action).toBe('handoff_question')
+        expect(out.handoff).toBe(true)
+    })
+
+    // The prompt already says how to answer this, so the answer is the model's own.
+    it.each(['אתם בן אדם או בוט?', 'זה בוט?', 'אני מדברת עם בוט?', 'רגע, אתה בן אדם?'])('does not take the question for a request to be called: %s', text => {
+        const out = reply(text)
+        expect(out.action).not.toBe('offer_call')
+        expect(out.messages).toEqual(['תשובת המודל.'])
+    })
+
+    it('still passes a request for a person to the owner', () => {
+        expect(reply('אפשר לדבר עם בן אדם?').action).toBe('offer_call')
+    })
+
+    it.each(['סבתא לא תסתדר עם הטלפון, אפשר לכתוב ביד?', 'אירוע דצי, בלי סמארפונים. יש ספר לכתוב ביד?'])('does not give up on the event over: %s', text => {
+        const out = reply(text)
+        expect(out.messages.join(' ')).toContain('בן משפחה')
+        expect(out.stage).not.toBe('closed')
+        expect(out.messages.join(' ')).not.toContain('בהצלחה באירוע')
+    })
+
+    it.each(['זה בוט? אפשר לדבר עם נציג?', 'אתה בוט? תתקשרו אליי'])('a request for a person wins over the question: %s', text => {
+        expect(reply(text).action).toBe('offer_call')
+    })
+
+    it('an order that also asks about instalments is still an order', () => {
+        const out = reply('אני רוצה להזמין, אפשר בתשלומים?')
+        expect(out.action).toBe('mitzvah_order')
+        expect(out.handoffReason).toContain('990')
+    })
+
+    it('says the same about itself and about writing by hand off the mitzvah track', () => {
+        const free = text => {
+            const birthday = { eventType: 'birthday', stage: 'engaged', turns: lead().turns }
+            const decision = decideSalesTurn({ lead: birthday, incomingText: text, todayISO: '2026-12-14' })
+            return enforceSalesReply({ parsed: { malformed: false, messages: ['תשובת המודל.'], handoff: false, stage: 'engaged' }, decision, lead: birthday, incomingText: text }).messages[0]
+        }
+        expect(free('אתה בן אדם?')).toBe('תשובת המודל.')
+        expect(free('סבא לא מסתדר עם טלפון, אפשר לכתוב ביד?')).toContain('בן משפחה')
+    })
+
+    // The masculine form ends in a final nun, so only «מעוניינת» used to count as a no.
+    it.each(['אני לא מעוניין', 'תפסיקו לשלוח לי', 'אל תשלחו לי יותר'])('takes a no as a no: %s', text => {
+        expect(reply(text).action).toBe('close_lost')
+    })
+
+    it('still lets go of someone who wants only a book to write in', () => {
+        expect(reply('אני מעדיפה שייכתבו בכתב יד, צריכה רק ספר ריק').action).toBe('close_lost')
+    })
+})
