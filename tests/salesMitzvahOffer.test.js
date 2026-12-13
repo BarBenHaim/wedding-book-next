@@ -458,3 +458,18 @@ describe('a mitzvah lead in a hard moment', () => {
         expect(reply('אני מעדיפה שייכתבו בכתב יד, צריכה רק ספר ריק').action).toBe('close_lost')
     })
 })
+
+// 14.12, the owner: nothing is added to a printed book; before that the personal area shows and edits everything.
+describe('the after-print question has an answer', () => {
+    const said = 'אחרי שהספר הודפס אי אפשר להוסיף לו ברכות'
+    it.each([
+        ['a mitzvah lead', { offer: 'mitzvah_990', eventType: 'bar_mitzvah', stage: 'engaged', turns: [] }],
+        ['a birthday lead', { eventType: 'birthday', stage: 'engaged', turns: [] }],
+        ['a wedding lead', { eventType: 'wedding', stage: 'engaged', turns: [] }],
+    ])('the prompt of %s carries it', (_name, lead) => {
+        const prompt = buildSystemPrompt(lead, '2026-12-14', {})
+        expect(prompt).toContain(said)
+        expect(prompt).toContain('באזור האישי')
+    })
+})
+
