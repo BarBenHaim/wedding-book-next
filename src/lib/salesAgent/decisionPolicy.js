@@ -1090,7 +1090,7 @@ function mitzvahMessage({ parsed, decision, lead, incomingText }) {
     const turn = { parsed, lead, incomingText }
     const value = normalizedText(incomingText)
     const askDate = !dateIsKnown(turn) && !asked(lead, DATE_ASK) ? mz.DATE_LINE : ''
-    const quote = () => [mz.PRICE_LINE, asked(lead, COVER_ASKED) ? '' : mz.DOOR_LINE, askDate].filter(Boolean).join('\n')
+    const quote = () => [ASKS_HOW.test(value) ? mz.HOW_LINE : '', mz.PRICE_LINE, asked(lead, COVER_ASKED) ? '' : mz.DOOR_LINE, askDate].filter(Boolean).join('\n')
     if (action === 'mitzvah_order') return mz.ORDER_LINE
     if (action === 'first_touch') return mitzvahOpening(turn)
     if (action === 'quote_price') return quote()

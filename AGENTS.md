@@ -3098,4 +3098,5 @@ The guest page default is still 210 (`blessingMaxChars`); a lead who asks for mo
 
 - A bare «אה אוקיי»/«הבנתי» after a statement is silence (`isUnderstood`); after a question or offer it still goes to the model.
 - Mitzvah prompt: a synagogue event is told to write from home before or after, never to scan there on shabbat.
+- A remark about the event is read as a doubt and answered in one true line (`CONVERSATION_CRAFT`); an «אוקיי» gets no new argument. «איך זה עובד ומה העלות» gets both (`HOW_LINE`). The model's own wording was not tried yet.
 - Open, not code: replies typed on the business phone never reach the bot (the Make flow passes only `messages[]`), so it does not step back. Mute from /admin/sales-leads or «שקט <number>».

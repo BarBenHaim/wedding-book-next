@@ -319,3 +319,35 @@ describe('an event at the synagogue', () => {
         expect(prompt).toContain('בשבת לא סורקים')
     })
 })
+
+// 13.12: the owner: the bot has to know how to handle a moment like the synagogue one.
+describe('when a lead tells us something about their event', () => {
+    it.each([['a mitzvah lead', newLead()], ['a birthday lead', { isNew: true, turns: [], eventType: 'birthday' }]])('%s: the bot is told to answer the doubt and invent nothing', (_name, lead) => {
+        const prompt = buildSystemPrompt(lead, '2026-12-13')
+        expect(prompt).toContain('זה בכלל מתאים לנו')
+        expect(prompt).toContain('לא ממציאים דברים על האורחים')
+        expect(prompt).toContain('שולחים את הקישור בקבוצת הוואטסאפ')
+    })
+
+    it('an "ok" is not an opening for another argument', () => {
+        expect(buildSystemPrompt(newLead(), '2026-12-13')).toContain('בלי לחזור על ההסבר ובלי טיעון נוסף')
+    })
+})
+
+describe('how it works and what it costs, asked in one message', () => {
+    const lead = () => newLead({ isNew: false, eventType: 'bar_mitzvah', turns: [{ role: 'user', text: PREFILL }, { role: 'assistant', text: OPENING }] })
+    const reply = text => {
+        const decision = decideSalesTurn({ lead: lead(), incomingText: text, todayISO: '2026-12-13' })
+        return buildDeterministicSalesReply({ decision, lead: lead(), incomingText: text }).messages.join('\n')
+    }
+
+    it('gets both, not only the price', () => {
+        const out = reply('איך זה עובד ומה העלות לספר כזה?')
+        expect(out).toContain('כותבים ברכה ומצרפים תמונה מהטלפון')
+        expect(out).toContain('990 ₪')
+    })
+
+    it('a price question alone stays as it was', () => {
+        expect(reply('כמה זה עולה?')).not.toContain('כותבים ברכה ומצרפים תמונה מהטלפון')
+    })
+})

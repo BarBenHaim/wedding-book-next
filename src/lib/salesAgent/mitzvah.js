@@ -24,6 +24,8 @@ export function withSampleQuestion(text, kind) {
     const question = `איך קוראים ${child}? שלחו שם, ונעצב ${forThem} שלט "ברכו את" לדוגמה, בלי עלות.`
     return [words, question].filter(Boolean).join('\n\n')
 }
+// Asked together with the price. No sign here: at a synagogue there is none to scan.
+export const HOW_LINE = 'המשפחה והחברים כותבים ברכה ומצרפים תמונה מהטלפון, בלי אפליקציה, ואחרי שאתם מאשרים הכול נכנס לספר.'
 export const DOOR_LINE = 'כשתרצו להזמין, כתבו לי.'
 export const ORDER_LINE = 'בשמחה 🙂 אני מעבירה לצוות, וחוזרים אליכם כאן להשלים את ההזמנה.'
 export const ORDER_REASON = `מבקשים להזמין ספר בר/בת מצווה (${MITZVAH_PRICE} ₪ כולל מעמדים): לסגור תשלום`
