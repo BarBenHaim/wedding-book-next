@@ -6,19 +6,32 @@ import { haptic } from './fx.js';
 const kindWord = (o) => (o === 'sold' ? 'זכייה במכרז' : 'תור חינם');
 const RL = { agree: 'אהבתי', more: 'רוצה עוד' };
 
+
+// play a broadcast again: one clip at a time; the live listening pauses meanwhile and comes back after
+const clip = { audio: null, btn: null, resume: false };
+function stopClip() { if (clip.audio) { clip.audio.pause(); clip.audio = null; } if (clip.btn?.isConnected) { clip.btn.innerHTML = I.play; clip.btn.classList.remove('on'); clip.btn.setAttribute('aria-label', 'השמעה'); } clip.btn = null; if (clip.resume) { clip.resume = false; window.__listen?.(true, true); } }
+function toggleClip(btn) {
+  if (clip.btn === btn) return stopClip(); stopClip();
+  const player = window.__wm?.player; if (player?.enabled) { clip.resume = true; player.disable(); }
+  const a = new Audio(url('/media/rec/' + btn.dataset.clip)); clip.audio = a; clip.btn = btn; btn.innerHTML = I.pause; btn.classList.add('on'); btn.setAttribute('aria-label', 'עצירה');
+  a.onended = () => { if (clip.audio === a) stopClip(); }; a.onerror = () => { if (clip.audio === a) { stopClip(); toast('לא הצלחנו לנגן את ההקלטה', { kind: 'bad', ms: 2200 }); } };
+  a.play().catch(() => { if (clip.audio === a) { stopClip(); toast('לא הצלחנו לנגן את ההקלטה', { kind: 'bad', ms: 2200 }); } });
+}
+const ago = (ms) => { const d = Math.max(0, serverNow() - ms); if (d < 3600000) return `לפני ${Math.max(1, Math.round(d / 60000))} דק׳`; if (d < 86400000) return `לפני ${Math.round(d / 3600000)} שע׳`; return `לפני ${Math.round(d / 86400000)} ימים`; };
+const clipRow = (c, { who = false } = {}) => `<div class="clip-row"><button class="pb" data-clip="${esc(c.recId)}" aria-label="השמעה">${I.play}</button><div class="t"><b>“${esc(c.title)}”</b><small>${who ? `${esc(c.speaker?.name || '')} · ` : ''}<bdi>${ago(c.at)}</bdi></small></div></div>`;
+
 export async function openProfile(id) {
-  const sh = sheet('פרופיל'); sh.body.innerHTML = '<div class="empty-state"><i class="spin"></i></div>';
+  const sh = sheet('', { onClose: stopClip }); sh.body.innerHTML = '<div class="empty-state"><i class="spin"></i></div>';
   const p = await api('/api/speaker/' + id); if (!p.id) { sh.body.innerHTML = `<div class="err">${esc(p.message || 'לא נמצא')}</div>`; return; }
   const mineP = p.id === S.userId;
   const draw = (p) => {
-    sh.setTitle(p.name);
-    sh.body.innerHTML = `<div class="profile-head">${avatarHtml(p)}<div><div class="pname">${esc(p.name)}</div><div class="muted">${p.city ? esc(p.city) : ''}</div>${p.isRecordHolder ? `<div class="status approved" style="margin-top:6px">${I.sparkle}שיאן/ית</div>` : ''}</div></div>
+    sh.body.innerHTML = `<div class="profile-head"><span class="av-wrap">${avatarHtml(p)}${mineP ? '' : `<button class="fol-plus ${p.following ? 'on' : ''}" id="fol" aria-pressed="${!!p.following}" aria-label="${p.following ? 'מפסיקים לעקוב' : 'לעקוב'}">${p.following ? I.check : I.plus}</button>`}</span><div><div class="pname">${esc(p.name)}</div><div class="muted">${p.city ? esc(p.city) : ''}</div>${p.isRecordHolder ? `<div class="status approved" style="margin-top:6px">${I.sparkle}שיאן/ית</div>` : ''}</div></div>
       ${p.bio ? `<p class="profile-bio">${esc(p.bio)}</p>` : ''}
       <div class="stat"><div><b>${p.followers}</b><span>עוקבים</span></div><div><b>${p.listens}</b><span>האזנות</span></div><div><b>${p.wins}</b><span>זכיות</span></div></div>
       ${p.topics.length ? `<div class="chips">${p.topics.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
-      ${mineP ? '' : `<button class="btn ${p.following ? 'ghost' : ''} block" id="fol">${p.following ? `${I.check}<span>עוקבים · הקישו להפסקת מעקב</span>` : '<span>מעקב · נעדכן כשיעלו למיקרופון</span>'}</button>`}
-      <div class="sec"><h3>שידורים אחרונים</h3><div class="list">${p.recent.length ? p.recent.map((r) => `<div class="item"><h4>“${esc(r.title)}”</h4><div class="muted">${r.outcome === 'sold' ? `זכייה ב-${money(r.priceCents)}` : 'שודר בתור'} · <bdi>${clockAt(r.at)}</bdi></div></div>`).join('') : '<div class="card empty-state">עוד לא שודר כלום.</div>'}</div></div>`;
+      <div class="sec"><h3>שידורים אחרונים</h3><div class="list">${p.recent.length ? p.recent.map((r) => clipRow({ recId: r.recId, title: r.title, at: r.at })).join('') : '<div class="card empty-state">עוד לא שודר כלום.</div>'}</div></div>`;
     if (!mineP) sh.body.insertAdjacentHTML('beforeend', `<div class="group" style="margin-top:18px"><button class="act" id="safe">${I.flag}<span class="grow">דיווח או חסימה</span></button></div>`);
+    sh.body.onclick = (e) => { const b = e.target.closest('[data-clip]'); if (b) { haptic(8); toggleClip(b); } };
     $('#safe', sh.body)?.addEventListener('click', () => safetyActions({ id: p.id, name: p.name }));
     $('#fol', sh.body)?.addEventListener('click', async () => {
       haptic(10); const r = await api('/api/follow', { method: 'POST', body: { speakerId: p.id, on: !p.following } }); if (!r.ok) return toast(esc(r.message), { kind: 'bad' });
@@ -32,7 +45,9 @@ export async function openProfile(id) {
 // "Up next": the line of voices, plus the question of the day
 const etaTxt = (ms) => { if (ms == null) return ''; const d = ms - serverNow(); if (d <= 1500) return 'עכשיו'; if (d < 75000) return 'עוד רגע'; return `בעוד ${Math.round(d / 60000)} דק׳`; };
 export function openLine() {
-  const sh = sheet('התור'); let sig = '';
+  const sh = sheet('התור', { onClose: stopClip }); let sig = ''; let recentItems = null;
+  const paintRecent = () => { const box = $('#recent', sh.body); if (!box) return; $('#recent-sec', sh.body).hidden = !recentItems.length; box.innerHTML = recentItems.map((c) => clipRow(c, { who: true })).join(''); };
+  api('/api/recent').then((r) => { if (r.ok && sh.el.isConnected) { recentItems = r.items; paintRecent(); } });
   const draw = () => {
     if (!sh.el.isConnected) return; const s = S.snap; if (!s) return; const q = s.queue || { total: 0, items: [] }; const qq = s.question;
     const key = JSON.stringify([q.items.map((x) => [x.id, x.title, x.mine, Math.floor((x.etaMs || 0) / 30000)]), q.total, qq.text, qq.answered]); if (key === sig) return; sig = key;
@@ -40,11 +55,13 @@ export function openLine() {
     const rows = q.items.slice(0, 8).map((u, i) => `<button class="vc ${u.mine ? 'mine' : i === 0 ? 'first' : ''}" ${u.mine ? 'data-act="status"' : `data-sp="${esc(u.id)}"`} aria-label="${esc(u.name)}, ${u.mine ? 'אתם' : `מקום ${i + 1} בתור`}">${avatarHtml(u, 'xs')}<span class="t"><b>${u.mine ? `${esc(u.name || 'אתם')} · אתם` : esc(u.name)}</b><small>${esc(u.title || '')}</small></span><span class="end">${esc(etaTxt(u.etaMs))}</span></button>`);
     if (q.total > rows.length) rows.push(`<div class="vc more-row"><span class="t"><small>ועוד ${q.total - rows.length} ממתינים</small></span></div>`);
     sh.body.innerHTML = `<div class="sec"><h3>בתור${q.total ? ` · ${q.total}` : ''}</h3><div class="group">${q.items.length ? rows.join('') : `<div class="empty-row"><b>אף אחד לא ממתין</b><span>הקליטו דקה ואתם הבאים על המיקרופון.</span></div>`}</div></div>
+      <div class="sec" id="recent-sec" hidden><h3>שודרו לאחרונה</h3><div class="group" id="recent"></div></div>
       <button class="qcard" id="qstrip"><span class="q-k">שאלת היום</span><span class="q-t">${esc(qq.text)}</span><span class="q-f"><em>${qq.answered ? `${qq.answered} ענו` : 'עוד לא ענו'}</em>${I.chev}</span></button>`;
     $('#qstrip', sh.body).onclick = () => { sh.close(); openQuestion(); };
+    if (recentItems) paintRecent();
     $('[data-act=status]', sh.body)?.addEventListener('click', () => { sh.close(); openBooth({ view: 'status' }); });
   };
-  sh.body.addEventListener('click', (e) => { if (e.target.closest('[data-sp]')) setTimeout(sh.close, 0); });
+  sh.body.addEventListener('click', (e) => { const c = e.target.closest('[data-clip]'); if (c) { haptic(8); return toggleClip(c); } if (e.target.closest('[data-sp]')) setTimeout(sh.close, 0); });
   const off = on('state', draw); draw();
 }
 

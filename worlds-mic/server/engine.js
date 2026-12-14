@@ -504,7 +504,7 @@ export class Engine {
   }
   speakerProfile(id, viewerId = null) {
     const u = this.user(id); if (!u || !u.name) return null;
-    const aired = this.db.prepare("SELECT s.idx, s.price_cents, s.outcome, s.start_ms, r.title, r.topics_json FROM slots s JOIN recordings r ON r.id=s.recording_id WHERE s.speaker_id=? ORDER BY s.idx DESC LIMIT 6").all(id);
+    const aired = this.db.prepare("SELECT s.idx, s.price_cents, s.outcome, s.start_ms, r.id rid, r.title, r.topics_json FROM slots s JOIN recordings r ON r.id=s.recording_id WHERE s.speaker_id=? AND s.start_ms<=? ORDER BY s.idx DESC LIMIT 8").all(id, this.now());
     const topics = new Map(); for (const a of aired) for (const t of JSON.parse(a.topics_json || '[]')) topics.set(t, (topics.get(t) || 0) + 1);
     const listens = this.db.prepare('SELECT COUNT(*) n FROM listens WHERE slot_idx IN (SELECT idx FROM slots WHERE speaker_id=?)').get(id).n;
     const rt = this.db.prepare('SELECT AVG(stars) a, COUNT(*) n FROM ratings WHERE slot_idx IN (SELECT idx FROM slots WHERE speaker_id=?)').get(id);
@@ -513,7 +513,15 @@ export class Engine {
     return { ...this.publicUser(u), bio: u.bio, followers: this.followerCount(id), listens, rating: rt.n ? Number(rt.a.toFixed(2)) : null, ratings: rt.n, wins,
       topics: [...topics.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0]).slice(0, 4), isRecordHolder: rec?.userId === id,
       following: viewerId ? !!this.db.prepare('SELECT 1 FROM follows WHERE follower_id=? AND speaker_id=?').get(viewerId, id) : false,
-      recent: aired.map((a) => ({ slotIdx: a.idx, title: a.title, priceCents: a.price_cents, outcome: a.outcome, at: a.start_ms })) };
+      recent: aired.map((a) => ({ slotIdx: a.idx, recId: a.rid, title: a.title, priceCents: a.price_cents, outcome: a.outcome, at: a.start_ms })) };
+  }
+  // the last broadcasts, newest first, so anyone can play one again (audio is public once it has gone on air)
+  recentBroadcasts(viewerId = null, limit = 8) {
+    const hide = new Set(viewerId ? this.blockedIds(viewerId) : []);
+    const rows = this.db.prepare("SELECT s.idx, s.start_ms, s.speaker_id, r.id rid, r.title, r.duration_ms FROM slots s JOIN recordings r ON r.id=s.recording_id WHERE s.start_ms<=? AND s.speaker_id IS NOT NULL AND r.file IS NOT NULL AND r.status<>'removed' ORDER BY s.idx DESC LIMIT 40").all(this.now());
+    const out = [];
+    for (const x of rows) { if (hide.has(x.speaker_id)) continue; const u = this.user(x.speaker_id); if (!u?.name || u.banned) continue; out.push({ slotIdx: x.idx, recId: x.rid, title: x.title, durationMs: x.duration_ms, at: x.start_ms, speaker: this.publicUser(u) }); if (out.length >= limit) break; }
+    return out;
   }
   recordHolder() {
     const r = this.db.prepare(`SELECT c.amount_cents cents, c.slot_idx slotIdx, s.speaker_id userId, u.name FROM charges c JOIN slots s ON s.idx=c.slot_idx

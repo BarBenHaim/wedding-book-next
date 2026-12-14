@@ -122,6 +122,7 @@ export async function createApp(overrides = {}, deps = {}) {
     if (recM && m === 'PATCH') return out(engine.retitleRecording(u.id, recM[1], body.title));
     if (recM && m === 'DELETE') return out(engine.removeRecording(u.id, recM[1]));
     if (path === '/api/bid' && m === 'POST') { if (limited(u.id, 'bid', 12, 10000)) return json(res, 429, { ok: false, message: 'לאט יותר' }); return out(await engine.placeBid(u.id, body)); }
+    if (path === '/api/recent' && m === 'GET') return json(res, 200, { ok: true, items: engine.recentBroadcasts(u.id) });
     if (path === '/api/queue' && m === 'POST') return out(engine.joinFreeQueue(u.id, body.recordingId));
     if (path === '/api/queue' && m === 'DELETE') return out(engine.leaveFreeQueue(u.id));
     if (path === '/api/listen' && m === 'POST') return out(engine.heartbeat(u.id, Number(body.slotIdx)));

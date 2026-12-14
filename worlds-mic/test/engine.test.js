@@ -301,3 +301,16 @@ test('a speaker can pick what the recording is about; the check adds what it hea
   assert.ok(!engine.queueInfo(id)?.position, 'not in line until the button is pressed');
   const j = engine.joinFreeQueue(id, r.id); assert.ok(j.ok); assert.equal(j.position, 1);
 });
+
+test('recent broadcasts: newest first, only what has gone on air, and never from someone the viewer blocked', async () => {
+  const env = make({ freeEvery: 1 }); const { engine } = env;
+  const A = await env.speaker('אביב'); const B = await env.speaker('בני');
+  engine.joinFreeQueue(A.id, A.rec); engine.joinFreeQueue(B.id, B.rec);
+  await env.advanceTo(env.slotStart(engine.currentIdx?.() ?? 0) + 1000); await env.advance(S + 1000); await env.advance(S + 1000);
+  const viewer = engine.createUser().id;
+  const all = engine.recentBroadcasts(viewer); assert.ok(all.length >= 1); assert.ok(all.every((x) => x.recId && x.speaker?.name));
+  for (let i = 1; i < all.length; i++) assert.ok(all[i - 1].slotIdx > all[i].slotIdx, 'newest first');
+  engine.block(viewer, all[0].speaker.id, true);
+  assert.ok(!engine.recentBroadcasts(viewer).some((x) => x.speaker.id === all[0].speaker.id), 'blocked speakers are hidden');
+  const prof = engine.speakerProfile(all[0].speaker.id, viewer); assert.ok(prof.recent.every((r) => r.recId));
+});
