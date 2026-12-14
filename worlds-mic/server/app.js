@@ -191,11 +191,20 @@ export async function createApp(overrides = {}, deps = {}) {
     const html = readFileSync(join(PUBLIC, 'legal', name + '.html'), 'utf8').replaceAll('{{SUPPORT_EMAIL}}', cfg.supportEmail);
     res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' }); res.end(html);
   }
+  // Hosts and CDNs may keep .js/.css for days whatever we send, so the app's own files are addressed as /v<build>/…:
+  // the page names the build, every module imported from it inherits the prefix, and a new build is a new address that no cache has seen.
+  const BUILD = (() => { let m = 0; for (const f of ['index.html', 'app.js', 'speak.js', 'sheets.js', 'core.js', 'icons.js', 'player.js', 'fx.js', 'styles.css']) { try { m = Math.max(m, statSync(join(PUBLIC, f)).mtimeMs); } catch { /* missing in a test tree */ } } return Math.floor(m / 1000).toString(36); })();
+  function indexHtml(res) {
+    const html = readFileSync(join(PUBLIC, 'index.html'), 'utf8').replace('href="/styles.css"', `href="/v${BUILD}/styles.css"`).replace('src="/app.js"', `src="/v${BUILD}/app.js"`);
+    res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' }); res.end(html);
+  }
   function serveStatic(req, res, url) {
     if (LEGAL[url.pathname]) return legal(res, LEGAL[url.pathname]);
-    let p = decodeURIComponent(url.pathname); if (p === '/') p = '/index.html'; if (p === '/admin') p = '/admin.html';
+    let p = decodeURIComponent(url.pathname); let versioned = false;
+    const v = /^\/v[0-9a-z]+(\/.*)$/.exec(p); if (v) { p = v[1]; versioned = true; }
+    if (p === '/' ) return indexHtml(res); if (p === '/admin') p = '/admin.html';
     const f = normalize(join(PUBLIC, p)); if (!f.startsWith(PUBLIC) || !existsSync(f) || !statSync(f).isFile()) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('לא נמצא'); }
-    const ext = extname(f); const immutable = /\/(fonts|assets)\//.test(p);
+    const ext = extname(f); const immutable = versioned || /\/(fonts|assets)\//.test(p);
     res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache', ...(p === '/sw.js' ? { 'service-worker-allowed': '/' } : {}) });
     createReadStream(f).pipe(res);
   }
