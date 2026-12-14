@@ -18,7 +18,9 @@ async function prepare(p, label, city, file) {
   if (file) await p.setInputFiles('#file', file);                                      // upload path (iOS voice-memo style)
   else { await p.click('#rbtn'); await p.waitForTimeout(3200); await p.click('#rbtn'); } // microphone path (fake device)
   await p.waitForSelector('#send'); await p.fill('#pf-name', label); await p.fill('#pf-city', city);
-  await p.click('#send'); await p.waitForSelector('.booth .checking', { timeout: 8000 }); await p.waitForSelector('#banner:not([hidden])', { timeout: 15000 });   // checked, approved, put in line by itself, booth closes and the banner appears
+  await p.click('#send'); await p.waitForSelector('.booth .checking', { timeout: 8000 });
+  await p.waitForSelector('#join', { timeout: 15000 }); await p.click('#join');                       // checked and approved: the speaker joins the line with the button
+  await p.waitForSelector('.ticket .qmeter', { timeout: 8000 }); await p.click('#close2'); await p.waitForSelector('#banner:not([hidden])', { timeout: 8000 });   // the ticket with its meter, then the banner on the main screen
 }
 const waitUntil = async (fn, ms = 60000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 50)); } };
 try {

@@ -199,7 +199,7 @@ function onState(s) {
   const res = player.sync((s.me?.blocked || []).includes(s.now.speaker?.id) ? { ...s.now, recording: null } : s.now); res?.then?.((r) => { if (r === 'failed') toast('לא הצלחנו לטעון את ההקלטה', { kind: 'bad' }); updateListenLabel(); });
 }
 on('state', onState);
-on('recording', (r) => { if (r.status === 'approved') toast('ההקלטה אושרה<span class="sub">אתם בתור</span>', { kind: 'good' }); if (r.status === 'rejected') toast('ההקלטה לא אושרה<span class="sub">הסיבה מופיעה בפרופיל שלכם</span>', { kind: 'bad', ms: 5000 }); });
+on('recording', (r) => { if (r.status === 'approved') toast('ההקלטה אושרה<span class="sub">הצטרפו לתור כדי לעלות לשידור</span>', { kind: 'good' }); if (r.status === 'rejected') toast('ההקלטה לא אושרה<span class="sub">הסיבה מופיעה בפרופיל שלכם</span>', { kind: 'bad', ms: 5000 }); });
 on('results', (r) => openResult(r));
 on('notification', (n) => { if (n.kind === 'you_on_air') toast(esc(n.title) + `<span class="sub">${esc(n.body)}</span>`, { kind: 'good', ms: 5000 }); });
 let connT = null;

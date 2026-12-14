@@ -287,3 +287,17 @@ test('question of the day: people with a name can comment; empty, long, abusive 
   assert.equal(engine.deleteQuestionComment(b, list[0].id).ok, true);
   assert.equal(engine.snapshot(b).question.comments, 1);
 });
+
+
+test('a speaker can pick what the recording is about; the check adds what it heard, and a join button replaces the automatic line', async () => {
+  const env = make({ freeEvery: 1 }); const { engine, db } = env;
+  const { id } = engine.createUser(); engine.setProfile(id, { name: 'דנה', city: 'חיפה' });
+  const { TOPICS: T } = await import('../server/config.js');
+  const r = engine.createRecording(id, { title: 'סיפור על העיר שלי', durationMs: 20000, mime: 'audio/webm', file: 'x', sizeBytes: 9999, topics: [T[0], 'לא-נושא', T[1], T[0], T[2], T[3]], manualJoin: true });
+  assert.ok(r.ok); await env.flush();
+  const row = db.prepare('SELECT * FROM recordings WHERE id=?').get(r.id);
+  assert.equal(row.status, 'approved');
+  const topics = JSON.parse(row.topics_json); assert.deepEqual(topics.slice(0, 3), [T[0], T[1], T[2]].slice(0, topics.length)); assert.ok(topics.length <= 3 && !topics.includes('לא-נושא'));
+  assert.ok(!engine.queueInfo(id)?.position, 'not in line until the button is pressed');
+  const j = engine.joinFreeQueue(id, r.id); assert.ok(j.ok); assert.equal(j.position, 1);
+});

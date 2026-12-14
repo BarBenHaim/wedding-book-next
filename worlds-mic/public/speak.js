@@ -4,7 +4,7 @@ import { I } from './icons.js';
 import { haptic } from './fx.js';
 
 const STAGES = [['upload', 'הועלה'], ['transcribing', 'תמלול'], ['checking', 'בדיקת תוכן'], ['matching', 'התאמה']];
-const flow = { kind: 'personal', title: '', blob: null, mime: '', durMs: 0, url: '', recId: null, hint: '' };
+const flow = { kind: 'personal', title: '', blob: null, mime: '', durMs: 0, url: '', recId: null, hint: '', topics: [], pendingJoin: false };
 let booth = null; let rec = null;    // rec = { mr, stream, ctx, an, timer, t0 }
 const me = () => S.snap?.me;
 const art = (e) => (AVATARS.includes(e) ? e : AVATARS[6]);
@@ -34,7 +34,7 @@ async function peaksOf(blob, n) {
 
 export function openBooth({ daily = false, view = null } = {}) {
   if (booth) return;
-  if (view !== 'status') Object.assign(flow, { kind: daily ? 'daily' : 'personal', title: '', blob: null, recId: null, hint: '' });
+  if (view !== 'status') Object.assign(flow, { kind: daily ? 'daily' : 'personal', title: '', blob: null, recId: null, hint: '', topics: [], pendingJoin: false });
   const el = document.createElement('div'); el.className = 'booth'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'הקלטה');
   el.innerHTML = `<i class="bloom"></i><button class="booth-x" aria-label="סגירה">${I.close}</button><div class="booth-in" id="bin"></div>`;
   document.body.append(el); requestAnimationFrame(() => el.classList.add('show'));
@@ -50,7 +50,8 @@ export function openBooth({ daily = false, view = null } = {}) {
   function renderRec() {
     cancelAnimationFrame(raf); const max = S.snap.config.maxRecordingMs; const q = S.snap.question; const isDaily = flow.kind === 'daily';
     box.innerHTML = `<h2 class="booth-h ${isDaily ? 'q' : 'one'}" id="bh">${isDaily ? esc(q.text) : 'על מה אתם רוצים לדבר?'}</h2>
-      ${isDaily ? '' : `<label class="topic"><input type="text" id="topic" maxlength="80" value="${esc(flow.title)}" placeholder="כתבו כאן את הנושא" autocomplete="off" aria-label="הנושא"></label>`}
+      ${isDaily ? '' : `<label class="topic"><input type="text" id="topic" maxlength="80" value="${esc(flow.title)}" placeholder="כתבו כאן את הנושא" autocomplete="off" aria-label="הנושא"></label>
+      <div class="tp-wrap"><span class="tp-l">תחומי עניין <i>(לא חובה, עד 3)</i></span><div class="tp-row" id="tpr" role="group" aria-label="תחומי עניין">${(S.snap.topics || []).map((t) => `<button type="button" class="chip sm ${flow.topics.includes(t) ? 'on' : ''}" data-t="${esc(t)}" aria-pressed="${flow.topics.includes(t)}">${esc(t)}</button>`).join('')}</div></div>`}
       <div class="lets"><h3>בואו נדבר</h3><p class="rec-hint two" id="rhint"><span>לחצו על הכפתור מטה כדי להתחיל את ההקלטה.</span><span>היא תסתיים לבד בתום הדקה, או שתסיימו קודם.</span></p></div>
       <div class="rec-zone">
         <canvas class="wave" id="rcv" aria-hidden="true"></canvas>
@@ -62,6 +63,9 @@ export function openBooth({ daily = false, view = null } = {}) {
     const err = (m) => { const e = $('#re', box); e.hidden = false; e.textContent = m; };
     const setHint = (t) => { const h = $('#rhint', box); h.classList.remove('two'); h.textContent = t; };
     $('#topic', box)?.addEventListener('input', (e) => { flow.title = e.target.value; });
+    $('#tpr', box)?.addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t; haptic(6);
+      if (flow.topics.includes(t)) flow.topics = flow.topics.filter((x) => x !== t); else if (flow.topics.length < 3) flow.topics = [...flow.topics, t]; else return toast('אפשר לבחור עד שלושה תחומים', { ms: 1600 });
+      b.classList.toggle('on', flow.topics.includes(t)); b.setAttribute('aria-pressed', flow.topics.includes(t)); });
     const file = $('#file', box);
     file.onchange = () => { const f = file.files[0]; if (!f) return; const url = URL.createObjectURL(f); const a = new Audio(url);
       a.onloadedmetadata = () => { const ms = Math.round(a.duration * 1000); if (!(ms > 0)) return err('לא הצלחנו לקרוא את הקובץ.'); if (ms > max + 500) return err(`הקובץ ארוך מדי. עד ${Math.round(max / 1000)} שניות.`); Object.assign(flow, { blob: f, mime: f.type || 'audio/mpeg', durMs: Math.min(ms, max), url }); go('review'); };
@@ -135,10 +139,10 @@ export function openBooth({ daily = false, view = null } = {}) {
       b.disabled = true; $('b', b).textContent = 'שולחים…';
       if (need) { const r = await api('/api/me', { method: 'PUT', body: { name, city: $('#pf-city', box).value, bio: '', emoji } }); if (!r.ok) { b.disabled = false; $('b', b).textContent = 'העלאה וסיום'; return err(r.message || 'לא הצלחנו לשמור את השם'); } S.snap.me = { ...S.snap.me, ...r.state, hasProfile: true }; }
       let title = ($('#title', box)?.value || flow.title || '').trim(); if (flow.kind === 'daily') title = S.snap.question.text.slice(0, 85); if (title.length < 3) title = `הקול של ${name}`;
-      const qs = new URLSearchParams({ title, kind: flow.kind, durationMs: flow.durMs, hint: flow.hint || '' }); if (flow.kind === 'daily') qs.set('questionId', S.snap.question.id);
+      const qs = new URLSearchParams({ title, kind: flow.kind, durationMs: flow.durMs, hint: flow.hint || '', join: 'manual' }); if (flow.kind !== 'daily' && flow.topics.length) qs.set('topics', flow.topics.join(',')); if (flow.kind === 'daily') qs.set('questionId', S.snap.question.id);
       const r = await api('/api/recordings?' + qs, { method: 'POST', raw: flow.blob, headers: { 'content-type': flow.mime } });
       if (!r.ok) { b.disabled = false; $('b', b).textContent = 'העלאה וסיום'; return err(r.message || 'השליחה נכשלה. נסו שוב.'); }
-      flow.recId = r.id; flow.blob = null; flow.fresh = true; haptic([20, 40, 20]); go('status');
+      flow.recId = r.id; flow.blob = null; flow.fresh = true; flow.pendingJoin = true; haptic([20, 40, 20]); go('status');
     };
   }
 
@@ -151,6 +155,10 @@ export function openBooth({ daily = false, view = null } = {}) {
     else if (mineRec?.status === 'pending') {
       s2 = 'pend'; flow.fresh = true;
       html = `<div class="checking" role="status"><i class="spin big"></i><h2 class="booth-h">רק רגע,<br><span>אנחנו בודקים שאין בהקלטה תוכן פוגעני</span></h2></div>`;
+    } else if (mineRec?.status === 'approved' && flow.pendingJoin && !q?.position) {
+      s2 = 'appr'; flow.fresh = false;
+      html = `<div class="big-mark ok">${I.check}</div><h2 class="booth-h">ההקלטה<br><span>אושרה</span></h2><p class="rec-hint">הצטרפו לתור כדי לעלות לשידור. נראה לכם איפה אתם ומתי תעלו.</p><div class="err" id="re" hidden role="alert"></div>
+        <div class="booth-foot"><button class="btn-speak" id="join"><span class="tx"><b>הצטרפות לתור</b></span></button><button class="btn plain" id="again2">${I.redo}<span>הקלטה חדשה במקום</span></button></div>`;
     } else if (q?.position && flow.fresh) { flow.fresh = false; close(); return; }
     else if (q?.position) {
       s2 = 'q' + q.position + (q.etaMs ? Math.floor(q.etaMs / 20000) : '');
@@ -165,6 +173,9 @@ export function openBooth({ daily = false, view = null } = {}) {
     if (fromState && s2 === sig) return; sig = s2; box.innerHTML = html;
     if (q?.position && $('#eta', box)) etaT = setInterval(() => { const e = $('#eta', box); if (e) e.textContent = etaLine(q.etaMs); }, 1000);
     const again = $('#again', box); if (again) again.onclick = () => { flow.recId = null; flow.title = ''; go('rec'); };
+    $('#join', box)?.addEventListener('click', async (e) => { const b = e.currentTarget; b.disabled = true; haptic(12); const r = await api('/api/queue', { method: 'POST', body: { recordingId: flow.recId } });
+      if (!r.ok) { b.disabled = false; const er = $('#re', box); er.hidden = false; er.textContent = r.message || 'לא הצלחנו להכניס אתכם לתור. נסו שוב.'; return; } flow.pendingJoin = false; S.snap.me = { ...S.snap.me, queue: { position: r.position, total: r.total, etaMs: r.etaMs, recordingId: flow.recId, title: r.title } }; renderStatus(); });
+    $('#again2', box)?.addEventListener('click', () => { flow.pendingJoin = false; flow.recId = null; flow.title = ''; flow.topics = []; go('rec'); });
     $('#close2', box)?.addEventListener('click', () => { close(); window.__listen?.(true); });
     $('#more', box)?.addEventListener('click', () => { flow.recId = null; flow.title = ''; go('rec'); });
     $('#leave', box)?.addEventListener('click', async () => { await api('/api/queue', { method: 'DELETE' }); toast('יצאתם מהתור<span class="sub">ההקלטה נשמרה</span>', { ms: 2200 }); });

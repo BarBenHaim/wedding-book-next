@@ -82,7 +82,7 @@ export class Engine {
   publicUser(u) { return u && { id: u.id, name: u.name, city: u.city, emoji: u.avatar_emoji, hue: u.avatar_hue, photo: !!u.has_photo }; }
 
   // ---------- recordings ----------
-  createRecording(userId, { id: givenId, title, kind = 'personal', questionId = null, durationMs, mime, file, sizeBytes, hintTranscript = '', speechText = null, reusable = 0, status = 'pending' }) {
+  createRecording(userId, { id: givenId, title, kind = 'personal', questionId = null, durationMs, mime, file, sizeBytes, hintTranscript = '', speechText = null, reusable = 0, status = 'pending', topics = [], manualJoin = false }) {
     const u = this.user(userId);
     if (!u?.name) return fail('need_profile', 'כדי לדבר צריך שם. הוסיפו שם ועיר בפרופיל.');
     if (u.banned) return fail('banned', 'החשבון הושעה.');
@@ -94,8 +94,9 @@ export class Engine {
       const dq = this.dailyQuestion(); if (!dq || dq.id !== questionId) return fail('bad_question', 'שאלת היום התחלפה. בחרו שוב.');
     } else { kind = 'personal'; questionId = null; }
     const id = givenId || 'r_' + randomBytes(6).toString('hex');
-    this.db.prepare(`INSERT INTO recordings(id,user_id,title,kind,question_id,file,mime,duration_ms,size_bytes,hint_transcript,status,reusable,speech_text,created_ms)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, userId, title, kind, questionId, file, mime, durationMs, sizeBytes ?? 0, String(hintTranscript).slice(0, 4000), status, reusable ? 1 : 0, speechText, this.now());
+    const chosen = [...new Set((Array.isArray(topics) ? topics : []).filter((t) => TOPICS.includes(t)))].slice(0, 3);   // what the speaker says it is about
+    this.db.prepare(`INSERT INTO recordings(id,user_id,title,kind,question_id,file,mime,duration_ms,size_bytes,hint_transcript,status,reusable,speech_text,created_ms,topics_json,manual_join)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, userId, title, kind, questionId, file, mime, durationMs, sizeBytes ?? 0, String(hintTranscript).slice(0, 4000), status, reusable ? 1 : 0, speechText, this.now(), JSON.stringify(chosen), manualJoin ? 1 : 0);
     if (status === 'pending') this._moderate(id);
     this.touch();
     return { ok: true, id };
@@ -116,9 +117,11 @@ export class Engine {
     const onStage = (stage) => { this.db.prepare("UPDATE recordings SET stage=? WHERE id=? AND status='pending'").run(stage, id); this.toUser(rec.user_id, 'recording', { id, stage }); this.touch(); };
     Promise.resolve(this.moderation.run(rec, { onStage })).then((res) => {
       const cur = this.recording(id); if (!cur || cur.status !== 'pending') return;   // removed meanwhile
+      let chosen = []; try { chosen = JSON.parse(cur.topics_json || '[]'); } catch { /* none */ }
+      const topics = [...new Set([...chosen, ...(res.topics || [])])].slice(0, 3);   // the speaker's own choice first, then what the check heard
       this.db.prepare(`UPDATE recordings SET status=?, stage='', transcript=?, language=?, topics_json=?, reject_reason=?, moderation_json=? WHERE id=?`)
-        .run(res.ok ? 'approved' : 'rejected', res.transcript || '', res.language || 'und', JSON.stringify(res.topics || []), res.ok ? null : res.reason, JSON.stringify({ unverified: !!res.unverified, error: res.error || null, retryable: !!res.retryable }), id);
-      if (res.ok && this.cfg.freeEvery === 1) this._autoQueue(rec.user_id, id);   // queue-only mode: an approved voice gets in line by itself
+        .run(res.ok ? 'approved' : 'rejected', res.transcript || '', res.language || 'und', JSON.stringify(res.ok ? topics : []), res.ok ? null : res.reason, JSON.stringify({ unverified: !!res.unverified, error: res.error || null, retryable: !!res.retryable }), id);
+      if (res.ok && this.cfg.freeEvery === 1 && !cur.manual_join) this._autoQueue(rec.user_id, id);   // queue-only mode: an approved voice gets in line by itself, unless the app asked for a join button
       this.toUser(rec.user_id, 'recording', { id, status: res.ok ? 'approved' : 'rejected' }); this.touch();
     });
   }

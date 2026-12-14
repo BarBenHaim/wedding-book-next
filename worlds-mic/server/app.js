@@ -115,7 +115,7 @@ export async function createApp(overrides = {}, deps = {}) {
       const id = 'r_' + randomBytes(6).toString('hex'); const file = join(cfg.dataDir, 'audio', `${id}.${EXT(mime)}`);
       writeFileSync(file, buf);
       const p = url.searchParams;
-      const r = engine.createRecording(u.id, { id, title: p.get('title'), kind: p.get('kind') || 'personal', questionId: p.get('questionId'), durationMs: Number(p.get('durationMs')), mime: mime.split(';')[0], file, sizeBytes: buf.length, hintTranscript: p.get('hint') || '' });
+      const r = engine.createRecording(u.id, { id, title: p.get('title'), kind: p.get('kind') || 'personal', questionId: p.get('questionId'), durationMs: Number(p.get('durationMs')), mime: mime.split(';')[0], file, sizeBytes: buf.length, hintTranscript: p.get('hint') || '', topics: (p.get('topics') || '').split(',').filter(Boolean), manualJoin: p.get('join') === 'manual' });
       return out(r);
     }
     const recM = path.match(/^\/api\/recordings\/(r_[a-f0-9]+)$/);

@@ -425,3 +425,10 @@ body::after{display:none}
 .btn-speak.alt{background:var(--fill);color:var(--accent-lo);box-shadow:none}
 .intro .btn-speak:focus-visible{outline:2px solid var(--accent-lo);outline-offset:3px}
 @media (max-height:700px){.rec-time b{font-size:60px}.ticket .no{font-size:104px;margin:4px 0 2px}.ticket{padding:22px 20px 18px}.booth-in{gap:14px}}
+
+.tp-wrap{display:flex;flex-direction:column;gap:8px;margin-top:-4px}
+.tp-l{font:500 13px/1 var(--f-ui);color:var(--ink-2)}.tp-l i{font-style:normal;color:var(--ink-3)}
+.tp-row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-inline:-24px;padding-inline:24px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.tp-row::-webkit-scrollbar{display:none}
+.chip.sm{height:32px;padding:0 14px;font-size:14px;flex:none;scroll-snap-align:start}
+.big-mark.ok{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:rgba(46,160,240,.14);color:var(--accent-lo)}.big-mark.ok .i{width:30px;height:30px}

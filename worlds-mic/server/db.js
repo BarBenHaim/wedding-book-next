@@ -76,6 +76,7 @@ export function openDb(file) {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
+  try { db.exec('ALTER TABLE recordings ADD COLUMN manual_join INTEGER DEFAULT 0'); } catch { /* already there */ }   // 1 = the speaker joins the line with a button instead of automatically
   return db;
 }
 
