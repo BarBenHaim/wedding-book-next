@@ -5,12 +5,13 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {}, adminStorage: {} }))
 
 import { decideSalesTurn, buildDeterministicSalesReply, enforceSalesReply, firstReplyCard } from '../src/lib/salesAgent/decisionPolicy'
-import { MITZVAH_OFFER, offerForNewLead, isMitzvahLead } from '../src/lib/salesAgent/mitzvah'
+import { MITZVAH_OFFER, offerForNewLead, isMitzvahLead, statesOtherAge, firstMessageKind } from '../src/lib/salesAgent/mitzvah'
 import { nudgeMessage } from '../src/lib/salesAgent/leadNudgeCore'
 import { planFollowUp } from '../src/lib/salesAgent/followupStrategy'
 import { buildSystemPrompt } from '../src/lib/salesAgent/prompt'
 import { shouldOfferSample } from '../src/lib/salesAgent/designSamplesCore'
 import { buildExchangePatch } from '../src/lib/salesAgent/leads'
+
 
 const PREFILL = 'מעניין אותי ספר ברכות לבר מצווה'
 const DEMO_LINK = 'https://app.weddingtales.co.il/demo'
@@ -473,3 +474,23 @@ describe('the after-print question has an answer', () => {
     })
 })
 
+
+// 14.12: a lead from the bar mitzvah ad gave a kindergarten age, and the chat went on as a bar mitzvah.
+describe('an age that is not a mitzvah age', () => {
+    it.each([
+        'נדב, חוגג 4', 'נדב חוגג4', 'חוגגת 5', 'בן 3', 'הוא בן 6 🎉', 'הבן שלי בן 3', 'גיל 3', 'חוגג שלוש', 'עושים לו חלאקה', 'חאלקה', 'סבא חוגג 80',
+    ])('is read in «%s»', text => {
+        expect(statesOtherAge(text)).toBe(true)
+    })
+
+    it.each([
+        'חוגג 13', 'בת 12', 'נדב בן 13', 'חוגג 3/1', 'חוגג ב-3 בינואר', 'חוגגים 2 בני מצווה', 'יש לי גם בן 5', 'אני בת 40',
+        'היא בת 3 חודשים', 'ב 11/1', '3', 'סבתא בגיל 90, היא תסתדר?', 'אח שלו בגיל 3.', 'נדב', 'בת שבע',
+    ])('is not read in «%s»', text => {
+        expect(statesOtherAge(text)).toBe(false)
+    })
+
+    it('does not put a new lead with such a child on the mitzvah track by the ad alone', () => {
+        expect(firstMessageKind('נדב, חוגג 4', 'ספר ברכות לבר מצווה')).toBe(null)
+    })
+})

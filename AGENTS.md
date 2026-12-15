@@ -11,6 +11,16 @@ the ones that touch what you are about to change.
 
 ---
 
+## 14.12 — the reply to the child's name explains the book, and a small child is not a mitzvah
+
+The owner, in his own words: after the child's name, two ways to collect blessings. 1: a link to share (blessings
+and photos), a personal area to manage the blessings and pick the design, then the book is printed and arrives in
+time for the event. 2: blessing at the event itself, at the «ברכו את» stands. Or both (`mitzvah.js`, `howItGoes`,
+inside `nameReceived`; only that reply carries it). A small child gets way 1 only, with no promise about the event.
+«In time for the event» is his wording: printing takes about 14 business days after the blessings close. A short answer to the name question with a non-mitzvah age moves the
+lead to birthday (`mitzvahTrack.js`, `statesOtherAge`). It is read narrowly on purpose: moving a lead between
+990 and 690 is not undone by the bot.
+
 ## 13.12 — the mitzvah opening, and the sample link travels with a picture
 
 The owner picked a new opening for bar and bat mitzvah from three mock chats: it points at the picture above it

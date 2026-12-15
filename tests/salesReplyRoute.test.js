@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
     recordMediaSent: vi.fn(),
     creditPendingMedia: vi.fn(),
     claimInboundEvent: vi.fn(),
+    waitForEarlierInbound: vi.fn(),
     completeInboundEvent: vi.fn(),
     completeProviderFallback: vi.fn(),
     completeSuccessfulExchange: vi.fn(),
@@ -123,6 +124,7 @@ vi.mock('@/lib/salesAgent/leads', () => ({
     recordSpend: mocks.recordSpend, listMedia: mocks.listMedia,
     recordMediaSent: mocks.recordMediaSent, creditPendingMedia: mocks.creditPendingMedia,
     claimInboundEvent: mocks.claimInboundEvent, completeInboundEvent: mocks.completeInboundEvent,
+    waitForEarlierInbound: mocks.waitForEarlierInbound,
     completeProviderFallback: mocks.completeProviderFallback,
     completeSuccessfulExchange: mocks.completeSuccessfulExchange,
     releaseProviderProbe: mocks.releaseProviderProbe, compactLeadBestEffort: mocks.compactLeadBestEffort,
@@ -287,6 +289,7 @@ beforeEach(async () => {
     delete process.env.SALES_AGENT_DIRECT_GRAPH
     mocks.claimInboundEvent.mockResolvedValue({ action: 'process', claimToken: 'claim-token', claimGeneration: 1 })
     mocks.completeInboundEvent.mockResolvedValue({ action: 'completed' })
+    mocks.waitForEarlierInbound.mockResolvedValue(0)
     mocks.completeProviderFallback.mockResolvedValue({ action: 'completed' })
     mocks.completeSuccessfulExchange.mockResolvedValue({ action: 'completed' })
     mocks.releaseProviderProbe.mockResolvedValue({ action: 'released' })
@@ -3133,7 +3136,10 @@ describe('the bar mitzvah track, as sent', () => {
             malformed: false, messages: [words], stage: 'engaged', handoff: false, image: null,
             eventType: null, callbackPromised: null, followUpAt: null, celebrantName: name,
         })
-        const answer = 'איזה כיף 🙂 נעצב לכם דוגמה של שלט "ברכו את איתמר" ונשלח אותה לכאן.\nמתי האירוע?'
+        // 14.12, the owner's words: the reply to the name gives the two ways to collect blessings.
+        const TWO_WAYS = (name) => `אפשרות 1: מקבלים קישור לשיתוף, ואליו כולם מעלים ברכות ותמונות לספר. בנוסף יש אזור אישי, שבו מנהלים את הברכות ובוחרים את עיצוב הספר. אחרי זה הספר מודפס ומגיע בזמן לאירוע 📖\nאפשרות 2: מברכים באירוע עצמו, במעמדי "ברכו את ${name}" שמוצבים באירוע, וכותבים עליהם את הברכות במקום.\nאפשר לבחור אחת מהן, או לשלב את שתיהן.`
+        const LINK_ONLY = 'מקבלים קישור לשיתוף, ואליו כולם מעלים ברכות ותמונות לספר. בנוסף יש אזור אישי, שבו מנהלים את הברכות ובוחרים את עיצוב הספר. אחרי זה הספר מודפס ומגיע עד הבית 📖'
+        const answer = `איזה כיף 🙂 נעצב לכם דוגמה של שלט "ברכו את איתמר" ונשלח אותה לכאן.\n\n${TWO_WAYS('איתמר')}\n\nמתי האירוע?`
 
         it('opens the request, tells the owner and answers in fixed words', async () => {
             await real(waiting)
@@ -3158,6 +3164,20 @@ describe('the bar mitzvah track, as sent', () => {
 
             expect(mocks.requestNameSample).toHaveBeenCalledWith(expect.objectContaining({ childName: name }))
             expect(result.body.send.join(' ')).toContain(`ברכו את ${name}`)
+        })
+
+        // 14.12: a kindergarten age came in through the bar mitzvah ad and was carried on as one.
+        it('takes a child who is not of mitzvah age off the mitzvah track', async () => {
+            await real(waiting)
+            modelSays('נדב')
+            mocks.requestNameSample.mockResolvedValue({ id: 'sample-1', repeat: false })
+
+            const result = await post(inbound({ text: 'נדב, חוגג 4' }))
+
+            expect(result.body.send.join('\n')).toContain('מזל טוב ליום ההולדת 🎉 נעצב לכם דוגמה של שלט "ברכו את נדב"')
+            expect(result.body.send.join('\n')).toContain(LINK_ONLY)
+            expect(result.body.send.join('\n')).not.toContain('מעמדי')
+            expect(mocks.completeSuccessfulExchange.mock.calls.at(-1)[0].exchange.parsed.eventType).toBe('birthday')
         })
 
         it('keeps the model answer when they also asked something', async () => {
@@ -3213,5 +3233,18 @@ describe('the bar mitzvah track, as sent', () => {
 
         expect(result.body.sendImageCaption).toContain('https://app.weddingtales.co.il/start')
         expect(saved()).not.toHaveProperty('offer')
+    })
+
+    // 15.12: two messages seconds apart ran at the same time; the second opened the chat a second time.
+    it('reads the lead only after the earlier message of the same person has been answered', async () => {
+        await real(fresh)
+        const order = []
+        mocks.waitForEarlierInbound.mockImplementation(async () => { order.push('wait'); return 0 })
+        mocks.getLead.mockImplementation(async () => { order.push('read'); return fresh })
+
+        await post(inbound({ text: 'ספר ברכות ליום הולדת' }))
+
+        expect(mocks.waitForEarlierInbound).toHaveBeenCalledWith({ eventId: expect.anything(), phone: 'test-phone-token' })
+        expect(order.slice(0, 2)).toEqual(['wait', 'read'])
     })
 })

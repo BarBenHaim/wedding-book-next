@@ -5,7 +5,7 @@
 
 import { DEMO, STANDS, FACTS, PAGES_FACT, proofLine } from './catalog'
 
-export { MITZVAH_OFFER, offerForNewLead, firstMessageKind, isMitzvahLead } from './mitzvahTrack'
+export { MITZVAH_OFFER, offerForNewLead, firstMessageKind, isMitzvahLead, statesOtherAge } from './mitzvahTrack'
 export const MITZVAH_PRICE = 990
 
 export const HELLO = 'היי, מזל טוב! 🎉'
@@ -36,11 +36,17 @@ export const STANDS_PRICE = `המעמדים כלולים, בלי תוספת. ${P
 export const TOO_DEAR = `מבינה. במחיר כלולים הספר בכריכה קשה ומשלוח עד הבית. הנה עמוד מספר אמיתי שהדפסנו, ${proofLine(0)}.`
 export const TIME_YET = 'יש זמן 🙂 כשתרצו להמשיך, כתבו לי.'
 export const THINKING = 'ברור, זה משהו שמחליטים ביחד. כשתרצו להמשיך, כתבו לי.'
-// The answer to the child's name. No time is promised: the owner approves every sample before it goes.
-export const nameReceived = (name, askDate) => [
-    `איזה כיף 🙂 נעצב לכם דוגמה של שלט "ברכו את ${name}" ונשלח אותה לכאן.`,
+// 14.12.2026, the owner's own words: after the child's name, the two ways to collect blessings. No price here.
+// A small child (birthday track) gets the first way only: stands are a paid extra there and only on request.
+export const howItGoes = (name, birthday = false) => birthday
+    ? 'מקבלים קישור לשיתוף, ואליו כולם מעלים ברכות ותמונות לספר. בנוסף יש אזור אישי, שבו מנהלים את הברכות ובוחרים את עיצוב הספר. אחרי זה הספר מודפס ומגיע עד הבית 📖'
+    : `אפשרות 1: מקבלים קישור לשיתוף, ואליו כולם מעלים ברכות ותמונות לספר. בנוסף יש אזור אישי, שבו מנהלים את הברכות ובוחרים את עיצוב הספר. אחרי זה הספר מודפס ומגיע בזמן לאירוע 📖\nאפשרות 2: מברכים באירוע עצמו, במעמדי "ברכו את ${name}" שמוצבים באירוע, וכותבים עליהם את הברכות במקום.\nאפשר לבחור אחת מהן, או לשלב את שתיהן.`
+// The answer to the child's name. No time is promised for the sample: the owner approves every sample before it goes.
+export const nameReceived = (name, askDate, birthday = false) => [
+    `${birthday ? 'מזל טוב ליום ההולדת 🎉' : 'איזה כיף 🙂'} נעצב לכם דוגמה של שלט "ברכו את ${name}" ונשלח אותה לכאן.`,
+    howItGoes(name, birthday),
     askDate ? DATE_LINE : '',
-].filter(Boolean).join('\n')
+].filter(Boolean).join('\n\n')
 // The same ad button gives the same first words again (designSamplesCore reads the kind from them).
 export const AD_PREFILL = /^מעניין\s+אותי\s+ספר\s+ברכות\s+ל(?:בר|בת)[\s-]מצו+ה[\s.!]*$/
 

@@ -4,6 +4,7 @@ import {
     assertInboundClaimToken,
     decideInboundClaim,
     decideInboundCompletion,
+    earlierInboundInFlight,
     sanitizeInboundOutcome,
     startInboundClaim,
 } from '../src/lib/salesAgent/inboundEventsCore'
@@ -152,5 +153,36 @@ describe('inbound claim ownership', () => {
 
     it('rejects a missing completion ownership token', () => {
         expect(() => assertInboundClaimToken()).toThrow('inbound completion needs claimToken')
+    })
+})
+
+// 15.12.2026: a second message seconds after the first read the lead before the first had written it.
+describe('earlierInboundInFlight', () => {
+    const now = 1_000_000
+    const live = now + 20_000
+    const event = (id, createdAtMs, extra = {}) => ({ id, createdAtMs, status: 'processing', leaseUntilMs: live, ...extra })
+
+    it('waits while an earlier message of the same phone is still being answered', () => {
+        expect(earlierInboundInFlight([event('a', 100), event('b', 200)], { eventId: 'b', nowMs: now })).toBe(true)
+    })
+
+    it('does not wait for a later message, so two never wait for each other', () => {
+        expect(earlierInboundInFlight([event('a', 100), event('b', 200)], { eventId: 'a', nowMs: now })).toBe(false)
+    })
+
+    it('does not wait for a finished message or for a lease that ran out', () => {
+        expect(earlierInboundInFlight([event('a', 100, { status: 'completed' }), event('b', 200)], { eventId: 'b', nowMs: now })).toBe(false)
+        expect(earlierInboundInFlight([event('a', 100, { leaseUntilMs: now - 1 }), event('b', 200)], { eventId: 'b', nowMs: now })).toBe(false)
+    })
+
+    it('breaks a tie by event id, and never waits for itself', () => {
+        expect(earlierInboundInFlight([event('a', 100), event('b', 100)], { eventId: 'b', nowMs: now })).toBe(true)
+        expect(earlierInboundInFlight([event('a', 100), event('b', 100)], { eventId: 'a', nowMs: now })).toBe(false)
+        expect(earlierInboundInFlight([event('a', 100)], { eventId: 'a', nowMs: now })).toBe(false)
+    })
+
+    it('does not wait when its own record is unknown', () => {
+        expect(earlierInboundInFlight([event('a', 100)], { eventId: 'zzz', nowMs: now })).toBe(false)
+        expect(earlierInboundInFlight([], { eventId: 'a', nowMs: now })).toBe(false)
     })
 })

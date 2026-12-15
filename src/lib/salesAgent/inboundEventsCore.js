@@ -98,6 +98,21 @@ export function startInboundClaim(snapshot, nowMs, claimToken) {
     }
 }
 
+// 15.12.2026: two messages from one person a few seconds apart ran at the same time, and the second one
+// did not see the lead the first was still creating, so it opened the conversation a second time (two
+// opening pictures, the wrong price). `events` are the inbound records of one phone; the reply to a
+// message waits while an EARLIER one is still being answered. Only earlier ones, so two never wait for
+// each other. Ties are broken by event id.
+export function earlierInboundInFlight(events, { eventId, nowMs = Date.now() }) {
+    const own = (events || []).find(event => event.id === String(eventId))
+    if (!own || !Number.isFinite(own.createdAtMs)) return false
+    return events.some(event => event.id !== own.id
+        && event.status === 'processing'
+        && Number(event.leaseUntilMs) > nowMs
+        && Number.isFinite(event.createdAtMs)
+        && (event.createdAtMs < own.createdAtMs || (event.createdAtMs === own.createdAtMs && event.id < own.id)))
+}
+
 export function decideInboundCompletion(snapshot, claimToken, nowMs = Date.now()) {
     if (snapshot?.status === 'completed' && snapshot.outcome) {
         return { action: 'cached', outcome: snapshot.outcome }

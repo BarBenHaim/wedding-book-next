@@ -24,7 +24,7 @@ import { isPausedForHuman, trimTurns, toApiMessages, isOwnEcho, isOwnMediaEcho, 
 import { isoInIsrael } from './leadsView'
 import { phoneVariants } from './customerInboxCore'
 import { FOLLOWUP_STRATEGY_IDS, FOLLOWUP_CTAS } from './followupStrategy'
-import { assertCompletableInboundOutcome, assertInboundClaimToken, decideInboundCompletion, INBOUND_LEASE_MS, sanitizeInboundOutcome, startInboundClaim } from './inboundEventsCore'
+import { assertCompletableInboundOutcome, assertInboundClaimToken, decideInboundCompletion, earlierInboundInFlight, INBOUND_LEASE_MS, sanitizeInboundOutcome, startInboundClaim } from './inboundEventsCore'
 import { reserveHalfOpenProbe, resolveProviderFailure, resolveProviderSuccess, sanitizeBreakerRuntimeState } from './circuitBreaker'
 import { providerCircuitRuntimeId } from './circuitIdentity'
 import { createOutboundId, DELIVERY_ERROR_CODES, DELIVERY_REQUEST_LEASE_MS, decideDeliveryTransition, deliveryEventFingerprint, deliveryEventLedgerId, isDeliveryPending, providerMessageCorrelationId } from './delivery'
@@ -642,6 +642,35 @@ export async function claimInboundEvent({
         }, { merge: true })
         return claim
     })
+}
+
+/**
+ * Wait (at most maxWaitMs) while an EARLIER message from the same phone is still being answered, so this
+ * reply reads the lead the earlier one wrote. Best effort: it never throws, and it gives up on a lease
+ * that has run out. Returns how long it waited.
+ */
+export async function waitForEarlierInbound({ eventId, phone, maxWaitMs = 10_000, pollMs = 500 }) {
+    const phoneHash = crypto.createHash('sha256').update(String(phone)).digest('hex')
+    const startedAt = Date.now()
+    try {
+        for (;;) {
+            const snap = await adminDb.collection(INBOUND_EVENTS_COLLECTION)
+                .where('phoneHash', '==', phoneHash).where('status', '==', 'processing').get()
+            const events = snap.docs.map(doc => {
+                const data = doc.data()
+                return {
+                    id: doc.id, status: data.status, leaseUntilMs: data.leaseUntilMs,
+                    createdAtMs: data.createdAt?.toMillis?.() ?? null,
+                }
+            })
+            if (!earlierInboundInFlight(events, { eventId })) break
+            if (Date.now() - startedAt >= maxWaitMs) break
+            await new Promise(resolve => setTimeout(resolve, pollMs))
+        }
+    } catch {
+        console.error('[sales-agent] wait for the earlier message failed')
+    }
+    return Date.now() - startedAt
 }
 
 /**

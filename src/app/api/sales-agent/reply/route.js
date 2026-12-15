@@ -44,7 +44,7 @@ import {
     getLead, toApiMessages, isPausedForHuman,
     isOwnEcho, isOwnMediaEcho, parseOwnerCommand, setHuman, recordMediaHandoff, recordInboundOnly, findCustomerByPhone, listLeads, recordSpend,
     listMedia, creditPendingMedia,
-    claimInboundEvent, completeInboundEvent,
+    claimInboundEvent, completeInboundEvent, waitForEarlierInbound,
     acquireProviderCircuit, recordProviderFailure, recordProviderSuccess, releaseProviderProbe, completeProviderFallback as persistProviderFallback, completeSuccessfulExchange, compactLeadBestEffort,
     recordInboundHeartbeat,
     resolveOrEnrollModelAssignment,
@@ -53,7 +53,7 @@ import { costOfClaudeUsage } from '@/lib/salesAgent/pricing'
 import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/lib/salesAgent/inbound'
 import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
-import { firstMessageKind, isMitzvahLead, nameReceived, offerForNewLead, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
+import { firstMessageKind, isMitzvahLead, nameReceived, offerForNewLead, statesOtherAge, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
 import { eventTypeOf } from '@/lib/salesAgent/eventType'
@@ -505,6 +505,8 @@ export async function POST(req) {
         settings = resolveSalesSettings(DEFAULT_SALES_SETTINGS, { registeredMediaKeys: Object.keys(library) })
     }
     const today = todayISO()
+    // A second message a few seconds after the first must read the lead the first one writes.
+    if (!outgoing && !fromOwner) await waitForEarlierInbound({ eventId, phone })
     let lead
     try {
         lead = await getLead(phone)
@@ -770,6 +772,9 @@ export async function POST(req) {
     const adKind = newOffer && !eventTypeOf(text) ? firstMessageKind(text, adHeadline) : null
     const adEvent = adKind && adKind !== 'both' ? `${adKind}_mitzvah` : null
     if (newOffer) lead = { ...lead, offer: newOffer, adKind, ...(adEvent ? { eventType: adEvent } : {}) }
+    // The answer to the name question gives an age that is not a mitzvah age: a birthday from here on.
+    const otherAge = !!lead.offer && lead.designSample?.status === 'offered' && statesOtherAge(text)
+    if (otherAge) lead = { ...lead, eventType: 'birthday' }
     // Ad copy only, nothing about the person: the one way to see what a real tap sends.
     if (lead.isNew === true && adHeadline) {
         console.log('[sales-agent] first message from an ad', { headline: String(adHeadline).slice(0, 80), track: newOffer || 'standard' })
@@ -1565,6 +1570,7 @@ export async function POST(req) {
     parsed = enforceSalesReply({ parsed, decision: turnDecision, lead, incomingText: text })
     if (newOffer) parsed.offer = newOffer
     if (adEvent && !parsed.eventType) parsed.eventType = adEvent
+    if (otherAge) parsed.eventType = 'birthday'
 
     // The child's name alone opens a sign sample (13.12.2026). The words that promise it go out only
     // once the request is saved. A message that also asks something keeps the answer it got.
@@ -1584,7 +1590,7 @@ export async function POST(req) {
         if (queued && !parsed.handoff && !text.includes('?') && ['general', 'event_answer'].includes(turnDecision.intent)) {
             const askDate = !(parsed.eventDate || lead.eventDate)
                 && !(lead.turns || []).some(turn => String(turn.text || '').includes('מתי האירוע'))
-            parsed.messages = [nameReceived(childName, askDate)]
+            parsed.messages = [nameReceived(childName, askDate, otherAge)]
             parsed.image = null
         }
     }
