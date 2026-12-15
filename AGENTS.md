@@ -3110,3 +3110,15 @@ The guest page default is still 210 (`blessingMaxChars`); a lead who asks for mo
 - Mitzvah prompt: a synagogue event is told to write from home before or after, never to scan there on shabbat.
 - A remark about the event is read as a doubt and answered in one true line (`CONVERSATION_CRAFT`); an «אוקיי» gets no new argument. «איך זה עובד ומה העלות» gets both (`HOW_LINE`). The model's own wording was not tried yet.
 - Open, not code: replies typed on the business phone never reach the bot (the Make flow passes only `messages[]`), so it does not step back. Mute from /admin/sales-leads or «שקט <number>».
+
+## 15.12 — bar/bat mitzvah: say what they get (not pushed until the owner approves the texts)
+
+- Leads asked again "how does it work", asked if it is done before or after the event, or wrote that it
+  was not clear, and got a price or a line about a sign at the event. On the mitzvah track those three
+  questions are now answered by the system (`explain_how`, in `decisionPolicy.js`; texts in `mitzvah.js`):
+  `WHAT_YOU_GET` (link, personal area, hard-cover book that arrives in 14 business days after the
+  blessings close, stands for blessings at the event), `HOW_AGAIN` (the same lead asks again: the steps,
+  not the same words), `TIMING_LINE` (before and after both work; close about three weeks before).
+- A price answer carries `WHAT_YOU_GET` once. A lead who read the two ways after the child's name
+  (`SAID_WHAT`) is not told it again. No price in any of these answers unless it was asked.
+- Not claimed anywhere: a live view of the book as blessings arrive (nothing in the code listens live).

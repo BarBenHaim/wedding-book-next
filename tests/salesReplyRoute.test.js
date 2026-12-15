@@ -3117,7 +3117,7 @@ describe('the bar mitzvah track, as sent', () => {
         const result = await post(inbound({ text: 'ואיך האורחים כותבים?' }))
 
         const words = result.body.send.join('\n')
-        expect(words).toContain('האורחים סורקים וכותבים מהטלפון.')
+        expect(words).toContain('קישור אחד לשיתוף')
         expect(words).toContain('איך קוראים לבן? שלחו שם')
         expect(words).not.toMatch(/תמונה שלו|מתי האירוע/)
         expect(mocks.markSampleOffered).toHaveBeenCalledWith('test-phone-token', 'bar')
@@ -3180,7 +3180,7 @@ describe('the bar mitzvah track, as sent', () => {
             expect(mocks.completeSuccessfulExchange.mock.calls.at(-1)[0].exchange.parsed.eventType).toBe('birthday')
         })
 
-        it('keeps the model answer when they also asked something', async () => {
+        it('answers what they also asked, with what they get', async () => {
             await real(waiting)
             modelSays('איתמר', 'האורחים סורקים וכותבים.')
             mocks.requestNameSample.mockResolvedValue({ id: 'sample-1', repeat: false })
@@ -3188,7 +3188,7 @@ describe('the bar mitzvah track, as sent', () => {
             const result = await post(inbound({ text: 'איתמר. ואיך האורחים כותבים?' }))
 
             expect(mocks.requestNameSample).toHaveBeenCalled()
-            expect(result.body.send.join(' ')).toContain('האורחים סורקים וכותבים.')
+            expect(result.body.send.join(' ')).toContain('קישור אחד לשיתוף')
         })
 
         it('promises nothing when the request cannot be saved', async () => {

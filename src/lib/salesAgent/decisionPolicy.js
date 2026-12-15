@@ -56,6 +56,9 @@ const freeStartDoor = () => `פותחים כאן, כבר עכשיו:\n${FREE_STA
 const FREE_LINK_SENT = /app\.weddingtales\.co\.il\/start/
 export const freeLinkSent = lead => asked(lead, FREE_LINK_SENT)
 // How many pages or blessings fit. Answered from the shop's own words (8.12.2026); it went to a person.
+// 15.12.2026: «is it done before the event?», «how long ahead do I tell you?» (a lead asked exactly that, in other words, four times)
+const MITZVAH_TIMING = /(?:לפני|אחרי|לאחר)\s+ה?(?:אירוע|תאריך|טקס|חגיגה|בר\s+מצו+ה|בת\s+מצו+ה)|כמה\s+זמן\s+(?:מראש|לפני)/
+const NOT_UNDERSTOOD = /לא\s+הבנ(?:תי|ו|נו)|לא\s+ברור|לא\s+מבינ(?:ה|ים)/
 const PAGES_QUESTION = /כמה\s+(?:עמודים|דפים|ברכות)|מספר\s+ה?(?:עמודים|דפים)|(?:מגבלת|הגבלת|תוספת)\s+(?:ה?עמודים|ה?דפים)|(?:הגבלה|מגבלה)\s+(?:על\s+|של\s+)?(?:מספר\s+)?ה?(?:עמודים|דפים|ברכות)|40.{0,15}100/
 // Photos in one blessing, or how long it may be (9.12.2026; it went to a person).
 // "לשלוח" is left out on purpose: "send me a few pictures" asks for a sample.
@@ -300,6 +303,12 @@ export function detectSalesIntent(text = '', lead = null) {
     // "כן", "סבבה", "יאללה" on its own. What it means depends on what we
     // asked last; nextAction reads the previous bot line for that.
     if (isAffirmative(value)) return 'affirmative'
+    // The bar/bat mitzvah track (15.12.2026): a question about timing, or «I did not understand», is answered
+    // with the steps, not with the price (nextAction: explain_how).
+    if (lead && mz.isMitzvahLead(lead, value)) {
+        if (isQuestion(value) && MITZVAH_TIMING.test(value)) return 'timing'
+        if (NOT_UNDERSTOOD.test(value)) return 'confused'
+    }
     if (/איך\s+(?:זה\s+עובד|עובד\s+ה?ספר)|מה\s+מקבלים|איך\s+האורחים|איך\s+מתחילים/.test(value)) return 'process'
     // "בר מצווה", "חתונה בפברואר": the answer to the one question the
     // opening asked. Until 29.9 the model answered it with another
@@ -514,6 +523,7 @@ function nextAction(intent, lead, incomingText) {
         if (/ספר\s+נפרד|ספרים\s+נפרדים|שני\s+אירועים/.test(normalizedText(incomingText))) return 'handoff_question'
         return plainPriceQuestion(incomingText) ? 'quote_price' : 'answer'
     }
+    if (['process', 'timing', 'confused'].includes(intent) && lead && mz.isMitzvahLead(lead, incomingText)) return 'explain_how'
     if (intent === 'process') return 'answer'
     if (intent === 'demo') return 'show_proof'
     if (intent === 'event_answer') return 'show_workflow'
@@ -1119,7 +1129,12 @@ function mitzvahMessage({ parsed, decision, lead, incomingText }) {
     const turn = { parsed, lead, incomingText }
     const value = normalizedText(incomingText)
     const askDate = !dateIsKnown(turn) && !asked(lead, DATE_ASK) ? mz.DATE_LINE : ''
-    const quote = () => [ASKS_HOW.test(value) ? mz.HOW_LINE : '', mz.PRICE_LINE, asked(lead, COVER_ASKED) ? '' : mz.DOOR_LINE, askDate].filter(Boolean).join('\n')
+    // The price, and once, what the book comes with: a lead who read the two ways after the name is not told again.
+    const quote = () => [mz.PRICE_LINE, asked(lead, mz.SAID_WHAT) ? '' : mz.WHAT_YOU_GET, asked(lead, COVER_ASKED) ? '' : mz.DOOR_LINE, askDate].filter(Boolean).join('\n')
+    if (action === 'explain_how') {
+        if (decision.intent === 'timing') return [mz.TIMING_LINE, askDate].filter(Boolean).join('\n')
+        return asked(lead, mz.SAID_WHAT) ? mz.HOW_AGAIN : [mz.WHAT_YOU_GET, askDate].filter(Boolean).join('\n')
+    }
     if (action === 'mitzvah_order') return namesAnotherSum(incomingText) ? PRICE_TALK_LINE : mz.ORDER_LINE
     if (action === 'first_touch') return mitzvahOpening(turn)
     if (action === 'quote_price') return quote()
@@ -1307,7 +1322,7 @@ function compactMessage(message) {
     return String(message || '').replace(/\s*\n+\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
 }
 
-const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'free_print', 'send_demo'])
+const SCRIPTED_ACTIONS = new Set(['first_touch', 'offer_open', 'show_workflow', 'quote_price', 'answer_stands', 'explain_how', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'free_print', 'send_demo'])
 
 // Drops a question the bot already put from a free answer.
 function withoutRepeatedAsks(message, lead) {
@@ -1432,7 +1447,7 @@ function enforceReply({ parsed = {}, decision, lead = {}, incomingText = '' } = 
     const unresolvedCheckoutQuestion = decision.intent === 'question_before_checkout'
         && (!(parsed.messages || []).length || hasCheckoutLink((parsed.messages || []).join(' ')))
     if ((parsed.handoff === true || decision.nextBestAction === 'handoff_question' || unresolvedCheckoutQuestion)
-        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'handoff_stands', 'send_demo', 'mitzvah_order', 'answer_handwriting'].includes(decision.nextBestAction)) {
+        && !['close_lost', 'handoff_own_print', 'free_print', 'answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'handoff_stands', 'send_demo', 'mitzvah_order', 'answer_handwriting', 'explain_how'].includes(decision.nextBestAction)) {
         return applyCustomerTiming({ result: {
             ...parsed,
             messages: ['השאלה הזו צריכה בדיקה של הצוות. אני מעבירה אותה עם פרטי השיחה כדי לקבל תשובה מדויקת.'],
@@ -1586,7 +1601,7 @@ function enforceReply({ parsed = {}, decision, lead = {}, incomingText = '' } = 
         result.handoffReason = null
         if (decision.nextBestAction === 'first_touch') result.stage = mentionsPrice(incomingText) ? 'offer_sent' : 'engaged'
         // A model that asked for a person must not pause the chat over a question already answered.
-        if (['answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'send_demo'].includes(decision.nextBestAction)) result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
+        if (['answer_stands', 'answer_pages', 'answer_blessing', 'answer_size', 'ack_value', 'send_demo', 'explain_how'].includes(decision.nextBestAction)) result.stage = !lead.stage || lead.stage === 'new' ? 'engaged' : lead.stage
         if (decision.nextBestAction === 'free_print') result.stage = readyToPay({ decision, lead, incomingText }) ? 'ready_to_pay' : lead.stage || 'engaged'
         // No offer goes out with the date any more (3.12.2026), so it is not an "offer_sent" chat.
         if (decision.nextBestAction === 'offer_open') result.stage = ['offer_sent', 'objection', 'commit_later'].includes(lead.stage) ? lead.stage : 'engaged'

@@ -41,6 +41,27 @@ export const THINKING = 'ברור, זה משהו שמחליטים ביחד. כש
 export const howItGoes = (name, birthday = false) => birthday
     ? 'מקבלים קישור לשיתוף, ואליו כולם מעלים ברכות ותמונות לספר. בנוסף יש אזור אישי, שבו מנהלים את הברכות ובוחרים את עיצוב הספר. אחרי זה הספר מודפס ומגיע עד הבית 📖'
     : `אפשרות 1: מקבלים קישור לשיתוף, ואליו כולם מעלים ברכות ותמונות לספר. בנוסף יש אזור אישי, שבו מנהלים את הברכות ובוחרים את עיצוב הספר. אחרי זה הספר מודפס ומגיע בזמן לאירוע 📖\nאפשרות 2: מברכים באירוע עצמו, במעמדי "ברכו את ${name}" שמוצבים באירוע, וכותבים עליהם את הברכות במקום.\nאפשר לבחור אחת מהן, או לשלב את שתיהן.`
+// 15.12.2026, the owner: leads call or ask again because the reply never says what they get. Four
+// lines: the link, the personal area, the hard-cover book, the stands. «מקבלים קישור» / «קישור לשיתוף»
+// is also in howItGoes, so a lead who read that one is not sent this one again (SAID_WHAT).
+export const SAID_WHAT = /קישור\s+(?:אחד\s+)?לשיתוף/
+export const WHAT_YOU_GET = [
+    'מקבלים כך:',
+    '1. קישור אחד לשיתוף: כולם כותבים ברכה ומעלים תמונה מהטלפון, בלי אפליקציה.',
+    '2. אזור אישי: רואים את כל הברכות, מאשרים ומתקנים, ובוחרים תמונות ועיצוב.',
+    '3. ספר בכריכה קשה, אלבום איכותי 22x22 ס״מ, שמגיע עד הבית תוך 14 ימי עסקים מרגע שסוגרים את הברכות.',
+    '4. באירוע עצמו: מעמדי "ברכו את" שכותבים עליהם ברכות במקום.',
+].join('\n')
+// The same lead asks again or writes that it is not clear: not the same words, but the steps in order.
+export const HOW_AGAIN = [
+    'בשלבים:',
+    '1. שולחים את הקישור בקבוצות, והברכות והתמונות מתחילות להגיע.',
+    '2. באזור האישי מאשרים ומתקנים, ובוחרים עיצוב.',
+    '3. כשסוגרים את הברכות הספר יוצא לדפוס, ומגיע עד הבית תוך 14 ימי עסקים.',
+    'איזה חלק לא ברור?',
+].join('\n')
+// «Before the event?», «how long ahead?»: answered on its own, with no price in it.
+export const TIMING_LINE = 'אפשר לפני ואפשר אחרי: שולחים את הקישור כבר עכשיו, והברכות מגיעות עד שסוגרים אותן. מרגע שסוגרים, ההדפסה והמשלוח לוקחים עד 14 ימי עסקים, אז כדאי לסגור כשלושה שבועות לפני האירוע.'
 // The answer to the child's name. No time is promised for the sample: the owner approves every sample before it goes.
 export const nameReceived = (name, askDate, birthday = false) => [
     `${birthday ? 'מזל טוב ליום ההולדת 🎉' : 'איזה כיף 🙂'} נעצב לכם דוגמה של שלט "ברכו את ${name}" ונשלח אותה לכאן.`,

@@ -65,7 +65,7 @@ export const SAMPLE_CAPTION = 'הנה הדוגמה שעיצבנו במיוחד �
 
 // Turns where a sample offer does not get in the way of the sale. Not the
 // demo link turn: that one already asks the lead to try something.
-const OFFER_ACTIONS = new Set(['answer_then_qualify', 'answer', 'show_proof'])
+const OFFER_ACTIONS = new Set(['answer_then_qualify', 'answer', 'show_proof', 'explain_how'])
 const NO_OFFER_STAGES = new Set(['handoff', 'closed_won', 'closed_lost', 'ready_to_pay', 'commit_later'])
 const NO_OFFER_INTENTS = new Set(['price', 'objection'])
 

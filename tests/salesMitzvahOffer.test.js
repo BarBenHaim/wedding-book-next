@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {}, adminStorage: {} }))
 
 import { decideSalesTurn, buildDeterministicSalesReply, enforceSalesReply, firstReplyCard } from '../src/lib/salesAgent/decisionPolicy'
-import { MITZVAH_OFFER, offerForNewLead, isMitzvahLead, statesOtherAge, firstMessageKind } from '../src/lib/salesAgent/mitzvah'
+import { MITZVAH_OFFER, offerForNewLead, isMitzvahLead, statesOtherAge, firstMessageKind, WHAT_YOU_GET, HOW_AGAIN, TIMING_LINE, nameReceived } from '../src/lib/salesAgent/mitzvah'
 import { nudgeMessage } from '../src/lib/salesAgent/leadNudgeCore'
 import { planFollowUp } from '../src/lib/salesAgent/followupStrategy'
 import { buildSystemPrompt } from '../src/lib/salesAgent/prompt'
@@ -156,10 +156,11 @@ describe('the sample book link and its picture', () => {
 })
 
 describe('later in the chat', () => {
-    it('the price is 990 with delivery, and the stands are not brought up', () => {
+    it('the price is 990 with delivery, and what they get, with no stand count or promise', () => {
         const { text } = turn('כמה עולה?')
         expect(text).toContain('990 ₪')
-        expect(text).not.toMatch(/מעמד/)
+        expect(text).toContain('אזור אישי')
+        expect(text).not.toMatch(/מעמדים|12 מעמד/)
         expect(text).toContain('משלוח')
         expect(text).not.toMatch(NOT_THEIRS)
     })
@@ -221,8 +222,8 @@ describe('later in the chat', () => {
         expect(turn(incomingText).text).not.toMatch(NOT_THEIRS)
     })
 
-    it.each(EVERYTHING)('«%s» is not told about stands they did not ask about', incomingText => {
-        expect(turn(incomingText).text).not.toMatch(/מעמד/)
+    it.each(EVERYTHING)('«%s» is not told how many stands, or that they are included, before they ask', incomingText => {
+        expect(turn(incomingText).text).not.toMatch(/מעמדים|12 מעמד/)
     })
 
     it.each([
@@ -240,7 +241,7 @@ describe('later in the chat', () => {
 
     it('a model draft saying the stands are included is kept', () => {
         const lead = talking()
-        const incomingText = 'מה מקבלים?'
+        const incomingText = 'ספרו לי עוד'
         const decision = decideSalesTurn({ lead, incomingText })
         const draft = 'ספר בכריכה קשה, ואיתו 12 מעמדים שולחניים שכלולים במחיר.'
         expect(enforceSalesReply({ parsed: { messages: [draft] }, decision, lead, incomingText }).messages[0]).toBe(draft)
@@ -344,12 +345,14 @@ describe('how it works and what it costs, asked in one message', () => {
 
     it('gets both, not only the price', () => {
         const out = reply('איך זה עובד ומה העלות לספר כזה?')
-        expect(out).toContain('כותבים ברכה ומצרפים תמונה מהטלפון')
+        expect(out).toContain('קישור אחד לשיתוף')
         expect(out).toContain('990 ₪')
     })
 
-    it('a price question alone stays as it was', () => {
-        expect(reply('כמה זה עולה?')).not.toContain('כותבים ברכה ומצרפים תמונה מהטלפון')
+    it('a price question alone gets the price, and once what they get', () => {
+        const out = reply('כמה זה עולה?')
+        expect(out).toContain('990 ₪')
+        expect(out).toContain('אזור אישי')
     })
 })
 
@@ -492,5 +495,58 @@ describe('an age that is not a mitzvah age', () => {
 
     it('does not put a new lead with such a child on the mitzvah track by the ad alone', () => {
         expect(firstMessageKind('נדב, חוגג 4', 'ספר ברכות לבר מצווה')).toBe(null)
+    })
+})
+
+// 15.12.2026, the owner: leads ask again, or call, because the replies never say what they get.
+describe('what they get, said in the answers', () => {
+    const twoWays = () => talking({ turns: [{ role: 'user', text: PREFILL }, { role: 'assistant', text: OPENING }, { role: 'user', text: 'איתמר' }, { role: 'assistant', text: nameReceived('איתמר', true) }] })
+
+    it.each(['איך זה עובד?', 'מה מקבלים?', 'ואיך האורחים כותבים?'])('«%s» gets the four lines, no price', incomingText => {
+        const { decision, text } = turn(incomingText)
+        expect(decision.nextBestAction).toBe('explain_how')
+        expect(text).toBe(WHAT_YOU_GET) // the date was already asked in the opening: not asked twice
+        expect(text).not.toMatch(/₪|\d{3}/)
+        expect(text).not.toMatch(NOT_THEIRS)
+    })
+
+    it('asked again after the two ways were written, it gets the steps, not the same words', () => {
+        const { text } = turn('איך זה עובד?', twoWays())
+        expect(text).toBe(HOW_AGAIN)
+    })
+
+    it.each(['לא הבנתי', 'לא ברור לי כל כך'])('«%s» gets the four lines, or the steps if it was said', incomingText => {
+        expect(turn(incomingText).text).toContain('קישור אחד לשיתוף')
+        expect(turn(incomingText, twoWays()).text).toBe(HOW_AGAIN)
+    })
+
+    it.each(['הם עושים את זה לפני האירוע?', 'כמה זמן מראש צריך להודיע?', 'אז זה מיועד לאחר האירוע?', 'כמה זמן לפני התאריך הרצוי עלי להודיע?'])('«%s» is answered on timing, with no price', incomingText => {
+        const { decision, text } = turn(incomingText)
+        expect(decision.nextBestAction).toBe('explain_how')
+        expect(text).toBe(TIMING_LINE)
+        expect(text).not.toMatch(/₪|690|990/)
+    })
+
+    it('a date that is a statement is not taken for a timing question', () => {
+        expect(turn('האירוע לפני פסח').decision.nextBestAction).not.toBe('explain_how')
+    })
+
+    it('the price, asked after the two ways, is the price alone and the door', () => {
+        const { text } = turn('כמה זה עולה?', twoWays())
+        expect(text).toContain('990 ₪')
+        expect(text).not.toContain('מקבלים כך')
+    })
+
+    it('the price, asked first, comes with what they get once', () => {
+        const { text } = turn('כמה זה עולה?')
+        expect(text.startsWith('990 ₪ כולל הכול')).toBe(true)
+        expect(text).toContain(WHAT_YOU_GET)
+    })
+
+    it('another track keeps the answer it had', () => {
+        const lead = { isNew: false, stage: 'engaged', eventType: 'birthday', turns: [{ role: 'user', text: 'שלום' }, { role: 'assistant', text: 'היי' }] }
+        const decision = decideSalesTurn({ lead, incomingText: 'איך זה עובד?', todayISO: '2026-12-15' })
+        expect(decision.nextBestAction).toBe('answer')
+        expect(decideSalesTurn({ lead, incomingText: 'הם עושים את זה לפני האירוע?', todayISO: '2026-12-15' }).nextBestAction).not.toBe('explain_how')
     })
 })
