@@ -106,4 +106,13 @@ export const AVATARS = ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 
 export const AVATAR_NAMES = { a01: 'שועל', a02: 'תמנון', a03: 'קקטוס', a04: 'גל', a05: 'להבה', a06: 'ינשוף', a07: 'ירח', a08: 'לימון', a09: 'עפיפון', a10: 'מצפן', a11: 'סקסופון', a12: 'מטוס נייר' };
 const initial = (n) => esc([...String(n || '').trim()][0] || '');
 export const avatarHtml = (u, cls = '') => !u ? '' : `<span class="avatar ${cls}">${u.photo ? `<img alt="" src="${API}/media/avatar/${u.id}?v=${S.snap?.serverNow ? Math.floor(S.snap.serverNow / 60000) : 0}">` : initial(u.name) || '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.4" r="3.5"/><path d="M5 20c.8-3.6 3.5-5.4 7-5.4s6.2 1.8 7 5.4"/></svg>'}</span>`;
+// the heart is private: it keeps a recording for me, on this device, and tells nobody (least of all the speaker)
+const SAVED_KEY = 'wm_saved';
+const readSaved = () => { try { const a = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+export const saved = {
+  all: () => readSaved(),
+  has: (id) => !!id && readSaved().some((x) => x.id === id),
+  toggle(item) { const a = readSaved(); const i = a.findIndex((x) => x.id === item.id); if (i >= 0) a.splice(i, 1); else a.unshift({ id: item.id, title: String(item.title || '').slice(0, 120), name: String(item.name || '').slice(0, 40), at: Date.now() }); localStorage.setItem(SAVED_KEY, JSON.stringify(a.slice(0, 100))); return i < 0; },
+  remove(id) { localStorage.setItem(SAVED_KEY, JSON.stringify(readSaved().filter((x) => x.id !== id))); },
+};
 export const TEST_CARD_LABELS = { ok: ['כרטיס תקין', 'Visa •••• 4242'], declined: ['כרטיס שנדחה', 'Visa •••• 0002 · נדחה'], capture_fail: ['תקין בהצעה, נכשל בחיוב', 'Visa •••• 9995 · נכשל בחיוב'] };

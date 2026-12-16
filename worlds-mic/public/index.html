@@ -33,10 +33,11 @@
   <main class="stage" id="device" aria-live="polite">
     <div class="onair" id="onair"><i class="lamp" id="lamp"></i><span id="onair-lbl">ON AIR</span><span class="dot">·</span><span class="clock" id="clock">1:00</span></div>
     <div class="side" id="side"><span class="ears" id="ears"><b id="ears-n">0</b>מקשיבים</span><div id="heart"></div></div>
-    <button class="orb" id="sw" aria-pressed="false" aria-label="האזנה לשידור החי. הקישו כדי להפעיל או לכבות">
+    <div class="side-l"><button class="mute" id="mute" aria-pressed="false" aria-label="השתקה"></button></div>
+    <div class="orb" id="sw">
       <canvas id="ring" aria-hidden="true"></canvas>
-      <span class="disc" id="disc"><span class="playbtn" aria-hidden="true"><i data-ic="play"></i></span><span class="brandmark" aria-hidden="true"><i data-ic="mark"></i></span></span>
-    </button>
+      <span class="disc" id="disc"><button class="playbtn" id="play" aria-label="הפעלת האזנה לשידור החי"><i data-ic="play"></i></button><span class="brandmark" aria-hidden="true"><i data-ic="mark"></i></span></span>
+    </div>
     <section class="display" id="display" aria-label="מי על המיקרופון">
       <div class="who" id="who"></div>
       <div class="quote" id="quote"></div>

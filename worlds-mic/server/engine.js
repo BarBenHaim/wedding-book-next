@@ -13,10 +13,10 @@ const fail = (code, message, extra = {}) => ({ ok: false, code, message, ...extr
 const EMOJIS = ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'a11', 'a12'];   // avatar art ids (public/avatars/aNN.webp)
 
 const DAILY_QUESTIONS = [
-  'האם כסף באמת קונה אושר?', 'מה הדבר האחרון שלמדת על עצמך?', 'איזו החלטה קטנה שינתה לך את החיים?',
-  'מה היית אומר לעצמך בגיל 15?', 'האם חייבים לאהוב את העבודה שלנו?', 'מה אנשים לא מבינים בקשר לבדידות?',
-  'איזה כלל משפחתי את/ה עדיין שומר/ת?', 'על מה שווה לריב ועל מה לא?', 'מה הכי חסר היום בעולם?',
-  'איזה שקר לבן הוא בעצם מעשה טוב?', 'מה היית משנה בעיר שלך מחר בבוקר?', 'מהי מיומנות שכולם צריכים ללמוד?',
+  'האם כסף באמת קונה אושר?', 'מה הדבר האחרון שלמדתם על עצמכם?', 'איזו החלטה קטנה שינתה את החיים שלכם?',
+  'מה הייתם אומרים לעצמכם בגיל 15?', 'האם חייבים לאהוב את העבודה שלנו?', 'מה אנשים לא מבינים בקשר לבדידות?',
+  'איזה כלל משפחתי עדיין נשמר אצלכם?', 'על מה שווה לריב ועל מה לא?', 'מה הכי חסר היום בעולם?',
+  'איזה שקר לבן הוא בעצם מעשה טוב?', 'מה הייתם משנים בעיר שלכם מחר בבוקר?', 'מהי מיומנות שכולם צריכים ללמוד?',
 ];
 
 export class Engine {
@@ -381,7 +381,7 @@ export class Engine {
     set.delete(speaker);
     const who = `${u.name}${u.city ? ' מ' + u.city : ''}`;
     this._notify([...set], { kind: 'on_air', title: `${who} עכשיו על המיקרופון`, body: `${rec.title}`, slotIdx: idx, url: `/?slot=${idx}` });
-    this._notify([speaker], { kind: 'you_on_air', title: 'המיקרופון שלך', body: outcome === 'sold' ? `זכית ב-$${price / 100}. ההקלטה עולה עכשיו.` : 'התור החינמי שלך הגיע. ההקלטה עולה עכשיו.', slotIdx: idx, url: `/?slot=${idx}` });
+    this._notify([speaker], { kind: 'you_on_air', title: 'המיקרופון שלכם', body: outcome === 'sold' ? `זכיתם ב-$${price / 100}. ההקלטה עולה עכשיו.` : 'התור החינמי שלכם הגיע. ההקלטה עולה עכשיו.', slotIdx: idx, url: `/?slot=${idx}` });
   }
   _notify(userIds, n) {
     if (!userIds.length) return;
@@ -392,7 +392,7 @@ export class Engine {
   _sendResults(currentIdx) {
     const done = Number(meta(this.db, 'results_idx') ?? -1);
     const prev = this.db.prepare("SELECT * FROM slots WHERE idx<? AND idx>? AND speaker_id IS NOT NULL ORDER BY idx").all(currentIdx, done);
-    for (const s of prev) { const r = this.slotStats(s.idx); this.toUser(s.speaker_id, 'results', r); this._notify([s.speaker_id], { kind: 'results', title: 'השידור שלך הסתיים', body: `${r.listeners} אנשים האזינו · ${r.followsGained} התחילו לעקוב`, slotIdx: s.idx }); }
+    for (const s of prev) { const r = this.slotStats(s.idx); this.toUser(s.speaker_id, 'results', r); this._notify([s.speaker_id], { kind: 'results', title: 'השידור שלכם הסתיים', body: `${r.listeners} אנשים האזינו · ${r.followsGained} התחילו לעקוב`, slotIdx: s.idx }); }
     if (prev.length) meta(this.db, 'results_idx', prev[prev.length - 1].idx);
   }
 

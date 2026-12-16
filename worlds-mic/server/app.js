@@ -68,7 +68,7 @@ export async function createApp(overrides = {}, deps = {}) {
 
   async function api(req, res, url) {
     const path = url.pathname; const m = req.method;
-    if (path === '/api/health') return json(res, 200, { ok: true, now: clock() });
+    if (path === '/api/health') return json(res, 200, { ok: true, now: clock(), moderation: moderation.kind });
     if (path === '/api/time') return json(res, 200, { now: clock() });
     if (path === '/api/session' && m === 'POST') { const { id, token } = engine.createUser(); return json(res, 200, { id, token }); }
     if (path === '/api/auth/config') return json(res, 200, auth.config());

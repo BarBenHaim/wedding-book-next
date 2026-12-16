@@ -1,10 +1,10 @@
-import { S, $, $$, on, emit, api, esc, money, toast, sheet, avatarHtml, clockAt, serverNow, NATIVE, url } from './core.js';
+import { S, $, $$, on, emit, api, esc, money, toast, sheet, avatarHtml, clockAt, serverNow, NATIVE, url, saved } from './core.js';
 import { I } from './icons.js';
 import { openBooth } from './speak.js';
 import { haptic } from './fx.js';
 
 const kindWord = (o) => (o === 'sold' ? 'זכייה במכרז' : 'תור חינם');
-const RL = { agree: 'אהבתי', more: 'רוצה עוד' };
+const RL = { more: 'רוצה עוד' };
 
 
 // play a broadcast again: one clip at a time; the live listening pauses meanwhile and comes back after
@@ -25,7 +25,7 @@ export async function openProfile(id) {
   const p = await api('/api/speaker/' + id); if (!p.id) { sh.body.innerHTML = `<div class="err">${esc(p.message || 'לא נמצא')}</div>`; return; }
   const mineP = p.id === S.userId;
   const draw = (p) => {
-    sh.body.innerHTML = `<div class="profile-head"><span class="av-wrap">${avatarHtml(p)}${mineP ? '' : `<button class="fol-plus ${p.following ? 'on' : ''}" id="fol" aria-pressed="${!!p.following}" aria-label="${p.following ? 'מפסיקים לעקוב' : 'לעקוב'}">${p.following ? I.check : I.plus}</button>`}</span><div><div class="pname">${esc(p.name)}</div><div class="muted">${p.city ? esc(p.city) : ''}</div>${p.isRecordHolder ? `<div class="status approved" style="margin-top:6px">${I.sparkle}שיאן/ית</div>` : ''}</div></div>
+    sh.body.innerHTML = `<div class="profile-head"><span class="av-wrap">${avatarHtml(p)}${mineP ? '' : `<button class="fol-plus ${p.following ? 'on' : ''}" id="fol" aria-pressed="${!!p.following}" aria-label="${p.following ? 'מפסיקים לעקוב' : 'לעקוב'}">${p.following ? I.check : I.plus}</button>`}</span><div><div class="pname">${esc(p.name)}</div><div class="muted">${p.city ? esc(p.city) : ''}</div>${p.isRecordHolder ? `<div class="status approved" style="margin-top:6px">${I.sparkle}שיא האזנות</div>` : ''}</div></div>
       ${p.bio ? `<p class="profile-bio">${esc(p.bio)}</p>` : ''}
       <div class="stat"><div><b>${p.followers}</b><span>עוקבים</span></div><div><b>${p.listens}</b><span>האזנות</span></div><div><b>${p.wins}</b><span>זכיות</span></div></div>
       ${p.topics.length ? `<div class="chips">${p.topics.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
@@ -40,6 +40,17 @@ export async function openProfile(id) {
   };
   on('blocked', (id) => { if (id === p.id) sh.close(); });
   draw(p);
+}
+
+// what I kept with the heart: private, on this device, with a play button for each
+export function openSaved() {
+  const sh = sheet('ששמרתי', { onClose: stopClip });
+  const draw = () => {
+    const items = saved.all();
+    sh.body.innerHTML = items.length ? `<div class="group">${items.map((c) => `<div class="clip-row"><button class="pb" data-clip="${esc(c.id)}" aria-label="השמעה">${I.play}</button><div class="t"><b>“${esc(c.title)}”</b><small>${c.name ? `${esc(c.name)} · ` : ''}<bdi>${ago(c.at)}</bdi></small></div><button class="cm-x" data-rm="${esc(c.id)}" aria-label="הסרה מהשמורים">${I.close}</button></div>`).join('')}</div>` : '<div class="card empty-state">עוד לא שמרתם שום הקלטה. הלב מתחת למקשיבים שומר את השידור שעל המיקרופון, רק אצלכם.</div>';
+  };
+  sh.body.onclick = (e) => { const b = e.target.closest('[data-clip]'); if (b) { haptic(8); return toggleClip(b); } const r = e.target.closest('[data-rm]'); if (r) { stopClip(); saved.remove(r.dataset.rm); draw(); } };
+  draw();
 }
 
 // "Up next": the line of voices, plus the question of the day
@@ -94,7 +105,7 @@ export function openQuestion() {
   box.addEventListener('click', (e) => { const mb = e.target.closest('[data-more]'); if (!mb) return; const c = items.find((x) => String(x.id) === mb.dataset.more); if (c) safetyActions({ id: c.user.id, name: c.user.name }, { kind: 'comment', ref: c.id }); });
   const offB = on('blocked', () => { if (sh.el.isConnected) load(); });
   box.addEventListener('click', async (e) => { const b = e.target.closest('[data-del]'); if (!b) return; await api('/api/question/comments/' + b.dataset.del, { method: 'DELETE' }); load(); });
-  $('#ans', sh.body).onclick = () => { sh.close(); openBooth({ daily: true }); };
+  $('#ans', sh.body).onclick = () => { sh.close(); window.__speak?.({ daily: true }); };
   on('state', () => { if (sh.el.isConnected && S.snap.question.comments !== seen) load(); });
   load(); setTimeout(() => ta.focus({ preventScroll: true }), 350);
 }
@@ -163,61 +174,75 @@ export function openIntro({ first = false } = {}) {
   const esc_ = (e) => { if (e.key === 'Escape') close(); }; document.addEventListener('keydown', esc_);
   $('.booth-x', el).onclick = close;
   $('#in-listen', el).onclick = () => { close(); window.__listen?.(true); };
-  $('#in-speak', el).onclick = () => { close(); openBooth(); };
+  $('#in-speak', el).onclick = () => { close(); window.__speak?.(); };
   $('#in-listen', el).focus({ preventScroll: true });
 }
 
 // ---------- sign in / sign up: Google and e-mail, one quiet screen ----------
 let gsi = null;
 const loadGsi = () => gsi || (gsi = new Promise((res) => { if (window.google?.accounts?.id) return res(true); const t = document.createElement('script'); t.src = 'https://accounts.google.com/gsi/client'; t.async = true; t.onload = () => res(true); t.onerror = () => res(false); document.head.append(t); }));
-export async function openAuth({ onDone, onSkip } = {}) {
+export async function openAuth({ onDone, onSkip, mode: mode0 = 'signup' } = {}) {
   if (document.querySelector('.auth')) return;
   const cfg = await fetch(url('/api/auth/config')).then((r) => r.json()).catch(() => ({}));
-  const el = document.createElement('div'); el.className = 'booth auth'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'התחברות');
-  el.innerHTML = `<i class="bloom"></i><button class="booth-x" aria-label="סגירה">${I.close}</button><div class="booth-in">
-    <div class="intro-brand"><span class="big-mark">${I.mark}</span><b>קול</b></div>
-    <h2 class="booth-h">ברוכים הבאים<br><span>שמרו את הקול שלכם</span></h2>
-    <p class="rec-hint start">ההקלטות והפרופיל שלכם יהיו איתכם בכל מכשיר.</p>
-    ${NATIVE && cfg.apple ? `<button class="apple-btn" id="apple-btn" type="button">${I.apple}<span>המשך עם Apple</span></button>` : ''}
-    ${cfg.google && !NATIVE ? '<div class="g-wrap" id="g-btn" aria-label="התחברות עם Google"></div>' : ''}
-    ${(NATIVE && cfg.apple) || (cfg.google && !NATIVE) ? '<div class="or"><span>או</span></div>' : ''}
-    <form class="auth-form" id="af" novalidate>
-      <input type="email" id="ae" dir="ltr" inputmode="email" autocomplete="email" placeholder="אימייל" aria-label="אימייל">
-      <input type="password" id="ap" dir="ltr" autocomplete="current-password" placeholder="סיסמה, לפחות 8 תווים" aria-label="סיסמה">
-      <div class="err" id="aerr" hidden role="alert"></div>
-      <button class="btn-speak" id="asub" type="submit"><span class="tx"><b>המשך</b></span></button>
-      <p class="fine">חדשים כאן? ניצור לכם חשבון אוטומטית.<br>בהמשך אתם מאשרים את <a href="${url('/terms')}" target="_blank" rel="noopener">תנאי השימוש</a> ואת <a href="${url('/privacy')}" target="_blank" rel="noopener">מדיניות הפרטיות</a>.</p>
-    </form>
-    <div class="booth-foot"><button class="btn plain" id="askip" type="button">המשך בלי חשבון</button></div>
-  </div>`;
+  let mode = mode0 === 'login' ? 'login' : 'signup';
+  const el = document.createElement('div'); el.className = 'booth auth'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'הרשמה');
+  el.innerHTML = '<i class="bloom"></i><button class="booth-x" aria-label="סגירה">' + I.close + '</button><div class="booth-in" id="auth-in"></div>';
   document.body.append(el); requestAnimationFrame(() => el.classList.add('show'));
   const key = (e) => { if (e.key === 'Escape') close(); };
   const close = () => { el.classList.remove('show'); document.removeEventListener('keydown', key); setTimeout(() => el.remove(), 450); };
-  document.addEventListener('keydown', key); $('.booth-x', el).onclick = close; $('#askip', el).onclick = () => { close(); onSkip?.(); };
-  const err = $('#aerr', el); const showErr = (m) => { err.hidden = false; err.textContent = m; };
-  const done = (r) => {
+  document.addEventListener('keydown', key); $('.booth-x', el).onclick = close;
+  const box = $('#auth-in', el);
+  const done = (r, name) => {
     if (r.token) { localStorage.setItem('wm_token', r.token); localStorage.setItem('wm_uid', r.id); location.reload(); return; }   // signed in to an existing account on this device: start fresh as that user
+    if (r.created && name && S.snap?.me) S.snap.me = { ...S.snap.me, hasProfile: true, name };
     close(); toast(r.created ? 'החשבון נוצר<span class="sub">ההקלטות שלכם יישמרו</span>' : 'התחברתם', { kind: 'good', ms: 2600 }); onDone?.(r);
   };
-  $('#af', el).onsubmit = async (e) => {
-    e.preventDefault(); err.hidden = true; const b = $('#asub', el); b.disabled = true; $('b', b).textContent = 'רגע…';
-    const r = await api('/api/auth/email', { method: 'POST', body: { email: $('#ae', el).value, password: $('#ap', el).value } });
-    b.disabled = false; $('b', b).textContent = 'המשך'; if (!r.ok) return showErr(r.message || 'משהו השתבש. נסו שוב.'); done(r);
+  const paint = () => {
+    const up = mode === 'signup';
+    el.setAttribute('aria-label', up ? 'הרשמה' : 'התחברות');
+    box.innerHTML = `<div class="intro-brand"><span class="big-mark">${I.mark}</span><b>קול</b></div>
+    <div class="auth-main">
+      <h2 class="booth-h">${up ? 'הרשמה' : 'התחברות'}<br><span>${up ? 'שמרו את הקול שלכם' : 'טוב שחזרתם'}</span></h2>
+      <p class="rec-hint start">ההקלטות והפרופיל שלכם יהיו איתכם בכל מכשיר.</p>
+      ${NATIVE && cfg.apple ? `<button class="apple-btn" id="apple-btn" type="button">${I.apple}<span>המשך עם Apple</span></button>` : ''}
+      ${cfg.google && !NATIVE ? '<div class="g-wrap" id="g-btn" aria-label="התחברות עם Google"></div>' : ''}
+      ${(NATIVE && cfg.apple) || (cfg.google && !NATIVE) ? '<div class="or"><span>או</span></div>' : ''}
+      <form class="auth-form" id="af" novalidate>
+        ${up ? '<input type="text" id="an" maxlength="30" autocomplete="name" placeholder="שם או כינוי" aria-label="שם או כינוי">' : ''}
+        <input type="email" id="ae" dir="ltr" inputmode="email" autocomplete="email" placeholder="אימייל" aria-label="אימייל">
+        <input type="password" id="ap" dir="ltr" autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="סיסמה, לפחות 8 תווים" aria-label="סיסמה">
+        <div class="err" id="aerr" hidden role="alert"></div>
+        <button class="btn-speak" id="asub" type="submit"><span class="tx"><b>${up ? 'הרשמה' : 'התחברות'}</b></span></button>
+        <p class="fine">${up ? 'כבר יש לכם חשבון?' : 'חדשים כאן?'} <button class="linkish" id="aswap" type="button">${up ? 'התחברות' : 'הרשמה'}</button></p>
+        <p class="fine">בהמשך אתם מאשרים את <a href="${url('/terms')}" target="_blank" rel="noopener">תנאי השימוש</a> ואת <a href="${url('/privacy')}" target="_blank" rel="noopener">מדיניות הפרטיות</a>.</p>
+      </form>
+    </div>
+    <div class="booth-foot"><button class="btn plain" id="askip" type="button">המשך בלי חשבון</button></div>`;
+    $('#askip', el).onclick = () => { close(); onSkip?.(); };
+    $('#aswap', el).onclick = () => { mode = up ? 'login' : 'signup'; paint(); setTimeout(() => $(up ? '#ae' : '#an', el)?.focus({ preventScroll: true }), 60); };
+    const err = $('#aerr', el); const showErr = (m) => { err.hidden = false; err.textContent = m; };
+    $('#af', el).onsubmit = async (e) => {
+      e.preventDefault(); err.hidden = true; const b = $('#asub', el); const name = ($('#an', el)?.value || '').trim();
+      if (up && name.length < 2) { showErr('איך לקרוא לכם? כתבו שם או כינוי של לפחות שתי אותיות.'); $('#an', el).focus(); return; }
+      b.disabled = true; $('b', b).textContent = 'רגע…';
+      const r = await api('/api/auth/email', { method: 'POST', body: { email: $('#ae', el).value, password: $('#ap', el).value, name, mode } });
+      b.disabled = false; $('b', b).textContent = up ? 'הרשמה' : 'התחברות'; if (!r.ok) return showErr(r.message || 'משהו השתבש. נסו שוב.'); done(r, name);
+    };
+    $('#apple-btn', el)?.addEventListener('click', async () => {
+      err.hidden = true; const plugin = window.Capacitor?.Plugins?.SignInWithApple; if (!plugin) return showErr('ההתחברות עם Apple לא זמינה במכשיר הזה.');
+      try {
+        const a = await plugin.authorize({ clientId: cfg.apple, redirectURI: '', scopes: 'email name', state: '', nonce: '' });
+        const rsp = a?.response || {}; const nm = [rsp.givenName, rsp.familyName].filter(Boolean).join(' ');
+        const r = await api('/api/auth/apple', { method: 'POST', body: { identityToken: rsp.identityToken, name: nm } }); if (!r.ok) return showErr(r.message || 'ההתחברות עם Apple לא הצליחה.'); done(r);
+      } catch (e) { if (!/cancel|1001/i.test(String(e?.message || e?.code || e))) showErr('ההתחברות עם Apple לא הצליחה. נסו שוב.'); }
+    });
+    if (cfg.google && !NATIVE) loadGsi().then((ok) => {
+      const g = $('#g-btn', el); if (!g) return; if (!ok || !window.google?.accounts?.id || !g.isConnected) { $('.or', el)?.remove(); g.remove(); return; }
+      window.google.accounts.id.initialize({ client_id: cfg.google, ux_mode: 'popup', callback: async (resp) => { err.hidden = true; const r = await api('/api/auth/google', { method: 'POST', body: { credential: resp.credential } }); if (!r.ok) return showErr(r.message || 'ההתחברות עם Google לא הצליחה.'); done(r); } });
+      window.google.accounts.id.renderButton(g, { type: 'standard', theme: 'outline', shape: 'pill', size: 'large', text: 'continue_with', locale: 'he', width: Math.min(320, g.clientWidth || 320) });
+    });
   };
-  $('#apple-btn', el)?.addEventListener('click', async () => {
-    err.hidden = true; const plugin = window.Capacitor?.Plugins?.SignInWithApple; if (!plugin) return showErr('ההתחברות עם Apple לא זמינה במכשיר הזה.');
-    try {
-      const a = await plugin.authorize({ clientId: cfg.apple, redirectURI: '', scopes: 'email name', state: '', nonce: '' });
-      const rsp = a?.response || {}; const name = [rsp.givenName, rsp.familyName].filter(Boolean).join(' ');
-      const r = await api('/api/auth/apple', { method: 'POST', body: { identityToken: rsp.identityToken, name } }); if (!r.ok) return showErr(r.message || 'ההתחברות עם Apple לא הצליחה.'); done(r);
-    } catch (e) { if (!/cancel|1001/i.test(String(e?.message || e?.code || e))) showErr('ההתחברות עם Apple לא הצליחה. נסו שוב.'); }
-  });
-  if (cfg.google && !NATIVE) loadGsi().then((ok) => {
-    const box = $('#g-btn', el); if (!ok || !window.google?.accounts?.id || !box.isConnected) { $('.or', el)?.remove(); box.remove(); return; }
-    window.google.accounts.id.initialize({ client_id: cfg.google, ux_mode: 'popup', callback: async (resp) => { err.hidden = true; const r = await api('/api/auth/google', { method: 'POST', body: { credential: resp.credential } }); if (!r.ok) return showErr(r.message || 'ההתחברות עם Google לא הצליחה.'); done(r); } });
-    window.google.accounts.id.renderButton(box, { type: 'standard', theme: 'filled_black', shape: 'pill', size: 'large', text: 'continue_with', locale: 'he', width: Math.min(320, box.clientWidth || 320) });
-  });
-  setTimeout(() => $('#ae', el)?.focus({ preventScroll: true }), 500);
+  paint(); setTimeout(() => $(mode === 'signup' ? '#an' : '#ae', el)?.focus({ preventScroll: true }), 500);
 }
 export async function signOut() { await api('/api/auth/logout', { method: 'POST' }); localStorage.removeItem('wm_token'); localStorage.removeItem('wm_uid'); location.reload(); }
 
@@ -225,7 +250,7 @@ export async function signOut() { await api('/api/auth/logout', { method: 'POST'
 const REASONS = [['abuse', 'תוכן פוגעני, שנאה או הטרדה'], ['sexual', 'תוכן מיני או אלים'], ['spam', 'ספאם או הונאה'], ['other', 'משהו אחר']];
 export function reportFlow(target, { kind = 'user', ref = null } = {}) {
   const sh = sheet('דיווח');
-  sh.body.innerHTML = `<p class="muted" style="margin:0 0 14px">למה אתם מדווחים על ${esc(target.name || 'המשתמש/ת')}? נבדוק בתוך 24 שעות.</p><div class="group">${REASONS.map(([k, l]) => `<button class="act" data-r="${k}"><span class="grow">${l}</span>${I.chev}</button>`).join('')}</div>`;
+  sh.body.innerHTML = `<p class="muted" style="margin:0 0 14px">למה אתם מדווחים על ${esc(target.name || 'החשבון הזה')}? נבדוק בתוך 24 שעות.</p><div class="group">${REASONS.map(([k, l]) => `<button class="act" data-r="${k}"><span class="grow">${l}</span>${I.chev}</button>`).join('')}</div>`;
   sh.body.onclick = async (e) => {
     const b = e.target.closest('[data-r]'); if (!b) return; haptic(8);
     const r = await api('/api/report/user', { method: 'POST', body: { targetId: target.id, kind, ref, reason: b.dataset.r + ': ' + b.textContent.trim() } });
@@ -233,10 +258,10 @@ export function reportFlow(target, { kind = 'user', ref = null } = {}) {
   };
 }
 export function safetyActions(target, { kind = 'user', ref = null } = {}) {
-  const sh = sheet(target.name || 'משתמש/ת'); const blocked = (S.snap?.me?.blocked || []).includes(target.id);
-  sh.body.innerHTML = `<div class="group">${kind === 'comment' ? `<button class="act" data-a="rc">${I.flag}<span class="grow">דיווח על התגובה</span></button>` : ''}<button class="act" data-a="ru">${I.flag}<span class="grow">דיווח על ${esc(target.name || 'המשתמש/ת')}</span></button>
+  const sh = sheet(target.name || 'חשבון'); const blocked = (S.snap?.me?.blocked || []).includes(target.id);
+  sh.body.innerHTML = `<div class="group">${kind === 'comment' ? `<button class="act" data-a="rc">${I.flag}<span class="grow">דיווח על התגובה</span></button>` : ''}<button class="act" data-a="ru">${I.flag}<span class="grow">דיווח על ${esc(target.name || 'החשבון הזה')}</span></button>
     <button class="act" data-a="bl">${I.block}<span class="grow">${blocked ? 'ביטול חסימה' : 'חסימה'}</span></button></div>
-    <p class="muted" style="margin-top:14px">${blocked ? '' : 'אחרי חסימה לא תשמעו ולא תראו תוכן מהמשתמש/ת הזה, והם לא יראו את התגובות שלכם.'}</p>`;
+    <p class="muted" style="margin-top:14px">${blocked ? '' : 'אחרי חסימה לא תשמעו ולא תראו תוכן מהחשבון הזה, והוא לא יראה את התגובות שלכם.'}</p>`;
   sh.body.onclick = async (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
     if (a === 'rc') { sh.close(); reportFlow(target, { kind: 'comment', ref }); }
@@ -244,14 +269,14 @@ export function safetyActions(target, { kind = 'user', ref = null } = {}) {
     if (a === 'bl') {
       const r = await api('/api/block', { method: 'POST', body: { userId: target.id, on: !blocked } }); if (!r.ok) return toast(esc(r.message || 'לא הצלחנו'), { kind: 'bad' });
       if (S.snap?.me) S.snap.me.blocked = r.blocked; sh.close(); emit('blocked', target.id);
-      toast(blocked ? 'החסימה בוטלה' : `חסמתם את ${esc(target.name || 'המשתמש/ת')}`, { kind: 'good', ms: 2400 });
+      toast(blocked ? 'החסימה בוטלה' : `חסמתם את ${esc(target.name || 'החשבון הזה')}`, { kind: 'good', ms: 2400 });
     }
   };
 }
 export async function openBlocked() {
-  const sh = sheet('משתמשים חסומים'); const draw = async () => {
+  const sh = sheet('חשבונות חסומים'); const draw = async () => {
     const r = await api('/api/block'); const items = r.items || [];
-    sh.body.innerHTML = items.length ? `<div class="group">${items.map((u) => `<div class="act static"><span class="grow">${esc(u.name || 'משתמש/ת')}</span><button class="btn ghost sm" data-ub="${esc(u.id)}">ביטול חסימה</button></div>`).join('')}</div>` : '<div class="card empty-state">לא חסמתם אף אחד.</div>';
+    sh.body.innerHTML = items.length ? `<div class="group">${items.map((u) => `<div class="act static"><span class="grow">${esc(u.name || 'חשבון')}</span><button class="btn ghost sm" data-ub="${esc(u.id)}">ביטול חסימה</button></div>`).join('')}</div>` : '<div class="card empty-state">לא חסמתם אף אחד.</div>';
   };
   sh.body.onclick = async (e) => { const b = e.target.closest('[data-ub]'); if (!b) return; const r = await api('/api/block', { method: 'POST', body: { userId: b.dataset.ub, on: false } }); if (r.ok) { if (S.snap?.me) S.snap.me.blocked = r.blocked; emit('blocked'); draw(); } };
   draw();

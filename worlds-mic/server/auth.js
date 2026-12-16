@@ -39,17 +39,20 @@ export class Auth {
     return { uid, created };
   }
 
-  emailAuth(currentUserId, { email, password }) {
-    email = String(email || '').trim().toLowerCase(); password = String(password || '');
+  // mode: 'signup' (a name is asked for, an existing e-mail is told so) or 'login' (an unknown e-mail is told so); without a mode it does either, as it always did
+  emailAuth(currentUserId, { email, password, name, mode }) {
+    email = String(email || '').trim().toLowerCase(); password = String(password || ''); name = String(name || '').trim().slice(0, 30);
+    if (mode === 'signup' && name.length < 2) return fail('bad_name', 'איך לקרוא לכם? כתבו שם או כינוי של לפחות שתי אותיות.');
     if (!EMAIL.test(email) || email.length > 200) return fail('bad_email', 'כתבו כתובת אימייל תקינה.');
     if (password.length < 8) return fail('weak_password', 'הסיסמה צריכה להיות לפחות 8 תווים.');
     if (password.length > 200) return fail('weak_password', 'הסיסמה ארוכה מדי.');
     const row = this.db.prepare("SELECT * FROM identities WHERE provider='email' AND subject=?").get(email);
     if (row) {
-      if (!checkPassword(password, row.secret)) return fail('wrong_password', 'האימייל או הסיסמה לא נכונים.', 401);
+      if (!checkPassword(password, row.secret)) return fail('wrong_password', mode === 'signup' ? 'האימייל הזה כבר רשום. עברו להתחברות עם הסיסמה שלכם.' : 'האימייל או הסיסמה לא נכונים.', 401);
       return this._finish(row.user_id, currentUserId, { created: false });
     }
-    const { uid } = this._link('email', email, email, hashPassword(password), currentUserId);
+    if (mode === 'login') return fail('no_account', 'לא מצאנו חשבון עם האימייל הזה. אפשר להירשם.', 404);
+    const { uid } = this._link('email', email, email, hashPassword(password), currentUserId, { name });
     return this._finish(uid, currentUserId, { created: true });
   }
 

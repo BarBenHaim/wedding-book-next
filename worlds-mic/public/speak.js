@@ -52,11 +52,12 @@ export function openBooth({ daily = false, view = null } = {}) {
     box.innerHTML = `<h2 class="booth-h ${isDaily ? 'q' : 'one'}" id="bh">${isDaily ? esc(q.text) : 'על מה אתם רוצים לדבר?'}</h2>
       ${isDaily ? '' : `<label class="topic"><input type="text" id="topic" maxlength="80" value="${esc(flow.title)}" placeholder="כתבו כאן את הנושא" autocomplete="off" aria-label="הנושא"></label>
       <div class="tp-wrap"><span class="tp-l">תחומי עניין <i>(לא חובה, עד 3)</i></span><div class="tp-row" id="tpr" role="group" aria-label="תחומי עניין">${(S.snap.topics || []).map((t) => `<button type="button" class="chip sm ${flow.topics.includes(t) ? 'on' : ''}" data-t="${esc(t)}" aria-pressed="${flow.topics.includes(t)}">${esc(t)}</button>`).join('')}</div></div>`}
-      <div class="lets"><h3>בואו נדבר</h3><p class="rec-hint two" id="rhint"><span>לחצו על הכפתור מטה כדי להתחיל את ההקלטה.</span><span>היא תסתיים לבד בתום הדקה, או שתסיימו קודם.</span></p></div>
+      <div class="lets"><h3>בואו נדבר</h3><p class="rec-hint two" id="rhint"><span>לחצו על הכפתור מטה כדי להתחיל את ההקלטה.</span><span>ההקלטה תסתיים לבד בתום הדקה, או שתוכלו לסיים אותה קודם.</span></p></div>
       <div class="rec-zone">
         <canvas class="wave" id="rcv" aria-hidden="true"></canvas>
         <div class="rec-time" aria-live="off"><b id="rt">0:00</b><span>/ ${clock(max)}</span></div>
         <button class="rec-btn" id="rbtn" aria-label="התחלת הקלטה"><i class="core"></i></button>
+        <button class="btn-speak fin" id="rfin" type="button" hidden><span class="tx"><b>סיום</b></span></button>
         <div class="err" id="re" hidden role="alert"></div>
         <label class="link-btn">${I.upload}<span>העלאת קובץ שמע</span><input id="file" type="file" accept="audio/*" hidden></label>
       </div>`;
@@ -82,33 +83,37 @@ export function openBooth({ daily = false, view = null } = {}) {
     raf = requestAnimationFrame(paint);
     const toggle = async () => {
       if (rec) { rec.mr.stop(); return; }
-      if (!window.MediaRecorder) return err('הדפדפן הזה לא יכול להקליט ישירות. אפשר להעלות קובץ שמע, ובטלפון זה פותח את מקליט הקול.');
-      if (!navigator.mediaDevices?.getUserMedia) return err(window.isSecureContext === false ? 'הקלטה עובדת רק בכתובת מאובטחת (https).' : 'ההקלטה לא זמינה בדפדפן הזה. פתחו את הקישור ב-Safari או ב-Chrome, או העלו קובץ שמע.');
+      const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|Telegram|; wv\)|GSA\//i.test(navigator.userAgent);
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return err(window.isSecureContext === false ? 'הקלטה עובדת רק בכתובת מאובטחת (https).' : inApp ? 'נראה שהקישור נפתח בתוך אפליקציה, ושם אי אפשר להקליט. פתחו אותו ב-Safari או ב-Chrome, או העלו קובץ שמע.' : 'ההקלטה לא זמינה בדפדפן הזה. פתחו את הקישור ב-Safari או ב-Chrome, או העלו קובץ שמע.');
       const ask = (audio) => navigator.mediaDevices.getUserMedia({ audio });
-      let stream;
+      let stream; const denied = (e) => e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
       try { btn.disabled = true; stream = await ask({ echoCancellation: true, noiseSuppression: true, channelCount: 1 }); }
       catch (e0) {
         // some phones refuse the tuned request: try the plain one before giving up (a refusal by the person is final)
-        if (e0?.name !== 'NotAllowedError' && e0?.name !== 'SecurityError') { try { stream = await ask(true); } catch (e1) { e0 = e1; } }
-        if (!stream) { btn.disabled = false; const n = e0?.name;
-          return err(n === 'NotAllowedError' || n === 'SecurityError' ? 'המיקרופון חסום. אפשרו גישה למיקרופון בהגדרות הדפדפן, או העלו קובץ שמע.'
-            : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'לא נמצא מיקרופון במכשיר הזה. אפשר להעלות קובץ שמע.'
+        if (!denied(e0)) { try { stream = await ask(true); } catch (e1) { e0 = e1; } }
+        if (!stream) {
+          btn.disabled = false; const n = e0?.name; let hasMic = null;
+          try { const d = await navigator.mediaDevices.enumerateDevices(); hasMic = d.some((x) => x.kind === 'audioinput'); } catch { /* unknown */ }
+          return err(denied(e0) ? 'המיקרופון חסום לאתר הזה. אפשרו אותו בהגדרות הדפדפן (בטלפון: הגדרות, האתר, מיקרופון), ואז נסו שוב. אפשר גם להעלות קובץ שמע.'
+            : inApp ? 'נראה שהקישור נפתח בתוך אפליקציה, ושם אי אפשר להקליט. פתחו אותו ב-Safari או ב-Chrome, או העלו קובץ שמע.'
+            : n === 'NotFoundError' || n === 'OverconstrainedError' ? (hasMic === false ? 'לא נמצא מיקרופון במכשיר הזה. בטלפון זה בדרך כלל עובד. במחשב אפשר לחבר אוזניות עם מיקרופון, או להעלות קובץ שמע.' : 'לא הצלחנו להתחבר למיקרופון. סגרו אפליקציות אחרות שמשתמשות בו ונסו שוב, או העלו קובץ שמע.')
             : n === 'NotReadableError' || n === 'AbortError' ? 'המיקרופון תפוס על ידי אפליקציה אחרת. סגרו אותה ונסו שוב.'
-            : 'לא הצלחנו לפתוח את המיקרופון. נסו שוב, או העלו קובץ שמע.'); }
+            : 'לא הצלחנו לפתוח את המיקרופון. נסו שוב, או העלו קובץ שמע.');
+        }
       }
       btn.disabled = false;
       const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => window.MediaRecorder?.isTypeSupported?.(m)) || '';
       const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : {}); const chunks = []; mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       const ctx = new (window.AudioContext || window.webkitAudioContext)(); const an = ctx.createAnalyser(); an.fftSize = 256; ctx.createMediaStreamSource(stream).connect(an);
       const t0 = performance.now();
-      mr.onstop = () => { const ms = Math.round(performance.now() - t0); const type = (mr.mimeType || mime || 'audio/webm').split(';')[0]; const blob = new Blob(chunks, { type }); stopRecorder(true); el.classList.remove('recording');
+      mr.onstop = () => { const ms = Math.round(performance.now() - t0); const type = (mr.mimeType || mime || 'audio/webm').split(';')[0]; const blob = new Blob(chunks, { type }); stopRecorder(true); el.classList.remove('recording'); const fin = $('#rfin', box); if (fin) fin.hidden = true;
         if (ms < 1500) { btn.classList.remove('on'); btn.setAttribute('aria-label', 'התחלת הקלטה'); setHint('זה היה קצר מדי. נסו שוב.'); return; }
         Object.assign(flow, { blob, mime: type, durMs: Math.min(ms, max), url: URL.createObjectURL(blob) }); haptic(20); go('review'); };
-      mr.start(250); btn.classList.add('on'); btn.setAttribute('aria-label', 'עצירה ושמירה'); el.classList.add('recording'); haptic(15);
+      mr.start(250); btn.classList.add('on'); btn.setAttribute('aria-label', 'עצירה ושמירה'); el.classList.add('recording'); $('#rfin', box).hidden = false; haptic(15);
       rec = { mr, stream, ctx, an, t0, timer: setInterval(() => { const el_ = performance.now() - t0; $('#rt', box).textContent = clock(el_); if (el_ >= max - 100 && mr.state === 'recording') mr.stop(); }, 200) };
-      setHint('מקליטים… לחצו שוב כשסיימתם.'); $('#re', box).hidden = true;
+      setHint('מקליטים… לחצו על סיום כשסיימתם.'); $('#re', box).hidden = true;
     };
-    btn.onclick = toggle;
+    btn.onclick = toggle; $('#rfin', box).onclick = () => { if (rec) rec.mr.stop(); };
   }
 
   // ---------- 2. review + name ----------
@@ -153,8 +158,10 @@ export function openBooth({ daily = false, view = null } = {}) {
     let html, s2;
     if (mineRec?.status === 'rejected') { flow.fresh = false; s2 = 'rej' + mineRec.id; html = `<h2 class="booth-h">ההקלטה<br><span>לא אושרה</span></h2><div class="err">${esc(mineRec.reason || 'ההקלטה לא עברה את בדיקת התוכן.')}</div><p class="rec-hint">אפשר להקליט שוב. אנחנו שומרים על מקום נעים לכולם.</p><div class="booth-foot"><button class="btn-speak" id="again"><span class="tx"><b>הקלטה חדשה</b></span></button></div>`; }
     else if (mineRec?.status === 'pending') {
-      s2 = 'pend'; flow.fresh = true;
-      html = `<div class="checking" role="status"><i class="spin big"></i><h2 class="booth-h">רק רגע,<br><span>אנחנו בודקים שאין בהקלטה תוכן פוגעני</span></h2></div>`;
+      flow.fresh = true;
+      const ci = Math.max(0, STAGES.findIndex((x) => x[0] === mineRec.stage)); s2 = 'pend' + ci;
+      html = `<div class="checking" role="status"><i class="spin big"></i><h2 class="booth-h">רק רגע,<br><span>אנחנו בודקים שאין בהקלטה תוכן פוגעני</span></h2>
+        <ol class="agent-steps" aria-label="שלבי הבדיקה">${STAGES.map(([, l], i) => `<li class="${i < ci ? 'done' : i === ci ? 'cur' : ''}"><i></i>${l}</li>`).join('')}</ol></div>`;
     } else if (mineRec?.status === 'approved' && flow.pendingJoin && !q?.position) {
       s2 = 'appr'; flow.fresh = false;
       html = `<div class="big-mark ok">${I.check}</div><h2 class="booth-h">ההקלטה<br><span>אושרה</span></h2><p class="rec-hint">הצטרפו לתור כדי לעלות לשידור. נראה לכם איפה אתם ומתי תעלו.</p><div class="err" id="re" hidden role="alert"></div>
@@ -192,7 +199,7 @@ on('queue', () => booth?.refresh());
 let sh = null; let view = 'list'; let authSkipped = false;
 export function openMe() {
   if (sh) return;
-  if (!authSkipped && !me()?.hasProfile && !me()?.account) return window.__auth?.({ onSkip: () => { authSkipped = true; openMe(); }, onDone: () => setTimeout(openMe, 300) });
+  if (!authSkipped && !me()?.hasProfile && !me()?.account) return window.__auth?.({ mode: 'signup', onSkip: () => { authSkipped = true; openMe(); }, onDone: () => setTimeout(openMe, 300) });
   view = me()?.hasProfile ? 'list' : 'profile';
   sh = sheet('אני', { onClose: () => { sh = null; } }); drawMe();
 }
@@ -226,14 +233,15 @@ function list() {
   parts.push(`<button class="btn block" id="new-rec">${I.mic}<span>הקלטה חדשה</span></button>`);
   parts.push(`<div class="sec"><h3>ההקלטות שלי</h3><div class="list">${recs.length ? recs.map(recCard).join('') : '<div class="card empty-state">אין הקלטות עדיין. הקליטו עד דקה ואתם בתור.</div>'}</div></div>`);
   const un = m.unread || 0;
-  parts.push(`<div class="group"><button class="act" id="go-notif">${I.bell}<span class="grow">תחומי עניין</span></button><button class="act" id="go-hist">${I.list}<span class="grow">התראות קודמות${un ? ` · ${un} חדשות` : ''}</span></button><button class="act" id="go-how">${I.chev}<span class="grow">איך זה עובד</span></button>${m.account ? `<div class="act static">${I.check}<span class="grow">מחוברים · <bdi dir="ltr">${esc(m.account.email || 'Google')}</bdi></span></div>` : `<button class="act" id="go-auth">${I.user}<span class="grow">התחברות או הרשמה</span></button>`}<button class="act" id="edit-prof">${I.user}<span class="grow">עריכת פרופיל</span></button>${m.account ? `<button class="act" id="go-out">${I.out}<span class="grow">התנתקות</span></button>` : ''}</div>`);
+  parts.push(`<div class="group"><button class="act" id="go-saved">${I.heart}<span class="grow">ששמרתי</span></button><button class="act" id="go-notif">${I.bell}<span class="grow">תחומי עניין</span></button><button class="act" id="go-hist">${I.list}<span class="grow">התראות קודמות${un ? ` · ${un} חדשות` : ''}</span></button><button class="act" id="go-how">${I.chev}<span class="grow">איך זה עובד</span></button>${m.account ? `<div class="act static">${I.check}<span class="grow">מחוברים · <bdi dir="ltr">${esc(m.account.email || 'Google')}</bdi></span></div>` : `<button class="act" id="go-auth">${I.user}<span class="grow">הרשמה או התחברות</span></button>`}<button class="act" id="edit-prof">${I.user}<span class="grow">עריכת פרופיל</span></button>${m.account ? `<button class="act" id="go-out">${I.out}<span class="grow">התנתקות</span></button>` : ''}</div>`);
   parts.push(`<div class="group" style="margin-top:18px"><button class="act" id="go-blk">${I.block}<span class="grow">משתמשים חסומים</span>${(m.blocked || []).length ? `<span class="status approved">${m.blocked.length}</span>` : ''}</button><a class="act" href="${url('/terms')}" target="_blank" rel="noopener">${I.chev}<span class="grow">תנאי שימוש</span></a><a class="act" href="${url('/privacy')}" target="_blank" rel="noopener">${I.chev}<span class="grow">מדיניות פרטיות</span></a><a class="act" href="${url('/support')}" target="_blank" rel="noopener">${I.chev}<span class="grow">תמיכה</span></a><button class="act danger" id="go-del">${I.trash}<span class="grow">מחיקת חשבון</span></button></div>`);
   sh.body.innerHTML = parts.join('');
-  $('#new-rec', sh.body).onclick = () => { sh.close(); openBooth(); };
+  $('#new-rec', sh.body).onclick = () => { sh.close(); window.__speak?.(); };
   $('#edit-prof', sh.body).onclick = () => { view = 'profile'; drawMe(); };
+  $('#go-saved', sh.body).onclick = () => { sh.close(); window.__saved?.(); };
   $('#go-notif', sh.body).onclick = () => { sh.close(); window.__settings?.(); };
   $('#go-hist', sh.body).onclick = () => { sh.close(); window.__history?.(); };
-  $('#go-auth', sh.body)?.addEventListener('click', () => { sh.close(); window.__auth?.({ onDone: () => setTimeout(openMe, 300) }); });
+  $('#go-auth', sh.body)?.addEventListener('click', () => { sh.close(); window.__auth?.({ mode: 'signup', onDone: () => setTimeout(openMe, 300) }); });
   $('#go-out', sh.body)?.addEventListener('click', () => window.__signOut?.());
   $('#go-blk', sh.body).onclick = () => window.__blocked?.();
   $('#go-del', sh.body).onclick = () => window.__deleteAccount?.();

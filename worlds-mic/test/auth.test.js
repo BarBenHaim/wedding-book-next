@@ -34,6 +34,20 @@ test('a user who already has an account gets a separate user when they sign up w
   assert.equal(r.created, true); assert.notEqual(r.id, a.id); assert.ok(r.token);
 });
 
+test('sign-up asks for a name and sets it; sign-in on an unknown e-mail says so; an e-mail that is taken says so', () => {
+  const { env, auth } = mk(); const { engine } = env; const a = engine.createUser();
+  assert.equal(auth.emailAuth(a.id, { email: 'dana@example.com', password: 'longenough1', name: 'ד', mode: 'signup' }).code, 'bad_name');
+  const r = auth.emailAuth(a.id, { email: 'dana@example.com', password: 'longenough1', name: ' דנה ', mode: 'signup' });
+  assert.deepEqual([r.ok, r.created, r.id], [true, true, a.id]);
+  assert.equal(engine.snapshot(a.id).me.name, 'דנה'); assert.equal(engine.snapshot(a.id).me.hasProfile, true);   // the name from the sign-up is the profile
+  const b = engine.createUser();
+  const taken = auth.emailAuth(b.id, { email: 'dana@example.com', password: 'other-pass-9', name: 'מישהו', mode: 'signup' });
+  assert.deepEqual([taken.ok, taken.code, taken.status], [false, 'wrong_password', 401]); assert.match(taken.message, /כבר רשום/);
+  const none = auth.emailAuth(b.id, { email: 'nobody@example.com', password: 'longenough1', mode: 'login' });
+  assert.deepEqual([none.ok, none.code, none.status], [false, 'no_account', 404]);
+  assert.equal(auth.emailAuth(b.id, { email: 'dana@example.com', password: 'longenough1', mode: 'login' }).ok, true);
+});
+
 test('Google: the id token must be ours, verified and unexpired; a known Google account signs in, a new one is created with its first name', async () => {
   const claims = { iss: 'https://accounts.google.com', aud: 'cid.apps.googleusercontent.com', sub: 'g-123', email: 'noa@gmail.com', email_verified: 'true', given_name: 'נועה', exp: String(Math.floor(Date.now() / 1000) + 3600) };
   let reply = claims;
