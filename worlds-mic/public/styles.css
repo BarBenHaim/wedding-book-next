@@ -452,12 +452,14 @@ body::after{display:none}
 .intro .intro-brand .big-mark,.auth .intro-brand .big-mark{width:30px;height:30px;margin:0}.intro .intro-brand .big-mark .i,.auth .intro-brand .big-mark .i{width:30px;height:30px}
 .intro .intro-brand b,.auth .intro-brand b{font-size:24px}
 .intro .booth-in{padding-top:calc(86px + var(--safe-t))}
-/* sign-up: everything centred, inputs included */
-.auth .booth-in{text-align:center;justify-content:flex-start;padding-top:calc(86px + var(--safe-t))}
+/* sign-up / sign-in: everything aligned to the start edge (the right, in Hebrew) */
+.auth .booth-in{text-align:start;justify-content:flex-start;padding-top:calc(86px + var(--safe-t))}
 .auth .auth-main{display:flex;flex-direction:column;gap:16px;margin:auto 0;align-items:stretch}
-.auth .booth-h{text-align:center;font-size:34px}
-.auth .rec-hint.start{text-align:center;margin:-4px auto 2px}
-.auth-form input{text-align:center}.auth-form input::placeholder{text-align:center}
+.auth .booth-h{text-align:start;font-size:34px}
+.auth .rec-hint.start{text-align:start;margin:-4px 0 2px}
+.auth-form input{text-align:start}.auth-form input::placeholder{text-align:start}
+.auth-form .fine{text-align:start}
+.auth .booth-foot .btn{align-self:flex-start;padding-inline-start:0}
 .auth-form .fine{line-height:1.8}
 .linkish{background:none;border:0;padding:0;color:var(--accent-lo);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 /* the circle: a real play button, exactly in the middle, until someone listens */
