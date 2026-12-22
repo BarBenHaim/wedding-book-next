@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import {
     REVIEW_LIMITS,
+    isHardOptOut,
     isOptOut,
     needsApproval,
     reviewBlock,
@@ -241,6 +242,38 @@ describe('reviewBlock', () => {
     it('reads the time stored as a plain number or as seconds', () => {
         expect(block({ lastInboundAt: now - 40 * DAY })).toBe('inactive')
         expect(block({ lastInboundAt: { _seconds: (now - 40 * DAY) / 1000 } })).toBe('inactive')
+    })
+})
+
+// Asked us to stop: kept for good. Anything that could be the answer to a question of ours is not.
+const HARD = [
+    'stop', 'please stop', 'stop it', 'unsubscribe', 'unsubscribe me', 'remove me', 'remove me from the list',
+    'stop messaging me', 'stop texting me', 'stop sending', "don't contact me", 'do not message me',
+    'תפסיקו', 'תפסיקו לכתוב לי', 'הפסיקו לשלוח לי הודעות', 'הסר', 'הסירו אותי', 'תסירו אותי מהרשימה', 'אנא הסירו אותי',
+    'עזבו אותי', 'תעזבו אותי בשקט', 'אל תשלחו לי הודעות', 'אל תפנו אלי', 'אל תכתבו לי',
+    'לא מעוניין', 'לא מעוניינת, תודה', 'אני לא מעוניין', 'תודה אבל לא מעוניין', 'לא רלוונטי', 'לא רלוונטי, תודה',
+]
+const SOFT = ['לא', 'no', 'די', 'די כבר', 'מספיק', 'לא תודה', 'לא תודה רבה', 'no thanks', 'no thank you', 'לא רוצה', 'לא מתאים לי']
+
+describe('isHardOptOut', () => {
+    const thenThanks = text => ({ turns: [{ role: 'user', text }, { role: 'assistant', text: 'בסדר' }, { role: 'user', text: 'תודה' }] })
+
+    it.each(HARD)('is a request to stop: %s', text => {
+        expect(isHardOptOut(text)).toBe(true)
+        // Never wider than the refusal that blocks today.
+        expect(isOptOut(text)).toBe(true)
+        expect(block(said(text))).toBe('opted-out')
+    })
+
+    it.each(SOFT)('is not, and blocks only while it is the last message: %s', text => {
+        expect(isHardOptOut(text)).toBe(false)
+        expect(isOptOut(text)).toBe(true)
+        expect(block(said(text))).toBe('opted-out')
+        expect(block(thenThanks(text))).toBeNull()
+    })
+
+    it.each(['', null, 'תודה', 'לא רלוונטי כרגע, נחזור בחודש הבא', 'אפשר להסיר את הכריכה?', 'לא מעוניין בסטנדים', 'stop by tomorrow?'])('is not a refusal at all: %s', text => {
+        expect(isHardOptOut(text)).toBe(false)
     })
 })
 

@@ -40,7 +40,9 @@ const OPT_OUT_MAX_CHARS = 80
 // and a question ("can I remove the cover?") out. Words that soften a no into a
 // "later" (כרגע, עכשיו, בינתיים, a date) are deliberately not in the allowed tails.
 const FILLER = '(?:\\s+(?:לי|לנו|אלי|אלינו|הודעות|יותר|עוד|שוב|כבר|בבקשה|תודה|רבה))*'
-const OPT_OUT_PATTERNS = [
+
+// They ask us to stop, or say it is not for them at all: kept for good.
+const HARD_OPT_OUT_PATTERNS = [
     // "הסר", "הסירו אותי מהרשימה".
     /^(?:אנא\s+)?(?:הסר|הסרה|הסירו|תסיר|תסירו|תסירי)(?:\s+(?:אותי|אותנו))?(?:\s+מ(?:ה)?(?:רשימה|תפוצה))?(?:\s+בבקשה)?$/,
     // "תפסיקו לכתוב לי", "אל תשלחו לי הודעות".
@@ -48,16 +50,23 @@ const OPT_OUT_PATTERNS = [
     new RegExp(`^אל\\s+ת(?:כתוב|כתבו|כתבי|שלח|שלחו|שלחי|חזור|חזרו|חזרי|פנה|פנו|פני)${FILLER}$`),
     // "לא רלוונטי, תודה", "אני לא מעוניין".
     new RegExp(`^(?:אני\\s+|אנחנו\\s+)?לא\\s+(?:רלוונטי|רלבנטי|מעוניין|מעוניינת|מעוניינים|מעוניינות|מעונין|מעונינת|מתעניין|מתעניינת)(?:\\s+יותר)?(?:\\s+(?:תודה|רבה))*$`),
-    // A bare no, a no thanks, "I do not want", "not for me", "leave me alone", "enough".
-    /^(?:אני\s+)?לא\s+רוצה(?:\s+(?:תודה|רבה))*$/,
-    /^לא\s+מתאים\s+(?:לי|לנו)(?:\s+(?:תודה|רבה))*$/,
     /^תודה(?:\s+רבה)?\s+אבל\s+(?:אני\s+|אנחנו\s+)?לא\s+(?:מעוניין|מעוניינת|מעוניינים|מעוניינות|מעונין|מעונינת)$/,
-    /^(?:לא|לא\s+תודה(?:\s+רבה)?|(?:תעזבו|תעזוב|תעזבי|עזבו|עזוב|עזבי)\s+אותי(?:\s+בשקט)?(?:\s+(?:בבקשה|כבר))?)$/,
-    /^(?:די|מספיק)(?:\s+(?:כבר|מספיק))?$/,
+    // "Leave me alone".
+    /^(?:(?:תעזבו|תעזוב|תעזבי|עזבו|עזוב|עזבי)\s+אותי(?:\s+בשקט)?(?:\s+(?:בבקשה|כבר))?)$/,
     // The same in English. "don't" loses its apostrophe in normalize().
-    /^(?:no|no\s+thanks|no\s+thank\s+you|(?:please\s+)?stop(?:\s+it)?|unsubscribe(?:\s+me)?|remove\s+me(?:\s+from\s+(?:the\s+|your\s+)?(?:mailing\s+)?list)?)$/,
+    /^(?:(?:please\s+)?stop(?:\s+it)?|unsubscribe(?:\s+me)?|remove\s+me(?:\s+from\s+(?:the\s+|your\s+)?(?:mailing\s+)?list)?)$/,
     /^(?:please\s+)?stop\s+(?:messaging|texting|contacting|writing\s+to|sending)(?:\s+(?:me|us))?(?:\s+(?:messages|anything))?$/,
     /^(?:please\s+)?(?:dont|do\s+not)\s+(?:contact|message|text)\s+(?:me|us)(?:\s+again)?$/,
+]
+
+// A no that may only answer a question of ours ("do you have a date?" "no"): it holds while it is the
+// lead's last message, and whatever they write next lifts it.
+const SOFT_OPT_OUT_PATTERNS = [
+    /^(?:אני\s+)?לא\s+רוצה(?:\s+(?:תודה|רבה))*$/,
+    /^לא\s+מתאים\s+(?:לי|לנו)(?:\s+(?:תודה|רבה))*$/,
+    /^(?:לא|לא\s+תודה(?:\s+רבה)?)$/,
+    /^(?:די|מספיק)(?:\s+(?:כבר|מספיק))?$/,
+    /^(?:no|no\s+thanks|no\s+thank\s+you)$/,
 ]
 
 const normalize = text => String(text ?? '')
@@ -67,12 +76,17 @@ const normalize = text => String(text ?? '')
     .replace(/\s+/g, ' ')
     .trim()
 
-// A no. A hedge such as "I don't know, I need to think" is not one.
-export function isOptOut(text) {
+function matchesAny(text, patterns) {
     const words = normalize(text)
     if (!words || words.length > OPT_OUT_MAX_CHARS) return false
-    return OPT_OUT_PATTERNS.some(pattern => pattern.test(words))
+    return patterns.some(pattern => pattern.test(words))
 }
+
+// An explicit request to stop.
+export const isHardOptOut = text => matchesAny(text, HARD_OPT_OUT_PATTERNS)
+
+// Any no, a hard one included. A hedge such as "I don't know, I need to think" is not one.
+export const isOptOut = text => isHardOptOut(text) || matchesAny(text, SOFT_OPT_OUT_PATTERNS)
 
 // ── Who is left alone ───────────────────────────────────────────────
 
@@ -87,9 +101,9 @@ const turnsOf = lead => (Array.isArray(lead?.turns) ? lead.turns : [])
 
 const lastUserText = lead => [...turnsOf(lead)].reverse().find(turn => turn?.role === 'user')?.text
 
-// A refusal is for good: whoever sees one that is not on the lead yet writes it there, because the
-// lead's next message ("thanks") would hide it.
-export const hasUnrecordedOptOut = lead => !lead.reviewOptedOutAtMs && isOptOut(lastUserText(lead))
+// A hard refusal is for good: whoever sees one that is not on the lead yet writes it there, because
+// the lead's next message ("thanks") would hide it.
+export const hasUnrecordedOptOut = lead => !lead.reviewOptedOutAtMs && isHardOptOut(lastUserText(lead))
 
 // Why this lead gets no review, or null when a review may be written.
 export function reviewBlock(lead, { nowMs, ownerPhone } = {}) {

@@ -1,9 +1,9 @@
 // The planned message on a lead's review: whether it is still waiting to go out, and cancelling it
-// when the lead writes; and the lead's refusal, which is kept for good. Small on purpose: the inbound route imports it. Server only.
+// when the lead writes; and the lead's hard refusal, which is kept for good. Small on purpose: the inbound route imports it. Server only.
 
 import { adminDb } from '@/lib/firebaseAdmin'
 import { msOf } from './leadNudgeCore'
-import { isOptOut } from './leadReviewCore'
+import { isHardOptOut } from './leadReviewCore'
 
 // Written and not yet released, refused or cancelled.
 const LIVE_STATUSES = new Set(['planned', 'approved', 'needs_approval'])
@@ -41,20 +41,16 @@ export async function cancelPlanOnInbound(phone, lead, { db = adminDb, nowMs = D
     })
 }
 
-// Marks the lead as one who refused, once and on that field alone. Nothing here clears it: only the
-// owner may. A lead with no document is not created; the review run meets its message later.
-export async function recordOptOut(phone, { db = adminDb, nowMs = Date.now() } = {}) {
-    const ref = db.collection('sales_leads').doc(phone)
-    return db.runTransaction(async tx => {
-        const snap = await tx.get(ref)
-        if (!snap.exists || snap.data().reviewOptedOutAtMs) return false
-        tx.update(ref, { reviewOptedOutAtMs: nowMs })
-        return true
-    })
-}
+// Marks the lead as one who refused. One field, written blind: no read and no transaction, so it cannot
+// meet the turns the bot is writing on the same document. `update` never creates a lead. The caller has
+// read the lead and knows the mark is not there. Nothing here clears it: only the owner may.
+export const recordOptOut = (phone, { db = adminDb, nowMs = Date.now() } = {}) =>
+    db.collection('sales_leads').doc(phone).update({ reviewOptedOutAtMs: nowMs })
 
-// The message that just arrived is not on the lead yet, so it is judged by its own text.
+// The message that just arrived is not on the lead yet, so it is judged by its own text. A number with
+// no document yet is left to the review run, which reads the message from the turns.
 export async function recordOptOutOnInbound(phone, lead, text, options) {
-    if (lead?.reviewOptedOutAtMs || !isOptOut(text)) return false
-    return recordOptOut(phone, options)
+    if (!lead || lead.isNew || lead.reviewOptedOutAtMs || !isHardOptOut(text)) return false
+    await recordOptOut(phone, options)
+    return true
 }

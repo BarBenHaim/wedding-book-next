@@ -193,6 +193,13 @@ describe('a lead who refused', () => {
         expect(recordOptOut.mock.calls).toEqual([[refused(1).phone, now]])
     })
 
+    it.each(['לא', 'no', 'די', 'לא תודה', 'no thanks'])('is not recorded for good by a soft answer (%s), and not reviewed while it is the last word', async text => {
+        const recordOptOut = vi.fn()
+        const lead = { ...refused(1), turns: [{ role: 'user', text }, { role: 'assistant', text: 'בסדר גמור' }] }
+        expect(await run({ ...fakeDeps({ leads: [lead] }), recordOptOut })).toMatchObject({ reviewed: 0 })
+        expect(recordOptOut).not.toHaveBeenCalled()
+    })
+
     it('is not recorded with the mode off', async () => {
         const recordOptOut = vi.fn()
         await run({ ...fakeDeps({ leads: [refused(1)], settings: { mode: 'off' } }), recordOptOut })

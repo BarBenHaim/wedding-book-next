@@ -14,7 +14,7 @@ vi.mock('firebase-admin/firestore', () => ({
 }))
 
 import { REVIEW_LIMITS, reviewBlock, reviewNeeded } from '@/lib/salesAgent/leadReviewCore'
-import { cancelPlanOnInbound, recordOptOut, recordOptOutOnInbound } from '@/lib/salesAgent/leadReviewPlan'
+import { cancelPlanOnInbound, recordOptOutOnInbound } from '@/lib/salesAgent/leadReviewPlan'
 import {
     OPT_OUT_LINE,
     PLAN_LEAD_MS,
@@ -676,19 +676,37 @@ describe('a refusal is kept', () => {
         expect(db.writes).toEqual([{ path: `sales_leads/${phoneOf(1)}`, patch: { reviewOptedOutAtMs: now } }])
     })
 
-    it.each(['תודה', 'לא יודע, צריך לחשוב', '', undefined])('and nothing is written for %s', async text => {
+    it.each(['לא', 'no', 'די', 'לא תודה', 'no thanks'])('but not a soft one (%s): it stops the plan and marks nothing', async text => {
+        const lead = planned(1)
+        lead.turns.push({ role: 'user', text })
+        const t = setup([lead])
+        expect(await release(t)).toMatchObject({ sent: 0, cancelled: 1 })
+        expect(t.db.lead(1).review.cancelledBy).toBe('blocked:opted-out')
+        expect(t.db.lead(1)).not.toHaveProperty('reviewOptedOutAtMs')
+    })
+
+    it.each(['לא', 'no', 'די', 'לא תודה', 'no thanks', 'תודה', 'לא יודע, צריך לחשוב', '', undefined])('and nothing is written for %s', async text => {
         const lead = planned(1)
         const db = fakeDb([lead])
         expect(await recordOptOutOnInbound(phoneOf(1), lead, text, { db, nowMs: now })).toBe(false)
         expect(db.writes).toEqual([])
     })
 
+    it('is written blind, without a transaction, so it cannot meet the turns the bot is writing', async () => {
+        const lead = planned(1)
+        const db = fakeDb([lead])
+        db.runTransaction = vi.fn()
+        await recordOptOutOnInbound(phoneOf(1), lead, no, { db, nowMs: now })
+        expect(db.runTransaction).not.toHaveBeenCalled()
+        expect(db.lead(1).reviewOptedOutAtMs).toBe(now)
+    })
+
     it('is written once, and never creates a lead', async () => {
         const db = fakeDb([planned(1)])
-        expect(await recordOptOut(phoneOf(1), { db, nowMs: now })).toBe(true)
-        expect(await recordOptOut(phoneOf(1), { db, nowMs: now + H })).toBe(false)
-        expect(db.lead(1).reviewOptedOutAtMs).toBe(now)
-        expect(await recordOptOut(phoneOf(2), { db, nowMs: now })).toBe(false)
+        expect(await recordOptOutOnInbound(phoneOf(1), { ...planned(1), reviewOptedOutAtMs: now - DAY }, no, { db, nowMs: now })).toBe(false)
+        // What getLead returns for a number with no document.
+        expect(await recordOptOutOnInbound(phoneOf(2), { phone: phoneOf(2), isNew: true, turns: [] }, no, { db, nowMs: now })).toBe(false)
+        expect(db.writes).toEqual([])
         expect(db.lead(2)).toBeUndefined()
     })
 })

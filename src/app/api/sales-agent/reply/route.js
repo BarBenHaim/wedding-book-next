@@ -526,7 +526,7 @@ export async function POST(req) {
     // The lead wrote: a message planned for them before that no longer fits. Never costs them the answer.
     if (!outgoing && !fromOwner) {
         await cancelPlanOnInbound(phone, lead).catch(() => console.error('[sales-agent] planned message not cancelled'))
-        // A refusal ends the messages we start, for good.
+        // A request to stop ends the messages we start, for good.
         await recordOptOutOnInbound(phone, lead, text).catch(() => console.error('[sales-agent] refusal not recorded'))
     }
 
