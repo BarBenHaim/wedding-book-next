@@ -13,6 +13,7 @@
 
 import { ADDONS, DEPOSIT, FREE_START, PACKAGES, SIZE_UPGRADE, STANDS } from './catalog'
 import { detectSalesIntent, hasMixedScript, TURN_LIMITS } from './decisionPolicy'
+import { eventTypeOf } from './eventType'
 import { MITZVAH_PRICE } from './mitzvah'
 import { isMitzvahLead } from './mitzvahTrack'
 import { asksPrice } from './selling'
@@ -95,9 +96,14 @@ const PERCENT_SIGN = /\d\s*%/
 const FREE_OF_CHARGE = /(?<![א-ת])(?:בלי|ללא)\s+(?:עלות|תשלום)(?![א-ת])/
 const STANDS_WORDS = hebrewWord('מעמדים|מעמדי|סטנדים|סטנד')
 const STAND_FOR = /(?<![א-ת])מעמד\s+ל(?:ה)?(?:שלט|שולחן|ברקוד|qr)/i
+// The same thing by its other names. A bare "מעמד" is our stand unless the ceremony is named right after it.
+const STANDS_OTHER_NAMES = hebrewWord('עמדות|עמדה|עמדת')
+const BARE_STAND = /(?<![א-ת])[והבלכמש]{0,2}מעמד(?![א-ת])(?!\s+(?:ה?חופה|העלי|עלי|ה?קידושין|הנחת|ה?ברית|הטקס|קבלת|הדלקת))/
 const OFFER_WORDS = hebrewWord('מבצע|מבצעים|הצעה|הצעת|הצעות|מחיר|מחירים|מחירון|עלות|חבילה|חבילות')
 
-const mentionsStands = text => STANDS_WORDS.test(text) || STAND_FOR.test(text)
+// Wide for what we may write, narrow for "the lead asked": both sides err towards not mentioning them.
+const askedStands = text => STANDS_WORDS.test(text) || STAND_FOR.test(text)
+const mentionsStands = text => askedStands(text) || STANDS_OTHER_NAMES.test(text) || BARE_STAND.test(text)
 
 // Promises about when something arrives. A question about the event date is not one.
 const DELIVERY_PROMISES = [
@@ -108,6 +114,12 @@ const DELIVERY_PROMISES = [
     /(?<![א-ת])תוך\s+(?:\d+\s+)?(?:ימי\s+עסקים|ימים|שבועות|שבוע|שבועיים|יומיים|חודשיים|חודש)(?![א-ת])/,
     /\d+\s+ימי\s+עסקים/,
     /(?<![א-ת])בזמן\s+ל(?:אירוע|חתונה|חגיגה|בר|בת|ברית|יום)/,
+    // The same promises with no number in them.
+    /(?:יגיע|תגיע|יגיעו|מגיע|מגיעה|מגיעים|נשלח|ישלח|יישלח|נספק|יסופק|נדפיס|יודפס)[^.!?\n]{0,30}(?:השבוע|בשבוע|החודש|בחודש|מחר|היום|בקרוב|מהר|מיד|ביום|בימים)/,
+    /(?<![א-ת])[ושה]?(?:נספיק|יספיק|תספיק|יספיקו)(?![א-ת])/,
+    /(?:נעמוד|עומדים|לעמוד|יעמדו)\s+ב(?:זמנים|לוח|לוחות|זמן)/,
+    /(?:יהיה|תהיה|יהיו)\s+(?:כבר\s+)?(?:מוכן|מוכנה|מוכנים|מוכנות|אצלכם|אצלך|אצלכן|בידיים)(?![א-ת])/,
+    /(?:מוכן|מוכנה|מוכנים|מוכנות|אצלכם|אצלך|אצלכן)\s+(?:עד|לפני|תוך|בזמן|בעוד)(?![א-ת])/,
 ]
 
 // ── Links ───────────────────────────────────────────────────────────
@@ -118,7 +130,11 @@ const LINK = new RegExp([
     'https?:\\/\\/',
     '(?<![\\w])www\\.',
     escaped(FREE_START_URL.host),
-    `(?<![א-ת\\w])${escaped(FREE_START_URL.pathname)}(?![\\w])`,
+    // The page's name alone, however it is glued: "/start", "ל/start", "/he/start/x", "start".
+    `\\b${escaped(FREE_START_URL.pathname.replace(/^\/+|\/+$/g, ''))}\\b`,
+    // Shorteners hide where a link goes.
+    'bit\\.?ly|tinyurl|wa\\.me|goo\\.gl|cutt\\.ly|rebrand\\.ly|shorturl|linktr',
+    '\\b[a-z0-9-]+\\.(?:ly|gl|gd|gy|cc|co|to|is|sh)\\/',
     'weddingtales',
     '\\b[a-z0-9-]+\\.(?:co\\.il|com|org|net|il|app|link|me|io)\\b',
 ].join('|'), 'i')
@@ -154,6 +170,18 @@ function repeatsEarlier(text, lead) {
     })
 }
 
+// ── The mitzvah track ───────────────────────────────────────────────
+
+// Wider than isMitzvahLead, which needs the offer mark: a lead whose event is a bar or bat mitzvah gets
+// the check-in only here, with the mark or without it. A last message that names another event wins, as there.
+const IS_MITZVAH = /mitzvah/i
+function isMitzvah(lead, lastUser) {
+    if (isMitzvahLead(lead, lastUser)) return true
+    const named = eventTypeOf(lastUser)
+    if (named) return IS_MITZVAH.test(named)
+    return [lead?.eventType, lead?.event].some(event => IS_MITZVAH.test(String(event ?? '')))
+}
+
 // ── The checks ──────────────────────────────────────────────────────
 
 // One line, short, nothing the template parameter rejects (a line break, a tab, a long run of spaces).
@@ -164,11 +192,11 @@ const CHECKS = [
     ['price', ({ figures, lastUser, lead }) => figures.other || (figures.catalog && !askedPrice(lastUser, lead))],
     ['free-link', ({ text }) => LINK.test(text)],
     ['discount', ({ text }) => DISCOUNT_WORDS.test(text) || FREE_OF_CHARGE.test(text) || PERCENT_SIGN.test(text)],
-    ['stands', ({ text, lead }) => mentionsStands(text) && !userTexts(lead).slice(-2).some(mentionsStands)],
+    ['stands', ({ text, lead }) => mentionsStands(text) && !userTexts(lead).slice(-2).some(askedStands)],
     ['delivery-promise', ({ text }) => DELIVERY_PROMISES.some(pattern => pattern.test(text))],
     ['not-hebrew', ({ text }) => !isHebrewText(text)],
     ['repeat', ({ text, lead }) => repeatsEarlier(text, lead)],
-    ['mitzvah-offer', ({ text, lead, lastUser, figures }) => isMitzvahLead(lead, lastUser)
+    ['mitzvah-offer', ({ text, lead, lastUser, figures }) => isMitzvah(lead, lastUser)
         && (figures.catalog || figures.other || OFFER_WORDS.test(text) || DISCOUNT_WORDS.test(text))],
 ]
 

@@ -1,7 +1,7 @@
 // Hard checks on a proactive lead message, before anything is sent. Pure rules,
 // invented data only: no real names, numbers or lead lines.
 import { describe, expect, it } from 'vitest'
-import { checkReviewMessage } from '@/lib/salesAgent/leadReviewChecks'
+import { OPT_OUT_LINE, checkReviewMessage } from '@/lib/salesAgent/leadReviewChecks'
 import { MITZVAH_OFFER } from '@/lib/salesAgent/mitzvahTrack'
 
 const CLEAN = 'היי, רציתי לבדוק אם יש משהו שאפשר לעזור בו בנוגע לספר 🙂'
@@ -411,5 +411,69 @@ describe('several failures at once', () => {
     it('never repeats a code', () => {
         const { failed: list } = checkReviewMessage('הנחה מתנה מבצע 690 ₪ 550 ₪', mitzvah())
         expect(new Set(list).size).toBe(list.length)
+    })
+})
+
+describe('the last review of the checks', () => {
+    it.each(['bar_mitzvah', 'bat_mitzvah'])('holds a %s lead without the offer mark to a check-in only, price asked or not', eventType => {
+        const asked = lastSaid('כמה זה עולה?', { eventType })
+        expect(failed('הספר עולה 690 ₪', asked)).toEqual(['mitzvah-offer'])
+        expect(failed('אפשר לשלוח לכם הצעה', asked)).toEqual(['mitzvah-offer'])
+        expect(failed(CLEAN, asked)).toEqual([])
+        expect(failed('הספר עולה 690 ₪', lastSaid('כמה זה עולה?', { event: eventType, eventType: undefined }))).toEqual(['mitzvah-offer'])
+    })
+
+    it('still lets a birthday lead who asked hear a catalog price', () => {
+        expect(failed('הספר עולה 690 ₪', lastSaid('כמה זה עולה?'))).toEqual([])
+    })
+
+    it.each([
+        'הספר יגיע בשבוע הבא',
+        'הכול יגיע בקרוב',
+        'הספר מגיע אליכם מחר',
+        'אל דאגה, נספיק',
+        'אנחנו נספיק להכין לכם את הספר',
+        'נעמוד בזמנים בלי בעיה',
+        'הספר יהיה מוכן עד החגיגה',
+        'הספר יהיה מוכן',
+        'הספרים יהיו אצלכם לחגיגה',
+        'נשלח לך עד יום חמישי',
+        'נשלח לך השבוע את הספר',
+        'הספר מוכן בזמן',
+    ])('fails a promise about time with no number in it: %s', text => {
+        expect(failed(text)).toEqual(['delivery-promise'])
+    })
+
+    it.each([
+        ['a bit.ly link', 'אפשר להציץ כאן bit.ly/abc'],
+        ['a tinyurl link', 'אפשר להציץ כאן tinyurl.com/abc'],
+        ['tinyurl with no ending', 'אפשר להציץ ב tinyurl'],
+        ['a wa.me link', 'אפשר לכתוב כאן wa.me/123'],
+        ['another shortener', 'אפשר להציץ כאן cutt.ly/abc'],
+        ['the start path glued to a Hebrew letter', 'אפשר להיכנס ל/start'],
+        ['the start path inside a longer address', 'אפשר להציץ כאן app.weddingtales.co.il/start?x=1'],
+        ['a longer path with start in it', 'אפשר להיכנס אל /he/start/now'],
+        ['the bare word', 'אפשר להיכנס אל start'],
+    ])('fails %s', (_name, text) => {
+        expect(failed(text)).toContain('free-link')
+    })
+
+    it.each(['יש גם עמדות לשולחנות', 'חשבתם על העמדות?', 'אפשר להוסיף מעמד', 'המעמד מתאים לשולחן', 'יש מעמד חגיגי לשולחן', 'אפשר להוסיף עמדה לאירוע'])(
+        'fails the stands under another name: %s', text => {
+            expect(failed(text)).toEqual(['stands'])
+        })
+
+    it.each(['איך מתקדמות ההכנות למעמד העלייה לתורה?', 'מה שלומכם לקראת מעמד החופה?'])('lets the ceremony through: %s', text => {
+        expect(failed(text)).toEqual([])
+    })
+
+    it('does not read a word about a ceremony as a question about the stands', () => {
+        expect(failed('חשבתם על המעמדים?', lastSaid('היה מעמד מרגש'))).toEqual(['stands'])
+    })
+
+    it('leaves our own closing line and a plain check-in alone', () => {
+        expect(failed(`${CLEAN} ${OPT_OUT_LINE}`)).toEqual([])
+        expect(failed('היי, רציתי לבדוק אם נשארה שאלה על הספר')).toEqual([])
+        expect(failed('הספקתם לחשוב על הספר?')).toEqual([])
     })
 })
