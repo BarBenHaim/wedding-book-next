@@ -33,7 +33,9 @@ const fold = text => String(text ?? '')
 
 // ── Prices ──────────────────────────────────────────────────────────
 
-// Every figure the catalog sells at, read from the catalog (never typed here).
+// Every figure the catalog sells at, read from the catalog (never typed here). Sums of a package and
+// add-ons (the ones decisionPolicy's allowedPrices also lets through) are intentionally NOT allowed in a
+// proactive message: here a figure is one of the listed prices or it is not a price we may say.
 const CATALOG_PRICES = new Set([
     ...PACKAGES.flatMap(item => [item.price, item.wasPrice]),
     ...ADDONS.map(item => item.price),
@@ -47,21 +49,32 @@ const CATALOG_PRICES = new Set([
 const withoutThousandsCommas = text => text.replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
 // A whole number: not a piece of a longer number, a date or a time ("90" inside "690" or "12.90.2027").
 const WHOLE_NUMBER = /(?<![\d.,:/])\d+(?!\d|[.,:/]\d)/g
-// A sum with a currency mark on either side.
-const MONEY = /(\d+)\s*(?:₪|ש["״']?ח|שקל(?:ים)?)|₪\s*(\d+)/g
-// A figure named right after a word for cost ("המחיר הוא 800", "עולה 550").
-const COST_WORD = /(?:מחיר|עלות|עולה|עולים|יעלה|יעלו)[^\d\n]{0,14}?(\d{2,5})/g
+// A sum with a currency mark on either side. A decimal ("99.90") is captured whole.
+const MONEY = /(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(?:₪|ש["״']?ח|שקל(?:ים)?)|₪\s*(\d+(?:[.,]\d+)?)/g
+// A figure named right after a word for cost or payment ("המחיר הוא 800", "תשלום של 450").
+const COST_WORD = /(?:מחיר|עלות|עולה|עולים|יעלה|יעלו|תשלום|תעריף|שווה|נשלם|תשלמו|ישלם|סכום)[^\d\n]{0,14}?(\d{2,5})/g
+// A sum spelled out before a currency word ("אלף שקל", "שש מאות תשעים שקלים"): its value is not
+// computed, so it always fails.
+const NUMBER_WORD = '(?<![א-ת])ו?(?:מאה|מאתיים|מאות|אלף|אלפיים|אלפים|עשר|עשרה|עשרים|שלושים|ארבעים|חמישים|שישים|שבעים|שמונים|תשעים|אחד|אחת|שתיים|שניים|שתי|שני|שלוש|שלושה|ארבע|ארבעה|חמש|חמישה|שש|שישה|שבע|שבעה|שמונה|תשע|תשעה)(?![א-ת])'
+const SPELLED_SUM = new RegExp(`(?:${NUMBER_WORD}\\s+){1,5}(?:שקל|שקלים|ש["״']?ח)(?![א-ת])`)
+const YEAR_LIKE = /^20[2-4]\d$/
+
+// A bare number of three to five digits that is not a catalog price, a year, or a phone number is
+// treated as an amount: "הספר ב-800" says a price with no mark. Guest counts fail closed too.
+const isLooseAmount = digits => /^[1-9]\d{2,4}$/.test(digits) && !YEAR_LIKE.test(digits) && !CATALOG_PRICES.has(Number(digits))
 
 function priceFigures(text) {
     const value = withoutThousandsCommas(text)
-    const numbers = [...value.matchAll(WHOLE_NUMBER)].map(match => Number(match[0]))
-    const named = [
-        ...[...value.matchAll(MONEY)].map(match => Number(match[1] ?? match[2])),
-        ...[...value.matchAll(COST_WORD)].map(match => Number(match[1])),
-    ]
+    const numbers = [...value.matchAll(WHOLE_NUMBER)].map(match => match[0])
+    const money = [...value.matchAll(MONEY)].map(match => match[1] ?? match[2])
+    const costs = [...value.matchAll(COST_WORD)].map(match => match[1])
+    const named = [...money, ...costs]
+    const isDecimal = amount => /[.,]/.test(amount)
     return {
-        catalog: numbers.some(number => CATALOG_PRICES.has(number)) || named.some(number => CATALOG_PRICES.has(number)),
-        other: named.some(number => !CATALOG_PRICES.has(number)),
+        catalog: [...numbers, ...named.filter(amount => !isDecimal(amount))].some(amount => CATALOG_PRICES.has(Number(amount))),
+        other: named.some(amount => isDecimal(amount) || !CATALOG_PRICES.has(Number(amount)))
+            || numbers.some(isLooseAmount)
+            || SPELLED_SUM.test(value),
     }
 }
 
@@ -74,7 +87,11 @@ const askedPrice = (lastUser, lead) => !!lastUser && (asksPrice(lastUser) || det
 // \b does not work on Hebrew. A word may carry up to two one-letter prefixes (ה ו ב ל כ מ ש).
 const hebrewWord = alternatives => new RegExp(`(?<![א-ת])[והבלכמש]{0,2}(?:${alternatives})(?![א-ת])`)
 
-const DISCOUNT_WORDS = hebrewWord('הנחה|הנחות|הנחת|מתנה|מתנות|מבצע|מבצעים|חינם|קופון|קופונים|הטבה|הטבות|זיכוי')
+const DISCOUNT_WORDS = hebrewWord([
+    'הנחה|הנחות|הנחת|מתנה|מתנות|מבצע|מבצעים|חינם|קופון|קופונים|הטבה|הטבות|זיכוי',
+    'מחיר\\s+(?:מיוחד|מוזל|מוזלת|מצחיק|סימלי|סמלי)|חצי\\s+מחיר|מוזל|מוזלת|מוזלים|הוזל|הוזלה|בונוס|שי|אחוז|אחוזים|על\\s+חשבוננו',
+].join('|'))
+const PERCENT_SIGN = /\d\s*%/
 const FREE_OF_CHARGE = /(?<![א-ת])(?:בלי|ללא)\s+(?:עלות|תשלום)(?![א-ת])/
 const STANDS_WORDS = hebrewWord('מעמדים|מעמדי|סטנדים|סטנד')
 const STAND_FOR = /(?<![א-ת])מעמד\s+ל(?:ה)?(?:שלט|שולחן|ברקוד|qr)/i
@@ -146,7 +163,7 @@ const TEMPLATE_BREAKS = /[\n\r\t]| {5,}/
 const CHECKS = [
     ['price', ({ figures, lastUser, lead }) => figures.other || (figures.catalog && !askedPrice(lastUser, lead))],
     ['free-link', ({ text }) => LINK.test(text)],
-    ['discount', ({ text }) => DISCOUNT_WORDS.test(text) || FREE_OF_CHARGE.test(text)],
+    ['discount', ({ text }) => DISCOUNT_WORDS.test(text) || FREE_OF_CHARGE.test(text) || PERCENT_SIGN.test(text)],
     ['stands', ({ text, lead }) => mentionsStands(text) && !userTexts(lead).slice(-2).some(mentionsStands)],
     ['delivery-promise', ({ text }) => DELIVERY_PROMISES.some(pattern => pattern.test(text))],
     ['not-hebrew', ({ text }) => !isHebrewText(text)],

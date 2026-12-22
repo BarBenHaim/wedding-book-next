@@ -119,6 +119,38 @@ describe('price', () => {
         expect(failed('₪690', lead())).toContain('price')
     })
 
+    it.each([
+        ['a payment with no currency mark', 'תשלום של 450'],
+        ['a bare amount after a preposition', 'הספר ב-800'],
+        ['a rate word', 'התעריף הוא 520 למשפחה'],
+    ])('fails a made-up amount: %s', (_label, text) => {
+        expect(failed(text, lastSaid('כמה זה עולה?'))).toContain('price')
+        expect(failed(text, lead())).toContain('price')
+    })
+
+    it('fails a decimal amount even when its cents look like a catalog price', () => {
+        expect(failed('99.90 ₪', lastSaid('כמה זה עולה?'))).toContain('price')
+        expect(failed('99,90 שקלים', lastSaid('כמה זה עולה?'))).toContain('price')
+    })
+
+    it.each([
+        ['שש מאות תשעים שקלים'],
+        ['אלף שקל'],
+        ['מאתיים ש"ח'],
+        ['חמש מאות ושמונים שקל'],
+    ])('fails a sum spelled out in words: %s', text => {
+        expect(failed(`הספר עולה ${text}`, lastSaid('כמה זה עולה?'))).toContain('price')
+    })
+
+    it('still lets a year, a date, a time and a phone number through', () => {
+        const text = 'האירוע ב-2027, בשעה 18:30, ב-12.10.2027. להתקשר ל-0500000123'
+        expect(failed(text, lead())).not.toContain('price')
+    })
+
+    it('does not read spelled-out numbers without a currency word as a sum', () => {
+        expect(failed('יש לכם שלוש שאלות? נשמח לשמוע עוד', lead())).not.toContain('price')
+    })
+
     it('does not mistake an ordinary small number for a price', () => {
         expect(failed('יש לכם עוד 3 שאלות? אפשר גם עד 5 תמונות', lead())).not.toContain('price')
     })
@@ -154,6 +186,22 @@ describe('discount', () => {
             expect(failed(`יש לנו ${word} בשבילכם`, lead())).toContain('discount')
         },
     )
+
+    it.each([
+        ['מחיר מיוחד'], ['המחיר המוזל'], ['מחיר מוזל'], ['מוזל'], ['הוזל'], ['בונוס'], ['שי'],
+        ['על חשבוננו'], ['חצי מחיר'], ['אחוזים'], ['אחוז'],
+    ])('fails the non-numeric special offer: %s', word => {
+        expect(failed(`אצלנו ${word} בשבילכם`, lead())).toContain('discount')
+    })
+
+    it('fails a percent sign', () => {
+        expect(failed('יש 20% לכם', lead())).toContain('discount')
+    })
+
+    it('still passes an ordinary check-in and a word that only resembles an offer', () => {
+        expect(failed('איך אפשר לעזור?', lead())).toEqual([])
+        expect(failed('נשמח לשלוח הנחיות לצילום התמונות, בלי לחץ', lead())).not.toContain('discount')
+    })
 
     it('does not flag a word that only contains the letters', () => {
         expect(failed('הנחיות לשליחת תמונות מצורפות בעמוד', lead())).not.toContain('discount')
