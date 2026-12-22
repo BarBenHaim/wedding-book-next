@@ -198,6 +198,59 @@ export function sendDecision(lead, { nowMs }) {
     return inside ? { kind: 'text', reason: 'in-window' } : { kind: 'template', reason: 'window-closed' }
 }
 
+// ── The plan on a review ─────────────────────────────────────────────
+
+// Written and not yet released, refused or cancelled.
+const LIVE_STATUSES = new Set(['planned', 'approved', 'needs_approval'])
+
+export const isWaiting = lead => LIVE_STATUSES.has(lead?.review?.status)
+
+// Nothing the lead wrote since the plan was made. A plan with no such time on it was not made by us.
+export const inboundUnchanged = lead => {
+    const based = lead?.review?.basedOnInboundMs
+    return based !== undefined && msOf(lead.lastInboundAt) === based
+}
+
+// A plan nobody approved is good for this long after it was written, or after its date when it has one.
+// Then it is neither sent nor kept: the lead is reviewed again. One the owner approved never expires.
+export const PLAN_MAX_AGE_MS = 3 * 24 * 3600 * 1000
+export const planIsTooOld = (lead, nowMs) => lead?.review?.status === 'planned'
+    && nowMs - Math.max(lead.review.plannedAtMs, lead.review.whenMs ?? 0) > PLAN_MAX_AGE_MS
+
+// ── The next release slot ───────────────────────────────────────────
+
+const MINUTE_MS = 60 * 1000
+
+// When the followups route runs (vercel.json; a test holds the two together).
+export const RELEASE_SLOTS_UTC = Object.freeze([{ hour: 7, minute: 30 }, { hour: 15, minute: 30 }])
+// The scheduler may start a run up to an hour after its minute.
+const SLOT_DRIFT_MS = HOUR_MS
+
+const slotOpen = ms => sendableNow(ms).ok && !isHoliday(ms)
+
+// The next run at which anything may be sent.
+export function nextReleaseSlotMs(nowMs) {
+    const midnight = Math.floor(nowMs / DAY_MS) * DAY_MS
+    // Two weeks is far beyond the longest closed stretch.
+    for (let day = 0; day < 14; day++) {
+        for (const { hour, minute } of RELEASE_SLOTS_UTC) {
+            const slot = midnight + day * DAY_MS + hour * HOUR_MS + minute * MINUTE_MS
+            if (slot > nowMs && slotOpen(slot)) return slot
+        }
+    }
+    return nowMs + 14 * DAY_MS
+}
+
+// The owner has reviewIdleMs to stop a message after it was written. The one exception: its 24 hours
+// close before the next slot. (A date on the plan is a separate wait, with no exception.)
+export function ownerHadTime(lead, nowMs) {
+    const plannedAtMs = lead.review.plannedAtMs
+    if (!Number.isFinite(plannedAtMs)) return false
+    if (nowMs >= plannedAtMs + REVIEW_LIMITS.reviewIdleMs) return true
+    const lastMs = msOf(lead.lastInboundAt)
+    return lastMs != null && nowMs < lastMs + WHATSAPP_WINDOW_MS && lastMs + WHATSAPP_WINDOW_MS <= nextReleaseSlotMs(nowMs) + SLOT_DRIFT_MS
+}
+
 // ── Old leads wait for the owner ────────────────────────────────────
 
 // A lead whose last message is from before the cut-off is reviewed only after

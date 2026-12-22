@@ -22,6 +22,14 @@ export const whenWords = (row, today) => {
     return '—'
 }
 
+// What the row says under its step: the lead's review, in one line. The state label goes first unless the
+// step already says it.
+export const reviewCaption = row => {
+    const review = row.review
+    if (!review) return ''
+    return [row.next?.label === review.label ? '' : review.label, review.standing].filter(Boolean).join(' · ')
+}
+
 export function Where({ row }) {
     const at = stageIndex(row.stage)
     return (

@@ -13,7 +13,16 @@ const LEAD_FIELDS = [
     'stage', 'human', 'humanSince', 'turns', 'weddingId', 'callbackPromised', 'followUpAt', 'lastInboundAt', 'lastMessageAt',
     'createdAt', 'updatedAt', 'eventDate', 'eventType', 'name', 'profileName', 'celebrantName', 'handoffReason',
     'packageInterest', 'closedAt', 'paymentVerifiedAt', 'amount',
+    // The smart review: the review itself, the owner's hold, what was sent, a refusal; and what decides who is reviewed.
+    'review', 'reviewHold', 'reviewSends', 'reviewOptedOutAtMs', 'paymentVerified', 'customerSource',
 ]
+
+// admin_settings/leadReview: whether a plan goes out at all. Read the way the reviewer reads it.
+const REVIEW_MODES = new Set(['off', 'shadow', 'send'])
+async function readReviewSettings() {
+    const data = (await adminDb.collection('admin_settings').doc('leadReview').get()).data() || {}
+    return { mode: REVIEW_MODES.has(data.mode) ? data.mode : 'off', sinceMs: Number(data.sinceMs) > 0 ? Number(data.sinceMs) : null }
+}
 
 export async function loadPeople({ today, nowMs = Date.now() }) {
     const unread = []
@@ -29,11 +38,12 @@ export async function loadPeople({ today, nowMs = Date.now() }) {
 
     const leads = await part('לידים', async () => (await adminDb.collection('sales_leads').select(...LEAD_FIELDS).get())
         .docs.map(doc => ({ ...doc.data(), phone: doc.id })))
-    const [books, settings, drafts, samples] = await Promise.all([
+    const [books, settings, drafts, samples, reviewSettings] = await Promise.all([
         part('ספרים', () => loadCustomerBooks(leads ? { leads } : {})),
         part('הגדרות הודעות', () => readFollowupSettings()),
         part('בקשות לקוחות', () => listDrafts()),
         part('דוגמאות שלט', () => listSamples()),
+        part('הגדרות הסקירה', readReviewSettings),
     ])
 
     const { rows, counts } = buildPeople({
@@ -42,6 +52,8 @@ export async function loadPeople({ today, nowMs = Date.now() }) {
         enabledDay: settings?.enabled ? settings.enabledDay : null,
         // Without the settings a message may be one that goes by itself.
         sendsUnknown: !settings,
+        // Unread: no plan is promised.
+        reviewSettings: reviewSettings || { mode: 'off', sinceMs: null },
         baseUrl: process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il',
     })
     return { rows, counts, drafts, samples, unread }

@@ -10,6 +10,7 @@ import { boardRow } from './customerBoard'
 import { mobileOf, renderFollowup } from './customerFollowups'
 import { deriveLead } from './salesAgent/leadsView'
 import { isTestPhone } from './salesAgent/leadsCore'
+import { reviewOf } from './salesAgent/leadReviewView'
 
 const REST_AFTER_DAYS = 14
 const DAY_MS = 86_400_000
@@ -29,8 +30,13 @@ const LEAD_STEP = {
     ready_to_pay: 'מוכן לשלם: לעזור לסגור',
     callback_due: 'הבטיח לחזור: לחזור אליו',
 }
+// What a lead whose follow-up date came due asks of him. Only a lead's own row has it: the steps of a
+// book are still handoff, payment and promised callbacks.
+const FOLLOWUP_STEP = 'הגיע מועד המעקב: לחזור אליו'
 // Among the things of one day, what comes first.
-const URGENCY = { request: 0, sample: 1, ready_to_pay: 2, handoff: 3, callback_due: 4, no_book: 5 }
+const URGENCY = {
+    request: 0, sample: 1, ready_to_pay: 2, handoff: 3, review_owner: 3, callback_due: 4, followup_due: 5, review_due: 5, no_book: 6,
+}
 
 const millis = value => {
     if (!value) return 0
@@ -81,6 +87,28 @@ function leadStep(entry, phone) {
         step: { key, label: LEAD_STEP[key], action: phone ? 'whatsapp' : 'phone' },
         due: key === 'callback_due' ? entry.info.callbackPromised : null,
     }
+}
+
+// What the review of a lead turns into on its row. Only what asks something of him has an action (and so
+// lands in today); the rest is a word about what the system does.
+function reviewStep(review, phone) {
+    if (!review) return null
+    if (review.held) return { step: { key: 'review_held', label: review.label, action: null }, due: null }
+    if (review.asks) {
+        const label = review.needsApproval ? 'מחכה לך: לאשר או לעצור' : review.question ? 'מחכה לך: לענות על שאלה' : 'מחכה לך: להחליט'
+        return { step: { key: 'review_owner', label, action: 'open' }, due: null }
+    }
+    if (review.state === 'today') return { step: { key: 'review_today', label: review.label, action: null }, due: review.whenDay }
+    if (review.state === 'until') return { step: { key: 'review_until', label: review.label, action: null }, due: review.whenDay }
+    if (review.notSending) return { step: { key: 'review_shadow', label: 'סקירה במצב צל: לא נשלח', action: null }, due: null }
+    if (review.due) return { step: { key: 'review_due', label: 'הגיע מועד החזרה: לחזור אליו', action: phone ? 'whatsapp' : 'phone' }, due: review.whenDay }
+    return null
+}
+
+// A follow-up date that came due. A review that knows the lead says more, so it comes first.
+function followupStep(entry, review, phone) {
+    if (entry.info.attention !== 'followup_due' || (review && review.state !== 'none')) return null
+    return { step: { key: 'followup_due', label: FOLLOWUP_STEP, action: phone ? 'whatsapp' : 'phone' }, due: entry.info.followUpAt }
 }
 
 function finish(row, { step, due }, today) {
@@ -142,11 +170,14 @@ function leadPerson(entry, extra, context, { linked = false } = {}) {
     const { today, nowMs } = context
     const { raw, phone, info } = entry
     const day = eventDay(raw.eventDate) || null
+    // The other conversation of a book belongs to the book: no review of its own.
+    const review = linked ? null : reviewOf(raw, { nowMs, ...context.review, ownerPhone: context.ownerPhone, attention: info.attention })
     const paidAt = millis(raw.closedAt) || millis(raw.paymentVerifiedAt)
     const unopened = !linked && info.stage === 'closed_won' && paidAt > 0 && nowMs - paidAt < REST_AFTER_DAYS * DAY_MS
     const open = !['closed_won', 'closed_lost'].includes(info.stage)
     const waiting = extra.drafts.length > 0 || extra.samples.length > 0
-    const resting = open && !waiting && entry.silent && !entry.promised && !(day && day >= today)
+    // A review that asks something of him keeps a quiet lead in view.
+    const resting = open && !waiting && entry.silent && !entry.promised && !(day && day >= today) && !review?.asks
 
     let step = null
     let due = today
@@ -154,7 +185,8 @@ function leadPerson(entry, extra, context, { linked = false } = {}) {
     else if (extra.samples.length) step = sampleStep
     else if (unopened) step = { key: 'no_book', action: 'open', label: 'נרשם תשלום ואין ספר: לוודא שנפתח' }
     else if (open && !resting) {
-        const found = leadStep(entry, mobileOf(phone) || phone)
+        const contact = mobileOf(phone) || phone
+        const found = leadStep(entry, contact) || reviewStep(review, contact) || followupStep(entry, review, contact)
         if (found) {
             step = found.step
             due = found.due || today
@@ -166,7 +198,7 @@ function leadPerson(entry, extra, context, { linked = false } = {}) {
         ownerName: raw.name || raw.profileName || null, what: EVENT[raw.eventType] || '', day,
         toEvent: day ? daysBetween(today, day) : null, stage: unopened ? 'collect' : open ? 'talk' : 'done', resting,
         phone: phone || null, weddingId: null, leadPhone: phone, entries: null, amount: Number(raw.amount) || 0,
-        note: null, marks: [], muted: false, deferredUntil: null, lead: info,
+        note: null, marks: [], muted: false, deferredUntil: null, lead: info, review,
         ...waitingIds(extra), lastAt: info.lastInboundMs,
         requests: 0, messages: [],
     }, { step, due }, today)
@@ -206,9 +238,10 @@ function inOrder(a, b) {
 
 export function buildPeople({
     today, nowMs, books = [], leads = [], drafts = [], samples = [], ownerPhone = '', enabledDay = null, sendsUnknown = false,
-    baseUrl = 'https://app.weddingtales.co.il',
+    baseUrl = 'https://app.weddingtales.co.il', reviewSettings = { mode: 'off', sinceMs: null },
 }) {
-    const context = { today, nowMs, baseUrl, sendsUnknown }
+    // `review`: admin_settings/leadReview's mode and start date, which decide what a plan on a lead really means.
+    const context = { today, nowMs, baseUrl, sendsUnknown, ownerPhone, review: { mode: reviewSettings?.mode || 'off', sinceMs: reviewSettings?.sinceMs ?? null } }
     const owner = mobileOf(ownerPhone)
     const shelf = books
         .map(source => ({ source, board: boardRow({ w: source.w, facts: source.facts, today, enabledDay }) }))

@@ -7,7 +7,7 @@ import { Moon, RefreshCw, Search, Users, CheckCircle2 } from 'lucide-react'
 import { STAGES } from '@/lib/peopleStages'
 import { Hero, Page, Panel, Plaque, Sheet } from '../ui/kit'
 import k from '../ui/kit.module.css'
-import { MainButton, Where, shortDate, whenWords } from './personParts'
+import { MainButton, Where, reviewCaption, shortDate, whenWords } from './personParts'
 import p from './people.module.css'
 
 const PAGE = 60
@@ -30,7 +30,7 @@ const matches = (row, query) => {
 }
 
 const details = row => [row.what, row.day ? shortDate(row.day) : ''].filter(Boolean).join(' · ')
-const step = row => row.next?.label || '—'
+const step = row => row.next?.label || row.review?.label || '—'
 
 export default function PeopleView({ data, busy, error, updatedAt, onRefresh, onOpen, onMark, chips = null, above = null }) {
     const [filter, setFilter] = useState('today')
@@ -94,7 +94,7 @@ export default function PeopleView({ data, busy, error, updatedAt, onRefresh, on
                                                         <small>{details(row)}</small>
                                                     </td>
                                                     <td><Where row={row} /></td>
-                                                    <td className={p.step} data-overdue={row.overdue}>{step(row)}</td>
+                                                    <td className={p.step} data-overdue={row.overdue}>{step(row)}<small>{reviewCaption(row)}</small></td>
                                                     <td className='whitespace-nowrap'>{whenWords(row, data.today)}</td>
                                                     <td><MainButton row={row} busy={busy} onMark={onMark} onOpen={onOpen} /></td>
                                                 </tr>
@@ -113,7 +113,7 @@ export default function PeopleView({ data, busy, error, updatedAt, onRefresh, on
                                             </span>
                                             <Where row={row} />
                                         </div>
-                                        <div className={p.step} data-overdue={row.overdue}>{step(row)}<small>{whenWords(row, data.today)}</small></div>
+                                        <div className={p.step} data-overdue={row.overdue}>{step(row)}<small>{reviewCaption(row)}</small><small>{whenWords(row, data.today)}</small></div>
                                         <MainButton row={row} busy={busy} onMark={onMark} onOpen={onOpen} />
                                     </li>
                                 ))}

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-    verify: vi.fn(), leads: vi.fn(), books: vi.fn(), settings: vi.fn(), drafts: vi.fn(), samples: vi.fn(), selected: [],
+    verify: vi.fn(), leads: vi.fn(), books: vi.fn(), settings: vi.fn(), drafts: vi.fn(), samples: vi.fn(), reviewSettings: vi.fn(), selected: [],
 }))
 
 vi.mock('next/server', () => ({
@@ -15,6 +15,7 @@ vi.mock('@/lib/firebaseAdmin', () => ({
                 mocks.selected.push({ name, fields })
                 return { get: mocks.leads }
             },
+            doc: id => ({ get: () => mocks.reviewSettings(name, id) }),
         }),
     },
 }))
@@ -37,6 +38,7 @@ beforeEach(() => {
     mocks.settings.mockResolvedValue({ enabled: false, enabledDay: null })
     mocks.drafts.mockResolvedValue([])
     mocks.samples.mockResolvedValue([])
+    mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: Date.now() - 86_400_000 * 10 }) })
 })
 
 describe('GET /api/admin/people', () => {
@@ -60,8 +62,38 @@ describe('GET /api/admin/people', () => {
         expect(JSON.stringify(body)).not.toContain('secret-turn')
     })
 
+    it('reads the review of every lead, and the switch, and gives the screen the review without its quarantined text', async () => {
+        mocks.leads.mockResolvedValue({
+            docs: [doc('972521111111', {
+                stage: 'engaged', profileName: 'מיכל', lastInboundAt: Date.now() - 2 * 86_400_000,
+                review: { decision: 'owner', status: 'none', standing: 'עומד ברור', ownerQuestion: 'שאלה לבדיקה בלבד', blockedMessage: 'חסום-לא-לחשוף', basedOnInboundMs: 1 },
+            })],
+        })
+        const body = await (await GET(request('t'))).json()
+
+        for (const field of ['review', 'reviewHold', 'reviewSends', 'reviewOptedOutAtMs']) expect(mocks.selected[0].fields).toContain(field)
+        expect(mocks.reviewSettings).toHaveBeenCalledWith('admin_settings', 'leadReview')
+        expect(body.rows[0].review).toMatchObject({ state: 'waiting', label: 'מחכה לך', standing: 'עומד ברור', question: 'שאלה לבדיקה בלבד' })
+        expect(body.rows[0].inToday).toBe(true)
+        expect(JSON.stringify(body)).not.toContain('חסום-לא-לחשוף')
+    })
+
+    it('promises no send time when the switch cannot be read', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        mocks.reviewSettings.mockRejectedValue(new Error('down'))
+        mocks.leads.mockResolvedValue({
+            docs: [doc('972521111111', {
+                stage: 'engaged', lastInboundAt: Date.now() - 86_400_000,
+                review: { decision: 'send', status: 'planned', message: 'הודעה מתוכננת', plannedAtMs: 1, basedOnInboundMs: 1 },
+            })],
+        })
+        const body = await (await GET(request('t'))).json()
+        expect(body.unread).toContain('הגדרות הסקירה')
+        expect(JSON.stringify(body.rows)).not.toMatch(/תצא היום/)
+    })
+
     it.each([
-        ['leads', 'לידים'], ['books', 'ספרים'], ['drafts', 'בקשות לקוחות'], ['samples', 'דוגמאות שלט'], ['settings', 'הגדרות הודעות'],
+        ['leads', 'לידים'], ['books', 'ספרים'], ['drafts', 'בקשות לקוחות'], ['samples', 'דוגמאות שלט'], ['settings', 'הגדרות הודעות'], ['reviewSettings', 'הגדרות הסקירה'],
     ])('says which part it could not read: %s', async (part, name) => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         mocks[part].mockRejectedValue(new Error('down'))

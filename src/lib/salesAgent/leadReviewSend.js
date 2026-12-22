@@ -26,7 +26,9 @@ import { sendableNow } from './followupPolicy'
 import { isHoliday } from './israelHolidays'
 import { msOf } from './leadNudgeCore'
 import { OPT_OUT_LINE, checkReviewMessage } from './leadReviewChecks'
-import { REVIEW_LIMITS, hasUnrecordedOptOut, needsApproval, reviewBlock, sendDecision, unansweredSends } from './leadReviewCore'
+import {
+    RELEASE_SLOTS_UTC, REVIEW_LIMITS, hasUnrecordedOptOut, needsApproval, nextReleaseSlotMs, ownerHadTime, reviewBlock, sendDecision, unansweredSends,
+} from './leadReviewCore'
 import { cancelPatch, inboundUnchanged, planIsTooOld } from './leadReviewPlan'
 import { createReviewStore, handedToPerson } from './leadReviewRun'
 import { listMedia } from './leads'
@@ -39,51 +41,21 @@ const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 const WINDOW_MS = 24 * HOUR_MS
 
-export { OPT_OUT_LINE }
+// The slot rules are pure and live in leadReviewCore (the screen reads them too); they stay importable from here.
+export { OPT_OUT_LINE, RELEASE_SLOTS_UTC, nextReleaseSlotMs }
 
 // How long the owner has to stop a message after it was written.
 export const PLAN_LEAD_MS = REVIEW_LIMITS.reviewIdleMs
 
-// When the followups route runs (vercel.json; a test holds the two together).
-export const RELEASE_SLOTS_UTC = Object.freeze([{ hour: 7, minute: 30 }, { hour: 15, minute: 30 }])
-// The scheduler may start a run up to an hour after its minute.
-const SLOT_DRIFT_MS = HOUR_MS
 // Plain text this close to the end of the 24 hours could land outside them.
 const WINDOW_MARGIN_MS = 20 * MINUTE_MS
 // The route has 60 s and one send may hang for 12: nothing new starts after this.
 const RUN_BUDGET_MS = 35_000
 const LIST_LIMIT = 500
 
-// ── The next slot ───────────────────────────────────────────────────
-
-const slotOpen = ms => sendableNow(ms).ok && !isHoliday(ms)
-
-// The next run at which anything may be sent.
-export function nextReleaseSlotMs(nowMs) {
-    const midnight = Math.floor(nowMs / DAY_MS) * DAY_MS
-    // Two weeks is far beyond the longest closed stretch.
-    for (let day = 0; day < 14; day++) {
-        for (const { hour, minute } of RELEASE_SLOTS_UTC) {
-            const slot = midnight + day * DAY_MS + hour * HOUR_MS + minute * MINUTE_MS
-            if (slot > nowMs && slotOpen(slot)) return slot
-        }
-    }
-    return nowMs + 14 * DAY_MS
-}
-
 // ── The decision ────────────────────────────────────────────────────
 
 const RELEASABLE = new Set(['planned', 'approved'])
-
-// The owner has PLAN_LEAD_MS to stop a message. The one exception: its 24 hours close before the next
-// slot. (A date on the plan is a separate wait, with no exception.)
-function ownerHadTime(lead, nowMs) {
-    const plannedAtMs = lead.review.plannedAtMs
-    if (!Number.isFinite(plannedAtMs)) return false
-    if (nowMs >= plannedAtMs + PLAN_LEAD_MS) return true
-    const lastMs = msOf(lead.lastInboundAt)
-    return lastMs != null && nowMs < lastMs + WINDOW_MS && lastMs + WINDOW_MS <= nextReleaseSlotMs(nowMs) + SLOT_DRIFT_MS
-}
 
 // Something of ours reached the lead after the plan was written (the owner, a sample), so the plan
 // answers a conversation that has moved on. An approved plan is not judged: the owner's yes came later.

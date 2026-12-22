@@ -3,24 +3,10 @@
 
 import { adminDb } from '@/lib/firebaseAdmin'
 import { msOf } from './leadNudgeCore'
-import { isHardOptOut } from './leadReviewCore'
+import { PLAN_MAX_AGE_MS, inboundUnchanged, isHardOptOut, isWaiting, planIsTooOld } from './leadReviewCore'
 
-// Written and not yet released, refused or cancelled.
-const LIVE_STATUSES = new Set(['planned', 'approved', 'needs_approval'])
-
-export const isWaiting = lead => LIVE_STATUSES.has(lead?.review?.status)
-
-// Nothing the lead wrote since the plan was made. A plan with no such time on it was not made by us.
-export const inboundUnchanged = lead => {
-    const based = lead?.review?.basedOnInboundMs
-    return based !== undefined && msOf(lead.lastInboundAt) === based
-}
-
-// A plan nobody approved is good for this long after it was written, or after its date when it has one.
-// Then it is neither sent nor kept: the lead is reviewed again. One the owner approved never expires.
-export const PLAN_MAX_AGE_MS = 3 * 24 * 3600 * 1000
-export const planIsTooOld = (lead, nowMs) => lead?.review?.status === 'planned'
-    && nowMs - Math.max(lead.review.plannedAtMs, lead.review.whenMs ?? 0) > PLAN_MAX_AGE_MS
+// The three pure helpers live in leadReviewCore (the screen reads them too) and stay importable from here.
+export { PLAN_MAX_AGE_MS, inboundUnchanged, isWaiting, planIsTooOld }
 
 // A plan the reviewer must not write over: it waits for its slot or for the owner.
 export const planIsLive = (lead, nowMs) => isWaiting(lead) && inboundUnchanged(lead) && !planIsTooOld(lead, nowMs)

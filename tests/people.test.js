@@ -142,8 +142,15 @@ describe('the next step', () => {
         expect(only({ leads: [lead(extra)] })).toMatchObject({ next: { key, action: 'whatsapp' }, inToday: true })
     })
 
-    it('does not make the agent\'s own follow-up his task', () => {
-        expect(only({ leads: [lead({ followUpAt: TODAY })] })).toMatchObject({ next: null, inToday: false, resting: false })
+    // 22.12.2026 (smart lead management): the 25.11 call not to show it is reversed, for a lead's own row.
+    it('makes a lead\'s follow-up that came due a step of his', () => {
+        expect(only({ leads: [lead({ followUpAt: TODAY })] })).toMatchObject({ next: { key: 'followup_due', action: 'whatsapp' }, inToday: true, resting: false })
+    })
+
+    it('still gives a book no step from a follow-up date', () => {
+        const row = only({ books: [book('2027-01-20')], leads: [lead({ phone: '972501234567', stage: 'closed_won', followUpAt: TODAY })] })
+        expect(row).toMatchObject({ kind: 'book' })
+        expect(row.next?.key).not.toBe('followup_due')
     })
 
     it('asks to check a recent payment that has no book', () => {
