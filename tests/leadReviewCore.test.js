@@ -54,6 +54,8 @@ describe('isOptOut', () => {
         'אני לא מעוניין',
         'לא מעוניינת, תודה',
         'אל תשלחו לי הודעות',
+        'לא תודה',
+        'לא תודה.',
     ])('is true for %s', text => {
         expect(isOptOut(text)).toBe(true)
     })
@@ -84,14 +86,20 @@ describe('reviewBlock', () => {
     })
 
     it('is null for a lead who opened a free book and did not pay', () => {
+        // Opening a free book writes nothing to the lead's weddingId or customerSource: those are
+        // set only for a payment, an order backfill or a customer the owner added by hand.
         expect(block({
             turns: [
-                { role: 'user', text: 'פתחתי את הספר' },
-                { role: 'assistant', text: 'מעולה' },
+                { role: 'user', text: 'פתחתי את הספר, נראה יפה' },
+                { role: 'assistant', text: 'מעולה, אפשר להמשיך' },
             ],
             stage: 'engaged',
             paymentVerified: false,
         })).toBeNull()
+    })
+
+    it('still blocks a lead who has a book and has paid', () => {
+        expect(block({ weddingId: 'book-1', paymentVerified: true })).toBe('paid')
     })
 
     it.each([
@@ -105,10 +113,16 @@ describe('reviewBlock', () => {
         ['has an event that is over', { eventDate: '2026-12-10' }, 'event-past'],
         ['was marked as opted out', { review: { optedOut: true } }, 'opted-out'],
         ['asked to be removed', said('הסר'), 'opted-out'],
+        ['said no thanks', said('לא תודה'), 'opted-out'],
+        ['gave up, in the bot\'s own reading of a no', said('החלטנו שלא ממשיכים'), 'opted-out'],
         ['has been silent for over thirty days', { lastInboundAt: stamp(now - 31 * DAY) }, 'inactive'],
         ['never wrote', { lastInboundAt: undefined }, 'inactive'],
     ])('is %s -> %s', (_name, over, code) => {
         expect(block(over)).toBe(code)
+    })
+
+    it('does not block a lead who is only thinking it over', () => {
+        expect(block(said('לא יודע, צריך לחשוב'))).toBeNull()
     })
 
     it('puts paid before customer, and customer before closed', () => {

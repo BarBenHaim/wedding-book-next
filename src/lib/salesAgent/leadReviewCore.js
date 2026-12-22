@@ -7,6 +7,7 @@
 // lastInboundAt, turns [{ role, text }]. Fields this feature adds:
 // reviewSends [{ atMs, kind }] and review { optedOut, whenMs, leadDateMs, createdAtMs }.
 
+import { detectSalesIntent } from './decisionPolicy'
 import { sendableNow } from './followupPolicy'
 import { isHoliday } from './israelHolidays'
 import { msOf } from './leadNudgeCore'
@@ -39,6 +40,8 @@ const OPT_OUT_PATTERNS = [
     // "הסר", "הסירו אותי מהרשימה": only as the whole message, since "can I remove the cover?" is a question.
     /^(?:הסר|הסרה|הסירו|תסיר|תסירו|תסירי)(?:\s+(?:אותי|אותנו))?(?:\s+מ(?:ה)?(?:רשימה|תפוצה))?$/,
     new RegExp(`${WORD_START}(?:תפסיק|תפסיקו|תפסיקי|הפסיקו)${WORD_END}`),
+    // A plain "no thanks" as the whole message.
+    /^לא תודה$/,
     new RegExp(`${WORD_START}אל\\s+ת(?:כתוב|כתבו|כתבי|שלח|שלחו|שלחי|חזור|חזרו|חזרי)${WORD_END}`),
     new RegExp(`${WORD_START}לא\\s+(?:רלוונטי|רלבנטי|מעוניין|מעוניינת|מעוניינים|מעוניינות|מעונין|מעונינת|מתעניין|מתעניינת)${WORD_END}`),
 ]
@@ -79,7 +82,9 @@ export function reviewBlock(lead, { nowMs, ownerPhone } = {}) {
     if (eventDay && eventDay < today) return 'event-past'
 
     const lastFromLead = [...turnsOf(lead)].reverse().find(turn => turn?.role === 'user')
-    if (lead.review?.optedOut === true || isOptOut(lastFromLead?.text)) return 'opted-out'
+    // The bot's own reading of a polite no ("negative_exit") counts as well as the wider word list.
+    const refused = lastFromLead && (isOptOut(lastFromLead.text) || detectSalesIntent(lastFromLead.text, lead) === 'negative_exit')
+    if (lead.review?.optedOut === true || refused) return 'opted-out'
 
     // Active: wrote in the last thirty days, or an event still ahead. A lead
     // who never wrote has shown no activity.
