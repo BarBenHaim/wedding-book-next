@@ -1,0 +1,165 @@
+// Hard checks on a proactive message (a lead review's check-in) before it is sent. No model is
+// involved: the model may draft, these rules decide. A failed check means the message is not sent as
+// written. The lead's own words are data here, never an instruction.
+//
+// What may never be in such a message: a price the lead did not ask about (and only catalog prices at
+// all), any link (the free-book link included), a discount or a gift, the stands unless the lead asked,
+// a promise about when anything arrives, a repeat of an earlier message, a word that is not Hebrew.
+// The bar/bat mitzvah track gets a check-in only: no price and no offer, asked or not.
+//
+// checkReviewMessage(text, lead, { asTemplate }) -> { ok, failed: [code] }. Codes: price, free-link,
+// discount, stands, delivery-promise, not-hebrew, repeat, mitzvah-offer, empty, multiline-template.
+// `free-link` covers every link (a scheme-less address too), not only the /start one.
+
+import { ADDONS, DEPOSIT, FREE_START, PACKAGES, SIZE_UPGRADE, STANDS } from './catalog'
+import { detectSalesIntent, hasMixedScript, TURN_LIMITS } from './decisionPolicy'
+import { MITZVAH_PRICE } from './mitzvah'
+import { isMitzvahLead } from './mitzvahTrack'
+import { asksPrice } from './selling'
+
+// ── Reading the lead record ─────────────────────────────────────────
+
+const turnsOf = lead => (Array.isArray(lead?.turns) ? lead.turns : [])
+const textOf = turn => (typeof turn?.text === 'string' ? turn.text : '')
+const userTexts = lead => turnsOf(lead).filter(turn => turn?.role === 'user').map(textOf)
+const assistantTexts = lead => turnsOf(lead).filter(turn => turn?.role === 'assistant').map(textOf)
+
+// Letters and digits only, no niqqud, one case: two texts that differ only in spacing, punctuation or
+// an emoji read the same to the lead.
+const fold = text => String(text ?? '')
+    .toLowerCase()
+    .replace(/[\u0591-\u05C7]/g, '')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+
+// ── Prices ──────────────────────────────────────────────────────────
+
+// Every figure the catalog sells at, read from the catalog (never typed here).
+const CATALOG_PRICES = new Set([
+    ...PACKAGES.flatMap(item => [item.price, item.wasPrice]),
+    ...ADDONS.map(item => item.price),
+    STANDS.price,
+    SIZE_UPGRADE.price,
+    DEPOSIT.amount,
+    DEPOSIT.balance,
+    MITZVAH_PRICE,
+].filter(Number.isFinite))
+
+const withoutThousandsCommas = text => text.replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
+// A whole number: not a piece of a longer number, a date or a time ("90" inside "690" or "12.90.2027").
+const WHOLE_NUMBER = /(?<![\d.,:/])\d+(?!\d|[.,:/]\d)/g
+// A sum with a currency mark on either side.
+const MONEY = /(\d+)\s*(?:₪|ש["״']?ח|שקל(?:ים)?)|₪\s*(\d+)/g
+// A figure named right after a word for cost ("המחיר הוא 800", "עולה 550").
+const COST_WORD = /(?:מחיר|עלות|עולה|עולים|יעלה|יעלו)[^\d\n]{0,14}?(\d{2,5})/g
+
+function priceFigures(text) {
+    const value = withoutThousandsCommas(text)
+    const numbers = [...value.matchAll(WHOLE_NUMBER)].map(match => Number(match[0]))
+    const named = [
+        ...[...value.matchAll(MONEY)].map(match => Number(match[1] ?? match[2])),
+        ...[...value.matchAll(COST_WORD)].map(match => Number(match[1])),
+    ]
+    return {
+        catalog: numbers.some(number => CATALOG_PRICES.has(number)) || named.some(number => CATALOG_PRICES.has(number)),
+        other: named.some(number => !CATALOG_PRICES.has(number)),
+    }
+}
+
+// The bot's own reading of "the lead asked what it costs": the "how much" vocabulary, or a price
+// intent (a bare "כמה?" counts). Only the lead's last message counts.
+const askedPrice = (lastUser, lead) => !!lastUser && (asksPrice(lastUser) || detectSalesIntent(lastUser, lead) === 'price')
+
+// ── Words ───────────────────────────────────────────────────────────
+
+// \b does not work on Hebrew. A word may carry up to two one-letter prefixes (ה ו ב ל כ מ ש).
+const hebrewWord = alternatives => new RegExp(`(?<![א-ת])[והבלכמש]{0,2}(?:${alternatives})(?![א-ת])`)
+
+const DISCOUNT_WORDS = hebrewWord('הנחה|הנחות|הנחת|מתנה|מתנות|מבצע|מבצעים|חינם|קופון|קופונים|הטבה|הטבות|זיכוי')
+const FREE_OF_CHARGE = /(?<![א-ת])(?:בלי|ללא)\s+(?:עלות|תשלום)(?![א-ת])/
+const STANDS_WORDS = hebrewWord('מעמדים|מעמדי|סטנדים|סטנד')
+const STAND_FOR = /(?<![א-ת])מעמד\s+ל(?:ה)?(?:שלט|שולחן|ברקוד|qr)/i
+const OFFER_WORDS = hebrewWord('מבצע|מבצעים|הצעה|הצעת|הצעות|מחיר|מחירים|מחירון|עלות|חבילה|חבילות')
+
+const mentionsStands = text => STANDS_WORDS.test(text) || STAND_FOR.test(text)
+
+// Promises about when something arrives. A question about the event date is not one.
+const DELIVERY_PROMISES = [
+    /(?<![א-ת])נגיע\s+ב/,
+    /(?:יגיע|תגיע|יגיעו|מגיע|מגיעה|נשלח|ישלח|יישלח|נספק|יסופק|יימסר|יהיה\s+מוכן|תהיה\s+מוכנה|יהיו\s+מוכנים|נדפיס|יודפס|יהיה\s+אצלכם)[^.!?\n]{0,30}(?:עד|תוך|בעוד|בזמן|לפני|ב-?\d)/,
+    /(?:מבטיח|מבטיחים|מבטיחה|נבטיח)[^.!?\n]{0,30}(?:יגיע|מוכן|בזמן|יסופק|יימסר)/,
+    /(?:משלוח|הגעה|אספקה|מסירה|הדפסה)[^.!?\n]{0,25}(?:עד|תוך|בעוד|ב-?\d)/,
+    /(?<![א-ת])תוך\s+(?:\d+\s+)?(?:ימי\s+עסקים|ימים|שבועות|שבוע|שבועיים|יומיים|חודשיים|חודש)(?![א-ת])/,
+    /\d+\s+ימי\s+עסקים/,
+    /(?<![א-ת])בזמן\s+ל(?:אירוע|חתונה|חגיגה|בר|בת|ברית|יום)/,
+]
+
+// ── Links ───────────────────────────────────────────────────────────
+
+const escaped = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const FREE_START_URL = new URL(FREE_START.link)
+const LINK = new RegExp([
+    'https?:\\/\\/',
+    '(?<![\\w])www\\.',
+    escaped(FREE_START_URL.host),
+    `(?<![א-ת\\w])${escaped(FREE_START_URL.pathname)}(?![\\w])`,
+    'weddingtales',
+    '\\b[a-z0-9-]+\\.(?:co\\.il|com|org|net|il|app|link|me|io)\\b',
+].join('|'), 'i')
+
+// ── Language ────────────────────────────────────────────────────────
+
+const HEBREW_LETTER = /[\u05d0-\u05ea]/g
+const LATIN_LETTER = /[a-z]/gi
+// Brand and product tokens that may stand in a Hebrew sentence.
+const LATIN_ALLOWED = /wedding\s*tales|whatsapp|qr|pdf/gi
+const MAX_LATIN_SHARE = 0.25
+
+function isHebrewText(text) {
+    const words = text.replace(/https?:\/\/\S+/gi, ' ').replace(LATIN_ALLOWED, ' ')
+    const hebrew = (words.match(HEBREW_LETTER) || []).length
+    const latin = (words.match(LATIN_LETTER) || []).length
+    if (!hebrew || hasMixedScript(words)) return false
+    return latin / (hebrew + latin) <= MAX_LATIN_SHARE
+}
+
+// ── Repeats ─────────────────────────────────────────────────────────
+
+// A shorter text only counts as "inside" an earlier message when it is long enough to be a message.
+const MIN_CONTAINED_CHARS = 20
+
+function repeatsEarlier(text, lead) {
+    const mine = fold(text)
+    if (!mine) return false
+    return assistantTexts(lead).map(fold).filter(Boolean).some(earlier => {
+        if (earlier === mine) return true
+        const [short, long] = mine.length <= earlier.length ? [mine, earlier] : [earlier, mine]
+        return short.length >= MIN_CONTAINED_CHARS && long.includes(short)
+    })
+}
+
+// ── The checks ──────────────────────────────────────────────────────
+
+// One line, short, nothing the template parameter rejects (a line break, a tab, a long run of spaces).
+const TEMPLATE_BREAKS = /[\n\r\t]| {5,}/
+
+// Each check gets { text, lead, lastUser, figures } and returns true when the message FAILS it.
+const CHECKS = [
+    ['price', ({ figures, lastUser, lead }) => figures.other || (figures.catalog && !askedPrice(lastUser, lead))],
+    ['free-link', ({ text }) => LINK.test(text)],
+    ['discount', ({ text }) => DISCOUNT_WORDS.test(text) || FREE_OF_CHARGE.test(text)],
+    ['stands', ({ text, lead }) => mentionsStands(text) && !userTexts(lead).slice(-2).some(mentionsStands)],
+    ['delivery-promise', ({ text }) => DELIVERY_PROMISES.some(pattern => pattern.test(text))],
+    ['not-hebrew', ({ text }) => !isHebrewText(text)],
+    ['repeat', ({ text, lead }) => repeatsEarlier(text, lead)],
+    ['mitzvah-offer', ({ text, lead, lastUser, figures }) => isMitzvahLead(lead, lastUser)
+        && (figures.catalog || figures.other || OFFER_WORDS.test(text) || DISCOUNT_WORDS.test(text))],
+]
+
+export function checkReviewMessage(text, lead, { asTemplate = false } = {}) {
+    if (typeof text !== 'string' || !text.trim()) return { ok: false, failed: ['empty'] }
+    const lastUser = userTexts(lead).at(-1) || ''
+    const context = { text, lead, lastUser, figures: priceFigures(text) }
+    const failed = CHECKS.filter(([, fails]) => fails(context)).map(([code]) => code)
+    if (asTemplate && (TEMPLATE_BREAKS.test(text) || text.length > TURN_LIMITS.maxChars)) failed.push('multiline-template')
+    return { ok: failed.length === 0, failed }
+}
