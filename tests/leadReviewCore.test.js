@@ -1,0 +1,311 @@
+// The rules for smart lead reviews: who may be reviewed, when a review is due,
+// and whether the next message may go out now. Pure rules, invented data only.
+import { describe, expect, it } from 'vitest'
+import {
+    REVIEW_LIMITS,
+    isOptOut,
+    needsApproval,
+    reviewBlock,
+    reviewNeeded,
+    sendDecision,
+} from '@/lib/salesAgent/leadReviewCore'
+
+const H = 3600 * 1000
+const DAY = 24 * H
+// A Tuesday late morning in Israel: inside send hours, no holiday.
+const now = Date.parse('2026-12-15T11:00:00+02:00')
+const stamp = ms => ({ toMillis: () => ms })
+const OWNER = '972500000222'
+
+const lead = (over = {}) => ({
+    phone: '972500000111',
+    stage: 'engaged',
+    createdAt: stamp(now - 3 * DAY),
+    lastInboundAt: stamp(now - 5 * H),
+    turns: [
+        { role: 'user', text: 'שלום, מתעניין בספר' },
+        { role: 'assistant', text: 'שמחים לעזור' },
+    ],
+    ...over,
+})
+const said = text => ({ turns: [{ role: 'user', text }, { role: 'assistant', text: 'תשובה' }] })
+const block = (over, options = {}) => reviewBlock(lead(over), { nowMs: now, ownerPhone: OWNER, ...options })
+
+describe('REVIEW_LIMITS', () => {
+    it('holds the limits in one place', () => {
+        expect(REVIEW_LIMITS).toEqual({
+            maxInRow: 3,
+            minGapMs: 2 * DAY,
+            perRun: 10,
+            activeDays: 30,
+            reviewIdleMs: 3 * H,
+            reviewsPerRun: 6,
+        })
+    })
+})
+
+describe('isOptOut', () => {
+    it.each([
+        'לא רלוונטי, תודה',
+        'תפסיקו לכתוב לי',
+        'הסר',
+        '"הסר"',
+        'הסירו אותי מהרשימה',
+        'אני לא מעוניין',
+        'לא מעוניינת, תודה',
+        'אל תשלחו לי הודעות',
+    ])('is true for %s', text => {
+        expect(isOptOut(text)).toBe(true)
+    })
+
+    it.each([
+        'לא יודע, צריך לחשוב',
+        'אני לא בטוח עדיין',
+        'אחזור אליך אחרי החג',
+        'לא כרגע',
+        'כמה זה עולה?',
+        'אפשר להסיר את הכריכה?',
+        '',
+        null,
+    ])('is false for %s', text => {
+        expect(isOptOut(text)).toBe(false)
+    })
+
+    it('does not treat a long message that merely contains the words as a refusal', () => {
+        const long = 'שלום רב, הבת שלי חוגגת בת מצווה בעוד חודשיים ויש לי כמה שאלות על הספר, '
+            + 'אבל בקשר לסטנדרים של השולחנות אני לא מעוניין בינתיים ורוצה לשמוע עוד על האפשרויות'
+        expect(isOptOut(long)).toBe(false)
+    })
+})
+
+describe('reviewBlock', () => {
+    it('is null for a quiet new lead', () => {
+        expect(block()).toBeNull()
+    })
+
+    it('is null for a lead who opened a free book and did not pay', () => {
+        expect(block({
+            turns: [
+                { role: 'user', text: 'פתחתי את הספר' },
+                { role: 'assistant', text: 'מעולה' },
+            ],
+            stage: 'engaged',
+            paymentVerified: false,
+        })).toBeNull()
+    })
+
+    it.each([
+        ['the owner', { phone: OWNER }, 'owner'],
+        ['a test phone', { phone: '972500000912' }, 'owner'],
+        ['paid', { paymentVerified: true }, 'paid'],
+        ['has a book of their own', { weddingId: 'book-1' }, 'customer'],
+        ['came from the customer records', { customerSource: 'order-backfill' }, 'customer'],
+        ['bought', { stage: 'closed_won' }, 'closed'],
+        ['said no for good', { stage: 'closed_lost' }, 'closed'],
+        ['has an event that is over', { eventDate: '2026-12-10' }, 'event-past'],
+        ['was marked as opted out', { review: { optedOut: true } }, 'opted-out'],
+        ['asked to be removed', said('הסר'), 'opted-out'],
+        ['has been silent for over thirty days', { lastInboundAt: stamp(now - 31 * DAY) }, 'inactive'],
+        ['never wrote', { lastInboundAt: undefined }, 'inactive'],
+    ])('is %s -> %s', (_name, over, code) => {
+        expect(block(over)).toBe(code)
+    })
+
+    it('puts paid before customer, and customer before closed', () => {
+        expect(block({ paymentVerified: true, weddingId: 'book-1', stage: 'closed_won' })).toBe('paid')
+        expect(block({ weddingId: 'book-1', stage: 'closed_won' })).toBe('customer')
+    })
+
+    it('reads the last thing the lead wrote, not an earlier line', () => {
+        expect(block({
+            turns: [
+                { role: 'user', text: 'הסר' },
+                { role: 'assistant', text: 'בסדר' },
+                { role: 'user', text: 'חשבתי שוב, כמה זה עולה?' },
+                { role: 'assistant', text: 'כך וכך' },
+            ],
+        })).toBeNull()
+    })
+
+    it('keeps a silent lead active while their event is still ahead', () => {
+        expect(block({ lastInboundAt: stamp(now - 40 * DAY), eventDate: '2027-02-01' })).toBeNull()
+    })
+
+    it('counts an event today as still ahead', () => {
+        expect(block({ eventDate: '2026-12-15' })).toBeNull()
+    })
+
+    it('ignores an event date it cannot read', () => {
+        expect(block({ eventDate: 'בקרוב' })).toBeNull()
+    })
+
+    it('reads the day in Israel, not in UTC', () => {
+        // 23:30 UTC on 14 Dec is 01:30 on 15 Dec in Israel: an event on the 14th is over.
+        const lateUtc = Date.parse('2026-12-14T23:30:00Z')
+        expect(reviewBlock(lead({ eventDate: '2026-12-14', lastInboundAt: stamp(lateUtc - H) }), { nowMs: lateUtc })).toBe('event-past')
+    })
+
+    it('reads the time stored as a plain number or as seconds', () => {
+        expect(block({ lastInboundAt: now - 40 * DAY })).toBe('inactive')
+        expect(block({ lastInboundAt: { _seconds: (now - 40 * DAY) / 1000 } })).toBe('inactive')
+    })
+})
+
+describe('reviewNeeded', () => {
+    it('is true when our message is last and the lead has been quiet for three hours', () => {
+        expect(reviewNeeded(lead({ lastInboundAt: stamp(now - 3 * H) }), { nowMs: now })).toBe(true)
+    })
+
+    it('is false inside the three hours', () => {
+        expect(reviewNeeded(lead({ lastInboundAt: stamp(now - 2 * H) }), { nowMs: now })).toBe(false)
+    })
+
+    it('is false when the lead wrote last and we owe the answer', () => {
+        expect(reviewNeeded(lead({
+            turns: [{ role: 'assistant', text: 'שמחים לעזור' }, { role: 'user', text: 'כמה זה עולה?' }],
+        }), { nowMs: now })).toBe(false)
+    })
+
+    it('is false once a review newer than their last message exists', () => {
+        const over = { review: { createdAtMs: now - 2 * H } }
+        expect(reviewNeeded(lead(over), { nowMs: now })).toBe(false)
+    })
+
+    it('is true again when the lead wrote after the last review', () => {
+        const over = { review: { createdAtMs: now - 10 * H } }
+        expect(reviewNeeded(lead(over), { nowMs: now })).toBe(true)
+    })
+
+    it('is true when a date the review set has arrived, whatever else is true', () => {
+        const due = { review: { createdAtMs: now - H, whenMs: now - 1000 }, lastInboundAt: stamp(now - H) }
+        expect(reviewNeeded(lead(due), { nowMs: now })).toBe(true)
+    })
+
+    it('is false while that date is still ahead', () => {
+        const ahead = { review: { createdAtMs: now - H, whenMs: now + DAY }, lastInboundAt: stamp(now - H) }
+        expect(reviewNeeded(lead(ahead), { nowMs: now })).toBe(false)
+    })
+
+    it('is false for a lead with no conversation', () => {
+        expect(reviewNeeded({ phone: '972500000111' }, { nowMs: now })).toBe(false)
+    })
+})
+
+describe('sendDecision', () => {
+    const decide = (over, nowMs = now) => sendDecision(lead(over), { nowMs })
+
+    it('sends plain text inside twenty-four hours of the lead\'s last message', () => {
+        expect(decide({ lastInboundAt: stamp(now - 5 * H) })).toMatchObject({ kind: 'text' })
+    })
+
+    it('sends the template after twenty-four hours', () => {
+        expect(decide({ lastInboundAt: stamp(now - 30 * H) })).toMatchObject({ kind: 'template' })
+    })
+
+    it('sends the template to a lead whose last message time is unknown', () => {
+        expect(decide({ lastInboundAt: undefined })).toMatchObject({ kind: 'template' })
+    })
+
+    it.each([
+        ['Shabbat', '2026-12-19T11:00:00+02:00', 'shabbat'],
+        ['Friday afternoon', '2026-12-18T15:00:00+02:00', 'erev-shabbat'],
+        ['before nine', '2026-12-15T08:30:00+02:00', 'too-early'],
+        ['after nine at night', '2026-12-15T21:30:00+02:00', 'too-late'],
+        ['Yom Kippur', '2026-09-21T11:00:00+03:00', 'holiday'],
+    ])('waits on %s', (_name, iso, reason) => {
+        const at = Date.parse(iso)
+        const decision = sendDecision(lead({ lastInboundAt: stamp(at - 5 * H) }), { nowMs: at })
+        expect(decision).toEqual({ kind: 'wait', reason })
+    })
+
+    it('still sends on a Friday morning', () => {
+        const at = Date.parse('2026-12-18T10:00:00+02:00')
+        expect(sendDecision(lead({ lastInboundAt: stamp(at - 5 * H) }), { nowMs: at }).kind).toBe('text')
+    })
+
+    describe('messages in a row without a reply', () => {
+        const base = now - 9 * DAY
+        const sends = (...ages) => ages.map(age => ({ atMs: now - age, kind: 'text' }))
+
+        it('waits after three that were not answered', () => {
+            const decision = decide({ lastInboundAt: stamp(base), reviewSends: sends(8 * DAY, 6 * DAY, 4 * DAY) })
+            expect(decision).toEqual({ kind: 'wait', reason: 'max-in-row' })
+        })
+
+        it('still sends after two', () => {
+            expect(decide({ lastInboundAt: stamp(base), reviewSends: sends(6 * DAY, 4 * DAY) }).kind).toBe('template')
+        })
+
+        it('does not count sends from before the lead last wrote', () => {
+            const decision = decide({
+                lastInboundAt: stamp(now - 5 * H),
+                reviewSends: sends(20 * DAY, 15 * DAY, 10 * DAY),
+            })
+            expect(decision.kind).toBe('text')
+        })
+
+        it('keeps waiting after three even when a date the lead gave is due', () => {
+            const decision = decide({
+                lastInboundAt: stamp(base),
+                reviewSends: sends(8 * DAY, 6 * DAY, 4 * DAY),
+                review: { leadDateMs: now - H },
+            })
+            expect(decision).toEqual({ kind: 'wait', reason: 'max-in-row' })
+        })
+    })
+
+    describe('the gap between messages', () => {
+        const recent = age => ({ lastInboundAt: stamp(now - 5 * H), reviewSends: [{ atMs: now - age, kind: 'text' }] })
+
+        it('waits when the last message was under two days ago', () => {
+            expect(decide(recent(DAY))).toEqual({ kind: 'wait', reason: 'too-soon' })
+        })
+
+        it('sends when it was exactly two days ago', () => {
+            expect(decide(recent(2 * DAY)).kind).toBe('text')
+        })
+
+        it('measures from the last entry, not the first', () => {
+            const decision = decide({
+                lastInboundAt: stamp(now - 5 * H),
+                reviewSends: [{ atMs: now - 10 * DAY, kind: 'text' }, { atMs: now - DAY, kind: 'text' }],
+            })
+            expect(decision).toEqual({ kind: 'wait', reason: 'too-soon' })
+        })
+
+        it('sends sooner when the date the lead named has arrived', () => {
+            expect(decide({ ...recent(DAY), review: { leadDateMs: now - H } }).kind).toBe('text')
+        })
+
+        it('waits while the date the lead named is still ahead', () => {
+            expect(decide({ ...recent(DAY), review: { leadDateMs: now + DAY } })).toEqual({ kind: 'wait', reason: 'too-soon' })
+        })
+
+        it('uses a date only once: a message sent after it closes the exception', () => {
+            const decision = decide({ ...recent(DAY), review: { leadDateMs: now - 3 * DAY } })
+            expect(decision).toEqual({ kind: 'wait', reason: 'too-soon' })
+        })
+    })
+})
+
+describe('needsApproval', () => {
+    const since = now - 7 * DAY
+
+    it('is true for a lead whose last message is from before the cut-off', () => {
+        expect(needsApproval(lead({ lastInboundAt: stamp(now - 10 * DAY) }), { sinceMs: since })).toBe(true)
+    })
+
+    it('is false for a lead who wrote after it', () => {
+        expect(needsApproval(lead({ lastInboundAt: stamp(now - 2 * DAY) }), { sinceMs: since })).toBe(false)
+    })
+
+    it('is false when no cut-off was set', () => {
+        expect(needsApproval(lead({ lastInboundAt: stamp(now - 100 * DAY) }), { sinceMs: null })).toBe(false)
+        expect(needsApproval(lead({ lastInboundAt: stamp(now - 100 * DAY) }), { sinceMs: undefined })).toBe(false)
+        expect(needsApproval(lead({ lastInboundAt: stamp(now - 100 * DAY) }), {})).toBe(false)
+    })
+
+    it('is true for a lead whose last message time is unknown', () => {
+        expect(needsApproval(lead({ lastInboundAt: undefined }), { sinceMs: since })).toBe(true)
+    })
+})
