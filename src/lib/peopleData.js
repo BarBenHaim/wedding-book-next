@@ -6,7 +6,7 @@ import { adminDb } from '@/lib/firebaseAdmin'
 import { loadCustomerBooks, readFollowupSettings } from '@/lib/customerData'
 import { listDrafts } from '@/lib/salesAgent/customerAgent'
 import { listSamples } from '@/lib/salesAgent/designSamples'
-import { readSalesSettings } from '@/lib/salesAgent/settingsStore'
+import { readBotEnabled } from '@/lib/salesAgent/botSwitch'
 import { buildPeople } from '@/lib/people'
 
 // Every lead, with no limit: a cut-off read would split people from their books.
@@ -50,7 +50,7 @@ export async function loadPeople({ today, nowMs = Date.now() }) {
         part('דוגמאות שלט', () => listSamples()),
         part('הגדרות הסקירה', readReviewSettings),
         // The bot's own switch: the release sends nothing while it is off.
-        part('הבוט', async () => (await readSalesSettings()).enabled === true),
+        part('הבוט', readBotEnabled),
     ])
 
     const { rows, counts } = buildPeople({

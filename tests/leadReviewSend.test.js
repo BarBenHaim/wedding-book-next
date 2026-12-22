@@ -801,6 +801,13 @@ describe('a lead who owns a book by phone only', () => {
         expect(t.db.lead(1).review).toMatchObject({ status: 'cancelled', cancelledBy: 'blocked:customer-linked' })
     })
 
+    it('does not read the books when there is no plan to release', async () => {
+        const readBookPhones = vi.fn(async () => new Set())
+        const t = setup([], {}, { readBookPhones })
+        expect(await release(t)).toMatchObject({ status: 'ran', sent: 0 })
+        expect(readBookPhones).not.toHaveBeenCalled()
+    })
+
     it('stops the whole run when the books cannot be read, and sends nothing', async () => {
         const t = setup([planned(1)], {}, { readBookPhones: async () => { throw new Error('unavailable') } })
         expect(await release(t)).toMatchObject({ status: 'books-unreadable', sent: 0 })

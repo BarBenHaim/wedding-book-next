@@ -23,7 +23,8 @@ vi.mock('@/lib/superAdmin', () => ({ isSuperAdmin: email => email === 'boss@exam
 vi.mock('@/lib/customerData', () => ({ loadCustomerBooks: mocks.books, readFollowupSettings: mocks.settings }))
 vi.mock('@/lib/salesAgent/customerAgent', () => ({ listDrafts: mocks.drafts }))
 vi.mock('@/lib/salesAgent/designSamples', () => ({ listSamples: mocks.samples }))
-vi.mock('@/lib/salesAgent/settingsStore', () => ({ readSalesSettings: mocks.salesSettings }))
+// The one shared reader of the bot's switch (tests/botSwitch.test.js reads it through the real settings normalisation).
+vi.mock('@/lib/salesAgent/botSwitch', () => ({ readBotEnabled: mocks.salesSettings }))
 
 import { GET } from '@/app/api/admin/people/route'
 
@@ -40,7 +41,7 @@ beforeEach(() => {
     mocks.drafts.mockResolvedValue([])
     mocks.samples.mockResolvedValue([])
     mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: Date.now() - 86_400_000 * 10 }) })
-    mocks.salesSettings.mockResolvedValue({ enabled: true })
+    mocks.salesSettings.mockResolvedValue(true)
 })
 
 describe('GET /api/admin/people', () => {
@@ -122,7 +123,7 @@ describe('GET /api/admin/people', () => {
         it('promises no send time while the bot is off', async () => {
             planned()
             mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: Date.now() - 86_400_000 * 10, templateTested: true }) })
-            mocks.salesSettings.mockResolvedValue({ enabled: false })
+            mocks.salesSettings.mockResolvedValue(false)
             const body = await (await GET(request('t'))).json()
             expect(body.rows[0].review).toMatchObject({ notSending: true, state: 'waiting' })
             expect(JSON.stringify(body.rows)).not.toMatch(/תצא היום/)

@@ -21,7 +21,6 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { ACCOUNT_REFUSALS } from '@/lib/customerFollowups'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { normalizePhone } from './agent'
-import { MEDIA } from './catalog'
 import { sendableNow } from './followupPolicy'
 import { isHoliday } from './israelHolidays'
 import { msOf } from './leadNudgeCore'
@@ -31,9 +30,7 @@ import {
 } from './leadReviewCore'
 import { cancelPatch, inboundUnchanged, planIsTooOld } from './leadReviewPlan'
 import { createReviewStore, handedToPerson, readBookPhones } from './leadReviewRun'
-import { listMedia } from './leads'
-import { mergeMedia } from './mediaLibrary'
-import { readSalesSettings } from './settingsStore'
+import { readBotEnabled } from './botSwitch'
 import { FOLLOWUP_TEMPLATE, activeFollowupTemplate, readTemplateStatus, sendFollowupTemplate, sendWhatsAppText } from './whatsapp'
 
 const MINUTE_MS = 60 * 1000
@@ -231,10 +228,7 @@ const productionDeps = () => ({
     ownerPhone: normalizePhone(process.env.SALES_AGENT_OWNER_PHONE || ''),
     clock: () => Date.now(),
     // A bot that was switched off writes to nobody.
-    async agentEnabled() {
-        const registeredMediaKeys = Object.keys(mergeMedia(MEDIA, await listMedia()))
-        return (await readSalesSettings({ registeredMediaKeys })).enabled === true
-    },
+    agentEnabled: readBotEnabled,
     templateName: () => activeFollowupTemplate(),
     templateStatus: name => readTemplateStatus(name),
     sendText: sendWhatsAppText,
@@ -297,6 +291,8 @@ async function releasePlans({ nowMs, deps, settings, result }) {
     const startedAt = deps.clock()
     const mark = { nowMs, runId: `rel-${nowMs}` }
     const plans = (await deps.listPlans()).sort(byUrgency(nowMs))
+    // No plans, nothing to tell from a customer: the books are not read.
+    if (!plans.length) return
 
     // Whoever owns a book gets one login line and then silence: a plan for them is cancelled, never sent.
     // A phone list that cannot be read stops the run: nothing can be told apart from a customer.
