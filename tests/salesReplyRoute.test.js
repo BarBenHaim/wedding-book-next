@@ -4,6 +4,7 @@ import { INBOUND_HEARTBEAT_BUDGET_MS } from '@/lib/salesAgent/circuitBreaker'
 process.env.WT_FREE_BOOK = 'on'
 
 const mocks = vi.hoisted(() => ({
+    cancelPlanOnInbound: vi.fn(),
     buildSystemPrompt: vi.fn(),
     addDaysISO: vi.fn(() => '2026-08-17'),
     callClaude: vi.fn(),
@@ -90,6 +91,7 @@ const mocks = vi.hoisted(() => ({
     stopOwnerTest: vi.fn(),
 }))
 
+vi.mock('@/lib/salesAgent/leadReviewPlan', () => ({ cancelPlanOnInbound: mocks.cancelPlanOnInbound }))
 vi.mock('@/lib/customerData', () => ({ optOutCustomer: mocks.optOutCustomer }))
 
 vi.mock('@/lib/salesAgent/leadNudge', () => ({ sendNudgePreview: mocks.sendNudgePreview, readNudgeSwitch: mocks.readNudgeSwitch }))
@@ -302,6 +304,7 @@ beforeEach(async () => {
     mocks.resolveOrEnrollModelAssignment.mockResolvedValue({ action: 'existing', assignment: null })
     mocks.recordMediaSent.mockResolvedValue(undefined)
     mocks.getLead.mockResolvedValue(lead)
+    mocks.cancelPlanOnInbound.mockResolvedValue(false)
     mocks.readSalesSettings.mockResolvedValue({
         revision: 1, enabled: true, mode: 'full_sales', provider: 'anthropic', model: 'claude-haiku-4-5',
         fallbackModel: 'claude-haiku-4-5', businessInstructions: 'תשאל שאלה אחת',
@@ -3248,5 +3251,27 @@ describe('the bar mitzvah track, as sent', () => {
 
         expect(mocks.waitForEarlierInbound).toHaveBeenCalledWith({ eventId: expect.anything(), phone: 'test-phone-token' })
         expect(order.slice(0, 2)).toEqual(['wait', 'read'])
+    })
+})
+
+describe('a planned review message', () => {
+    beforeEach(prepareDecisionPath)
+
+    it('is cancelled when the lead writes, with the lead the route read', async () => {
+        const result = await post(inbound({ text: 'יש לי שאלה' }))
+        expect(result.status).toBe(200)
+        expect(mocks.cancelPlanOnInbound).toHaveBeenCalledTimes(1)
+        expect(mocks.cancelPlanOnInbound).toHaveBeenCalledWith('test-phone-token', lead)
+    })
+    it('does not cost the lead an answer when the cancel fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        const before = await post(inbound({ text: 'יש לי שאלה' }))
+        mocks.cancelPlanOnInbound.mockRejectedValue(new Error('down'))
+        const after = await post(inbound({ text: 'יש לי שאלה' }))
+        expect(after).toEqual(before)
+    })
+    it('is not touched by the echo of our own message', async () => {
+        await post(inbound({ text: 'תשובה', from: 'business-token', businessPhone: 'business-token', to: 'test-phone-token' }))
+        expect(mocks.cancelPlanOnInbound).not.toHaveBeenCalled()
     })
 })

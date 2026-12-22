@@ -85,6 +85,7 @@ import { readPriorConversationContext } from '@/lib/salesAgent/priorContext'
 import { OWNER_TEST_PHONE, parseOwnerTestCommand } from '@/lib/salesAgent/ownerTestCore'
 import { isNudgePreviewCommand } from '@/lib/salesAgent/leadNudgeCore'
 import { readNudgeSwitch, sendNudgePreview } from '@/lib/salesAgent/leadNudge'
+import { cancelPlanOnInbound } from '@/lib/salesAgent/leadReviewPlan'
 import { ownerTestActive, startOwnerTest, stopOwnerTest, touchOwnerTest } from '@/lib/salesAgent/ownerTest'
 
 // What the customer sees when the machinery breaks. Deliberately honest
@@ -520,6 +521,11 @@ export async function POST(req) {
             })
         }
         return complete({ ok: true, send: [FALLBACK_REPLY], sendText: FALLBACK_REPLY, handoff: true, notifyOwner: ownerPing(phone, 'שגיאת מסד נתונים — הבוט לא הצליח לקרוא את הליד') })
+    }
+
+    // The lead wrote: a message planned for them before that no longer fits. Never costs them the answer.
+    if (!outgoing && !fromOwner) {
+        await cancelPlanOnInbound(phone, lead).catch(() => console.error('[sales-agent] planned message not cancelled'))
     }
 
     // ── Lord answered in the chat himself ────────────────────────────
