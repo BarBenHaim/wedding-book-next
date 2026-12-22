@@ -7,7 +7,7 @@
 // lastInboundAt, turns [{ role, text }]. Fields this feature adds:
 // reviewSends [{ atMs, kind }] and review { optedOut, whenMs, leadDateMs, createdAtMs }.
 
-import { detectSalesIntent } from './decisionPolicy'
+import { normalizePhone } from './agent'
 import { sendableNow } from './followupPolicy'
 import { isHoliday } from './israelHolidays'
 import { msOf } from './leadNudgeCore'
@@ -30,23 +30,31 @@ const CLOSED_STAGES = new Set(['closed_won', 'closed_lost'])
 
 // ── A refusal ───────────────────────────────────────────────────────
 
-// Hebrew letters on both sides keep a word from matching inside a longer one.
-const WORD_START = '(?<![א-ת])'
-const WORD_END = '(?![א-ת])'
 // Longer than this is a conversation that mentions the words, not a refusal.
 const OPT_OUT_MAX_CHARS = 80
 
+// Every pattern is anchored to the whole message: a refusal is the message, it
+// is not a phrase inside one. That keeps a pause ("not relevant now, we will
+// come back in a month"), a declined add-on ("not interested in the stands")
+// and a question ("can I remove the cover?") out. Words that soften a no into a
+// "later" (כרגע, עכשיו, בינתיים, a date) are deliberately not in the allowed tails.
+const FILLER = '(?:\\s+(?:לי|לנו|אלי|אלינו|הודעות|יותר|עוד|שוב|כבר|בבקשה|תודה|רבה))*'
 const OPT_OUT_PATTERNS = [
-    // "הסר", "הסירו אותי מהרשימה": only as the whole message, since "can I remove the cover?" is a question.
-    /^(?:הסר|הסרה|הסירו|תסיר|תסירו|תסירי)(?:\s+(?:אותי|אותנו))?(?:\s+מ(?:ה)?(?:רשימה|תפוצה))?$/,
-    new RegExp(`${WORD_START}(?:תפסיק|תפסיקו|תפסיקי|הפסיקו)${WORD_END}`),
-    // A plain "no thanks" as the whole message.
-    /^לא תודה$/,
-    new RegExp(`${WORD_START}אל\\s+ת(?:כתוב|כתבו|כתבי|שלח|שלחו|שלחי|חזור|חזרו|חזרי)${WORD_END}`),
-    new RegExp(`${WORD_START}לא\\s+(?:רלוונטי|רלבנטי|מעוניין|מעוניינת|מעוניינים|מעוניינות|מעונין|מעונינת|מתעניין|מתעניינת)${WORD_END}`),
+    // "הסר", "הסירו אותי מהרשימה".
+    /^(?:הסר|הסרה|הסירו|תסיר|תסירו|תסירי)(?:\s+(?:אותי|אותנו))?(?:\s+מ(?:ה)?(?:רשימה|תפוצה))?(?:\s+בבקשה)?$/,
+    // "תפסיקו לכתוב לי", "אל תשלחו לי הודעות".
+    new RegExp(`^(?:תפסיק|תפסיקו|תפסיקי|הפסיקו)(?:\\s+(?:לכתוב|לשלוח|להציק|להטריד))?${FILLER}$`),
+    new RegExp(`^אל\\s+ת(?:כתוב|כתבו|כתבי|שלח|שלחו|שלחי|חזור|חזרו|חזרי)${FILLER}$`),
+    // "לא רלוונטי, תודה", "אני לא מעוניין".
+    new RegExp(`^(?:אני\\s+|אנחנו\\s+)?לא\\s+(?:רלוונטי|רלבנטי|מעוניין|מעוניינת|מעוניינים|מעוניינות|מעונין|מעונינת|מתעניין|מתעניינת)(?:\\s+יותר)?(?:\\s+(?:תודה|רבה))*$`),
+    // A bare no, a no thanks, or "leave me alone".
+    /^(?:לא|לא\s+תודה(?:\s+רבה)?|עזבו\s+אותי|עזוב\s+אותי|עזבי\s+אותי|די|מספיק|די\s+מספיק)$/,
+    // The same in English.
+    /^(?:no|no\s+thanks|no\s+thank\s+you|stop|please\s+stop|unsubscribe|remove\s+me)$/,
 ]
 
 const normalize = text => String(text ?? '')
+    .toLowerCase()
     .replace(/[\u0591-\u05C7]/g, '')
     .replace(/[^\p{L}\p{N}\s]/gu, '')
     .replace(/\s+/g, ' ')
@@ -72,7 +80,7 @@ const turnsOf = lead => (Array.isArray(lead?.turns) ? lead.turns : [])
 
 // Why this lead gets no review, or null when a review may be written.
 export function reviewBlock(lead, { nowMs, ownerPhone } = {}) {
-    if (isTestPhone(lead.phone) || (ownerPhone && lead.phone === ownerPhone)) return 'owner'
+    if (isTestPhone(lead.phone) || (ownerPhone && normalizePhone(lead.phone) === normalizePhone(ownerPhone))) return 'owner'
     if (lead.paymentVerified === true) return 'paid'
     if (lead.weddingId || lead.customerSource) return 'customer'
     if (CLOSED_STAGES.has(lead.stage)) return 'closed'
@@ -82,9 +90,7 @@ export function reviewBlock(lead, { nowMs, ownerPhone } = {}) {
     if (eventDay && eventDay < today) return 'event-past'
 
     const lastFromLead = [...turnsOf(lead)].reverse().find(turn => turn?.role === 'user')
-    // The bot's own reading of a polite no ("negative_exit") counts as well as the wider word list.
-    const refused = lastFromLead && (isOptOut(lastFromLead.text) || detectSalesIntent(lastFromLead.text, lead) === 'negative_exit')
-    if (lead.review?.optedOut === true || refused) return 'opted-out'
+    if (lead.review?.optedOut === true || isOptOut(lastFromLead?.text)) return 'opted-out'
 
     // Active: wrote in the last thirty days, or an event still ahead. A lead
     // who never wrote has shown no activity.

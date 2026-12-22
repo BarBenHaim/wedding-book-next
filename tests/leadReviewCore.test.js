@@ -56,6 +56,23 @@ describe('isOptOut', () => {
         'אל תשלחו לי הודעות',
         'לא תודה',
         'לא תודה.',
+        'לא תודה רבה',
+        'stop',
+        'STOP',
+        'Stop!',
+        'unsubscribe',
+        'Unsubscribe.',
+        'remove me',
+        'no',
+        'No.',
+        'no thanks',
+        'No thank you',
+        'לא',
+        'לא.',
+        'עזבו אותי',
+        'עזוב אותי',
+        'די',
+        'מספיק',
     ])('is true for %s', text => {
         expect(isOptOut(text)).toBe(true)
     })
@@ -67,6 +84,14 @@ describe('isOptOut', () => {
         'לא כרגע',
         'כמה זה עולה?',
         'אפשר להסיר את הכריכה?',
+        'לא עכשיו תודה',
+        'לא רלוונטי כרגע, נחזור בעוד חודש',
+        'אני לא מעוניין בסטנדים',
+        'ויתרנו על הסטנדים',
+        'לא מעוניין בינתיים',
+        'stop by tomorrow?',
+        'no problem, send it',
+        'כן, אבל לא עכשיו',
         '',
         null,
     ])('is false for %s', text => {
@@ -113,16 +138,43 @@ describe('reviewBlock', () => {
         ['has an event that is over', { eventDate: '2026-12-10' }, 'event-past'],
         ['was marked as opted out', { review: { optedOut: true } }, 'opted-out'],
         ['asked to be removed', said('הסר'), 'opted-out'],
+        ['wrote only "stop"', said('STOP'), 'opted-out'],
+        ['wrote only "unsubscribe"', said('unsubscribe'), 'opted-out'],
+        ['wrote only "no"', said('no'), 'opted-out'],
+        ['wrote only "לא"', said('לא'), 'opted-out'],
+        ['said "leave me alone"', said('עזבו אותי'), 'opted-out'],
+        ['said "enough"', said('מספיק'), 'opted-out'],
+        ['said "די"', said('די'), 'opted-out'],
         ['said no thanks', said('לא תודה'), 'opted-out'],
-        ['gave up, in the bot\'s own reading of a no', said('החלטנו שלא ממשיכים'), 'opted-out'],
         ['has been silent for over thirty days', { lastInboundAt: stamp(now - 31 * DAY) }, 'inactive'],
         ['never wrote', { lastInboundAt: undefined }, 'inactive'],
     ])('is %s -> %s', (_name, over, code) => {
         expect(block(over)).toBe(code)
     })
 
-    it('does not block a lead who is only thinking it over', () => {
-        expect(block(said('לא יודע, צריך לחשוב'))).toBeNull()
+    it.each([
+        'לא יודע, צריך לחשוב',
+        'לא כרגע',
+        'לא עכשיו תודה',
+        'אפשר להסיר את הכריכה?',
+        // A pause that names a return date, and declining one add-on, are not refusals.
+        'לא רלוונטי כרגע, נחזור בעוד חודש',
+        'ויתרנו על הסטנדים',
+        'אני לא מעוניין בסטנדים',
+    ])('does not block a lead who wrote %s', text => {
+        expect(block(said(text))).toBeNull()
+    })
+
+    it('does not block a long message that contains "not interested for now"', () => {
+        const long = 'שלום רב, הבת שלי חוגגת בת מצווה בעוד חודשיים ויש לי כמה שאלות על הספר, '
+            + 'אבל בקשר לסטנדים של השולחנות אני לא מעוניין בינתיים ורוצה לשמוע עוד על האפשרויות'
+        expect(block(said(long))).toBeNull()
+    })
+
+    it('matches the owner phone however it is written', () => {
+        expect(block({ phone: '972500000222' }, { ownerPhone: '+972500000222' })).toBe('owner')
+        expect(block({ phone: '972500000222' }, { ownerPhone: '0500000222' })).toBe('owner')
+        expect(block({ phone: '972500000111' }, { ownerPhone: '+972500000222' })).toBeNull()
     })
 
     it('puts paid before customer, and customer before closed', () => {
@@ -212,6 +264,11 @@ describe('sendDecision', () => {
         expect(decide({ lastInboundAt: stamp(now - 5 * H) })).toMatchObject({ kind: 'text' })
     })
 
+    it('keeps the plain-text window just under twenty-four hours and closes it at exactly twenty-four', () => {
+        expect(decide({ lastInboundAt: stamp(now - (24 * H - 60 * 1000)) }).kind).toBe('text')
+        expect(decide({ lastInboundAt: stamp(now - 24 * H) }).kind).toBe('template')
+    })
+
     it('sends the template after twenty-four hours', () => {
         expect(decide({ lastInboundAt: stamp(now - 30 * H) })).toMatchObject({ kind: 'template' })
     })
@@ -230,6 +287,16 @@ describe('sendDecision', () => {
         const at = Date.parse(iso)
         const decision = sendDecision(lead({ lastInboundAt: stamp(at - 5 * H) }), { nowMs: at })
         expect(decision).toEqual({ kind: 'wait', reason })
+    })
+
+    it.each([
+        ['Sunday 08:59', '2026-12-13T08:59:00+02:00', { kind: 'wait', reason: 'too-early' }],
+        ['Sunday 09:00', '2026-12-13T09:00:00+02:00', { kind: 'text', reason: 'in-window' }],
+        ['Friday 13:59', '2026-12-18T13:59:00+02:00', { kind: 'text', reason: 'in-window' }],
+        ['Friday 14:00', '2026-12-18T14:00:00+02:00', { kind: 'wait', reason: 'erev-shabbat' }],
+    ])('at the edge: %s', (_name, iso, expected) => {
+        const at = Date.parse(iso)
+        expect(sendDecision(lead({ lastInboundAt: stamp(at - 5 * H) }), { nowMs: at })).toEqual(expected)
     })
 
     it('still sends on a Friday morning', () => {
