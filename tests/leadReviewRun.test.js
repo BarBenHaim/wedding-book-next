@@ -130,7 +130,78 @@ describe('who is reviewed', () => {
     })
 })
 
+describe('a plan that is still live', () => {
+    const live = (status, over = {}) => waiting(1, 30, {
+        review: { status, whenMs: now - H, createdAtMs: now - 20 * H, basedOnInboundMs: now - 30 * H, message: 'טיוטה', ...over },
+    })
+
+    it.each(['planned', 'approved', 'needs_approval'])('is not reviewed again when %s, even once its date has come', async status => {
+        const deps = fakeDeps({ leads: [live(status)] })
+        expect(await run(deps)).toMatchObject({ reviewed: 0, eligible: 0 })
+        expect(deps.review).not.toHaveBeenCalled()
+        expect(deps.byPhone.get(waiting(1).phone).review.message).toBe('טיוטה')
+    })
+
+    it.each(['none', 'sent', 'cancelled'])('is reviewed again when %s and its date has come', async status => {
+        const deps = fakeDeps({ leads: [live(status)] })
+        expect(await run(deps)).toMatchObject({ reviewed: 1 })
+    })
+
+    it('is no longer live once the lead wrote after it', async () => {
+        const deps = fakeDeps({ leads: [live('planned', { basedOnInboundMs: now - 50 * H })] })
+        expect(await run(deps)).toMatchObject({ reviewed: 1 })
+    })
+
+    it('is not overwritten when it appeared while the model was thinking', async () => {
+        const lead = live('approved')
+        const db = fakeDb({ [`sales_leads/${lead.phone}`]: lead })
+        const outcome = await createReviewStore(db).saveReview(lead.phone, sendReview(), lead.lastInboundAt, { nowMs: now, runId: 'r' })
+        expect(outcome).toEqual({ saved: false })
+        expect(db.calls.updates).toEqual([])
+    })
+})
+
+describe('a lead whose review failed', () => {
+    it('is marked, outside the review', async () => {
+        const lead = waiting(1)
+        const db = fakeDb({ [`sales_leads/${lead.phone}`]: lead })
+        const deps = { ...fakeDeps({ leads: [lead], review: async () => { throw failure('timeout') } }), markReviewFailed: createReviewStore(db).markReviewFailed }
+        expect(await run(deps)).toMatchObject({ failed: 1, stoppedBy: 'model' })
+        expect(db.calls.updates).toEqual([{ path: `sales_leads/${lead.phone}`, patch: { reviewFailedAtMs: now } }])
+    })
+
+    it('is not marked when it is our account that is out of credit', async () => {
+        const deps = { ...fakeDeps({ leads: [waiting(1)], review: async () => { throw failure('low_credit') } }), markReviewFailed: vi.fn() }
+        await run(deps)
+        expect(deps.markReviewFailed).not.toHaveBeenCalled()
+    })
+
+    it('stands behind the others for a few hours, and is still reviewed', async () => {
+        const leads = [waiting(1, 20, { reviewFailedAtMs: now - H }), waiting(2, 5), waiting(3, 9)]
+        const deps = fakeDeps({ leads })
+        expect(await run(deps)).toMatchObject({ reviewed: 3 })
+        expect(deps.review.mock.calls.map(([lead]) => lead.phone)).toEqual([3, 2, 1].map(n => waiting(n).phone))
+    })
+
+    it('has its place back later', async () => {
+        const leads = [waiting(1, 20, { reviewFailedAtMs: now - 7 * H }), waiting(2, 5)]
+        const deps = fakeDeps({ leads })
+        await run(deps)
+        expect(deps.review.mock.calls[0][0].phone).toBe(waiting(1).phone)
+    })
+
+    it('does not break the run when the mark cannot be written', async () => {
+        const deps = { ...fakeDeps({ leads: [waiting(1)], review: async () => { throw failure('timeout') } }), markReviewFailed: vi.fn().mockRejectedValue(new Error('down')) }
+        expect(await run(deps)).toMatchObject({ stoppedBy: 'model' })
+    })
+})
+
 describe('what is saved', () => {
+    it('clears what an earlier release left on the review', () => {
+        const stored = buildStoredReview({ review: sendReview(), lead: waiting(1), basedOnInboundMs: now - 5 * H, nowMs: now, runId: 'r' })
+        expect(stored).toMatchObject({ heldReason: '', sendError: null, sendRunId: null, sentAtMs: null, cancelledBy: null, cancelledAtMs: null })
+    })
+
     it('plans only a send that has a message, and writes every key every time', async () => {
         const lead = waiting(1)
         const deps = fakeDeps({ leads: [lead] })
@@ -456,14 +527,18 @@ function fakeDb(docs = {}) {
     return db
 }
 
+// What the release step reads, closed unless the owner opened it.
+const CLOSED = { templateTested: false, allowFallback: false }
+
 describe('createReviewStore', () => {
     it.each([
-        ['no document', undefined, { mode: 'off', sinceMs: null, dailyUsdCap: DEFAULT_DAILY_USD_CAP }],
-        ['an unknown mode', { mode: 'loud' }, { mode: 'off', sinceMs: null, dailyUsdCap: 2 }],
-        ['shadow with a cap', { mode: 'shadow', dailyUsdCap: 5, sinceMs: 1700000000000 }, { mode: 'shadow', sinceMs: 1700000000000, dailyUsdCap: 5 }],
-        ['an explicit zero cap', { mode: 'shadow', dailyUsdCap: 0 }, { mode: 'shadow', sinceMs: null, dailyUsdCap: 0 }],
-        ['an unreadable cap', { mode: 'shadow', dailyUsdCap: 'lots' }, { mode: 'shadow', sinceMs: null, dailyUsdCap: 2 }],
-        ['a negative cap', { mode: 'send', dailyUsdCap: -1 }, { mode: 'send', sinceMs: null, dailyUsdCap: 2 }],
+        ['no document', undefined, { mode: 'off', sinceMs: null, dailyUsdCap: DEFAULT_DAILY_USD_CAP, ...CLOSED }],
+        ['an unknown mode', { mode: 'loud' }, { mode: 'off', sinceMs: null, dailyUsdCap: 2, ...CLOSED }],
+        ['shadow with a cap', { mode: 'shadow', dailyUsdCap: 5, sinceMs: 1700000000000 }, { mode: 'shadow', sinceMs: 1700000000000, dailyUsdCap: 5, ...CLOSED }],
+        ['an explicit zero cap', { mode: 'shadow', dailyUsdCap: 0 }, { mode: 'shadow', sinceMs: null, dailyUsdCap: 0, ...CLOSED }],
+        ['an unreadable cap', { mode: 'shadow', dailyUsdCap: 'lots' }, { mode: 'shadow', sinceMs: null, dailyUsdCap: 2, ...CLOSED }],
+        ['the release flags', { mode: 'send', templateTested: 1700000000000, allowFallback: true }, { mode: 'send', sinceMs: null, dailyUsdCap: 2, templateTested: true, allowFallback: true }],
+        ['a negative cap', { mode: 'send', dailyUsdCap: -1 }, { mode: 'send', sinceMs: null, dailyUsdCap: 2, ...CLOSED }],
     ])('reads the settings from %s', async (_name, doc, expected) => {
         const db = fakeDb(doc ? { 'admin_settings/leadReview': doc } : {})
         expect(await createReviewStore(db).readSettings()).toEqual(expected)

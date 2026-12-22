@@ -1,14 +1,15 @@
 // The run that reads the leads and writes a review on each lead that is due. Server only.
 //
 // This file only WRITES reviews. It has no send dependency at all: with `admin_settings/leadReview.mode`
-// `off` it does nothing, with `shadow` it writes reviews, and `send` (the release of planned reviews) is
-// another task, so here `send` writes reviews exactly like `shadow`. Nobody is messaged from here.
+// `off` it does nothing, with `shadow` and with `send` it writes reviews. The release of planned reviews
+// in `send` mode is leadReviewSend.js. Nobody is messaged from here.
 //
-// Reads:  admin_settings/leadReview { mode, sinceMs, dailyUsdCap }, sales_leads (two range queries),
+// Reads:  admin_settings/leadReview { mode, sinceMs, dailyUsdCap, templateTested, allowFallback }, sales_leads (two range queries),
 //         sales_usage/{israel day}.leadReviewUsd (the reviews' own share of the ledger recordSpend
 //         writes; no second ledger).
 // Writes: sales_leads/{phone}.review (dotted-path update, so no other lead field is touched and a lead
-//         that was deleted meanwhile is not recreated) and sales_runtime/lead_review (one stamp per run).
+//         that was deleted meanwhile is not recreated), sales_leads/{phone}.reviewFailedAtMs when the
+//         model failed on that lead, and sales_runtime/lead_review (one stamp per run).
 // No phone number goes to a log, the stamp or the result.
 //
 // The review lives on the lead, never on a wedding document.
@@ -19,6 +20,7 @@ import { noteClaudeOutcome } from './claudeHealth'
 import { isoInIsrael } from './leadsView'
 import { msOf } from './leadNudgeCore'
 import { REVIEW_LIMITS, reviewBlock, reviewNeeded } from './leadReviewCore'
+import { planIsLive } from './leadReviewPlan'
 import { recordSpend } from './leads'
 import { reviewLead } from './leadReviewModel'
 import { isPausedForHuman } from './leadsCore'
@@ -33,6 +35,8 @@ export const MAX_WHEN_AHEAD_MS = 21 * DAY_MS
 // run has passed, and a call never outlives the run's own deadline.
 export const RUN_START_BUDGET_MS = 40_000
 export const RUN_DEADLINE_MS = 55_000
+// A lead whose review just failed stands behind the others for this long, so it cannot block the queue.
+const FAILED_BACKOFF_MS = 6 * 3600 * 1000
 
 const MODES = new Set(['off', 'shadow', 'send'])
 const FETCH_LIMIT = 500
@@ -42,7 +46,7 @@ const FETCH_LIMIT = 500
 const text = value => (typeof value === 'string' ? value : '')
 
 // An owner (or a person) answering the lead's chat: the chat is theirs, whatever the 48 h pause says.
-const handedToPerson = (lead, nowMs) => lead?.stage === 'handoff' || !!lead?.human || !!lead?.humanSince
+export const handedToPerson = (lead, nowMs) => lead?.stage === 'handoff' || !!lead?.human || !!lead?.humanSince
     || isPausedForHuman(lead, nowMs)
 
 // What goes on `sales_leads/{phone}.review`. Pure; the Firestore store and the fake store both use it.
@@ -99,6 +103,13 @@ export function buildStoredReview({ review, lead, basedOnInboundMs, nowMs, runId
         createdAtMs: nowMs,
         runId,
         basedOnInboundMs: based,
+        // What the release step leaves on a review; a new review starts clean.
+        heldReason: '',
+        sendError: null,
+        sendRunId: null,
+        sentAtMs: null,
+        cancelledBy: null,
+        cancelledAtMs: null,
     }
 }
 
@@ -112,10 +123,14 @@ export function createReviewStore(db) {
             const cap = data.dailyUsdCap == null || data.dailyUsdCap === '' ? NaN : Number(data.dailyUsdCap)
             return {
                 mode: MODES.has(data.mode) ? data.mode : 'off',
-                // Not used here (the approval of old leads belongs to the release task); read for it.
+                // This one and the last two are for the release step (leadReviewSend.js).
                 sinceMs: Number(data.sinceMs) > 0 ? Number(data.sinceMs) : null,
                 // An explicit 0 stays 0 (no model calls); only a missing or unreadable cap gets the default.
                 dailyUsdCap: Number.isFinite(cap) && cap >= 0 ? cap : DEFAULT_DAILY_USD_CAP,
+                // A test message in the template reached the owner's phone.
+                templateTested: !!data.templateTested,
+                // Reviews a fallback provider wrote may go out.
+                allowFallback: data.allowFallback === true,
             }
         },
 
@@ -140,13 +155,18 @@ export function createReviewStore(db) {
             const ref = leadRef(phone)
             return db.runTransaction(async tx => {
                 const snap = await tx.get(ref)
-                if (!snap.exists) return { saved: false }
+                // A plan that became live while the model was working (the owner's yes) is not written over.
+                if (!snap.exists || planIsLive(snap.data())) return { saved: false }
                 const stored = buildStoredReview({ review, lead: snap.data(), basedOnInboundMs, nowMs, runId })
                 const patch = {}
                 for (const [key, value] of Object.entries(stored)) patch[`review.${key}`] = value
                 tx.update(ref, patch)
                 return { saved: true, status: stored.status, stale: stored.stale }
             })
+        },
+
+        async markReviewFailed(phone, nowMs) {
+            await leadRef(phone).update({ reviewFailedAtMs: nowMs })
         },
 
         // What the reviews themselves spent today (Israel day): the `leadReviewUsd` field of the document
@@ -236,6 +256,8 @@ export async function runLeadReviews({ nowMs = Date.now(), deps = productionDeps
     return { mode, ...result }
 }
 
+const failedLately = (lead, nowMs) => Number(nowMs - (msOf(lead.reviewFailedAtMs) ?? -Infinity) < FAILED_BACKOFF_MS)
+
 async function reviewDue({ nowMs, deps, settings, result }) {
     const clock = deps.clock || (() => Date.now())
     const startedAt = clock()
@@ -243,9 +265,11 @@ async function reviewDue({ nowMs, deps, settings, result }) {
 
     const listed = await deps.listActive(nowMs)
     const due = listed
-        .filter(lead => reviewBlock(lead, { nowMs, ownerPhone: deps.ownerPhone }) === null && reviewNeeded(lead, { nowMs }))
-        // Whoever has waited longest for us comes first.
-        .sort((a, b) => (msOf(a.lastInboundAt) ?? 0) - (msOf(b.lastInboundAt) ?? 0))
+        .filter(lead => reviewBlock(lead, { nowMs, ownerPhone: deps.ownerPhone }) === null
+            && !planIsLive(lead) && reviewNeeded(lead, { nowMs }))
+        // Whoever has waited longest for us comes first, after the leads whose review did not just fail.
+        .sort((a, b) => failedLately(a, nowMs) - failedLately(b, nowMs)
+            || (msOf(a.lastInboundAt) ?? 0) - (msOf(b.lastInboundAt) ?? 0))
     result.eligible = due.length
     result.skipped = listed.length - due.length
 
@@ -277,12 +301,14 @@ async function reviewDue({ nowMs, deps, settings, result }) {
             review = await deps.review(lead, { nowMs, deadlineAtMs: startedAt + RUN_DEADLINE_MS })
         } catch (error) {
             // A provider failure stops the run: the next lead would fail the same way and spend the same.
-            // Nothing is written for this lead.
+            // No review is written for this lead.
             result.failed++
             result.stoppedBy = error?.reviewFailed ? 'model' : 'error'
             result.reason = isLowCredit(error) ? LOW_CREDIT : (typeof error?.errorCode === 'string' ? error.errorCode : 'provider_error')
             console.warn('[lead-review] model call failed', result.reason)
             if (error?.reviewFailed) await note(async () => deps.noteFailure?.(error))
+            // An empty account says nothing about this lead.
+            if (result.reason !== LOW_CREDIT) await note(async () => deps.markReviewFailed?.(lead.phone, nowMs))
             break
         }
 
