@@ -27,10 +27,10 @@ import { isHoliday } from './israelHolidays'
 import { msOf } from './leadNudgeCore'
 import { OPT_OUT_LINE, checkReviewMessage } from './leadReviewChecks'
 import {
-    RELEASE_SLOTS_UTC, REVIEW_LIMITS, hasUnrecordedOptOut, needsApproval, nextReleaseSlotMs, ownerHadTime, reviewBlock, sendDecision, unansweredSends, weWroteSince,
+    RELEASE_SLOTS_UTC, REVIEW_LIMITS, hasUnrecordedOptOut, needsApproval, nextReleaseSlotMs, ownerHadTime, reviewBlock, sendDecision, unansweredSends, weWroteSince, WINDOW_MARGIN_MS,
 } from './leadReviewCore'
 import { cancelPatch, inboundUnchanged, planIsTooOld } from './leadReviewPlan'
-import { createReviewStore, handedToPerson } from './leadReviewRun'
+import { createReviewStore, handedToPerson, readBookPhones } from './leadReviewRun'
 import { listMedia } from './leads'
 import { mergeMedia } from './mediaLibrary'
 import { readSalesSettings } from './settingsStore'
@@ -47,8 +47,6 @@ export { OPT_OUT_LINE, RELEASE_SLOTS_UTC, nextReleaseSlotMs }
 // How long the owner has to stop a message after it was written.
 export const PLAN_LEAD_MS = REVIEW_LIMITS.reviewIdleMs
 
-// Plain text this close to the end of the 24 hours could land outside them.
-const WINDOW_MARGIN_MS = 20 * MINUTE_MS
 // The route has 60 s and one send may hang for 12: nothing new starts after this.
 const RUN_BUDGET_MS = 35_000
 const LIST_LIMIT = 500
@@ -58,12 +56,12 @@ const LIST_LIMIT = 500
 const RELEASABLE = new Set(['planned', 'approved'])
 
 // Why this plan is over, whatever the hour.
-function cancelReason(lead, { nowMs, ownerPhone }) {
+function cancelReason(lead, { nowMs, ownerPhone, bookPhones }) {
     const { review } = lead
     if (!inboundUnchanged(lead)) return 'inbound'
     if (lead.reviewHold || review.hold) return 'hold'
     if (handedToPerson(lead, nowMs)) return 'human'
-    const block = reviewBlock(lead, { nowMs, ownerPhone })
+    const block = reviewBlock(lead, { nowMs, ownerPhone, bookPhones })
     if (block) return `blocked:${block}`
     // `blockedMessage` is quarantined and is never looked at.
     if (review.decision !== 'send' || review.stale || typeof review.message !== 'string' || !review.message.trim()) return 'no-message'
@@ -105,10 +103,10 @@ function textVerdict(lead, nowMs) {
 //   hold      something of ours is missing; the plan stays and the reason is recorded
 //   wait      not yet
 //   send      { kind: 'text' | 'template', text }
-export function decideRelease(lead, { nowMs, settings, ownerPhone, templateName, templateStatus }) {
+export function decideRelease(lead, { nowMs, settings, ownerPhone, bookPhones, templateName, templateStatus }) {
     if (!RELEASABLE.has(lead.review?.status)) return { action: 'skip' }
 
-    const over = cancelReason(lead, { nowMs, ownerPhone })
+    const over = cancelReason(lead, { nowMs, ownerPhone, bookPhones })
     if (over) return { action: 'cancel', reason: over }
     if (lead.review.status === 'planned' && needsApproval(lead, settings)) return { action: 'approval' }
     if (lead.review.fallback === true && !settings.allowFallback) return hold('fallback')
@@ -170,6 +168,7 @@ export function createReleaseStore(db) {
 
     return {
         readSettings: () => createReviewStore(db).readSettings(),
+        readBookPhones: () => readBookPhones(db),
 
         // Single-field query, no composite index.
         async listPlans() {
@@ -299,7 +298,16 @@ async function releasePlans({ nowMs, deps, settings, result }) {
     const mark = { nowMs, runId: `rel-${nowMs}` }
     const plans = (await deps.listPlans()).sort(byUrgency(nowMs))
 
-    const context = { nowMs, settings, ownerPhone: deps.ownerPhone, templateName: deps.templateName() }
+    // Whoever owns a book gets one login line and then silence: a plan for them is cancelled, never sent.
+    // A phone list that cannot be read stops the run: nothing can be told apart from a customer.
+    let bookPhones = null
+    try {
+        bookPhones = (await deps.readBookPhones?.()) ?? null
+    } catch {
+        result.status = 'books-unreadable'
+        return
+    }
+    const context = { nowMs, settings, ownerPhone: deps.ownerPhone, bookPhones, templateName: deps.templateName() }
     // Meta is asked once, and only when the answer is all that is missing for some lead.
     if (plans.some(lead => decideRelease(lead, context).reason === 'template-unknown')) {
         context.templateStatus = await deps.templateStatus(context.templateName)

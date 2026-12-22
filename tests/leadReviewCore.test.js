@@ -477,3 +477,20 @@ describe('needsApproval', () => {
         expect(needsApproval(lead({ lastInboundAt: undefined }), { sinceMs: since })).toBe(true)
     })
 })
+
+describe('reviewBlock: a lead who owns a book by phone only', () => {
+    // The free-book funnel: the lead has no weddingId, but its phone is a book owner's phone.
+    const books = new Set(['972501110001'])
+    it('is a customer, in any phone format', () => {
+        expect(block({ phone: '972501110001' }, { bookPhones: books })).toBe('customer-linked')
+        expect(block({ phone: '0501110001' }, { bookPhones: books })).toBe('customer-linked')
+    })
+    it('is not blocked when no book carries the phone, or the list was not given', () => {
+        expect(block({ phone: '972501110002' }, { bookPhones: books })).toBeNull()
+        expect(block({ phone: '972501110001' })).toBeNull()
+    })
+    it('keeps the earlier reasons first', () => {
+        expect(block({ phone: '972501110001', paymentVerified: true }, { bookPhones: books })).toBe('paid')
+        expect(block({ phone: '972501110001', weddingId: 'w1' }, { bookPhones: books })).toBe('customer')
+    })
+})

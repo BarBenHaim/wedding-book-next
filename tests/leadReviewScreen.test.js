@@ -7,11 +7,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { buildPeople } from '@/lib/people'
 import { RELEASE_SLOTS_UTC, nextReleaseSlotMs } from '@/lib/salesAgent/leadReviewCore'
-import { BY_HAND_WARNING, QUESTIONS, israelDay, israelTime, panelModel, whyText } from '@/lib/salesAgent/leadReviewText'
+import { BY_HAND_WARNING, LABELS, NOTES, QUESTIONS, israelDay, israelTime, panelModel, whyText } from '@/lib/salesAgent/leadReviewText'
 
 // Next compiles JSX by itself; vitest here expects React in scope.
 vi.stubGlobal('React', React)
 const { default: ReviewPanel, askProposal, storeGuidance } = await import('@/app/admin/customers/ReviewPanel.jsx')
+const { reviewCaption } = await import('@/app/admin/customers/personParts.jsx')
 
 const H = 3_600_000
 const DAY = 24 * H
@@ -552,5 +553,91 @@ describe('the person window', () => {
         const row = rowWith({ status: 'needs_approval', ownerQuestion: 'שאלה כלשהי לבדיקה' })
         expect(panelModel(row.review)).toMatchObject({ cancel: true, approve: true, hold: true, release: false, answer: true })
         expect(panelModel(null)).toBeNull()
+    })
+})
+
+describe('fix round 1: a bot that is off sends nothing', () => {
+    it('shows no send label while the bot is switched off, in send mode', () => {
+        const row = withReview({}, {}, { reviewSettings: { ...SEND, agentEnabled: false } })
+        expect(row.review).toMatchObject({ state: 'waiting', label: 'מחכה לך', notSending: true })
+        expect(row.review.label).not.toMatch(/תצא/)
+        expect(row.review.notes).toContain(NOTES.botOff)
+        expect(row.inToday).toBe(false)
+    })
+
+    it('treats a switch that could not be read like an off switch', () => {
+        const row = withReview({}, {}, { reviewSettings: { ...SEND, agentEnabled: null } })
+        expect(row.review).toMatchObject({ notSending: true })
+        expect(row.review.label).not.toMatch(/תצא/)
+    })
+
+    it('says "today" as before when the bot is on, or the switch is not mentioned', () => {
+        expect(withReview({}, {}, { reviewSettings: { ...SEND, agentEnabled: true } }).review.state).toBe('today')
+        expect(withReview({}).review.state).toBe('today')
+    })
+})
+
+describe('fix round 1: approval is not offered on a held lead', () => {
+    const held = status => only({ leads: [lead({ review: review({ status }), reviewHold: { sinceMs: NOW - H } })] })
+    const render = row => renderToStaticMarkup(React.createElement(ReviewPanel, { row, busy: false, act: vi.fn(), api: vi.fn() }))
+
+    it('hides "אשר ושלח" in the view model and in the window', () => {
+        const row = held('needs_approval')
+        expect(row.review.needsApproval).toBe(true)
+        expect(panelModel(row.review)).toMatchObject({ approve: false, release: true, hold: false })
+        expect(render(row)).not.toContain('אשר ושלח')
+    })
+
+    it('still offers it when the lead is not held', () => {
+        expect(panelModel(withReview({ status: 'needs_approval' }).review).approve).toBe(true)
+    })
+})
+
+describe('fix round 1: a plan that is too old', () => {
+    const tooOld = () => withReview({ plannedAtMs: NOW - 4 * DAY, createdAtMs: NOW - 4 * DAY })
+
+    it('is worded as old, not as "the lead wrote after the review"', () => {
+        const { review: view } = tooOld()
+        expect(view.stale).toBe(true)
+        expect(view.label).toBe(LABELS.tooOld)
+        expect(view.label).not.toBe(LABELS.stale)
+        expect(view.notes).toContain(NOTES.tooOld)
+        expect(view.notes).not.toContain(NOTES.stale)
+    })
+
+    it('keeps the lead-wrote wording for a lead who did write', () => {
+        const row = withReview({ basedOnInboundMs: LAST - DAY })
+        expect(row.review.label).toBe(LABELS.stale)
+        expect(row.review.notes).toContain(NOTES.stale)
+    })
+})
+
+describe('fix round 1: the shadow caption does not say "waiting for you"', () => {
+    it('drops the label from the caption while nothing is sent', () => {
+        const row = only({ reviewSettings: { mode: 'shadow', sinceMs: null }, leads: [lead({ review: review() })] })
+        expect(row.review.label).toBe('מחכה לך')
+        expect(reviewCaption(row)).toBe(row.review.standing)
+        expect(reviewCaption(row)).not.toContain('מחכה לך')
+    })
+
+    it('keeps the label when the lead really waits for him', () => {
+        expect(reviewCaption(withReview({ decision: 'owner', status: 'none', message: '' }))).toContain('מחכה לך')
+    })
+})
+
+describe('fix round 1: the slot is the one the release would really use', () => {
+    it('skips a morning-slot text that would land in the last 20 minutes of the 24 hours', () => {
+        // The lead wrote at 17:40 yesterday: at 17:30 today the window closes in 10 minutes, so the release waits
+        // (window-closing), and the next run is tomorrow, by template. (The plan's own date rules the morning run out.)
+        const inbound = Date.parse('2026-12-21T15:40:00Z')
+        const row = withReview({ plannedAtMs: NOW - H, whenMs: Date.parse('2026-12-22T12:00:00Z'), basedOnInboundMs: inbound }, { lastInboundAt: inbound })
+        expect(row.review).toMatchObject({ state: 'until', label: 'מחכה עד 23.12' })
+    })
+
+    it('does not promise a plan that has no message', () => {
+        const row = withReview({ message: '' })
+        expect(row.review.state).not.toBe('today')
+        expect(row.review.label).not.toMatch(/תצא/)
+        expect(row.review).toMatchObject({ state: 'waiting', label: 'מחכה לך', asks: true })
     })
 })

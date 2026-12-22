@@ -2,7 +2,6 @@
 // when the lead writes; and the lead's hard refusal, which is kept for good. Small on purpose: the inbound route imports it. Server only.
 
 import { adminDb } from '@/lib/firebaseAdmin'
-import { msOf } from './leadNudgeCore'
 import { PLAN_MAX_AGE_MS, inboundUnchanged, isHardOptOut, isWaiting, planIsTooOld } from './leadReviewCore'
 
 // The three pure helpers live in leadReviewCore (the screen reads them too) and stay importable from here.

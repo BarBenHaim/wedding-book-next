@@ -27,7 +27,8 @@ export const whenWords = (row, today) => {
 export const reviewCaption = row => {
     const review = row.review
     if (!review) return ''
-    return [row.next?.label === review.label ? '' : review.label, review.standing].filter(Boolean).join(' · ')
+    // While nothing is sent (shadow), "waiting for you" would say the lead needs him; it is only a draft.
+    return [row.next?.label === review.label || review.notSending ? '' : review.label, review.standing].filter(Boolean).join(' · ')
 }
 
 export function Where({ row }) {

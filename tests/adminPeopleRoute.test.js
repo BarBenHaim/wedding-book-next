@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-    verify: vi.fn(), leads: vi.fn(), books: vi.fn(), settings: vi.fn(), drafts: vi.fn(), samples: vi.fn(), reviewSettings: vi.fn(), selected: [],
+    verify: vi.fn(), leads: vi.fn(), books: vi.fn(), settings: vi.fn(), drafts: vi.fn(), samples: vi.fn(), reviewSettings: vi.fn(), salesSettings: vi.fn(), selected: [],
 }))
 
 vi.mock('next/server', () => ({
@@ -23,6 +23,7 @@ vi.mock('@/lib/superAdmin', () => ({ isSuperAdmin: email => email === 'boss@exam
 vi.mock('@/lib/customerData', () => ({ loadCustomerBooks: mocks.books, readFollowupSettings: mocks.settings }))
 vi.mock('@/lib/salesAgent/customerAgent', () => ({ listDrafts: mocks.drafts }))
 vi.mock('@/lib/salesAgent/designSamples', () => ({ listSamples: mocks.samples }))
+vi.mock('@/lib/salesAgent/settingsStore', () => ({ readSalesSettings: mocks.salesSettings }))
 
 import { GET } from '@/app/api/admin/people/route'
 
@@ -39,6 +40,7 @@ beforeEach(() => {
     mocks.drafts.mockResolvedValue([])
     mocks.samples.mockResolvedValue([])
     mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: Date.now() - 86_400_000 * 10 }) })
+    mocks.salesSettings.mockResolvedValue({ enabled: true })
 })
 
 describe('GET /api/admin/people', () => {
@@ -106,8 +108,46 @@ describe('GET /api/admin/people', () => {
         expect(JSON.stringify(body.rows)).not.toMatch(/תצא היום/)
     })
 
+    describe("the bot's own switch", () => {
+        const planned = () => {
+            const inbound = Date.now() - 86_400_000
+            mocks.leads.mockResolvedValue({
+                docs: [doc('972521111111', {
+                    stage: 'engaged', lastInboundAt: inbound,
+                    review: { decision: 'send', status: 'planned', message: 'הודעה מתוכננת', plannedAtMs: Date.now() - 6 * 3_600_000, basedOnInboundMs: inbound },
+                })],
+            })
+        }
+
+        it('promises no send time while the bot is off', async () => {
+            planned()
+            mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: Date.now() - 86_400_000 * 10, templateTested: true }) })
+            mocks.salesSettings.mockResolvedValue({ enabled: false })
+            const body = await (await GET(request('t'))).json()
+            expect(body.rows[0].review).toMatchObject({ notSending: true, state: 'waiting' })
+            expect(JSON.stringify(body.rows)).not.toMatch(/תצא היום/)
+            expect(body.unread).toEqual([])
+        })
+
+        it('promises none either when it cannot be read, and says so', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {})
+            planned()
+            mocks.salesSettings.mockRejectedValue(new Error('down'))
+            const body = await (await GET(request('t'))).json()
+            expect(body.unread).toContain('הבוט')
+            expect(JSON.stringify(body.rows)).not.toMatch(/תצא היום/)
+        })
+
+        it('still names the slot while the bot is on', async () => {
+            planned()
+            mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: Date.now() - 86_400_000 * 10, templateTested: true }) })
+            const body = await (await GET(request('t'))).json()
+            expect(body.rows[0].review.label).toMatch(/^(תצא היום|מחכה עד)/)
+        })
+    })
+
     it.each([
-        ['leads', 'לידים'], ['books', 'ספרים'], ['drafts', 'בקשות לקוחות'], ['samples', 'דוגמאות שלט'], ['settings', 'הגדרות הודעות'], ['reviewSettings', 'הגדרות הסקירה'],
+        ['leads', 'לידים'], ['books', 'ספרים'], ['drafts', 'בקשות לקוחות'], ['samples', 'דוגמאות שלט'], ['settings', 'הגדרות הודעות'], ['reviewSettings', 'הגדרות הסקירה'], ['salesSettings', 'הבוט'],
     ])('says which part it could not read: %s', async (part, name) => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         mocks[part].mockRejectedValue(new Error('down'))

@@ -9,7 +9,8 @@
 
 import { msOf } from './leadNudgeCore'
 import {
-    inboundUnchanged, isWaiting, needsApproval, nextReleaseSlotMs, ownerHadTime, planIsTooOld, reviewBlock, sendDecision, weWroteSince,
+    WHATSAPP_WINDOW_MS, WINDOW_MARGIN_MS, inboundUnchanged, isWaiting, needsApproval, nextReleaseSlotMs, ownerHadTime, planIsTooOld, reviewBlock,
+    sendDecision, weWroteSince,
 } from './leadReviewCore'
 import {
     DECISION_WORDS, LABELS, NOTES, dayMonth, heldText, israelDay, israelTime, whyText,
@@ -36,6 +37,8 @@ function sendMoment(lead, nowMs) {
         if (!ownerHadTime(lead, slot)) continue
         const timing = sendDecision(lead, { nowMs: slot })
         if (timing.kind === 'wait') continue
+        // The release waits (window-closing) rather than send plain text in the last minutes of the 24 hours.
+        if (timing.kind === 'text' && msOf(lead.lastInboundAt) + WHATSAPP_WINDOW_MS - slot < WINDOW_MARGIN_MS) continue
         return { slot, kind: timing.kind }
     }
     return null
@@ -50,11 +53,12 @@ const sendsOf = raw => {
  * The review block of a lead row, or null when the row has none (a lead who paid, a customer's book, the
  * owner's own number, a lead nobody reviews while the feature is off).
  *
- * `raw` is the lead document; `mode`, `sinceMs`, `allowFallback`, `templateTested` are admin_settings/leadReview's;
+ * `raw` is the lead document; `mode`, `sinceMs`, `allowFallback`, `templateTested` are admin_settings/leadReview's, and
+ * `agentEnabled` is the bot's own switch (a bot that is off writes to nobody; an unread switch counts as off);
  * `attention` is deriveLead's bucket for the lead.
  */
 export function reviewOf(raw, {
-    nowMs, mode = 'off', sinceMs = null, allowFallback = false, templateTested = false, ownerPhone = '', attention = null,
+    nowMs, mode = 'off', sinceMs = null, allowFallback = false, templateTested = false, agentEnabled = true, ownerPhone = '', attention = null,
 } = {}) {
     const block = reviewBlock(raw, { nowMs, ownerPhone })
     if (['paid', 'customer', 'owner'].includes(block) || raw.stage === 'closed_won') return null
@@ -69,7 +73,10 @@ export function reviewOf(raw, {
     const status = text(r?.status)
     const waitingForApproval = status === 'needs_approval'
     const live = isWaiting(lead)
-    const stale = r != null && (r.stale === true || (live && !waitingForApproval && !inboundUnchanged(lead)) || planIsTooOld(lead, nowMs))
+    // The lead wrote since the plan, or the plan is simply too old: two reasons, worded apart.
+    const leadWrote = r != null && (r.stale === true || (live && !waitingForApproval && !inboundUnchanged(lead)))
+    const tooOld = r != null && !leadWrote && planIsTooOld(lead, nowMs)
+    const stale = leadWrote || tooOld
     const planLive = live && !stale
     const decision = text(r?.decision)
     const reviewWhy = text(r?.why)
@@ -78,11 +85,13 @@ export function reviewOf(raw, {
     const heldReason = text(r?.heldReason)
     const blockedDraft = r != null && !stale && decision === 'send' && status === 'none' && !text(r.message) && Boolean(text(r.blockedMessage))
     const failed = status === 'failed'
-    const autopilot = mode === 'send' && Boolean(sinceMs)
+    const autopilot = mode === 'send' && Boolean(sinceMs) && agentEnabled === true
+    // A plan that has nothing to send (never written by the reviewer, but the release would cancel it).
+    const noMessage = planLive && !waitingForApproval && (decision !== 'send' || !draft)
 
     const notes = []
     const owner = r != null && (waitingForApproval || failed || (!stale && (
-        decision === 'owner' || r.handoff === true || reviewWhy === 'unreadable' || Boolean(question) || (planLive && Boolean(heldReason)) || blockedDraft
+        decision === 'owner' || r.handoff === true || reviewWhy === 'unreadable' || Boolean(question) || (planLive && Boolean(heldReason)) || blockedDraft || noMessage
     )))
 
     let state = 'none'
@@ -105,6 +114,7 @@ export function reviewOf(raw, {
         asks = true
         if (failed) notes.push(NOTES.failed)
         if (blockedDraft) notes.push(NOTES.blocked)
+        if (noMessage) notes.push(NOTES.noMessage)
         if (planLive && heldReason) notes.push(heldText(heldReason))
     } else if (attention === 'handoff') {
         state = 'waiting'
@@ -114,7 +124,7 @@ export function reviewOf(raw, {
             state = 'waiting'
             label = LABELS.waiting
             notSending = true
-            notes.push(mode === 'send' ? NOTES.noStart : NOTES.notSending)
+            notes.push(agentEnabled !== true && mode === 'send' ? NOTES.botOff : mode === 'send' ? NOTES.noStart : NOTES.notSending)
         } else if (status === 'planned' && needsApproval(lead, { sinceMs })) {
             state = 'waiting'
             label = LABELS.waiting
@@ -161,8 +171,8 @@ export function reviewOf(raw, {
         when = dayMonth(whenDay)
     } else if (r) {
         if (stale) {
-            label = LABELS.stale
-            notes.push(NOTES.stale)
+            label = tooOld ? LABELS.tooOld : LABELS.stale
+            notes.push(tooOld ? NOTES.tooOld : NOTES.stale)
         } else if (Number.isFinite(r.whenMs)) {
             // The date has come and nobody has written the next review yet. With the switch on, the next run does;
             // otherwise nothing will, and the step is his.

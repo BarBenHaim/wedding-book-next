@@ -16,6 +16,7 @@ import {
     RUN_START_BUDGET_MS,
     buildStoredReview,
     createReviewStore,
+    readBookPhones,
     productionDeps,
     runLeadReviews,
 } from '@/lib/salesAgent/leadReviewRun'
@@ -740,7 +741,7 @@ describe('the owner\'s guidance', () => {
         mocks.recordSpend.mockReset().mockResolvedValue(undefined)
         const lead = waiting(1)
         const base = fakeDeps({ leads: [lead], guidance: ANSWERS })
-        const deps = { ...productionDeps(), readSettings: base.readSettings, listActive: base.listActive, saveReview: base.saveReview, readGuidance: base.readGuidance, spentToday: base.spentToday, stamp: base.stamp, ownerPhone: '972520000000' }
+        const deps = { ...productionDeps(), readBookPhones: async () => new Set(), readSettings: base.readSettings, listActive: base.listActive, saveReview: base.saveReview, readGuidance: base.readGuidance, spentToday: base.spentToday, stamp: base.stamp, ownerPhone: '972520000000' }
         await run(deps)
         const prompt = mocks.callClaude.mock.calls[0][0].messages[0].content
         for (const answer of ANSWERS) expect(prompt).toContain(answer)
@@ -764,7 +765,7 @@ describe('the production review call', () => {
     const wired = lead => {
         const deps = fakeDeps({ leads: [lead] })
         // Only the model call and the booking are real wiring here; the store is the fake.
-        return { ...productionDeps(), readSettings: deps.readSettings, listActive: deps.listActive, saveReview: deps.saveReview, readGuidance: deps.readGuidance, spentToday: deps.spentToday, stamp: deps.stamp, ownerPhone: '972520000000', saved: deps.saved }
+        return { ...productionDeps(), readBookPhones: async () => new Set(), readSettings: deps.readSettings, listActive: deps.listActive, saveReview: deps.saveReview, readGuidance: deps.readGuidance, spentToday: deps.spentToday, stamp: deps.stamp, ownerPhone: '972520000000', saved: deps.saved }
     }
 
     beforeEach(() => {
@@ -797,5 +798,35 @@ describe('the production review call', () => {
         await run(wired(waiting(1)))
         const { deadlineAtMs } = mocks.callClaude.mock.calls[0][0]
         expect(deadlineAtMs).toBeLessThanOrEqual(Date.now() + 55_000)
+    })
+})
+
+describe('a lead who owns a book by phone only', () => {
+    const owned = phone => async () => new Set([phone])
+
+    it('gets no review, so no plan can exist for it', async () => {
+        const linked = waiting(1)
+        const deps = fakeDeps({ leads: [linked, waiting(2)], settings: { mode: 'send' } })
+        deps.readBookPhones = owned(linked.phone)
+        expect(await run(deps)).toMatchObject({ reviewed: 1 })
+        expect(deps.review).toHaveBeenCalledTimes(1)
+        expect(deps.saved.map(item => item.phone)).toEqual([waiting(2).phone])
+    })
+
+    it('stops the run and spends nothing when the books cannot be read', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)], settings: { mode: 'shadow' } })
+        deps.readBookPhones = async () => { throw new Error('unavailable') }
+        const result = await run(deps)
+        expect(result).toMatchObject({ reviewed: 0, stoppedBy: 'error' })
+        expect(deps.review).not.toHaveBeenCalled()
+        expect(deps.spentToday).not.toHaveBeenCalled()
+    })
+
+    it('reads the books once, as owner phones, in the way the customers screen joins them', async () => {
+        const snapshot = { docs: [{ data: () => ({ ownerPhone: '0501110001' }) }, { data: () => ({ ownerPhone: '' }) }, { data: () => ({}) }] }
+        const select = vi.fn(() => ({ get: async () => snapshot }))
+        const phones = await readBookPhones({ collection: name => (name === 'weddings' ? { select } : null) })
+        expect(select).toHaveBeenCalledWith('ownerPhone')
+        expect([...phones]).toEqual(['972501110001'])
     })
 })

@@ -244,6 +244,8 @@ export function buildPeople({
     const context = { today, nowMs, baseUrl, sendsUnknown, ownerPhone, review: {
         mode: reviewSettings?.mode || 'off', sinceMs: reviewSettings?.sinceMs ?? null,
         allowFallback: reviewSettings?.allowFallback === true, templateTested: reviewSettings?.templateTested === true,
+        // A bot that is off sends nothing; one that could not be read is not promised to send.
+        agentEnabled: reviewSettings?.agentEnabled === undefined ? true : reviewSettings.agentEnabled === true,
     } }
     const owner = mobileOf(ownerPhone)
     const shelf = books

@@ -194,8 +194,16 @@ export function createReviewStore(db) {
 // reviews' own tag (their cap counts only that), and every answer or error is noted for the Claude
 // health alert the way the reply route does, so a low-credit Claude that a fallback provider covered is
 // noticed too. An answer from a fallback provider marks the review `fallback: true`.
+// The phones of every book's owner, normalised: the same join the customers screen makes (people.js). One
+// read of one field per run. A lead on one of them is a customer, never planned for and never sent to.
+export async function readBookPhones(db) {
+    const snap = await db.collection('weddings').select('ownerPhone').get()
+    return new Set(snap.docs.map(doc => normalizePhone(doc.data().ownerPhone)).filter(Boolean))
+}
+
 export const productionDeps = () => ({
     ...createReviewStore(adminDb),
+    readBookPhones: () => readBookPhones(adminDb),
     ownerPhone: normalizePhone(process.env.SALES_AGENT_OWNER_PHONE || ''),
     clock: () => Date.now(),
     review: async (lead, { nowMs, deadlineAtMs, guidance }) => {
@@ -283,11 +291,21 @@ async function reviewDue({ nowMs, deps, settings, result }) {
         return
     }
 
+    // Without the book owners' phones a customer cannot be told from a lead, so the run stops like an unread spend.
+    let bookPhones = null
+    try {
+        bookPhones = (await deps.readBookPhones?.()) ?? null
+    } catch {
+        result.stoppedBy = 'error'
+        result.reason = 'books_unreadable'
+        return
+    }
+
     const listed = await deps.listActive(nowMs)
     await Promise.all(listed.filter(hasUnrecordedOptOut)
         .map(lead => note(async () => deps.recordOptOut?.(lead.phone, nowMs))))
     const due = listed
-        .filter(lead => reviewBlock(lead, { nowMs, ownerPhone: deps.ownerPhone }) === null
+        .filter(lead => reviewBlock(lead, { nowMs, ownerPhone: deps.ownerPhone, bookPhones }) === null
             && !planIsLive(lead, nowMs) && (planIsTooOld(lead, nowMs) || reviewNeeded(lead, { nowMs })))
         // Whoever has waited longest for us comes first, after the leads whose review did not just fail.
         .sort((a, b) => failedLately(a, nowMs) - failedLately(b, nowMs)

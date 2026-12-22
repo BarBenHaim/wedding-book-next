@@ -16,7 +16,7 @@ import { isTestPhone } from './leadsCore'
 
 const HOUR_MS = 3600 * 1000
 const DAY_MS = 24 * HOUR_MS
-const WHATSAPP_WINDOW_MS = 24 * HOUR_MS
+export const WHATSAPP_WINDOW_MS = 24 * HOUR_MS
 
 export const REVIEW_LIMITS = Object.freeze({
     maxInRow: 3,
@@ -125,10 +125,13 @@ const lastUserText = lead => [...turnsOf(lead)].reverse().find(turn => turn?.rol
 export const hasUnrecordedOptOut = lead => !lead.reviewOptedOutAtMs && isHardOptOut(lastUserText(lead))
 
 // Why this lead gets no review, or null when a review may be written.
-export function reviewBlock(lead, { nowMs, ownerPhone } = {}) {
+// `bookPhones`: the phones of every book's owner (a Set of normalised numbers). A lead on one of them is a
+// customer of the books side, who gets one login line and then silence, even with no `weddingId` on the lead.
+export function reviewBlock(lead, { nowMs, ownerPhone, bookPhones } = {}) {
     if (isTestPhone(lead.phone) || (ownerPhone && normalizePhone(lead.phone) === normalizePhone(ownerPhone))) return 'owner'
     if (lead.paymentVerified === true) return 'paid'
     if (lead.weddingId || lead.customerSource) return 'customer'
+    if (bookPhones?.has(normalizePhone(lead.phone))) return 'customer-linked'
     if (CLOSED_STAGES.has(lead.stage)) return 'closed'
 
     const today = israelToday(nowMs)
@@ -221,6 +224,9 @@ export const planIsTooOld = (lead, nowMs) => lead?.review?.status === 'planned'
 // answers a conversation that has moved on. An approved plan is not judged: the owner's yes came later.
 export const weWroteSince = lead => lead.review.status === 'planned'
     && (Array.isArray(lead.turns) ? lead.turns : []).some(turn => turn?.role === 'assistant' && msOf(turn.at) > lead.review.plannedAtMs)
+
+// Plain text this close to the end of the 24 hours could land outside them.
+export const WINDOW_MARGIN_MS = 20 * 60 * 1000
 
 // ── The next release slot ───────────────────────────────────────────
 

@@ -31,6 +31,7 @@ export const LABELS = Object.freeze({
     cancelled: 'ההודעה בוטלה',
     next: 'ממתין לסקירה הבאה',
     stale: 'הליד כתב אחרי הסקירה, ממתין לסקירה חדשה',
+    tooOld: 'ההודעה התיישנה, ממתין לסקירה חדשה',
     willCancel: 'ההודעה תבוטל: נשלחה הודעה אחרי שנכתבה',
 })
 
@@ -66,6 +67,9 @@ export const NOTES = Object.freeze({
     blocked: 'ההודעה שנכתבה לא עברה את הבדיקות ולכן לא תישלח.',
     noSlot: 'אין כרגע מועד שבו ההודעה יכולה לצאת (מגבלת הודעות ברצף או ימי חופשה).',
     stale: 'הליד כתב אחרי הסקירה. תיכתב סקירה חדשה.',
+    tooOld: 'ההודעה נכתבה לפני יותר משלושה ימים ולכן לא תצא. תיכתב סקירה חדשה.',
+    botOff: 'הבוט כבוי: ההודעה לא תצא.',
+    noMessage: 'בתוכנית הזאת אין הודעה לשלוח, ולכן שום דבר לא יצא.',
     willCancel: 'נשלחה הודעה לליד אחרי שההודעה הזאת נכתבה (למשל מהטלפון או דוגמה), והיא תבוטל בריצה הבאה.',
     fallback: 'הטיוטה נכתבה במודל הגיבוי.',
     due: 'הגיע המועד שנקבע לחזור לליד.',
@@ -99,7 +103,8 @@ export function panelModel(review) {
     if (!review) return null
     return {
         cancel: Boolean(review.planWaiting),
-        approve: Boolean(review.needsApproval),
+        // A held lead gets nothing from the system, so there is nothing to approve into a send.
+        approve: Boolean(review.needsApproval) && !review.held,
         hold: !review.held,
         release: Boolean(review.held),
         answer: Boolean(review.question),

@@ -6,6 +6,7 @@ import { adminDb } from '@/lib/firebaseAdmin'
 import { loadCustomerBooks, readFollowupSettings } from '@/lib/customerData'
 import { listDrafts } from '@/lib/salesAgent/customerAgent'
 import { listSamples } from '@/lib/salesAgent/designSamples'
+import { readSalesSettings } from '@/lib/salesAgent/settingsStore'
 import { buildPeople } from '@/lib/people'
 
 // Every lead, with no limit: a cut-off read would split people from their books.
@@ -42,12 +43,14 @@ export async function loadPeople({ today, nowMs = Date.now() }) {
 
     const leads = await part('לידים', async () => (await adminDb.collection('sales_leads').select(...LEAD_FIELDS).get())
         .docs.map(doc => ({ ...doc.data(), phone: doc.id })))
-    const [books, settings, drafts, samples, reviewSettings] = await Promise.all([
+    const [books, settings, drafts, samples, reviewSettings, bot] = await Promise.all([
         part('ספרים', () => loadCustomerBooks(leads ? { leads } : {})),
         part('הגדרות הודעות', () => readFollowupSettings()),
         part('בקשות לקוחות', () => listDrafts()),
         part('דוגמאות שלט', () => listSamples()),
         part('הגדרות הסקירה', readReviewSettings),
+        // The bot's own switch: the release sends nothing while it is off.
+        part('הבוט', async () => (await readSalesSettings()).enabled === true),
     ])
 
     const { rows, counts } = buildPeople({
@@ -57,7 +60,7 @@ export async function loadPeople({ today, nowMs = Date.now() }) {
         // Without the settings a message may be one that goes by itself.
         sendsUnknown: !settings,
         // Unread: no plan is promised.
-        reviewSettings: reviewSettings || { mode: 'off', sinceMs: null },
+        reviewSettings: reviewSettings ? { ...reviewSettings, agentEnabled: bot === true } : { mode: 'off', sinceMs: null },
         baseUrl: process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il',
     })
     return { rows, counts, drafts, samples, unread }

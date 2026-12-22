@@ -55,8 +55,9 @@ function planned(n, { hoursAgo = 5, review = {}, ...over } = {}) {
 }
 
 // Documents with dotted-path updates, transactions, and one query: enough of Firestore for the store.
-function fakeDb(leads = [], settings) {
+function fakeDb(leads = [], settings, books = []) {
     const docs = new Map(leads.map(({ phone, ...data }) => [`sales_leads/${phone}`, structuredClone(data)]))
+    books.forEach((book, i) => docs.set(`weddings/book${i}`, structuredClone(book)))
     if (settings) docs.set('admin_settings/leadReview', settings)
     const writes = []
     const apply = (path, patch) => {
@@ -73,6 +74,7 @@ function fakeDb(leads = [], settings) {
         }
     }
     const snap = path => ({ id: path.split('/')[1], exists: docs.has(path), data: () => structuredClone(docs.get(path)) })
+    const inCollection = name => [...docs.keys()].filter(path => path.startsWith(`${name}/`))
     const ref = path => ({
         path,
         get: async () => snap(path),
@@ -84,6 +86,7 @@ function fakeDb(leads = [], settings) {
         lead: n => docs.get(`sales_leads/${phoneOf(n)}`),
         collection: name => ({
             doc: id => ref(`${name}/${id}`),
+            select: () => ({ get: async () => ({ docs: inCollection(name).map(snap) }) }),
             where: (field, op, values) => ({ limit: () => ({ get: async () => ({
                 docs: [...docs.keys()].filter(path => path.startsWith(`${name}/`))
                     .filter(path => op === 'in' && values.includes(field.split('.').reduce((v, k) => v?.[k], docs.get(path))))
@@ -96,8 +99,8 @@ function fakeDb(leads = [], settings) {
 
 const LIVE = { mode: 'send', sinceMs: now - 60 * DAY, templateTested: true }
 
-function setup(leads, settings = {}, over = {}) {
-    const db = fakeDb(leads, { ...LIVE, ...settings })
+function setup(leads, settings = {}, over = {}, books = []) {
+    const db = fakeDb(leads, { ...LIVE, ...settings }, books)
     const sent = []
     const deps = {
         ...createReleaseStore(db),
@@ -784,5 +787,30 @@ describe('a lead who writes', () => {
 
     it.each([null, undefined, {}])('is quiet for a lead with no review (%s)', async lead => {
         expect(await cancel(fakeDb([]), lead)).toBe(false)
+    })
+})
+
+describe('a lead who owns a book by phone only', () => {
+    // The free-book funnel makes a book for a lead without writing a weddingId on the lead.
+    const book = { ownerPhone: '050-111-0001' }
+
+    it('never gets the message, and its plan is cancelled for good', async () => {
+        const t = setup([planned(1), planned(2)], {}, {}, [book])
+        expect(await release(t)).toMatchObject({ sent: 1, cancelled: 1 })
+        expect(t.sent.map(item => item.phone)).toEqual([phoneOf(2)])
+        expect(t.db.lead(1).review).toMatchObject({ status: 'cancelled', cancelledBy: 'blocked:customer-linked' })
+    })
+
+    it('stops the whole run when the books cannot be read, and sends nothing', async () => {
+        const t = setup([planned(1)], {}, { readBookPhones: async () => { throw new Error('unavailable') } })
+        expect(await release(t)).toMatchObject({ status: 'books-unreadable', sent: 0 })
+        expect(t.sent).toEqual([])
+        expect(t.db.lead(1).review.status).toBe('planned')
+    })
+
+    it('is told apart in decideRelease too', () => {
+        const settings = { ...LIVE }
+        const decision = decideRelease(planned(1), { nowMs: now, settings, ownerPhone: '972520000000', bookPhones: new Set([phoneOf(1)]), templateName: 'wt_followup', templateStatus: 'APPROVED' })
+        expect(decision).toEqual({ action: 'cancel', reason: 'blocked:customer-linked' })
     })
 })
