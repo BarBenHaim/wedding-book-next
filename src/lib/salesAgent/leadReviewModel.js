@@ -30,7 +30,7 @@ export const DECISIONS = Object.freeze(['send', 'wait', 'owner', 'close'])
 
 const MAX_TURNS = 30
 const MAX_TURN_CHARS = 400
-const MAX_FACT_CHARS = 300
+export const MAX_FACT_CHARS = 300
 const MAX_GUIDANCE_CHARS = 1500
 const MAX_FIELD_CHARS = 400
 const MAX_MESSAGE_CHARS = 1000
@@ -75,7 +75,7 @@ JSON בלבד, אובייקט אחד עם שמונת המפתחות האלה, ב
 
 // Text that goes into the user prompt as data: no delimiter words, no way to start a new line (so no
 // forged "אנחנו:" line or "##" heading), no runs of angle brackets, bounded.
-function clean(value, max) {
+export function clean(value, max) {
     const text = String(value ?? '')
         .replace(/נתוני_לקוח/g, 'נתוני לקוח')
         .replace(/[<>]{3,}/g, '')

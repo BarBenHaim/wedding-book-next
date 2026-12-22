@@ -8,7 +8,7 @@ import { isHardOptOut } from './leadReviewCore'
 // Written and not yet released, refused or cancelled.
 const LIVE_STATUSES = new Set(['planned', 'approved', 'needs_approval'])
 
-const isWaiting = lead => LIVE_STATUSES.has(lead?.review?.status)
+export const isWaiting = lead => LIVE_STATUSES.has(lead?.review?.status)
 
 // Nothing the lead wrote since the plan was made. A plan with no such time on it was not made by us.
 export const inboundUnchanged = lead => {

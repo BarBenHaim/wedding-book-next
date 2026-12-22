@@ -41,7 +41,7 @@ const sendReview = (over = {}) => ({
     why: 'שקט כמה שעות', message: 'היי, רציתי לבדוק אם יש עוד שאלות', ownerQuestion: '', ...over,
 })
 
-function fakeDeps({ leads = [], settings = {}, review, spent = () => 0, clock } = {}) {
+function fakeDeps({ leads = [], settings = {}, review, spent = () => 0, clock, guidance = [] } = {}) {
     const byPhone = new Map(leads.map(lead => [lead.phone, { ...lead }]))
     const saved = []
     const deps = {
@@ -50,6 +50,7 @@ function fakeDeps({ leads = [], settings = {}, review, spent = () => 0, clock } 
         readSettings: vi.fn(async () => ({ mode: 'shadow', sinceMs: null, dailyUsdCap: 2, ...settings })),
         listActive: vi.fn(async () => [...byPhone.values()].map(lead => ({ ...lead }))),
         review: vi.fn(review || (async () => sendReview())),
+        readGuidance: vi.fn(async () => guidance),
         // Same builder the Firestore store uses, on the fake's own (possibly changed) copy of the lead.
         saveReview: vi.fn(async (phone, rev, basedOnInboundMs, ctx) => {
             const stored = buildStoredReview({ review: rev, lead: byPhone.get(phone), basedOnInboundMs, ...ctx })
@@ -699,6 +700,62 @@ describe('createReviewStore', () => {
     })
 })
 
+// ── The owner's answers reach the reviewer ──────────────────────────
+
+describe('the owner\'s guidance', () => {
+    const ANSWERS = ['אקספרס מתאים עד שבועיים לפני האירוע', 'לא לכתוב לליד שביקש זמן']
+
+    it('is read once per run and handed to the review of every lead', async () => {
+        const deps = fakeDeps({ leads: [waiting(1), waiting(2)], guidance: ANSWERS })
+        await run(deps)
+        expect(deps.readGuidance).toHaveBeenCalledTimes(1)
+        expect(deps.review).toHaveBeenCalledTimes(2)
+        for (const [, options] of deps.review.mock.calls) expect(options.guidance).toEqual(ANSWERS)
+    })
+
+    it('is not read when the mode is off', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)], settings: { mode: 'off' }, guidance: ANSWERS })
+        await run(deps)
+        expect(deps.readGuidance).not.toHaveBeenCalled()
+    })
+
+    it('is empty for a run whose deps have no reader', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)] })
+        delete deps.readGuidance
+        await run(deps)
+        expect(deps.review.mock.calls[0][1].guidance).toEqual([])
+    })
+
+    it('stops the run when it cannot be read: no lead is reviewed without the owner\'s rules', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)], guidance: ANSWERS })
+        deps.readGuidance.mockRejectedValue(new Error('read failed'))
+        const result = await run(deps)
+        expect(result).toMatchObject({ status: 'stopped', stoppedBy: 'error', reason: 'guidance_unreadable', reviewed: 0 })
+        expect(deps.review).not.toHaveBeenCalled()
+        expect(deps.stamps[0]).toMatchObject({ stoppedBy: 'error', reason: 'guidance_unreadable' })
+    })
+
+    it('reaches the model\'s prompt through the production review', async () => {
+        mocks.callClaude.mockReset().mockResolvedValue({ text: JSON.stringify({ standing: 'a', matters: 'b', blocker: 'c', decision: 'wait', whenMs: null, why: 'd', message: '', ownerQuestion: '' }), usage: { input_tokens: 1000, output_tokens: 200 }, model: 'claude-sonnet-4-5', provider: 'anthropic' })
+        mocks.recordSpend.mockReset().mockResolvedValue(undefined)
+        const lead = waiting(1)
+        const base = fakeDeps({ leads: [lead], guidance: ANSWERS })
+        const deps = { ...productionDeps(), readSettings: base.readSettings, listActive: base.listActive, saveReview: base.saveReview, readGuidance: base.readGuidance, spentToday: base.spentToday, stamp: base.stamp, ownerPhone: '972520000000' }
+        await run(deps)
+        const prompt = mocks.callClaude.mock.calls[0][0].messages[0].content
+        for (const answer of ANSWERS) expect(prompt).toContain(answer)
+        // Newest first: the prompt cuts its guidance block from the end.
+        expect(prompt.indexOf(ANSWERS[0])).toBeLessThan(prompt.indexOf(ANSWERS[1]))
+    })
+
+    it('is read from the guidance document by the store, newest first, and is empty when there is none', async () => {
+        const items = [{ atMs: now - 3 * H, text: 'ישנה' }, { atMs: now - H, text: 'חדשה' }, { atMs: now - 2 * H, text: 'באמצע' }, { atMs: 'x', text: 'שבורה' }, { atMs: 1 }]
+        expect(await createReviewStore(fakeDb({ 'admin_settings/leadReviewGuidance': { items } })).readGuidance()).toEqual(['חדשה', 'באמצע', 'ישנה'])
+        expect(await createReviewStore(fakeDb()).readGuidance()).toEqual([])
+        expect(await createReviewStore(fakeDb({ 'admin_settings/leadReviewGuidance': { items: 'oops' } })).readGuidance()).toEqual([])
+    })
+})
+
 // ── The production wiring, with the model and the ledger replaced ───
 
 describe('the production review call', () => {
@@ -707,7 +764,7 @@ describe('the production review call', () => {
     const wired = lead => {
         const deps = fakeDeps({ leads: [lead] })
         // Only the model call and the booking are real wiring here; the store is the fake.
-        return { ...productionDeps(), readSettings: deps.readSettings, listActive: deps.listActive, saveReview: deps.saveReview, spentToday: deps.spentToday, stamp: deps.stamp, ownerPhone: '972520000000', saved: deps.saved }
+        return { ...productionDeps(), readSettings: deps.readSettings, listActive: deps.listActive, saveReview: deps.saveReview, readGuidance: deps.readGuidance, spentToday: deps.spentToday, stamp: deps.stamp, ownerPhone: '972520000000', saved: deps.saved }
     }
 
     beforeEach(() => {

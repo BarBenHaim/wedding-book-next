@@ -5,6 +5,7 @@
 // in `send` mode is leadReviewSend.js. Nobody is messaged from here.
 //
 // Reads:  admin_settings/leadReview { mode, sinceMs, dailyUsdCap, templateTested, allowFallback }, sales_leads (two range queries),
+//         admin_settings/leadReviewGuidance (the owner's answers, once per run, handed to every review),
 //         sales_usage/{israel day}.leadReviewUsd (the reviews' own share of the ledger recordSpend
 //         writes; no second ledger).
 // Writes: sales_leads/{phone}.review (dotted-path update, so no other lead field is touched and a lead
@@ -24,6 +25,7 @@ import { REVIEW_LIMITS, hasUnrecordedOptOut, reviewBlock, reviewNeeded } from '.
 import { planIsLive, planIsTooOld, recordOptOut } from './leadReviewPlan'
 import { recordSpend } from './leads'
 import { reviewLead } from './leadReviewModel'
+import { readGuidance } from './leadReviewOwner'
 import { isPausedForHuman } from './leadsCore'
 
 const DAY_MS = 24 * 3600 * 1000
@@ -166,6 +168,9 @@ export function createReviewStore(db) {
             })
         },
 
+        // The owner's answers to the reviewer's questions, newest first (leadReviewOwner.js writes them).
+        readGuidance: () => readGuidance(db),
+
         recordOptOut: (phone, nowMs) => recordOptOut(phone, { db, nowMs }),
 
         async markReviewFailed(phone, nowMs) {
@@ -193,10 +198,11 @@ export const productionDeps = () => ({
     ...createReviewStore(adminDb),
     ownerPhone: normalizePhone(process.env.SALES_AGENT_OWNER_PHONE || ''),
     clock: () => Date.now(),
-    review: async (lead, { nowMs, deadlineAtMs }) => {
+    review: async (lead, { nowMs, deadlineAtMs, guidance }) => {
         let fallback = false
         const review = await reviewLead(lead, {
             nowMs,
+            guidance,
             record: entry => recordSpend({ ...entry, purpose: 'leadReview' }),
             call: async input => {
                 const answer = await callClaude({ ...input, deadlineAtMs: Math.min(providerDeadlineAt(), deadlineAtMs) })
@@ -266,6 +272,17 @@ async function reviewDue({ nowMs, deps, settings, result }) {
     const startedAt = clock()
     const runId = `lr-${nowMs}`
 
+    // The owner's answers go into every review. Without them a review could contradict what he said, so
+    // a read that fails stops the run (the same as an unreadable spend), and no model call is made.
+    let guidance = []
+    try {
+        guidance = (await deps.readGuidance?.()) ?? []
+    } catch {
+        result.stoppedBy = 'error'
+        result.reason = 'guidance_unreadable'
+        return
+    }
+
     const listed = await deps.listActive(nowMs)
     await Promise.all(listed.filter(hasUnrecordedOptOut)
         .map(lead => note(async () => deps.recordOptOut?.(lead.phone, nowMs))))
@@ -303,7 +320,7 @@ async function reviewDue({ nowMs, deps, settings, result }) {
         const basedOnInboundMs = msOf(lead.lastInboundAt)
         let review
         try {
-            review = await deps.review(lead, { nowMs, deadlineAtMs: startedAt + RUN_DEADLINE_MS })
+            review = await deps.review(lead, { nowMs, deadlineAtMs: startedAt + RUN_DEADLINE_MS, guidance })
         } catch (error) {
             // A provider failure stops the run: the next lead would fail the same way and spend the same.
             // No review is written for this lead.
