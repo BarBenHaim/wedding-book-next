@@ -21,12 +21,17 @@ import { callClaude, normalizePhone, providerDeadlineAt } from './agent'
 import { noteClaudeOutcome } from './claudeHealth'
 import { isoInIsrael } from './leadsView'
 import { msOf } from './leadNudgeCore'
-import { REVIEW_LIMITS, hasUnrecordedOptOut, reviewBlock, reviewNeeded } from './leadReviewCore'
+import { readBookPhones, requireBookPhones } from './bookPhones'
+import { REVIEW_LIMITS, WHATSAPP_WINDOW_MS, hasUnrecordedOptOut, reviewBlock, reviewNeeded } from './leadReviewCore'
+import { parseReviewSettings } from './leadReviewSettings'
 import { planIsLive, planIsTooOld, recordOptOut } from './leadReviewPlan'
 import { recordSpend } from './leads'
 import { reviewLead } from './leadReviewModel'
 import { readGuidance } from './leadReviewOwner'
 import { isPausedForHuman } from './leadsCore'
+
+// The reader lives in its own small file; it stays importable from here.
+export { readBookPhones }
 
 const DAY_MS = 24 * 3600 * 1000
 
@@ -34,6 +39,8 @@ const DAY_MS = 24 * 3600 * 1000
 export const DEFAULT_DAILY_USD_CAP = 2
 // A date further away than this is the model guessing; the lead is looked at again by then anyway.
 export const MAX_WHEN_AHEAD_MS = 21 * DAY_MS
+// A wait with no date gets one, so a silent lead does not drop out.
+const WAIT_DEFAULT_MS = 3 * DAY_MS
 // Six calls of up to 16 s each do not fit a 60 s function: no new review starts after this much of the
 // run has passed, and a call never outlives the run's own deadline.
 export const RUN_START_BUDGET_MS = 40_000
@@ -41,7 +48,6 @@ export const RUN_DEADLINE_MS = 55_000
 // A lead whose review just failed stands behind the others for this long, so it cannot block the queue.
 const FAILED_BACKOFF_MS = 6 * 3600 * 1000
 
-const MODES = new Set(['off', 'shadow', 'send'])
 const FETCH_LIMIT = 500
 
 // ── What gets stored ────────────────────────────────────────────────
@@ -77,11 +83,20 @@ export function buildStoredReview({ review, lead, basedOnInboundMs, nowMs, runId
         message = ''
     }
 
+    // A message meant for a day further away than that is never pulled in and sent early: it becomes a wait,
+    // and the capped date is only when the lead is looked at again.
+    if (decision === 'send' && review.whenMs > nowMs + MAX_WHEN_AHEAD_MS) {
+        decision = 'wait'
+        blockedMessage = blockedMessage || message
+        message = ''
+    }
+
     // Bounded and whole: far-future guesses are pulled in, a date sooner than the idle time is lifted to
     // it (the lead is not looked at again within three hours anyway), and a stale or handed-off review
     // has no date.
-    const whenMs = !handoff && !stale && Number.isFinite(review.whenMs)
-        ? Math.min(Math.max(Math.ceil(review.whenMs), nowMs + REVIEW_LIMITS.reviewIdleMs), nowMs + MAX_WHEN_AHEAD_MS)
+    const asked = Number.isFinite(review.whenMs) ? review.whenMs : (decision === 'wait' ? nowMs + WAIT_DEFAULT_MS : null)
+    const whenMs = !handoff && !stale && asked != null
+        ? Math.min(Math.max(Math.ceil(asked), nowMs + REVIEW_LIMITS.reviewIdleMs), nowMs + MAX_WHEN_AHEAD_MS)
         : null
 
     const planned = decision === 'send' && !!message && !stale && !handoff
@@ -113,6 +128,9 @@ export function buildStoredReview({ review, lead, basedOnInboundMs, nowMs, runId
         sentAtMs: null,
         cancelledBy: null,
         cancelledAtMs: null,
+        // The owner's yes and his answer were about the review before this one.
+        approvedAtMs: null,
+        answeredAtMs: null,
     }
 }
 
@@ -125,15 +143,10 @@ export function createReviewStore(db) {
             const data = (await db.collection('admin_settings').doc('leadReview').get()).data() || {}
             const cap = data.dailyUsdCap == null || data.dailyUsdCap === '' ? NaN : Number(data.dailyUsdCap)
             return {
-                mode: MODES.has(data.mode) ? data.mode : 'off',
-                // This one and the last two are for the release step (leadReviewSend.js).
-                sinceMs: Number(data.sinceMs) > 0 ? Number(data.sinceMs) : null,
+                // sinceMs, templateTested and allowFallback are for the release step (leadReviewSend.js).
+                ...parseReviewSettings(data),
                 // An explicit 0 stays 0 (no model calls); only a missing or unreadable cap gets the default.
                 dailyUsdCap: Number.isFinite(cap) && cap >= 0 ? cap : DEFAULT_DAILY_USD_CAP,
-                // A test message in the template reached the owner's phone.
-                templateTested: !!data.templateTested,
-                // Reviews a fallback provider wrote may go out.
-                allowFallback: data.allowFallback === true,
             }
         },
 
@@ -194,13 +207,6 @@ export function createReviewStore(db) {
 // reviews' own tag (their cap counts only that), and every answer or error is noted for the Claude
 // health alert the way the reply route does, so a low-credit Claude that a fallback provider covered is
 // noticed too. An answer from a fallback provider marks the review `fallback: true`.
-// The phones of every book's owner, normalised: the same join the customers screen makes (people.js). One
-// read of one field per run. A lead on one of them is a customer, never planned for and never sent to.
-export async function readBookPhones(db) {
-    const snap = await db.collection('weddings').select('ownerPhone').get()
-    return new Set(snap.docs.map(doc => normalizePhone(doc.data().ownerPhone)).filter(Boolean))
-}
-
 export const productionDeps = () => ({
     ...createReviewStore(adminDb),
     readBookPhones: () => readBookPhones(adminDb),
@@ -255,7 +261,7 @@ export async function runLeadReviews({ nowMs = Date.now(), deps = productionDeps
     const result = { status: 'ran', reviewed: 0, skipped: 0, failed: 0, unreadable: 0, stoppedBy: null }
     try {
         const settings = await deps.readSettings()
-        mode = MODES.has(settings?.mode) ? settings.mode : 'off'
+        mode = parseReviewSettings(settings).mode
         if (mode === 'off') {
             result.status = 'off'
         } else {
@@ -274,6 +280,8 @@ export async function runLeadReviews({ nowMs = Date.now(), deps = productionDeps
 }
 
 const failedLately = (lead, nowMs) => Number(nowMs - (msOf(lead.reviewFailedAtMs) ?? -Infinity) < FAILED_BACKOFF_MS)
+
+const windowClosed = (lead, nowMs) => Number(!(nowMs - (msOf(lead.lastInboundAt) ?? -Infinity) < WHATSAPP_WINDOW_MS))
 
 async function reviewDue({ nowMs, deps, settings, result }) {
     const clock = deps.clock || (() => Date.now())
@@ -294,7 +302,7 @@ async function reviewDue({ nowMs, deps, settings, result }) {
     // Without the book owners' phones a customer cannot be told from a lead, so the run stops like an unread spend.
     let bookPhones = null
     try {
-        bookPhones = (await deps.readBookPhones?.()) ?? null
+        bookPhones = await requireBookPhones(deps)
     } catch {
         result.stoppedBy = 'error'
         result.reason = 'books_unreadable'
@@ -307,8 +315,9 @@ async function reviewDue({ nowMs, deps, settings, result }) {
     const due = listed
         .filter(lead => reviewBlock(lead, { nowMs, ownerPhone: deps.ownerPhone, bookPhones }) === null
             && !planIsLive(lead, nowMs) && (planIsTooOld(lead, nowMs) || reviewNeeded(lead, { nowMs })))
-        // Whoever has waited longest for us comes first, after the leads whose review did not just fail.
-        .sort((a, b) => failedLately(a, nowMs) - failedLately(b, nowMs)
+        // The leads whose review did not just fail; then those who can still be answered in plain text (24 hours
+        // from their last message); in each, whoever has waited longest for us.
+        .sort((a, b) => failedLately(a, nowMs) - failedLately(b, nowMs) || windowClosed(a, nowMs) - windowClosed(b, nowMs)
             || (msOf(a.lastInboundAt) ?? 0) - (msOf(b.lastInboundAt) ?? 0))
     result.eligible = due.length
     result.skipped = listed.length - due.length

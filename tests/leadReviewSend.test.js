@@ -30,7 +30,7 @@ const MIN = 60 * 1000
 const H = 60 * MIN
 const DAY = 24 * H
 // Tuesday 09:30 in Israel, the morning slot.
-const now = Date.parse('2026-12-01T09:30:00+02:00')
+const now = Date.parse('2027-02-16T09:30:00+02:00')
 const MESSAGE = 'היי, רציתי לבדוק אם נשארה שאלה על הספר'
 
 const phoneOf = n => `97250111${String(n).padStart(4, '0')}`
@@ -97,7 +97,7 @@ function fakeDb(leads = [], settings, books = []) {
     }
 }
 
-const LIVE = { mode: 'send', sinceMs: now - 60 * DAY, templateTested: true }
+const LIVE = { mode: 'send', sinceMs: now - 55 * DAY, templateTested: true }
 
 function setup(leads, settings = {}, over = {}, books = []) {
     const db = fakeDb(leads, { ...LIVE, ...settings }, books)
@@ -123,7 +123,7 @@ beforeEach(() => vi.spyOn(console, 'warn').mockImplementation(() => {}))
 
 describe('the mode', () => {
     it.each(['off', 'shadow', undefined, 'SEND', 'loud'])('sends, reads and writes nothing in mode %s, even with a plan', async mode => {
-        const t = setup([planned(1), planned(2, { review: { status: 'approved' } })], { mode })
+        const t = setup([planned(1), planned(2, { review: { status: 'approved', approvedAtMs: now - H } })], { mode })
         t.deps.listPlans = vi.fn()
         expect(await release(t)).toMatchObject({ status: 'off', sent: 0, failed: 0, held: 0, needsApproval: 0 })
         expect(t.sent).toEqual([])
@@ -159,12 +159,41 @@ describe('the mode', () => {
     })
 })
 
+describe('the switch, read again before every claim', () => {
+    // The document changes after the first message has left.
+    const flipped = async change => {
+        const t = setup([planned(1, { hoursAgo: 6 }), planned(2), planned(3, { hoursAgo: 4.5 })])
+        const send = t.deps.sendText
+        t.deps.sendText = vi.fn(async (...args) => { await send(...args); change(t) })
+        return { t, result: await release(t) }
+    }
+
+    it.each([
+        ['the mode leaves send', t => { t.db.docs.get('admin_settings/leadReview').mode = 'off' }],
+        ['the start date is cleared', t => { t.db.docs.get('admin_settings/leadReview').sinceMs = null }],
+        ['the document is gone', t => { t.db.docs.delete('admin_settings/leadReview') }],
+        ['it cannot be read', t => { t.deps.readSettings = async () => { throw new Error('unavailable') } }],
+    ])('stops in the middle of a run when %s', async (_name, change) => {
+        const { t, result } = await flipped(change)
+        expect(result).toMatchObject({ sent: 1, stopped: 'switch' })
+        expect(t.sent).toHaveLength(1)
+        expect(t.db.lead(2).review.status).toBe('planned')
+        expect(t.db.lead(3).review.status).toBe('planned')
+    })
+
+    it('claims by the settings as they are now: a start date that moved sends the rest to the owner', async () => {
+        const { t, result } = await flipped(u => { u.db.docs.get('admin_settings/leadReview').sinceMs = now })
+        expect(result).toMatchObject({ sent: 1, needsApproval: 2 })
+        expect(t.sent).toHaveLength(1)
+    })
+})
+
 describe('the hours', () => {
     it.each([
-        ['Shabbat', '2026-12-05T11:00:00+02:00', 'shabbat'],
-        ['Friday afternoon', '2026-12-04T15:00:00+02:00', 'erev-shabbat'],
-        ['the early morning', '2026-12-01T08:00:00+02:00', 'too-early'],
-        ['the night', '2026-12-01T21:30:00+02:00', 'too-late'],
+        ['Shabbat', '2027-02-20T11:00:00+02:00', 'shabbat'],
+        ['Friday afternoon', '2027-02-19T15:00:00+02:00', 'erev-shabbat'],
+        ['the early morning', '2027-02-16T08:00:00+02:00', 'too-early'],
+        ['the night', '2027-02-16T21:30:00+02:00', 'too-late'],
         ['a holiday (Pesach)', '2027-04-22T10:00:00+03:00', 'holiday'],
     ])('waits on %s and leaves the plan as it is', async (_name, at, status) => {
         const t = setup([planned(1)])
@@ -237,7 +266,7 @@ describe('a plan that goes out', () => {
 
     it('is held once it is more than three days old, and a plan the owner approved is not', async () => {
         const old = { plannedAtMs: now - 3 * DAY - MIN, createdAtMs: now - 3 * DAY - MIN }
-        const t = setup([planned(1, { hoursAgo: 80, review: old }), planned(2, { hoursAgo: 80, review: { ...old, status: 'approved' } })])
+        const t = setup([planned(1, { hoursAgo: 80, review: old }), planned(2, { hoursAgo: 80, review: { ...old, status: 'approved', approvedAtMs: now - H } })])
         expect(await release(t)).toMatchObject({ sent: 1, held: 1, heldReasons: { 'plan-too-old': 1 } })
         expect(t.sent[0].phone).toBe(phoneOf(2))
         expect(t.db.lead(1).review.status).toBe('planned')
@@ -392,7 +421,7 @@ describe('what the claim re-reads', () => {
         ['a link', 'היי, הנה https://example.com'],
         ['a discount', 'היי, יש הנחה השבוע'],
     ])('holds %s even if the owner approved it', async (_name, message) => {
-        const { result } = await changed(lead => { Object.assign(lead.review, { message, status: 'approved' }) })
+        const { result } = await changed(lead => { Object.assign(lead.review, { message, status: 'approved', approvedAtMs: now - H }) })
         expect(result).toMatchObject({ held: 1 })
     })
 
@@ -457,12 +486,12 @@ describe('old leads', () => {
     })
 
     it('go out once the owner approved', async () => {
-        const t = setup([planned(1, { review: { status: 'approved' } })], settings)
+        const t = setup([planned(1, { review: { status: 'approved', approvedAtMs: now - H } })], settings)
         expect(await release(t)).toMatchObject({ sent: 1, needsApproval: 0 })
     })
 
     it('are not sent on approval when they wrote since', async () => {
-        const t = setup([planned(1, { review: { status: 'approved', basedOnInboundMs: now - 9 * H } })], settings)
+        const t = setup([planned(1, { review: { status: 'approved', approvedAtMs: now - H, basedOnInboundMs: now - 9 * H } })], settings)
         expect(await release(t)).toMatchObject({ sent: 0, cancelled: 1 })
     })
 })
@@ -571,7 +600,7 @@ describe('a send that is refused', () => {
     })
 
     it('gives an approved plan back as approved', async () => {
-        const t = setup([planned(1, { review: { status: 'approved' } })])
+        const t = setup([planned(1, { review: { status: 'approved', approvedAtMs: now - H } })])
         t.deps.sendText.mockRejectedValue(refusal('WHATSAPP_NOT_CONFIGURED'))
         expect(await release(t)).toMatchObject({ stopped: 'WHATSAPP_NOT_CONFIGURED' })
         expect(t.db.lead(1).review.status).toBe('approved')
@@ -625,12 +654,12 @@ describe('the next slot', () => {
         expect(RELEASE_SLOTS_UTC).toEqual(slots)
     })
     it('is the afternoon after the morning, and the next morning after that', () => {
-        expect(nextReleaseSlotMs(now)).toBe(Date.parse('2026-12-01T15:30:00Z'))
-        expect(nextReleaseSlotMs(Date.parse('2026-12-01T15:30:00Z'))).toBe(Date.parse('2026-12-02T07:30:00Z'))
+        expect(nextReleaseSlotMs(now)).toBe(Date.parse('2027-02-16T15:30:00Z'))
+        expect(nextReleaseSlotMs(Date.parse('2027-02-16T15:30:00Z'))).toBe(Date.parse('2027-02-17T07:30:00Z'))
     })
     it('skips the slots nothing is sent at', () => {
         // Friday morning: the afternoon and Shabbat are closed, so Sunday morning.
-        expect(nextReleaseSlotMs(Date.parse('2026-12-04T07:30:00Z'))).toBe(Date.parse('2026-12-06T07:30:00Z'))
+        expect(nextReleaseSlotMs(Date.parse('2027-02-19T07:30:00Z'))).toBe(Date.parse('2027-02-21T07:30:00Z'))
     })
 })
 
@@ -704,7 +733,7 @@ describe('a refusal is kept', () => {
     })
 
     it('and a later thank you does not lift it, even with an approved plan', async () => {
-        const lead = planned(1, { reviewOptedOutAtMs: now - DAY, review: { status: 'approved' } })
+        const lead = planned(1, { reviewOptedOutAtMs: now - DAY, review: { status: 'approved', approvedAtMs: now - H } })
         lead.turns.push({ role: 'user', text: no }, { role: 'user', text: 'תודה רבה' })
         const t = setup([lead])
         expect(await release(t)).toMatchObject({ sent: 0, cancelled: 1 })
@@ -819,5 +848,89 @@ describe('a lead who owns a book by phone only', () => {
         const settings = { ...LIVE }
         const decision = decideRelease(planned(1), { nowMs: now, settings, ownerPhone: '972520000000', bookPhones: new Set([phoneOf(1)]), templateName: 'wt_followup', templateStatus: 'APPROVED' })
         expect(decision).toEqual({ action: 'cancel', reason: 'blocked:customer-linked' })
+    })
+})
+
+describe('a lead who asked to be written to later', () => {
+    const day = ms => new Date(ms).toISOString().slice(0, 10)
+
+    it.each(['customerCallbackAt', 'callbackPromised'])('waits while %s is after today, an approved plan too', async field => {
+        const review = { status: 'approved', approvedAtMs: now - H }
+        const t = setup([planned(1, { [field]: day(now + 40 * DAY), customerDeferred: true }), planned(2, { [field]: day(now + DAY), review })])
+        expect(await release(t)).toMatchObject({ sent: 0, waiting: 2 })
+        expect(t.sent).toEqual([])
+    })
+
+    it('goes on the day itself', async () => {
+        const t = setup([planned(1, { customerCallbackAt: day(now), customerDeferred: true })])
+        expect(await release(t)).toMatchObject({ sent: 1 })
+    })
+
+    it('waits on a day it cannot read', async () => {
+        const t = setup([planned(1, { customerCallbackAt: 'אחרי החגים' })])
+        expect(await release(t)).toMatchObject({ sent: 0, waiting: 1 })
+    })
+
+    it('goes to the owner when "later" came with no day at all, and out only with his yes', async () => {
+        const t = setup([planned(1, { customerDeferred: true }), planned(2, { customerDeferred: true, review: { status: 'approved', approvedAtMs: now - H } })])
+        expect(await release(t)).toMatchObject({ sent: 1, needsApproval: 1 })
+        expect(t.sent[0].phone).toBe(phoneOf(2))
+    })
+})
+
+describe('the first plan after the owner let a lead go', () => {
+    it('goes to the owner, and the ones after a message went out do not', async () => {
+        const reviewReleasedAtMs = now - 5 * DAY
+        const t = setup([
+            planned(1, { hoursAgo: 200, reviewReleasedAtMs }),
+            planned(2, { hoursAgo: 200, reviewReleasedAtMs, reviewSends: [{ atMs: now - 4 * DAY, kind: 'template' }] }),
+            planned(3, { hoursAgo: 200, reviewReleasedAtMs, reviewSends: [{ atMs: now - 6 * DAY, kind: 'template' }] }),
+        ])
+        expect(await release(t)).toMatchObject({ sent: 1, needsApproval: 2 })
+        expect(t.sent[0].phone).toBe(phoneOf(2))
+    })
+})
+
+describe('a plan the owner approved', () => {
+    const approved = (over = {}, lead = {}) => planned(1, { hoursAgo: 200, review: { status: 'approved', plannedAtMs: now - 5 * DAY, approvedAtMs: now - H, ...over }, ...lead })
+    const turns = at => ({ turns: [{ role: 'user', text: 'שלום', at: now - 200 * H }, { role: 'assistant', text: 'הנה דוגמה', at }] })
+
+    it('is cancelled by something of ours that arrived after his yes, and not by what he had already seen', async () => {
+        const after = setup([approved({}, turns(now - 5 * MIN))])
+        expect(await release(after)).toMatchObject({ sent: 0, cancelled: 1 })
+        expect(after.db.lead(1).review).toMatchObject({ status: 'cancelled', cancelledBy: 'we-wrote' })
+        expect(await release(setup([approved({}, turns(now - 2 * H))]))).toMatchObject({ sent: 1 })
+    })
+
+    it.each([
+        ['more than three days ago', now - 3 * DAY - MIN],
+        ['at a time nobody wrote down', undefined],
+    ])('is not sent when he approved it %s', async (_name, approvedAtMs) => {
+        const t = setup([approved({ approvedAtMs })])
+        expect(await release(t)).toMatchObject({ sent: 0, held: 1, heldReasons: { 'plan-too-old': 1 } })
+    })
+
+    it('goes out even when a fallback provider wrote it: he read the words', async () => {
+        const t = setup([approved({ fallback: true })])
+        expect(await release(t)).toMatchObject({ sent: 1, held: 0 })
+    })
+})
+
+describe('a plan cancelled because we wrote', () => {
+    it('leaves the lead a date two days ahead, so it is looked at again', async () => {
+        const t = setup([planned(1, { hoursAgo: 40, turns: [{ role: 'user', text: 'שלום' }, { role: 'assistant', text: 'הנה דוגמה', at: now - 5 * MIN }] })])
+        expect(await release(t)).toMatchObject({ cancelled: 1 })
+        const lead = { ...t.db.lead(1), phone: phoneOf(1) }
+        expect(lead.review).toMatchObject({ cancelledBy: 'we-wrote', whenMs: now + REVIEW_LIMITS.minGapMs })
+        expect(reviewNeeded(lead, { nowMs: now + 2 * DAY - 1 })).toBe(false)
+        expect(reviewNeeded(lead, { nowMs: now + 2 * DAY })).toBe(true)
+    })
+})
+
+describe('a missing list of book owners', () => {
+    it.each([['no reader at all', undefined], ['a reader that answers nothing', async () => undefined]])('sends nothing with %s', async (_name, readBookPhones) => {
+        const t = setup([planned(1)], {}, { readBookPhones })
+        expect(await release(t)).toMatchObject({ status: 'books-unreadable', sent: 0 })
+        expect(t.sent).toEqual([])
     })
 })

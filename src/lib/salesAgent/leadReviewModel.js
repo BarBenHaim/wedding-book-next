@@ -133,6 +133,9 @@ function factsBlock(lead, nowMs) {
         eventLine(lead, now.iso),
         sendsLine(lead, nowMs),
     ]
+    if (lead?.customerCallbackAt) lines.push(`הליד ביקש שנחזור אליו בתאריך: ${clean(lead.customerCallbackAt, 30)}`)
+    else if (lead?.customerDeferred === true) lines.push('הליד ביקש שנחזור אליו מאוחר יותר, בלי תאריך')
+    if (lead?.callbackPromised) lines.push(`הובטח קשר חוזר בתאריך: ${clean(lead.callbackPromised, 30)}`)
     if (lead?.stage) lines.push(`שלב: ${clean(lead.stage, 30)}`)
     if (lead?.eventType) lines.push(`סוג האירוע: ${clean(lead.eventType, 30)}`)
     if (lead?.stage === 'handoff' || isPausedForHuman(lead, nowMs)) lines.push('הליד בטיפול אדם')

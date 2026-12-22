@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { buildPeople } from '@/lib/people'
 import { RELEASE_SLOTS_UTC, nextReleaseSlotMs } from '@/lib/salesAgent/leadReviewCore'
-import { BY_HAND_WARNING, LABELS, NOTES, QUESTIONS, israelDay, israelTime, panelModel, whyText } from '@/lib/salesAgent/leadReviewText'
+import { BY_HAND_WARNING, LABELS, NOTES, QUESTIONS, REVIEW_REFUSALS, israelDay, israelTime, panelModel, whyText } from '@/lib/salesAgent/leadReviewText'
 
 // Next compiles JSX by itself; vitest here expects React in scope.
 vi.stubGlobal('React', React)
@@ -25,7 +25,8 @@ const SEND = { mode: 'send', templateTested: true, allowFallback: false, sinceMs
 const review = (extra = {}) => ({
     standing: 'שאל על המחיר ונעלם', matters: 'התאריך של האירוע', blocker: 'לא ידוע', decision: 'send', whenMs: null,
     why: 'עבר יום בלי תגובה', message: 'שלום, רציתי לדעת אם יש שאלות', ownerQuestion: '', blockedMessage: '', status: 'planned',
-    stale: false, handoff: false, fallback: false, plannedAtMs: NOW - 4 * H, createdAtMs: NOW - 4 * H, basedOnInboundMs: LAST, ...extra,
+    stale: false, handoff: false, fallback: false, plannedAtMs: NOW - 4 * H, createdAtMs: NOW - 4 * H, basedOnInboundMs: LAST,
+    ...(extra.status === 'approved' ? { approvedAtMs: NOW - H } : {}), ...extra,
 })
 const lead = (extra = {}) => ({
     phone: '972521111111', stage: 'engaged', profileName: 'מיכל', lastInboundAt: LAST, createdAt: NOW - 20 * DAY,
@@ -528,7 +529,7 @@ describe('the person window', () => {
     it('sends each button to the review route as a PATCH, with its question first', () => {
         const waiting = rowWith({ status: 'needs_approval' })
         expect(press(waiting, 'אל תשלח').mock.calls).toEqual([[{ phone: '972521111111', action: 'cancel' }, QUESTIONS.cancel, PATCH, 'PATCH']])
-        expect(press(waiting, 'אשר ושלח').mock.calls).toEqual([[{ phone: '972521111111', action: 'approve' }, QUESTIONS.approve, PATCH, 'PATCH']])
+        expect(press(waiting, 'אשר ושלח').mock.calls).toEqual([[{ phone: '972521111111', action: 'approve', plannedAtMs: NOW - 4 * H }, QUESTIONS.approve, PATCH, 'PATCH']])
         expect(press(waiting, 'אני מטפל').mock.calls).toEqual([[{ phone: '972521111111', action: 'hold' }, QUESTIONS.hold, PATCH, 'PATCH']])
         const held = only({ leads: [lead({ review: review({ status: 'sent' }), reviewHold: { sinceMs: NOW } })] })
         expect(press(held, 'שחרר').mock.calls).toEqual([[{ phone: '972521111111', action: 'release' }, QUESTIONS.release, PATCH, 'PATCH']])
@@ -639,5 +640,70 @@ describe('fix round 1: the slot is the one the release would really use', () => 
         expect(row.review.state).not.toBe('today')
         expect(row.review.label).not.toMatch(/תצא/)
         expect(row.review).toMatchObject({ state: 'waiting', label: 'מחכה לך', asks: true })
+    })
+})
+
+describe('final fixes: the screen says what the release would do', () => {
+    it('offers no approval on a plan the server would refuse as too old', () => {
+        const row = withReview({ status: 'needs_approval', plannedAtMs: NOW - 7 * DAY - 1, createdAtMs: NOW - 7 * DAY - 1 })
+        expect(row.review).toMatchObject({ needsApproval: false, message: null, label: LABELS.tooOld, asks: false })
+        expect(panelModel(row.review).approve).toBe(false)
+        expect(withReview({ status: 'needs_approval', plannedAtMs: NOW - 7 * DAY }).review.needsApproval).toBe(true)
+    })
+
+    it('calls a plan old three days after the yes, and promises no slot past that', () => {
+        const old = { plannedAtMs: NOW - 5 * DAY, createdAtMs: NOW - 5 * DAY, status: 'approved' }
+        expect(withReview({ ...old, approvedAtMs: NOW - 3 * DAY - 1 }).review.label).toBe(LABELS.tooOld)
+        expect(withReview({ ...old, approvedAtMs: undefined }).review.label).toBe(LABELS.tooOld)
+        expect(withReview({ ...old, approvedAtMs: NOW - DAY }).review.state).toBe('today')
+        expect(withReview({ ...old, approvedAtMs: NOW - DAY, whenMs: NOW + 4 * DAY }).review).toMatchObject({ state: 'waiting', asks: true })
+    })
+
+    it('says an approved plan will be cancelled when we wrote after the yes', () => {
+        const turns = [{ role: 'user', text: 'שלום', at: LAST }, { role: 'assistant', text: 'הנה דוגמה', at: NOW - H / 2 }]
+        expect(withReview({ status: 'approved' }, { turns }).review.label).toBe(LABELS.willCancel)
+    })
+
+    it('does not hold an approved plan the backup model wrote', () => {
+        expect(withReview({ status: 'approved', fallback: true }).review.state).toBe('today')
+    })
+
+    it.each(['customerCallbackAt', 'callbackPromised'])('waits for the day in %s', field => {
+        expect(withReview({}, { [field]: '2026-12-30' }).review).toMatchObject({ state: 'until', label: 'מחכה עד 30.12' })
+        expect(withReview({}, { [field]: TODAY }).review.state).toBe('today')
+    })
+
+    it('asks him about a day it cannot read, and about "later" with no day', () => {
+        expect(withReview({}, { customerCallbackAt: 'אחרי החגים' }).review).toMatchObject({ state: 'waiting', notes: [NOTES.laterNoDay] })
+        expect(withReview({}, { customerDeferred: true }).review).toMatchObject({ state: 'waiting', notes: [NOTES.laterNoDay] })
+        expect(withReview({ status: 'approved' }, { customerDeferred: true }).review.state).toBe('today')
+    })
+
+    it('says the first plan after a release waits for his yes', () => {
+        expect(withReview({}, { reviewReleasedAtMs: NOW - DAY }).review).toMatchObject({ state: 'waiting', notes: [NOTES.released] })
+        expect(withReview({}, { reviewReleasedAtMs: NOW - 4 * DAY, reviewSends: [{ atMs: NOW - 3 * DAY, kind: 'text' }] }).review.state).toBe('today')
+    })
+
+    it('says a plan is cancelled while our sample is still to come', () => {
+        expect(withReview({}, { designSample: { status: 'received' } }).review).toMatchObject({ state: 'none', notes: [NOTES.sample] })
+        expect(withReview({}, { designSample: { status: 'sent' } }).review.state).toBe('today')
+    })
+
+    it('stops asking once he answered, until a newer review asks again', () => {
+        const asked = { decision: 'owner', status: 'none', message: '', ownerQuestion: '', whenMs: NOW - 60_000 }
+        expect(withReview({ ...asked, answeredAtMs: NOW - 60_000 }).review).toMatchObject({ asks: false, label: LABELS.next })
+        expect(withReview({ ...asked, answeredAtMs: NOW - 5 * H }).review.asks).toBe(true)
+        expect(withReview({ ...asked, status: 'failed', answeredAtMs: NOW - 60_000 }).review.asks).toBe(true)
+    })
+
+    it('has words for every new refusal', () => {
+        for (const code of ['plan-too-old', 'plan-changed', 'no-guidance']) expect(REVIEW_REFUSALS[code]).toMatch(/[א-ת]/)
+    })
+
+    it('reads from the lead every field its rules use', () => {
+        const source = fs.readFileSync(path.join(process.cwd(), 'src/lib/peopleData.js'), 'utf8')
+        for (const field of ['designSample', 'customerDeferred', 'customerCallbackAt', 'callbackPromised', 'reviewReleasedAtMs']) {
+            expect(source).toContain(`'${field}'`)
+        }
     })
 })

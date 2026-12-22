@@ -26,10 +26,11 @@ import { isHoliday } from './israelHolidays'
 import { msOf } from './leadNudgeCore'
 import { OPT_OUT_LINE, checkReviewMessage } from './leadReviewChecks'
 import {
-    RELEASE_SLOTS_UTC, REVIEW_LIMITS, hasUnrecordedOptOut, needsApproval, nextReleaseSlotMs, ownerHadTime, reviewBlock, sendDecision, unansweredSends, weWroteSince, WINDOW_MARGIN_MS,
+    RELEASE_SLOTS_UTC, REVIEW_LIMITS, callbackAheadDay, deferredWithNoDay, hasUnrecordedOptOut, needsApproval, nextReleaseSlotMs, ownerHadTime, reviewBlock, sendDecision, unansweredSends, weWroteSince, WINDOW_MARGIN_MS,
 } from './leadReviewCore'
 import { cancelPatch, inboundUnchanged, planIsTooOld } from './leadReviewPlan'
-import { createReviewStore, handedToPerson, readBookPhones } from './leadReviewRun'
+import { readBookPhones, requireBookPhones } from './bookPhones'
+import { createReviewStore, handedToPerson } from './leadReviewRun'
 import { readBotEnabled } from './botSwitch'
 import { FOLLOWUP_TEMPLATE, activeFollowupTemplate, readTemplateStatus, sendFollowupTemplate, sendWhatsAppText } from './whatsapp'
 
@@ -96,7 +97,7 @@ function textVerdict(lead, nowMs) {
 // What to do with this lead's plan right now: { action, reason } with
 //   skip      there is no plan to release
 //   cancel    the plan is over
-//   approval  an old lead: the owner decides
+//   approval  an old lead, one the owner just let go, or "later" with no day: the owner decides
 //   hold      something of ours is missing; the plan stays and the reason is recorded
 //   wait      not yet
 //   send      { kind: 'text' | 'template', text }
@@ -105,8 +106,13 @@ export function decideRelease(lead, { nowMs, settings, ownerPhone, bookPhones, t
 
     const over = cancelReason(lead, { nowMs, ownerPhone, bookPhones })
     if (over) return { action: 'cancel', reason: over }
-    if (lead.review.status === 'planned' && needsApproval(lead, settings)) return { action: 'approval' }
-    if (lead.review.fallback === true && !settings.allowFallback) return hold('fallback')
+    // The day the lead named comes before the owner's yes as well.
+    if (callbackAheadDay(lead, nowMs)) return wait('callback')
+    // What the owner approved he has read: whether he is needed, and who wrote it, are asked of a plan only.
+    if (lead.review.status === 'planned') {
+        if (needsApproval(lead, settings) || deferredWithNoDay(lead)) return { action: 'approval' }
+        if (lead.review.fallback === true && !settings.allowFallback) return hold('fallback')
+    }
     if (planIsTooOld(lead, nowMs)) return hold('plan-too-old')
 
     if (Number.isFinite(lead.review.whenMs) && lead.review.whenMs > nowMs) return wait('date')
@@ -282,6 +288,16 @@ const byUrgency = nowMs => (a, b) => {
     return rank(a) - rank(b) || (msOf(a.lastInboundAt) ?? 0) - (msOf(b.lastInboundAt) ?? 0)
 }
 
+// The settings while messages may still go out, or null. A read that fails is a stop.
+async function settingsNow(deps) {
+    try {
+        const settings = await deps.readSettings()
+        return settings?.mode === 'send' && settings.sinceMs != null ? settings : null
+    } catch {
+        return null
+    }
+}
+
 async function releasePlans({ nowMs, deps, settings, result }) {
     const closed = await closedReason({ nowMs, deps, settings })
     if (closed) {
@@ -298,7 +314,7 @@ async function releasePlans({ nowMs, deps, settings, result }) {
     // A phone list that cannot be read stops the run: nothing can be told apart from a customer.
     let bookPhones = null
     try {
-        bookPhones = (await deps.readBookPhones?.()) ?? null
+        bookPhones = await requireBookPhones(deps)
     } catch {
         result.status = 'books-unreadable'
         return
@@ -324,6 +340,13 @@ async function releasePlans({ nowMs, deps, settings, result }) {
             count(result, listed)
             continue
         }
+        // The switch as it is now, not as it was when the run began: the owner may have just turned it.
+        const current = await settingsNow(deps)
+        if (!current) {
+            result.stopped = 'switch'
+            break
+        }
+        context.settings = current
         let claim
         try {
             claim = await deps.claim(phone, decide, mark)

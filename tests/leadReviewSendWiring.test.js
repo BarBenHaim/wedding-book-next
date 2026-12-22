@@ -33,7 +33,7 @@ vi.mock('@/lib/salesAgent/settingsStore', () => ({ readSalesSettings: mocks.read
 import { OPT_OUT_LINE, readReviewMode, releaseDue } from '@/lib/salesAgent/leadReviewSend'
 
 const H = 3600 * 1000
-const now = Date.parse('2026-12-01T09:30:00+02:00')
+const now = Date.parse('2027-01-05T09:30:00+02:00')
 const MESSAGE = 'היי, רציתי לבדוק אם נשארה שאלה על הספר'
 const ENV = {
     WHATSAPP_TOKEN: 'token-fixture', WHATSAPP_PHONE_ID: 'phone-id-fixture', WHATSAPP_WABA_ID: 'waba-fixture',
@@ -53,7 +53,7 @@ beforeEach(() => {
     for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value)
     templateStatus = 'APPROVED'
     mocks.docs.clear()
-    mocks.docs.set('admin_settings/leadReview', { mode: 'send', sinceMs: now - 90 * 24 * H, templateTested: true })
+    mocks.docs.set('admin_settings/leadReview', { mode: 'send', sinceMs: Date.parse('2026-12-22T00:00:00Z'), templateTested: true })
     mocks.listMedia.mockResolvedValue([])
     mocks.readSalesSettings.mockResolvedValue({ enabled: true })
     vi.stubGlobal('fetch', vi.fn(async (_url, init) => ({

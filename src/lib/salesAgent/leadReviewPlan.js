@@ -2,7 +2,7 @@
 // when the lead writes; and the lead's hard refusal, which is kept for good. Small on purpose: the inbound route imports it. Server only.
 
 import { adminDb } from '@/lib/firebaseAdmin'
-import { PLAN_MAX_AGE_MS, inboundUnchanged, isHardOptOut, isWaiting, planIsTooOld } from './leadReviewCore'
+import { PLAN_MAX_AGE_MS, REVIEW_LIMITS, inboundUnchanged, isHardOptOut, isWaiting, planIsTooOld } from './leadReviewCore'
 
 // The three pure helpers live in leadReviewCore (the screen reads them too) and stay importable from here.
 export { PLAN_MAX_AGE_MS, inboundUnchanged, isWaiting, planIsTooOld }
@@ -14,8 +14,9 @@ export const cancelPatch = (by, nowMs) => ({
     'review.status': 'cancelled',
     'review.cancelledBy': by,
     'review.cancelledAtMs': nowMs,
-    // A date left behind would send the lead straight back to the reviewer.
-    'review.whenMs': null,
+    // A date left behind would send the lead straight back to the reviewer. When it was over because we wrote,
+    // nothing else would ever bring a silent lead back: they are looked at again after the gap.
+    'review.whenMs': by === 'we-wrote' ? nowMs + REVIEW_LIMITS.minGapMs : null,
 })
 
 // The lead wrote, so what we planned to say no longer fits. `lead` is what the caller already read: a

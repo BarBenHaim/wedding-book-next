@@ -31,7 +31,12 @@ import { GET } from '@/app/api/admin/people/route'
 const request = token => ({ headers: { get: name => (name === 'authorization' && token ? `Bearer ${token}` : null) } })
 const doc = (id, data) => ({ id, data: () => data })
 
+// The earliest start date the settings reader accepts.
+const EARLIEST = Date.parse('2026-12-22T00:00:00Z')
+
 beforeEach(() => {
+    // Only the date is faked, to a morning after that start date.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2027-01-05T08:00:00+02:00') })
     vi.clearAllMocks()
     mocks.selected.length = 0
     mocks.verify.mockResolvedValue({ email: 'boss@example.com' })
@@ -40,7 +45,7 @@ beforeEach(() => {
     mocks.settings.mockResolvedValue({ enabled: false, enabledDay: null })
     mocks.drafts.mockResolvedValue([])
     mocks.samples.mockResolvedValue([])
-    mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: Date.now() - 86_400_000 * 10 }) })
+    mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: EARLIEST }) })
     mocks.salesSettings.mockResolvedValue(true)
 })
 
@@ -83,14 +88,14 @@ describe('GET /api/admin/people', () => {
 
     it('reads the two switches a plan is also held on (template tested, backup model allowed)', async () => {
         const plan = {
-            decision: 'send', status: 'planned', message: 'הודעה מתוכננת', fallback: true, plannedAtMs: Date.now() - 86_400_000, basedOnInboundMs: 1,
+            decision: 'send', status: 'planned', message: 'הודעה מתוכננת', fallback: true, plannedAtMs: Date.now() - 86_400_000, basedOnInboundMs: Date.now() - 2 * 86_400_000,
         }
-        mocks.leads.mockResolvedValue({ docs: [doc('972521111111', { stage: 'engaged', lastInboundAt: { toMillis: () => 1 }, review: plan })] })
-        mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: 1, templateTested: false, allowFallback: false }) })
+        mocks.leads.mockResolvedValue({ docs: [doc('972521111111', { stage: 'engaged', lastInboundAt: { toMillis: () => plan.basedOnInboundMs }, review: plan })] })
+        mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: EARLIEST, templateTested: false, allowFallback: false }) })
         const held = await (await GET(request('t'))).json()
         expect(held.rows[0].review).toMatchObject({ state: 'waiting', asks: true })
 
-        mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: 1, templateTested: true, allowFallback: true }) })
+        mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: EARLIEST, templateTested: true, allowFallback: true }) })
         const open = await (await GET(request('t'))).json()
         expect(open.rows[0].review.label).toMatch(/^(תצא היום|מחכה עד)/)
     })
@@ -122,7 +127,7 @@ describe('GET /api/admin/people', () => {
 
         it('promises no send time while the bot is off', async () => {
             planned()
-            mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: Date.now() - 86_400_000 * 10, templateTested: true }) })
+            mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: EARLIEST, templateTested: true }) })
             mocks.salesSettings.mockResolvedValue(false)
             const body = await (await GET(request('t'))).json()
             expect(body.rows[0].review).toMatchObject({ notSending: true, state: 'waiting' })
@@ -141,7 +146,7 @@ describe('GET /api/admin/people', () => {
 
         it('still names the slot while the bot is on', async () => {
             planned()
-            mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: Date.now() - 86_400_000 * 10, templateTested: true }) })
+            mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: EARLIEST, templateTested: true }) })
             const body = await (await GET(request('t'))).json()
             expect(body.rows[0].review.label).toMatch(/^(תצא היום|מחכה עד)/)
         })

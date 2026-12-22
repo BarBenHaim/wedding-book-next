@@ -190,6 +190,20 @@ describe('buildReviewInput', () => {
     })
 })
 
+describe('a lead who asked to be written to later', () => {
+    const facts = over => buildReviewInput(lead(over), { nowMs: NOW }).user.split('## השיחה')[0]
+
+    it('is told to the model with the day', () => {
+        expect(facts({ customerDeferred: true, customerCallbackAt: '2027-01-10' })).toContain('הליד ביקש שנחזור אליו בתאריך: 2027-01-10')
+        expect(facts({ callbackPromised: '2027-01-12' })).toContain('הובטח קשר חוזר בתאריך: 2027-01-12')
+    })
+
+    it('is told without one, and nothing is said about a lead who did not ask', () => {
+        expect(facts({ customerDeferred: true })).toContain('הליד ביקש שנחזור אליו מאוחר יותר, בלי תאריך')
+        expect(facts({})).not.toMatch(/שנחזור אליו|קשר חוזר/)
+    })
+})
+
 describe('parseReview', () => {
     it('reads a valid JSON object', () => {
         expect(parseReview(JSON.stringify(GOOD))).toEqual(GOOD)

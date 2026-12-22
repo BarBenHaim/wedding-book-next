@@ -20,7 +20,7 @@ vi.mock('@/lib/salesAgent/leadReviewRun', async importOriginal => ({ ...(await i
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: { delete: () => 'del' } }))
 
 import { PATCH } from '@/app/api/sales-agent/lead-review/route'
-import { reviewNeeded } from '@/lib/salesAgent/leadReviewCore'
+import { needsApproval, reviewNeeded } from '@/lib/salesAgent/leadReviewCore'
 import { decideRelease } from '@/lib/salesAgent/leadReviewSend'
 
 const MIN = 60 * 1000
@@ -243,7 +243,7 @@ describe('release', () => {
         const { status, json } = await act({ phone: PHONE, action: 'release' })
         expect(status).toBe(200)
         expect(json).toEqual({ ok: true, action: 'release', released: true, reviewSoon: true })
-        expect(db.writes).toEqual([{ op: 'update', path: `sales_leads/${PHONE}`, payload: { reviewHold: 'del', 'review.whenMs': NOW } }])
+        expect(db.writes).toEqual([{ op: 'update', path: `sales_leads/${PHONE}`, payload: { reviewHold: 'del', reviewReleasedAtMs: NOW, 'review.whenMs': NOW } }])
         expect(leadDoc(db).reviewHold).toBeUndefined()
         expect(leadDoc(db).review.status).toBe('cancelled')
     })
@@ -256,18 +256,24 @@ describe('release', () => {
         expect(decideRelease({ ...leadDoc(db), phone: PHONE }, releaseContext)).toEqual({ action: 'skip' })
     })
 
-    it.each(['planned', 'approved', 'needs_approval'])('only lifts the hold when a %s plan is waiting: its own date is not moved', async status => {
+    it.each(['planned', 'approved', 'needs_approval'])('cancels a %s plan that is still waiting, so nothing written before the release goes out', async status => {
         const db = withDb({ [`sales_leads/${PHONE}`]: held({ status, whenMs: NOW + 30 * H }) })
         const { json } = await act({ phone: PHONE, action: 'release' })
-        expect(json).toEqual({ ok: true, action: 'release', released: true, reviewSoon: false })
-        expect(db.writes).toEqual([{ op: 'update', path: `sales_leads/${PHONE}`, payload: { reviewHold: 'del' } }])
-        expect(leadDoc(db).review.whenMs).toBe(NOW + 30 * H)
+        expect(json).toEqual({ ok: true, action: 'release', released: true, reviewSoon: true, cancelledPlan: true })
+        expect(db.writes).toEqual([{
+            op: 'update', path: `sales_leads/${PHONE}`,
+            payload: { ...CANCEL_BY_OWNER, reviewHold: 'del', reviewReleasedAtMs: NOW, 'review.whenMs': NOW },
+        }])
+        const after = { ...leadDoc(db), phone: PHONE }
+        expect(decideRelease(after, releaseContext)).toEqual({ action: 'skip' })
+        expect(reviewNeeded(after, { nowMs: NOW + 1 })).toBe(true)
+        expect(needsApproval(after, releaseContext.settings)).toBe(true)
     })
 
     it('also clears a hold kept inside the review', async () => {
         const db = withDb({ [`sales_leads/${PHONE}`]: lead({ status: 'none', hold: true }) })
         await act({ phone: PHONE, action: 'release' })
-        expect(db.writes[0].payload).toEqual({ 'review.hold': 'del', 'review.whenMs': NOW })
+        expect(db.writes[0].payload).toEqual({ 'review.hold': 'del', reviewReleasedAtMs: NOW, 'review.whenMs': NOW })
     })
 
     it('refuses a lead that is not held and writes nothing', async () => {
@@ -316,7 +322,7 @@ describe('approve', () => {
         const { status, json } = await act({ phone: PHONE, action: 'approve' })
         expect(status).toBe(200)
         expect(json).toEqual({ ok: true, action: 'approve', approved: true })
-        expect(db.writes).toEqual([{ op: 'update', path: `sales_leads/${PHONE}`, payload: { 'review.status': 'approved' } }])
+        expect(db.writes).toEqual([{ op: 'update', path: `sales_leads/${PHONE}`, payload: { 'review.status': 'approved', 'review.approvedAtMs': NOW } }])
     })
 
     it.each(['planned', 'approved', 'cancelled', 'sent', 'failed', 'none'])('refuses a plan that is %s, with a 409 and no write', async status => {
@@ -325,6 +331,26 @@ describe('approve', () => {
         expect(http).toBe(409)
         expect(json).toEqual({ ok: false, error: 'not-awaiting-approval' })
         expect(db.writes).toEqual([])
+    })
+
+    const DAY = 24 * H
+    it('refuses a plan older than seven days, or one with no time on it', async () => {
+        for (const plannedAtMs of [NOW - 7 * DAY - 1, null]) {
+            const db = withDb({ [`sales_leads/${PHONE}`]: lead({ status: 'needs_approval', plannedAtMs }) })
+            expect(await act({ phone: PHONE, action: 'approve' })).toEqual({ status: 409, json: { ok: false, error: 'plan-too-old' } })
+            expect(db.writes).toEqual([])
+        }
+        withDb({ [`sales_leads/${PHONE}`]: lead({ status: 'needs_approval', plannedAtMs: NOW - 7 * DAY }) })
+        expect((await act({ phone: PHONE, action: 'approve' })).status).toBe(200)
+    })
+
+    it('approves only the plan the screen showed, when it says which', async () => {
+        const db = withDb({ [`sales_leads/${PHONE}`]: lead({ status: 'needs_approval' }) })
+        for (const plannedAtMs of [NOW - 5 * H, String(NOW - 4 * H), 0]) {
+            expect(await act({ phone: PHONE, action: 'approve', plannedAtMs })).toEqual({ status: 409, json: { ok: false, error: 'plan-changed' } })
+        }
+        expect(db.writes).toEqual([])
+        expect((await act({ phone: PHONE, action: 'approve', plannedAtMs: NOW - 4 * H })).status).toBe(200)
     })
 
     it('is picked up by the next release run, and a second approval changes nothing', async () => {
@@ -383,9 +409,30 @@ describe('answer', () => {
             path: GUIDANCE_PATH,
             payload: { items: [{ atMs: NOW, text: 'אקספרס מתאים עד שבועיים לפני האירוע' }], updatedAtMs: NOW },
         }])
-        // The lead and its review are left alone: the next review decides what the answer changes.
+        // A plan is waiting on this lead: its review is left alone.
         expect(db.writes.some(write => write.path.startsWith('sales_leads/'))).toBe(false)
         expect(leadDoc(db).review.ownerQuestion).toBe('האם אקספרס עוד מתאים לתאריך?')
+    })
+
+    it.each([['a new answer', {}], ['a wording that was stored before', guidanceDoc([{ atMs: NOW - H, text: 'כן, מתאים' }])]])(
+        'closes the question on the lead after %s, and asks for a new review', async (_name, docs) => {
+            const db = withDb({ [`sales_leads/${PHONE}`]: lead({ status: 'none', decision: 'owner', message: '', ownerQuestion: 'האם מתאים?' }), ...docs })
+            await act({ phone: PHONE, action: 'answer', text: 'כן, מתאים', confirm: true })
+            expect(db.writes.at(-1)).toEqual({
+                op: 'update', path: `sales_leads/${PHONE}`,
+                payload: { 'review.ownerQuestion': '', 'review.answeredAtMs': NOW, 'review.whenMs': NOW },
+            })
+            expect(reviewNeeded({ ...leadDoc(db), phone: PHONE }, { nowMs: NOW })).toBe(true)
+        })
+
+    it.each([
+        ['is held', lead({ status: 'none' }, { reviewHold: { sinceMs: NOW - H } })],
+        ['is held inside the review', lead({ status: 'none', hold: true })],
+        ['has no review', { stage: 'offer_sent' }],
+    ])('stores the answer and leaves alone a lead who %s', async (_name, doc) => {
+        const db = withDb({ [`sales_leads/${PHONE}`]: doc })
+        await act({ phone: PHONE, action: 'answer', text: 'כן, מתאים', confirm: true })
+        expect(db.writes.map(write => write.path)).toEqual([GUIDANCE_PATH])
     })
 
     it('appends to what is stored and keeps only the newest twenty', async () => {
@@ -421,8 +468,40 @@ describe('answer', () => {
     })
 })
 
+describe('forget', () => {
+    const items = [{ atMs: NOW - 2 * H, text: 'ישנה' }, { atMs: NOW - H, text: 'טעות' }]
+    const docs = { [GUIDANCE_PATH]: { items, updatedAtMs: NOW - H }, [SETTINGS_PATH]: { mode: 'send', sinceMs: 1 } }
+
+    it('removes the one stored answer it is told to, and touches nothing else', async () => {
+        // The lead it was asked about may be gone.
+        const db = withDb(docs)
+        expect(await act({ phone: PHONE, action: 'forget', atMs: NOW - H })).toEqual({ status: 200, json: { ok: true, action: 'forget', forgotten: true } })
+        expect(db.writes).toEqual([{ op: 'set', path: GUIDANCE_PATH, payload: { items: [items[0]], updatedAtMs: NOW } }])
+        expect(db.store.get(SETTINGS_PATH)).toEqual({ mode: 'send', sinceMs: 1 })
+    })
+
+    it.each([
+        ['no time', undefined, 400, 'bad-at'],
+        ['a time that is not a number', String(NOW - H), 400, 'bad-at'],
+        ['a time nothing was stored at', NOW, 404, 'no-guidance'],
+    ])('refuses %s and writes nothing', async (_name, atMs, status, error) => {
+        const db = withDb(docs)
+        expect(await act({ phone: PHONE, action: 'forget', atMs })).toEqual({ status, json: { ok: false, error } })
+        expect(db.writes).toEqual([])
+    })
+
+    it('has the same doors as the other actions', async () => {
+        const db = withDb(docs)
+        for (const headers of [{}, { authorization: 'Bearer cron-secret' }]) {
+            expect((await act({ phone: PHONE, action: 'forget', atMs: NOW - H }, headers)).status).toBe(401)
+        }
+        expect(db.writes).toEqual([])
+    })
+})
+
 describe('across every action', () => {
     const everything = [
+        { action: 'forget', atMs: NOW },
         { action: 'hold' }, { action: 'release' }, { action: 'cancel' }, { action: 'approve' },
         { action: 'answer', text: 'כן' }, { action: 'answer', text: 'כן', confirm: true },
     ]

@@ -5,8 +5,8 @@
 // Lead fields relied on (all already in sales_leads): phone, stage,
 // paymentVerified, weddingId, customerSource, eventDate (YYYY-MM-DD),
 // lastInboundAt, turns [{ role, text }]. Fields this feature adds:
-// reviewSends [{ atMs, kind }], reviewOptedOutAtMs, and review { status, sentAtMs, optedOut, whenMs,
-// leadDateMs, createdAtMs }.
+// reviewSends [{ atMs, kind }], reviewOptedOutAtMs, reviewHold, reviewReleasedAtMs, and review { status, sentAtMs,
+// optedOut, whenMs, leadDateMs, createdAtMs, plannedAtMs, approvedAtMs, answeredAtMs, cancelledAtMs, hold }.
 
 import { normalizePhone } from './agent'
 import { sendableNow } from './followupPolicy'
@@ -140,6 +140,11 @@ export function reviewBlock(lead, { nowMs, ownerPhone, bookPhones } = {}) {
 
     if (lead.reviewOptedOutAtMs || lead.review?.optedOut === true || isOptOut(lastUserText(lead))) return 'opted-out'
 
+    // The owner took the lead: nothing is written for them until he lets go.
+    if (lead.reviewHold || lead.review?.hold) return 'hold'
+    // A photo is in and the sign is still to come: the next word is that sample, not a check-in.
+    if (lead.designSample && !['offered', 'sent'].includes(lead.designSample.status)) return 'sample'
+
     // Active: wrote in the last thirty days, or an event still ahead. A lead
     // who never wrote has shown no activity.
     const lastMs = msOf(lead.lastInboundAt)
@@ -154,9 +159,11 @@ export function reviewBlock(lead, { nowMs, ownerPhone, bookPhones } = {}) {
 // no review newer than what they wrote, or a date the review set has arrived.
 export function reviewNeeded(lead, { nowMs }) {
     const review = lead.review || {}
-    // The date set after a send is for a lead who stayed silent; one who answered is judged below.
-    const answered = review.status === 'sent' && msOf(lead.lastInboundAt) > review.sentAtMs
-    if (!answered && Number.isFinite(review.whenMs) && review.whenMs <= nowMs) return true
+    // A date is for a lead who stayed silent since it was set; one who wrote after that is judged below.
+    const setAtMs = Math.max(...[review.createdAtMs, review.sentAtMs, review.cancelledAtMs, review.answeredAtMs, lead.reviewReleasedAtMs]
+        .filter(Number.isFinite), -Infinity)
+    const wroteSince = Number.isFinite(setAtMs) && msOf(lead.lastInboundAt) > setAtMs
+    if (!wroteSince && Number.isFinite(review.whenMs) && review.whenMs <= nowMs) return true
 
     const turns = turnsOf(lead)
     if (turns.at(-1)?.role !== 'assistant') return false
@@ -215,15 +222,42 @@ export const inboundUnchanged = lead => {
 }
 
 // A plan nobody approved is good for this long after it was written, or after its date when it has one.
-// Then it is neither sent nor kept: the lead is reviewed again. One the owner approved never expires.
-export const PLAN_MAX_AGE_MS = 3 * 24 * 3600 * 1000
-export const planIsTooOld = (lead, nowMs) => lead?.review?.status === 'planned'
-    && nowMs - Math.max(lead.review.plannedAtMs, lead.review.whenMs ?? 0) > PLAN_MAX_AGE_MS
+// Then it is neither sent nor kept: the lead is reviewed again. The owner's yes is good for as long after
+// he gave it, and a plan that waits for him for a week. A time nobody wrote down counts as too old.
+export const PLAN_MAX_AGE_MS = 3 * DAY_MS
+export const APPROVAL_MAX_AGE_MS = 7 * DAY_MS
+export function planIsTooOld(lead, nowMs) {
+    const { status, plannedAtMs, approvedAtMs, whenMs } = lead?.review || {}
+    const olderThan = (sinceMs, maxMs) => !Number.isFinite(sinceMs) || nowMs - sinceMs > maxMs
+    if (status === 'planned') return olderThan(Math.max(plannedAtMs, whenMs ?? 0), PLAN_MAX_AGE_MS)
+    if (status === 'approved') return olderThan(approvedAtMs, PLAN_MAX_AGE_MS)
+    return status === 'needs_approval' && olderThan(plannedAtMs, APPROVAL_MAX_AGE_MS)
+}
 
 // Something of ours reached the lead after the plan was written (the owner, a sample), so the plan
-// answers a conversation that has moved on. An approved plan is not judged: the owner's yes came later.
-export const weWroteSince = lead => lead.review.status === 'planned'
-    && (Array.isArray(lead.turns) ? lead.turns : []).some(turn => turn?.role === 'assistant' && msOf(turn.at) > lead.review.plannedAtMs)
+// answers a conversation that has moved on. For an approved plan, after the owner's yes: he had seen the rest.
+export function weWroteSince(lead) {
+    const { status, plannedAtMs, approvedAtMs } = lead.review
+    if (status !== 'planned' && status !== 'approved') return false
+    const sinceMs = status === 'approved' && Number.isFinite(approvedAtMs) ? approvedAtMs : plannedAtMs
+    return turnsOf(lead).some(turn => turn?.role === 'assistant' && msOf(turn.at) > sinceMs)
+}
+
+// ── A lead who asked for later ──────────────────────────────────────
+
+export const UNREADABLE_DAY = 'unreadable'
+
+// The day the lead is to be written to, while it is still ahead (Israel calendar): 'YYYY-MM-DD', UNREADABLE_DAY
+// for something that is not a day, or null when there is none or it has come.
+export function callbackAheadDay(lead, nowMs) {
+    const days = [lead.customerCallbackAt, lead.callbackPromised].filter(Boolean).map(String)
+    if (days.some(day => !ISO_DAY.test(day))) return UNREADABLE_DAY
+    const last = days.sort().at(-1)
+    return last && last > israelToday(nowMs) ? last : null
+}
+
+// "Later", and no day with it: only the owner can say when that is.
+export const deferredWithNoDay = lead => lead.customerDeferred === true && !lead.customerCallbackAt && !lead.callbackPromised
 
 // Plain text this close to the end of the 24 hours could land outside them.
 export const WINDOW_MARGIN_MS = 20 * 60 * 1000
@@ -265,9 +299,14 @@ export function ownerHadTime(lead, nowMs) {
 // ── Old leads wait for the owner ────────────────────────────────────
 
 // A lead whose last message is from before the cut-off is reviewed only after
-// the owner approves. No cut-off means nothing needs approval.
+// the owner approves. So is the first message after he let a held lead go: he may have settled something
+// with them by hand. No cut-off means nothing needs approval (and nothing is sent).
+export const releasedAndSilent = lead => Number.isFinite(lead.reviewReleasedAtMs)
+    && !sendsOf(lead).some(send => send.atMs > lead.reviewReleasedAtMs)
+
 export function needsApproval(lead, { sinceMs } = {}) {
     if (sinceMs == null) return false
+    if (releasedAndSilent(lead)) return true
     const lastMs = msOf(lead.lastInboundAt)
     return lastMs == null || lastMs < sinceMs
 }

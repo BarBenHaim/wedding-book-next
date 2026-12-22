@@ -494,3 +494,60 @@ describe('reviewBlock: a lead who owns a book by phone only', () => {
         expect(block({ phone: '972501110001', weddingId: 'w1' }, { bookPhones: books })).toBe('customer')
     })
 })
+
+describe('reviewBlock: held by the owner, or waiting for a sample of ours', () => {
+    it.each([
+        ['a hold on the lead', { reviewHold: { sinceMs: now } }],
+        ['a hold inside the review', { review: { hold: true } }],
+    ])('is on hold with %s', (_name, over) => {
+        expect(block(over)).toBe('hold')
+    })
+
+    it('keeps the final reasons before the hold', () => {
+        const reviewHold = { sinceMs: now }
+        expect(block({ reviewHold, stage: 'closed_lost' })).toBe('closed')
+        expect(block({ reviewHold, paymentVerified: true })).toBe('paid')
+        expect(block({ reviewHold, reviewOptedOutAtMs: now })).toBe('opted-out')
+        expect(block({ reviewHold, lastInboundAt: now - 60 * DAY })).toBe('hold')
+    })
+
+    it.each(['received', 'pending', undefined])('waits for a sample whose status is %s', status => {
+        expect(block({ designSample: { status } })).toBe('sample')
+    })
+
+    it.each(['offered', 'sent'])('is not blocked once the sample was %s', status => {
+        expect(block({ designSample: { status } })).toBeNull()
+    })
+})
+
+describe('reviewNeeded: a date from before the lead wrote', () => {
+    // They wrote an hour ago and we answered; the review and its date are older.
+    const wrote = review => lead({ lastInboundAt: now - H, review: { whenMs: now - 2 * H, createdAtMs: now - 3 * DAY, ...review } })
+
+    it.each(['none', 'cancelled', 'planned', undefined])('does not bring a lead back mid-conversation (%s)', status => {
+        expect(reviewNeeded(wrote({ status }), { nowMs: now })).toBe(false)
+        expect(reviewNeeded(wrote({ status }), { nowMs: now + 2 * H })).toBe(true)
+    })
+
+    it.each([
+        ['the owner let the lead go', { reviewReleasedAtMs: now }, {}],
+        ['the owner answered', {}, { answeredAtMs: now }],
+        ['a plan was cancelled', {}, { cancelledAtMs: now }],
+    ])('still counts a date that was set after they wrote, when %s', (_name, over, review) => {
+        // The lead wrote last: only the date can bring it back.
+        const turns = [{ role: 'assistant', text: 'היי' }, { role: 'user', text: 'ומה הגודל?' }]
+        expect(reviewNeeded({ ...wrote({ ...review, whenMs: now }), turns, ...over }, { nowMs: now })).toBe(true)
+        expect(reviewNeeded({ ...wrote({ whenMs: now }), turns }, { nowMs: now })).toBe(false)
+    })
+})
+
+describe('needsApproval after a release', () => {
+    const settings = { sinceMs: now - 30 * DAY }
+    it('is true until a message went out after it, and never without a start date', () => {
+        const released = over => lead({ reviewReleasedAtMs: now - DAY, ...over })
+        expect(needsApproval(released(), settings)).toBe(true)
+        expect(needsApproval(released({ reviewSends: [{ atMs: now - 2 * DAY, kind: 'text' }] }), settings)).toBe(true)
+        expect(needsApproval(released({ reviewSends: [{ atMs: now - H, kind: 'text' }] }), settings)).toBe(false)
+        expect(needsApproval(released(), { sinceMs: null })).toBe(false)
+    })
+})

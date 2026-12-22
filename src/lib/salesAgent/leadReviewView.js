@@ -9,7 +9,8 @@
 
 import { msOf } from './leadNudgeCore'
 import {
-    WHATSAPP_WINDOW_MS, WINDOW_MARGIN_MS, inboundUnchanged, isWaiting, needsApproval, nextReleaseSlotMs, ownerHadTime, planIsTooOld, reviewBlock,
+    UNREADABLE_DAY, WHATSAPP_WINDOW_MS, WINDOW_MARGIN_MS, callbackAheadDay, deferredWithNoDay, inboundUnchanged, isWaiting, needsApproval,
+    nextReleaseSlotMs, ownerHadTime, planIsTooOld, releasedAndSilent, reviewBlock,
     sendDecision, weWroteSince,
 } from './leadReviewCore'
 import {
@@ -33,6 +34,8 @@ function sendMoment(lead, nowMs) {
         // The finder's answer when nothing opens in two weeks.
         if (slot > nowMs + 13 * DAY_MS) return null
         cursor = slot
+        // By then it would be reviewed again, not sent.
+        if (planIsTooOld(lead, slot)) return null
         if (Number.isFinite(whenMs) && whenMs > slot) continue
         if (!ownerHadTime(lead, slot)) continue
         const timing = sendDecision(lead, { nowMs: slot })
@@ -71,13 +74,15 @@ export function reviewOf(raw, {
     // The shape the release rules read: plain milliseconds, so a Firestore timestamp is no problem.
     const lead = { ...raw, lastInboundAt: lastInboundMs, review: r || {}, reviewSends: Array.isArray(raw.reviewSends) ? raw.reviewSends : [] }
     const status = text(r?.status)
-    const waitingForApproval = status === 'needs_approval'
     const live = isWaiting(lead)
     // The lead wrote since the plan, or the plan is simply too old: two reasons, worded apart.
-    const leadWrote = r != null && (r.stale === true || (live && !waitingForApproval && !inboundUnchanged(lead)))
+    const leadWrote = r != null && (r.stale === true || (live && status !== 'needs_approval' && !inboundUnchanged(lead)))
     const tooOld = r != null && !leadWrote && planIsTooOld(lead, nowMs)
     const stale = leadWrote || tooOld
     const planLive = live && !stale
+    const waitingForApproval = status === 'needs_approval' && !tooOld
+    // He answered after this review was written: it asks nothing more until the next one.
+    const answered = r != null && r.answeredAtMs > (r.createdAtMs || 0)
     const decision = text(r?.decision)
     const reviewWhy = text(r?.why)
     const draft = planLive || waitingForApproval ? text(r?.message) : ''
@@ -90,9 +95,11 @@ export function reviewOf(raw, {
     const noMessage = planLive && !waitingForApproval && (decision !== 'send' || !draft)
 
     const notes = []
-    const owner = r != null && (waitingForApproval || failed || (!stale && (
+    const owner = r != null && (waitingForApproval || failed || (!stale && !answered && (
         decision === 'owner' || r.handoff === true || reviewWhy === 'unreadable' || Boolean(question) || (planLive && Boolean(heldReason)) || blockedDraft || noMessage
     )))
+
+    const callbackDay = planLive ? callbackAheadDay(lead, nowMs) : null
 
     let state = 'none'
     let label = LABELS.unreviewed
@@ -125,15 +132,28 @@ export function reviewOf(raw, {
             label = LABELS.waiting
             notSending = true
             notes.push(agentEnabled !== true && mode === 'send' ? NOTES.botOff : mode === 'send' ? NOTES.noStart : NOTES.notSending)
-        } else if (status === 'planned' && needsApproval(lead, { sinceMs })) {
-            state = 'waiting'
-            label = LABELS.waiting
-            notes.push(NOTES.oldLead)
+        } else if (block === 'sample') {
+            label = LABELS.sample
+            notes.push(NOTES.sample)
         } else if (weWroteSince(lead)) {
             // The release cancels it at its next run: something of ours reached the lead after the plan.
             label = LABELS.willCancel
             notes.push(NOTES.willCancel)
-        } else if (r.fallback === true && !allowFallback) {
+        } else if (callbackDay === UNREADABLE_DAY || (status === 'planned' && !callbackDay && deferredWithNoDay(lead))) {
+            state = 'waiting'
+            label = LABELS.waiting
+            asks = true
+            notes.push(NOTES.laterNoDay)
+        } else if (callbackDay) {
+            state = 'until'
+            whenDay = callbackDay
+            label = LABELS.until(dayMonth(whenDay))
+            when = dayMonth(whenDay)
+        } else if (status === 'planned' && needsApproval(lead, { sinceMs })) {
+            state = 'waiting'
+            label = LABELS.waiting
+            notes.push(releasedAndSilent(lead) ? NOTES.released : NOTES.oldLead)
+        } else if (status === 'planned' && r.fallback === true && !allowFallback) {
             state = 'waiting'
             label = LABELS.waiting
             asks = true
@@ -200,6 +220,8 @@ export function reviewOf(raw, {
         question,
         // Exactly what PATCH `approve` accepts.
         needsApproval: waitingForApproval,
+        // Which plan that is, sent back with the approval.
+        plannedAtMs: finite(r?.plannedAtMs),
         // Exactly the statuses `cancel` and `hold` treat as a plan that waits.
         planWaiting: live,
         held,

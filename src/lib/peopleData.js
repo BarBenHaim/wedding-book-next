@@ -17,6 +17,7 @@ const LEAD_FIELDS = [
     'packageInterest', 'closedAt', 'paymentVerifiedAt', 'amount',
     // The smart review: the review itself, the owner's hold, what was sent, a refusal; and what decides who is reviewed.
     'review', 'reviewHold', 'reviewSends', 'reviewOptedOutAtMs', 'paymentVerified', 'customerSource',
+    'reviewReleasedAtMs', 'designSample', 'customerDeferred', 'customerCallbackAt',
 ]
 
 export async function loadPeople({ today, nowMs = Date.now() }) {

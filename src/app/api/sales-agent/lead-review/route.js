@@ -8,7 +8,8 @@
 //
 // The answer is counts and codes only, never a phone number.
 //
-// PATCH body { phone, action: 'hold' | 'release' | 'cancel' | 'approve' | 'answer', text?, confirm? }.
+// PATCH body { phone, action: 'hold' | 'release' | 'cancel' | 'approve' | 'answer' | 'forget', text?, confirm?,
+// plannedAtMs? (approve: the plan the screen showed), atMs? (forget: when that answer was stored) }.
 // The actions and what they write are in leadReviewOwner.js. Nothing there sends a message.
 
 export const dynamic = 'force-dynamic'
@@ -88,7 +89,7 @@ export async function PATCH(req) {
 
     try {
         const { status, body: answer } = await applyOwnerAction(
-            { phone, action: body?.action, text: body?.text, confirm: body?.confirm },
+            { phone, action: body?.action, text: body?.text, confirm: body?.confirm, plannedAtMs: body?.plannedAtMs, atMs: body?.atMs },
             { db: adminDb, nowMs: Date.now() },
         )
         return NextResponse.json(answer, { status })
