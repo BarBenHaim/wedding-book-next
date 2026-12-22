@@ -147,6 +147,32 @@ describe('a plan that is still live', () => {
         expect(await run(deps)).toMatchObject({ reviewed: 1 })
     })
 
+    // Held since it was written: no date, and nothing new from the lead.
+    const held = (status, ageMs, over) => live(status, { whenMs: null, plannedAtMs: now - ageMs, createdAtMs: now - ageMs, ...over })
+    const DAYS_3 = 3 * DAY
+
+    it('is reviewed and written over once it has waited more than three days', async () => {
+        const lead = { ...held('planned', DAYS_3 + 1, { basedOnInboundMs: now - 100 * H }), lastInboundAt: now - 100 * H }
+        const deps = fakeDeps({ leads: [lead] })
+        expect(await run(deps)).toMatchObject({ reviewed: 1 })
+        expect(deps.byPhone.get(lead.phone).review).toMatchObject({ status: 'planned', plannedAtMs: now, message: sendReview().message })
+
+        const db = fakeDb({ [`sales_leads/${lead.phone}`]: lead })
+        expect(await createReviewStore(db).saveReview(lead.phone, sendReview(), lead.lastInboundAt, { nowMs: now, runId: 'r' })).toMatchObject({ saved: true })
+    })
+
+    it.each([
+        ['planned, exactly three days', 'planned', DAYS_3, {}],
+        ['approved, however old', 'approved', 20 * DAY, {}],
+        ['waiting for the owner, however old', 'needs_approval', 20 * DAY, {}],
+        ['planned for a date still ahead', 'planned', 5 * DAY, { whenMs: now + DAY }],
+        ['planned for a date that has just come', 'planned', 5 * DAY, { whenMs: now - H }],
+    ])('is left alone when %s', async (_name, status, age, over) => {
+        const lead = { ...held(status, age, { basedOnInboundMs: now - 25 * DAY, ...over }), lastInboundAt: now - 25 * DAY }
+        const deps = fakeDeps({ leads: [lead] })
+        expect(await run(deps)).toMatchObject({ reviewed: 0, eligible: 0 })
+    })
+
     it('is no longer live once the lead wrote after it', async () => {
         const deps = fakeDeps({ leads: [live('planned', { basedOnInboundMs: now - 50 * H })] })
         expect(await run(deps)).toMatchObject({ reviewed: 1 })

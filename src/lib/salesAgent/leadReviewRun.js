@@ -21,7 +21,7 @@ import { noteClaudeOutcome } from './claudeHealth'
 import { isoInIsrael } from './leadsView'
 import { msOf } from './leadNudgeCore'
 import { REVIEW_LIMITS, hasUnrecordedOptOut, reviewBlock, reviewNeeded } from './leadReviewCore'
-import { planIsLive, recordOptOut } from './leadReviewPlan'
+import { planIsLive, planIsTooOld, recordOptOut } from './leadReviewPlan'
 import { recordSpend } from './leads'
 import { reviewLead } from './leadReviewModel'
 import { isPausedForHuman } from './leadsCore'
@@ -157,7 +157,7 @@ export function createReviewStore(db) {
             return db.runTransaction(async tx => {
                 const snap = await tx.get(ref)
                 // A plan that became live while the model was working (the owner's yes) is not written over.
-                if (!snap.exists || planIsLive(snap.data())) return { saved: false }
+                if (!snap.exists || planIsLive(snap.data(), nowMs)) return { saved: false }
                 const stored = buildStoredReview({ review, lead: snap.data(), basedOnInboundMs, nowMs, runId })
                 const patch = {}
                 for (const [key, value] of Object.entries(stored)) patch[`review.${key}`] = value
@@ -271,7 +271,7 @@ async function reviewDue({ nowMs, deps, settings, result }) {
         .map(lead => note(async () => deps.recordOptOut?.(lead.phone, nowMs))))
     const due = listed
         .filter(lead => reviewBlock(lead, { nowMs, ownerPhone: deps.ownerPhone }) === null
-            && !planIsLive(lead) && reviewNeeded(lead, { nowMs }))
+            && !planIsLive(lead, nowMs) && (planIsTooOld(lead, nowMs) || reviewNeeded(lead, { nowMs })))
         // Whoever has waited longest for us comes first, after the leads whose review did not just fail.
         .sort((a, b) => failedLately(a, nowMs) - failedLately(b, nowMs)
             || (msOf(a.lastInboundAt) ?? 0) - (msOf(b.lastInboundAt) ?? 0))

@@ -255,7 +255,34 @@ const HARD = [
 ]
 const SOFT = ['לא', 'no', 'די', 'די כבר', 'מספיק', 'לא תודה', 'לא תודה רבה', 'no thanks', 'no thank you', 'לא רוצה', 'לא מתאים לי']
 
+// What people write back to our own last line, "if this is no longer relevant, write to me and I will stop".
+const ECHOES = [
+    'כבר לא רלוונטי', 'זה כבר לא רלוונטי', 'זה לא רלוונטי', 'לא רלוונטי לי', 'אנחנו כבר לא מעוניינים',
+    'הסר אותי בבקשה מהרשימה', 'תורידו אותי מהרשימה', 'נא להפסיק לשלוח הודעות',
+    'תפסיקו לשלוח לי הודעות, אני לא מעוניין', 'די תפסיקו', 'היי, לא רלוונטי תודה',
+    'שלום, זה כבר לא רלוונטי עבורנו, תודה רבה', 'Hi, please stop', 'להסיר אותי בבקשה', 'אפשר להסיר אותי מהרשימה?',
+    'לא תודה, לא רלוונטי', 'לא רלוונטי.\nתודה',
+]
+// Close to a refusal, and not one: a pause, one item, or a sentence that goes on to something else.
+const NOT_REFUSALS = [
+    'לא רלוונטי כרגע', 'לא רלוונטי כרגע, נחזור בחודש הבא', 'זה כבר לא רלוונטי כרגע', 'היי, לא מעוניין בסטנדים, תודה',
+    'לא מעוניין בינתיים', 'לא רלוונטי, נדבר אחרי החגים', 'לא מעוניין, אבל אולי בהמשך', 'לא רלוונטי עד ינואר',
+    'תפסיקו לשלוח לי הודעות עד יום ראשון', 'תורידו את המחיר', 'תורידו', 'אפשר להסיר?', 'אפשר להסיר את הכריכה?',
+    'לא מעוניין בסטנדים, כמה עולה הספר?', 'היי, תודה', 'שלום',
+]
+
 describe('isHardOptOut', () => {
+    it.each(ECHOES)('hears the answer to our own way out: %s', text => {
+        expect(isHardOptOut(text)).toBe(true)
+        expect(isOptOut(text)).toBe(true)
+        expect(block(said(text))).toBe('opted-out')
+    })
+
+    it.each(NOT_REFUSALS)('does not take for a refusal of any kind: %s', text => {
+        expect(isHardOptOut(text)).toBe(false)
+        expect(isOptOut(text)).toBe(false)
+    })
+
     const thenThanks = text => ({ turns: [{ role: 'user', text }, { role: 'assistant', text: 'בסדר' }, { role: 'user', text: 'תודה' }] })
 
     it.each(HARD)('is a request to stop: %s', text => {

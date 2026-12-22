@@ -18,7 +18,7 @@
 
 import { callClaude } from './agent'
 import { msOf } from './leadNudgeCore'
-import { checkReviewMessage } from './leadReviewChecks'
+import { MAX_DRAFT_CHARS, checkReviewMessage } from './leadReviewChecks'
 import { isPausedForHuman } from './leadsCore'
 import { meterAnswer } from './meter'
 
@@ -53,13 +53,13 @@ const SYSTEM = `אתה קורא שיחה של ליד ב-Wedding Tales (ספר ב
 - matters: מה חשוב לו.
 - blocker: מה עוצר אותו. אם הוא לא אמר: "לא ידוע". ניחוש מסומן במפורש כניחוש.
 - decision: אחד מארבעה בלבד: send (לכתוב לו עכשיו), wait (לחכות), owner (הבעלים צריך להחליט), close (לסגור, אין טעם להמשיך).
-- whenMs: מתי לחזור לליד הזה, מספר במילישניות מ-1970 בעתיד, או null. כשההחלטה wait, מלא אותו לפי הנסיבות.
+- whenMs: מספר במילישניות מ-1970 בעתיד, או null. ב-send: הזמן המוקדם ביותר שבו ההודעה יכולה לצאת (null = החלון הקרוב, אחרי כשלוש שעות). ב-wait וב-owner: מתי להסתכל שוב על הליד, לפי הנסיבות.
 - why: למה ההחלטה הזאת ולמה עכשיו או אז, משפט אחד.
 - message: ההודעה עצמה, שורה אחת בעברית, רק כש-decision הוא send. אחרת מחרוזת ריקה.
 - ownerQuestion: שאלה לבעלים אם צריך (למשל אם אקספרס עוד מתאים לתאריך). אחרת מחרוזת ריקה.
 
 ## כללי ההודעה
-- שורה אחת, קצרה, בעברית בלבד. הודעת בדיקה בלבד, בלי לחץ ובלי אשמה.
+- שורה אחת, קצרה (עד ${MAX_DRAFT_CHARS} תווים), בעברית בלבד. הודעת בדיקה בלבד, בלי לחץ ובלי אשמה.
 - בלי מחיר, בלי קישור (גם לא לספר החינמי), בלי הנחה או מתנה, בלי סטנדים אלא אם הליד שאל, ובלי הבטחה לזמן אספקה.
 - בבר ובת מצווה: רק בדיקה אם יש שאלה. בלי מחיר ובלי הצעה.
 - אל תחזור על הודעה שכבר נשלחה לו (גם לא בניסוח אחר).
@@ -261,13 +261,15 @@ export async function reviewLead(lead, { nowMs = Date.now(), guidance, call = ca
 
     // The model may draft; the rules decide. One line, so the strictest form (a template) is checked.
     const verdict = checkReviewMessage(review.message, lead, { asTemplate: true })
-    if (verdict.ok) return review
+    // It must also leave room for the way out that the first template message ends with.
+    const failed = [...verdict.failed, ...(review.message.length > MAX_DRAFT_CHARS ? ['too-long'] : [])]
+    if (failed.length === 0) return review
     const { message, ...rest } = review
     return {
         ...rest,
         decision: 'owner',
         whenMs: null,
-        why: `ההודעה נחסמה בבדיקה: ${verdict.failed.join(', ')}${review.why ? `. ${review.why}` : ''}`,
+        why: `ההודעה נחסמה בבדיקה: ${failed.join(', ')}${review.why ? `. ${review.why}` : ''}`,
         message: '',
         ...(message ? { blockedMessage: message } : {}),
     }

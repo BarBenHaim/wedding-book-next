@@ -25,9 +25,9 @@ import { MEDIA } from './catalog'
 import { sendableNow } from './followupPolicy'
 import { isHoliday } from './israelHolidays'
 import { msOf } from './leadNudgeCore'
-import { checkReviewMessage } from './leadReviewChecks'
+import { OPT_OUT_LINE, checkReviewMessage } from './leadReviewChecks'
 import { REVIEW_LIMITS, hasUnrecordedOptOut, needsApproval, reviewBlock, sendDecision, unansweredSends } from './leadReviewCore'
-import { cancelPatch, inboundUnchanged } from './leadReviewPlan'
+import { cancelPatch, inboundUnchanged, planIsTooOld } from './leadReviewPlan'
 import { createReviewStore, handedToPerson } from './leadReviewRun'
 import { listMedia } from './leads'
 import { mergeMedia } from './mediaLibrary'
@@ -39,7 +39,7 @@ const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 const WINDOW_MS = 24 * HOUR_MS
 
-export const OPT_OUT_LINE = 'אם זה כבר לא רלוונטי, אפשר לכתוב לי ולא אחזור'
+export { OPT_OUT_LINE }
 
 // How long the owner has to stop a message after it was written.
 export const PLAN_LEAD_MS = REVIEW_LIMITS.reviewIdleMs
@@ -49,7 +49,7 @@ export const RELEASE_SLOTS_UTC = Object.freeze([{ hour: 7, minute: 30 }, { hour:
 // The scheduler may start a run up to an hour after its minute.
 const SLOT_DRIFT_MS = HOUR_MS
 // Plain text this close to the end of the 24 hours could land outside them.
-const WINDOW_MARGIN_MS = 5 * MINUTE_MS
+const WINDOW_MARGIN_MS = 20 * MINUTE_MS
 // The route has 60 s and one send may hang for 12: nothing new starts after this.
 const RUN_BUDGET_MS = 35_000
 const LIST_LIMIT = 500
@@ -145,6 +145,7 @@ export function decideRelease(lead, { nowMs, settings, ownerPhone, templateName,
     if (over) return { action: 'cancel', reason: over }
     if (lead.review.status === 'planned' && needsApproval(lead, settings)) return { action: 'approval' }
     if (lead.review.fallback === true && !settings.allowFallback) return hold('fallback')
+    if (planIsTooOld(lead, nowMs)) return hold('plan-too-old')
 
     if (Number.isFinite(lead.review.whenMs) && lead.review.whenMs > nowMs) return wait('date')
     if (!ownerHadTime(lead, nowMs)) return wait('owner-time')
@@ -399,6 +400,8 @@ async function sendOne({ phone, claim, mark, deps, result }) {
         return errorCode === 'GRAPH_TIMEOUT' ? errorCode : null
     }
     result.sent++
-    await note(() => deps.recordSent(phone, { text: claim.text, atMs: mark.nowMs }))
+    const record = () => deps.recordSent(phone, { text: claim.text, atMs: mark.nowMs })
+    // One more try at the record, never at the send: the same write twice leaves the same lead.
+    await note(() => record().catch(record))
     return null
 }

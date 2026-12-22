@@ -211,6 +211,40 @@ describe('a plan that goes out', () => {
         expect(t.sent).toHaveLength(1)
     })
 
+    it('is recorded on a second try when the first write fails, and is not sent again', async () => {
+        const t = setup([planned(1)])
+        const real = t.deps.recordSent
+        t.deps.recordSent = vi.fn(real).mockRejectedValueOnce(new Error(`down ${phoneOf(1)}`))
+        expect(await release(t)).toMatchObject({ sent: 1 })
+        expect(t.deps.recordSent).toHaveBeenCalledTimes(2)
+        expect(t.sent).toHaveLength(1)
+        expect(t.db.lead(1).review.status).toBe('sent')
+        expect(t.db.lead(1).turns.filter(turn => turn.text === MESSAGE)).toHaveLength(1)
+    })
+
+    it('gives up after two tries, without the number in the log', async () => {
+        const t = setup([planned(1)])
+        t.deps.recordSent = vi.fn(async () => { throw new Error(`down ${phoneOf(1)}`) })
+        expect(await release(t)).toMatchObject({ sent: 1 })
+        expect(t.deps.recordSent).toHaveBeenCalledTimes(2)
+        expect(t.sent).toHaveLength(1)
+        expect(console.warn).toHaveBeenCalled()
+        expect(JSON.stringify(console.warn.mock.calls)).not.toContain(phoneOf(1))
+    })
+
+    it('is held once it is more than three days old, and a plan the owner approved is not', async () => {
+        const old = { plannedAtMs: now - 3 * DAY - MIN, createdAtMs: now - 3 * DAY - MIN }
+        const t = setup([planned(1, { hoursAgo: 80, review: old }), planned(2, { hoursAgo: 80, review: { ...old, status: 'approved' } })])
+        expect(await release(t)).toMatchObject({ sent: 1, held: 1, heldReasons: { 'plan-too-old': 1 } })
+        expect(t.sent[0].phone).toBe(phoneOf(2))
+        expect(t.db.lead(1).review.status).toBe('planned')
+    })
+
+    it('counts those three days from its date when it has one', async () => {
+        const t = setup([planned(1, { hoursAgo: 200, review: { plannedAtMs: now - 8 * DAY, whenMs: now - H } })])
+        expect(await release(t)).toMatchObject({ sent: 1 })
+    })
+
     it('waits for its date, and goes once it has come', async () => {
         const t = setup([planned(1, { review: { whenMs: now + H } })])
         expect(await release(t)).toMatchObject({ sent: 0, waiting: 1 })
@@ -510,10 +544,16 @@ describe('outside the 24 hours', () => {
     })
 
     it('does not send plain text in the last minutes of the window', async () => {
-        const t = setup([planned(1, { hoursAgo: 24 - 2 / 60 })])
+        const t = setup([planned(1, { hoursAgo: 24 - 19 / 60 })])
         expect(await release(t)).toMatchObject({ sent: 0, waiting: 1 })
         expect(await release(t, now + 8 * H)).toMatchObject({ sent: 1 })
         expect(t.sent[0].kind).toBe('template')
+    })
+
+    it('still sends plain text twenty-one minutes before its end', async () => {
+        const t = setup([planned(1, { hoursAgo: 24 - 21 / 60 })])
+        expect(await release(t)).toMatchObject({ sent: 1 })
+        expect(t.sent[0].kind).toBe('text')
     })
 })
 

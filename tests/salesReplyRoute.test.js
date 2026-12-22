@@ -1445,7 +1445,6 @@ describe('inbound event duplicate fencing', () => {
             }),
         }))
         expect(mocks.sendInboundSequenceDirect).not.toHaveBeenCalled()
-        expect(mocks.getLead).not.toHaveBeenCalled()
         expect(mocks.listMedia).not.toHaveBeenCalled()
         expect(mocks.prepareBirthdayRuntime).not.toHaveBeenCalled()
         expect(mocks.callClaude).not.toHaveBeenCalled()
@@ -3283,6 +3282,40 @@ describe('a planned review message', () => {
         const before = await post(inbound({ text: 'יש לי שאלה' }))
         mocks.recordOptOutOnInbound.mockRejectedValue(new Error('down'))
         expect(await post(inbound({ text: 'יש לי שאלה' }))).toEqual(before)
+    })
+    describe('when the message arrives late', () => {
+        const late = (over = {}) => {
+            vi.useFakeTimers()
+            vi.setSystemTime(new Date('2026-10-17T20:30:00.000Z'))
+            return post(inbound({ occurredAt: '2026-10-17T20:10:00.000Z', ...over }))
+        }
+        const silent = result => {
+            expect(result.status).toBe(200)
+            expectEmptyDeliveryEnvelope(result.body, { ok: true, handoff: false, noReply: true, skipped: 'stale-inbound' })
+            expect(mocks.sendInboundSequenceDirect).not.toHaveBeenCalled()
+            expect(mocks.callClaude).not.toHaveBeenCalled()
+        }
+
+        it('is cancelled too, a refusal is recorded, and the bot stays silent', async () => {
+            silent(await late({ text: 'הסר' }))
+            expect(mocks.cancelPlanOnInbound).toHaveBeenCalledWith('test-phone-token', lead)
+            expect(mocks.recordOptOutOnInbound).toHaveBeenCalledWith('test-phone-token', lead, 'הסר')
+        })
+        it.each(['getLead', 'cancelPlanOnInbound', 'recordOptOutOnInbound'])('ends the same way when %s fails', async name => {
+            vi.spyOn(console, 'error').mockImplementation(() => {})
+            mocks[name].mockRejectedValue(new Error('down'))
+            silent(await late({ text: 'הסר' }))
+            expect(mocks.completeInboundEvent).toHaveBeenCalledTimes(1)
+        })
+        it('is not touched by a late echo of our own message', async () => {
+            await late({ text: 'תשובה', from: 'business-token', businessPhone: 'business-token', to: 'test-phone-token' })
+            expect(mocks.getLead).not.toHaveBeenCalled()
+            expect(mocks.cancelPlanOnInbound).not.toHaveBeenCalled()
+        })
+        it('is not touched by an empty text event, as on time', async () => {
+            silent(await late({ text: '' }))
+            expect(mocks.cancelPlanOnInbound).not.toHaveBeenCalled()
+        })
     })
     it('is not touched by the echo of our own message', async () => {
         await post(inbound({ text: 'תשובה', from: 'business-token', businessPhone: 'business-token', to: 'test-phone-token' }))

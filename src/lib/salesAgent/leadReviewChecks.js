@@ -172,6 +172,13 @@ const CHECKS = [
         && (figures.catalog || figures.other || OFFER_WORDS.test(text) || DISCOUNT_WORDS.test(text))],
 ]
 
+// The last line of the first message sent outside the 24 hours (leadReviewSend.js).
+export const OPT_OUT_LINE = 'אם זה כבר לא רלוונטי, אפשר לכתוב לי ולא אחזור'
+
+// The longest message that still fits the template with that line and a space before it. Judged when a
+// message is drafted; what is sent is measured whole.
+export const MAX_DRAFT_CHARS = TURN_LIMITS.maxChars - OPT_OUT_LINE.length - 1
+
 export function checkReviewMessage(text, lead, { asTemplate = false } = {}) {
     if (typeof text !== 'string' || !text.trim()) return { ok: false, failed: ['empty'] }
     const lastUser = userTexts(lead).at(-1) || ''

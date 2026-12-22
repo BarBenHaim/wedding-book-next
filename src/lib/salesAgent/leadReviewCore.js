@@ -34,29 +34,31 @@ const CLOSED_STAGES = new Set(['closed_won', 'closed_lost'])
 // Longer than this is a conversation that mentions the words, not a refusal.
 const OPT_OUT_MAX_CHARS = 80
 
-// Every pattern is anchored to the whole message: a refusal is the message, it
-// is not a phrase inside one. That keeps a pause ("not relevant now, we will
-// come back in a month"), a declined add-on ("not interested in the stands")
-// and a question ("can I remove the cover?") out. Words that soften a no into a
-// "later" (כרגע, עכשיו, בינתיים, a date) are deliberately not in the allowed tails.
-const FILLER = '(?:\\s+(?:לי|לנו|אלי|אלינו|הודעות|יותר|עוד|שוב|כבר|בבקשה|תודה|רבה))*'
+// Every pattern is anchored to a whole clause: a refusal is what the clause says, it is not a phrase
+// inside one. That keeps a pause ("not relevant now, we will come back in a month"), a declined add-on
+// ("not interested in the stands") and a question ("can I remove the cover?") out. Words that soften a
+// no into a "later" (כרגע, עכשיו, בינתיים, a date) are deliberately not in the allowed tails.
+const FILLER = '(?:\\s+(?:לי|לנו|אלי|אליי|אלינו|את|ההודעות|הודעות|יותר|עוד|שוב|כבר|בבקשה|תודה|רבה))*'
+const TAIL = '(?:\\s+(?:לי|לנו|עבורי|עבורנו|בשבילי|בשבילנו|יותר|בבקשה|תודה|רבה))*'
+const FROM_LIST = '(?:\\s+מ(?:ה)?(?:רשימה|תפוצה|רשימת\\s+(?:ה)?תפוצה))?'
 
 // They ask us to stop, or say it is not for them at all: kept for good.
 const HARD_OPT_OUT_PATTERNS = [
-    // "הסר", "הסירו אותי מהרשימה".
-    /^(?:אנא\s+)?(?:הסר|הסרה|הסירו|תסיר|תסירו|תסירי)(?:\s+(?:אותי|אותנו))?(?:\s+מ(?:ה)?(?:רשימה|תפוצה))?(?:\s+בבקשה)?$/,
-    // "תפסיקו לכתוב לי", "אל תשלחו לי הודעות".
-    new RegExp(`^(?:תפסיק|תפסיקו|תפסיקי|הפסיקו)(?:\\s+(?:לכתוב|לשלוח|להציק|להטריד))?${FILLER}$`),
+    // "הסר", "הסירו אותי מהרשימה", "הסר אותי בבקשה מהרשימה", "להסיר".
+    new RegExp(`^(?:הסר|הסרה|הסירו|תסיר|תסירו|תסירי|להסיר)(?:\\s+(?:אותי|אותנו))?(?:\\s+בבקשה)?${FROM_LIST}${TAIL}$`),
+    // These need "me": "take down" alone may be about the price, "can you remove" about the cover.
+    new RegExp(`^(?:אפשר\\s+להסיר|(?:אפשר\\s+)?להוריד|תוריד|תורידו|תורידי|הורידו)\\s+(?:אותי|אותנו)(?:\\s+בבקשה)?${FROM_LIST}${TAIL}$`),
+    // "תפסיקו לכתוב לי", "להפסיק לשלוח הודעות", "אל תשלחו לי הודעות".
+    new RegExp(`^(?:תפסיק|תפסיקו|תפסיקי|הפסיקו|להפסיק)(?:\\s+(?:לכתוב|לשלוח|להציק|להטריד))?${FILLER}$`),
     new RegExp(`^אל\\s+ת(?:כתוב|כתבו|כתבי|שלח|שלחו|שלחי|חזור|חזרו|חזרי|פנה|פנו|פני)${FILLER}$`),
-    // "לא רלוונטי, תודה", "אני לא מעוניין".
-    new RegExp(`^(?:אני\\s+|אנחנו\\s+)?לא\\s+(?:רלוונטי|רלבנטי|מעוניין|מעוניינת|מעוניינים|מעוניינות|מעונין|מעונינת|מתעניין|מתעניינת)(?:\\s+יותר)?(?:\\s+(?:תודה|רבה))*$`),
-    /^תודה(?:\s+רבה)?\s+אבל\s+(?:אני\s+|אנחנו\s+)?לא\s+(?:מעוניין|מעוניינת|מעוניינים|מעוניינות|מעונין|מעונינת)$/,
+    // "לא רלוונטי, תודה", "זה כבר לא רלוונטי", "אנחנו כבר לא מעוניינים".
+    new RegExp(`^(?:(?:אני|אנחנו|זה)\\s+)?(?:כבר\\s+)?לא\\s+(?:רלוונטי|רלבנטי|מעוניין|מעוניינת|מעוניינים|מעוניינות|מעונין|מעונינת|מתעניין|מתעניינת)${TAIL}$`),
     // "Leave me alone".
     /^(?:(?:תעזבו|תעזוב|תעזבי|עזבו|עזוב|עזבי)\s+אותי(?:\s+בשקט)?(?:\s+(?:בבקשה|כבר))?)$/,
     // The same in English. "don't" loses its apostrophe in normalize().
-    /^(?:(?:please\s+)?stop(?:\s+it)?|unsubscribe(?:\s+me)?|remove\s+me(?:\s+from\s+(?:the\s+|your\s+)?(?:mailing\s+)?list)?)$/,
-    /^(?:please\s+)?stop\s+(?:messaging|texting|contacting|writing\s+to|sending)(?:\s+(?:me|us))?(?:\s+(?:messages|anything))?$/,
-    /^(?:please\s+)?(?:dont|do\s+not)\s+(?:contact|message|text)\s+(?:me|us)(?:\s+again)?$/,
+    /^(?:stop(?:\s+it)?|unsubscribe(?:\s+me)?|remove\s+me(?:\s+from\s+(?:the\s+|your\s+)?(?:mailing\s+)?list)?)$/,
+    /^stop\s+(?:messaging|texting|contacting|writing\s+to|sending)(?:\s+(?:me|us))?(?:\s+(?:messages|anything))?$/,
+    /^(?:dont|do\s+not)\s+(?:contact|message|text)\s+(?:me|us)(?:\s+again)?$/,
 ]
 
 // A no that may only answer a question of ours ("do you have a date?" "no"): it holds while it is the
@@ -76,17 +78,34 @@ const normalize = text => String(text ?? '')
     .replace(/\s+/g, ' ')
     .trim()
 
-function matchesAny(text, patterns) {
+const isAny = (words, patterns) => patterns.some(pattern => pattern.test(words))
+
+// What people put before the point: a greeting, a thank you, a please, "enough".
+const OPENERS = /^(?:(?:היי|הי|שלום|hi|hello|די|אנא|נא|בבקשה|תודה(?:\s+רבה)?|thanks|thank\s+you|please)(?:\s+|$))+/
+const CLAUSE_BREAKS = /[.,;:!?\n]+|(?<!\p{L})(?:אבל|אז|וגם|but|and)(?!\p{L})/u
+
+// The words of a message short enough to be a refusal, or ''.
+const shortWords = text => {
     const words = normalize(text)
-    if (!words || words.length > OPT_OUT_MAX_CHARS) return false
-    return patterns.some(pattern => pattern.test(words))
+    return words.length > OPT_OUT_MAX_CHARS ? '' : words
 }
 
-// An explicit request to stop.
-export const isHardOptOut = text => matchesAny(text, HARD_OPT_OUT_PATTERNS)
+// An explicit request to stop. Clause by clause: at least one asks to stop, and every other one is a
+// greeting, a thank you or another no. A clause about anything else means the lead is still talking.
+export function isHardOptOut(text) {
+    if (!shortWords(text)) return false
+    let asked = false
+    for (const clause of String(text).toLowerCase().split(CLAUSE_BREAKS).map(normalize)) {
+        const point = clause.replace(OPENERS, '')
+        if (!point || isAny(clause, SOFT_OPT_OUT_PATTERNS)) continue
+        if (!isAny(point, HARD_OPT_OUT_PATTERNS)) return false
+        asked = true
+    }
+    return asked
+}
 
 // Any no, a hard one included. A hedge such as "I don't know, I need to think" is not one.
-export const isOptOut = text => isHardOptOut(text) || matchesAny(text, SOFT_OPT_OUT_PATTERNS)
+export const isOptOut = text => isHardOptOut(text) || isAny(shortWords(text), SOFT_OPT_OUT_PATTERNS)
 
 // ── Who is left alone ───────────────────────────────────────────────
 

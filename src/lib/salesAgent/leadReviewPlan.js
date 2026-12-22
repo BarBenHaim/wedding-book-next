@@ -16,8 +16,14 @@ export const inboundUnchanged = lead => {
     return based !== undefined && msOf(lead.lastInboundAt) === based
 }
 
+// A plan nobody approved is good for this long after it was written, or after its date when it has one.
+// Then it is neither sent nor kept: the lead is reviewed again. One the owner approved never expires.
+export const PLAN_MAX_AGE_MS = 3 * 24 * 3600 * 1000
+export const planIsTooOld = (lead, nowMs) => lead?.review?.status === 'planned'
+    && nowMs - Math.max(lead.review.plannedAtMs, lead.review.whenMs ?? 0) > PLAN_MAX_AGE_MS
+
 // A plan the reviewer must not write over: it waits for its slot or for the owner.
-export const planIsLive = lead => isWaiting(lead) && inboundUnchanged(lead)
+export const planIsLive = (lead, nowMs) => isWaiting(lead) && inboundUnchanged(lead) && !planIsTooOld(lead, nowMs)
 
 export const cancelPatch = (by, nowMs) => ({
     'review.status': 'cancelled',

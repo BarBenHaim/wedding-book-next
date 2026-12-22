@@ -247,6 +247,13 @@ async function recordInboundHeartbeatBestEffort(receivedAtMs) {
     if (result === 'failed') console.warn('[sales-agent] inbound heartbeat write failed')
 }
 
+// The lead wrote: a message planned for them before that no longer fits, and a request to stop ends the
+// messages we start, for good. Neither may cost the lead an answer, so neither can throw.
+async function noteLeadWrote(phone, lead, text) {
+    await cancelPlanOnInbound(phone, lead).catch(() => console.error('[sales-agent] planned message not cancelled'))
+    await recordOptOutOnInbound(phone, lead, text).catch(() => console.error('[sales-agent] refusal not recorded'))
+}
+
 export async function POST(req) {
     // One end-to-end deadline starts before body parsing and claim work. It
     // leaves a fenced final reserve for durable fallback and HTTP transport.
@@ -405,10 +412,20 @@ export async function POST(req) {
     // A provider queue can survive an outage longer than the customer's
     // context. Replaying those records as fresh conversations produces the
     // worst possible recovery: a surprise sales reply hours later. Complete
-    // the event durably so provider retries stay silent, but do no lead,
-    // media, breaker, or model work.
+    // the event durably so provider retries stay silent, but do no
+    // conversation, media, breaker, or model work.
     const inboundAge = decideInboundAge({ occurredAt: body.occurredAt })
     if (inboundAge.action !== 'process') {
+        // Late, but the lead did write: a message planned for them before that must not go out. A
+        // reaction or an empty event is not a message, as below.
+        const isMessage = text || (messageType !== 'text' && !QUIET_INBOUND_TYPES.has(body.providerType))
+        if (inboundAge.action === 'skip-stale' && !outgoing && !fromOwner && isMessage) {
+            try {
+                await noteLeadWrote(phone, await getLead(phone), text)
+            } catch {
+                console.error('[sales-agent] lead read failed for a late message')
+            }
+        }
         const skipped = {
             'skip-stale': 'stale-inbound',
             'skip-pre-cutover': 'pre-cutover-inbound',
@@ -523,12 +540,7 @@ export async function POST(req) {
         return complete({ ok: true, send: [FALLBACK_REPLY], sendText: FALLBACK_REPLY, handoff: true, notifyOwner: ownerPing(phone, 'שגיאת מסד נתונים — הבוט לא הצליח לקרוא את הליד') })
     }
 
-    // The lead wrote: a message planned for them before that no longer fits. Never costs them the answer.
-    if (!outgoing && !fromOwner) {
-        await cancelPlanOnInbound(phone, lead).catch(() => console.error('[sales-agent] planned message not cancelled'))
-        // A request to stop ends the messages we start, for good.
-        await recordOptOutOnInbound(phone, lead, text).catch(() => console.error('[sales-agent] refusal not recorded'))
-    }
+    if (!outgoing && !fromOwner) await noteLeadWrote(phone, lead, text)
 
     // ── Lord answered in the chat himself ────────────────────────────
     //
