@@ -15,6 +15,12 @@ const mocks = vi.hoisted(() => {
     const db = {
         collection: name => ({
             doc: id => ref(`${name}/${id}`),
+            select: () => ({
+                get: async () => {
+                    if (mocks.booksDown.value) throw new Error('unavailable')
+                    return { docs: [...docs.entries()].filter(([key]) => key.startsWith(`${name}/`)).map(([, value]) => ({ data: () => value })) }
+                },
+            }),
             limit: () => ({
                 get: async () => ({
                     docs: [...docs.entries()].filter(([key]) => key.startsWith(`${name}/`))
@@ -39,6 +45,7 @@ const mocks = vi.hoisted(() => {
     return {
         docs,
         db,
+        booksDown: { value: false },
         sendWhatsAppTemplate: vi.fn(),
         readBotEnabled: vi.fn(),
     }
@@ -76,9 +83,12 @@ const lead = (extra = {}) => ({
 })
 
 beforeEach(() => {
+    // Only the date is faked: a start date before 22.12.2026 is refused by the settings reader.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2027-01-05T08:30:00+02:00') })
     vi.resetModules()
     vi.clearAllMocks()
     mocks.docs.clear()
+    mocks.booksDown.value = false
     process.env.CRON_SECRET = 'digest-cron-secret-fixture'
     process.env.SALES_AGENT_OWNER_PHONE = 'non-dialable-owner-fixture'
     mocks.readBotEnabled.mockResolvedValue(true)
@@ -141,6 +151,18 @@ describe('the scheduled digest with a lead waiting for the owner', () => {
 
         const { body } = await call()
 
+        expect(body.counts.ownerWaiting).toBe(0)
+    })
+
+    it('leaves out a lead who owns a book by phone, and the whole block when the books cannot be read', async () => {
+        mocks.docs.set('sales_leads/972521110001', lead())
+        mocks.docs.set('weddings/w-1', { ownerPhone: '0521110001' })
+        expect((await call()).body.counts.ownerWaiting).toBe(0)
+
+        mocks.docs.delete('weddings/w-1')
+        mocks.booksDown.value = true
+        const { status, body } = await call()
+        expect(status).toBe(200)
         expect(body.counts.ownerWaiting).toBe(0)
     })
 

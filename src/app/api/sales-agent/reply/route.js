@@ -62,6 +62,8 @@ import { DEFAULT_SALES_SETTINGS, resolveSalesSettings } from '@/lib/salesAgent/s
 import { readSalesSettings } from '@/lib/salesAgent/settingsStore'
 import { assignVariant, summarizeExperiments, summarizeGaps } from '@/lib/salesAgent/experiments'
 import { deriveLead, sortLeads, isoInIsrael } from '@/lib/salesAgent/leadsView'
+import { adminDb } from '@/lib/firebaseAdmin'
+import { readBookPhones } from '@/lib/salesAgent/bookPhones'
 import { buildDigest } from '@/lib/salesAgent/digest'
 import { noteClaudeOutcome, readClaudeHealth } from '@/lib/salesAgent/claudeHealth'
 import { acceptsSamplePhoto, nameForSample, offerText, samplePhotoAck, shouldOfferSample } from '@/lib/salesAgent/designSamplesCore'
@@ -247,10 +249,17 @@ async function recordInboundHeartbeatBestEffort(receivedAtMs) {
     if (result === 'failed') console.warn('[sales-agent] inbound heartbeat write failed')
 }
 
+const CANCEL_PLAN_BUDGET_MS = 1500
+
 // The lead wrote: a message planned for them before that no longer fits, and a request to stop ends the
 // messages we start, for good. Neither may cost the lead an answer, so neither can throw.
 async function noteLeadWrote(phone, lead, text) {
-    await cancelPlanOnInbound(phone, lead).catch(() => console.error('[sales-agent] planned message not cancelled'))
+    // A cancel that hangs is left behind: the release checks again that the lead has not written since.
+    let timer
+    const timeout = new Promise(resolve => { timer = setTimeout(() => resolve('timeout'), CANCEL_PLAN_BUDGET_MS) })
+    const cancel = cancelPlanOnInbound(phone, lead).catch(() => console.error('[sales-agent] planned message not cancelled'))
+    if (await Promise.race([cancel, timeout]) === 'timeout') console.warn('[sales-agent] planned message cancel timed out')
+    clearTimeout(timer)
     await recordOptOutOnInbound(phone, lead, text).catch(() => console.error('[sales-agent] refusal not recorded'))
 }
 
@@ -1949,8 +1958,11 @@ async function buildOwnerDigest() {
             return d
         }),
     )
-    const [{ alert }, requests, samples] = await Promise.all([readClaudeHealth(), draftAlerts(), sampleAlerts()])
+    const [{ alert }, requests, samples, bookPhones] = await Promise.all([
+        readClaudeHealth(), draftAlerts(), sampleAlerts(), readBookPhones(adminDb).catch(() => null),
+    ])
     const d = buildDigest(items, {
+        bookPhones,
         todayISO: today,
         nowMs: now,
         experiments: summarizeExperiments(items),

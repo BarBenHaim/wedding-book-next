@@ -92,6 +92,8 @@ const mocks = vi.hoisted(() => ({
     stopOwnerTest: vi.fn(),
 }))
 
+// Only the digest command reads the books through it.
+vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {}, adminAuth: {} }))
 vi.mock('@/lib/salesAgent/leadReviewPlan', () => ({ cancelPlanOnInbound: mocks.cancelPlanOnInbound, recordOptOutOnInbound: mocks.recordOptOutOnInbound }))
 vi.mock('@/lib/customerData', () => ({ optOutCustomer: mocks.optOutCustomer }))
 
@@ -3270,6 +3272,18 @@ describe('a planned review message', () => {
         mocks.cancelPlanOnInbound.mockRejectedValue(new Error('down'))
         const after = await post(inbound({ text: 'יש לי שאלה' }))
         expect(after).toEqual(before)
+    })
+    it('waits a second and a half for a cancel that hangs, and then answers', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const before = await post(inbound({ text: 'יש לי שאלה' }))
+        mocks.cancelPlanOnInbound.mockReturnValue(new Promise(() => {}))
+        const startedAt = Date.now()
+        const after = await post(inbound({ text: 'יש לי שאלה' }))
+        expect(after).toEqual(before)
+        expect(Date.now() - startedAt).toBeGreaterThanOrEqual(1400)
+        expect(Date.now() - startedAt).toBeLessThan(3500)
+        expect(mocks.recordOptOutOnInbound).toHaveBeenCalledTimes(2)
     })
     it('hands every message of the lead to the refusal record, even when the cancel fails', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})

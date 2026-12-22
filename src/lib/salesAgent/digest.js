@@ -24,6 +24,7 @@ import { relativeHe } from './leadsView'
 import { isVerifiedPayment } from './paymentTruth'
 import { isTestPhone } from './leadsCore'
 import { msOf } from './leadNudgeCore'
+import { reviewBlock } from './leadReviewCore'
 import { reviewOf } from './leadReviewView'
 
 export { outcomeOf, weeklySummary } from './leadReviewMeasure'
@@ -84,12 +85,16 @@ const QUESTION_FALLBACK = Object.freeze({ approval: 'טיוטה מחכה לאי�
  * @param {Array}  items  leads already run through deriveLead()
  * @param {object} review admin_settings/leadReview as the screen reads it: { mode, sinceMs, allowFallback,
  *                        templateTested, agentEnabled }
+ * @param {Set}    bookPhones the phones of every book's owner. A lead on one is a customer and is left out;
+ *                        without the list nobody can be told apart, so nobody is listed.
  * @returns {Array<{ label: string, question: string, hours: number|null }>}
  */
-export function ownerWaitingOf(items = [], { nowMs = Date.now(), review = {}, ownerPhone = '' } = {}) {
+export function ownerWaitingOf(items = [], { nowMs = Date.now(), review = {}, ownerPhone = '', bookPhones } = {}) {
     const out = []
+    if (typeof bookPhones?.has !== 'function') return out
     for (const l of items) {
         if (!l || l.attention === 'handoff' || isTestPhone(l.phone) || isVerifiedPayment(l)) continue
+        if (reviewBlock(l, { nowMs, ownerPhone, bookPhones }) === 'customer-linked') continue
         const row = reviewOf(l, { nowMs, ...review, ownerPhone, attention: l.attention })
         if (!row || row.held || row.state !== 'waiting' || row.asks !== true) continue
         const r = l.review && typeof l.review === 'object' ? l.review : {}
@@ -137,7 +142,7 @@ function ownerWaitingInline(list, limit = 4) {
  *                              templateTested, agentEnabled); without it only what the review itself asks counts
  * @param {string} ownerPhone   the owner's own number: never a lead
  */
-export function buildDigest(items = [], { todayISO, nowMs = Date.now(), experiments, gaps = [], alerts = [], review, ownerPhone = '' } = {}) {
+export function buildDigest(items = [], { todayISO, nowMs = Date.now(), experiments, gaps = [], alerts = [], review, ownerPhone = '', bookPhones } = {}) {
     // The owner's own test chats are not business.
     items = items.filter(l => !isTestPhone(l?.phone))
     const yISO = yesterdayISO(todayISO)
@@ -145,7 +150,7 @@ export function buildDigest(items = [], { todayISO, nowMs = Date.now(), experime
     const inYesterday = ms => ms != null && ms >= start && ms < end
 
     const waiting = items.filter(l => l.attention === 'handoff')
-    const ownerWaiting = ownerWaitingOf(items, { nowMs, review, ownerPhone })
+    const ownerWaiting = ownerWaitingOf(items, { nowMs, review, ownerPhone, bookPhones })
     const readyToPay = items.filter(l => l.attention === 'ready_to_pay')
     const dueToday = items.filter(l => l.attention === 'followup_due' || l.attention === 'callback_due')
 

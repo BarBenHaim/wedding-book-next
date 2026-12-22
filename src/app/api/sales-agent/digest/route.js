@@ -22,7 +22,7 @@ export const fetchCache = 'force-no-store'
 export const maxDuration = 30
 
 import { NextResponse } from 'next/server'
-import { adminAuth } from '@/lib/firebaseAdmin'
+import { adminAuth, adminDb } from '@/lib/firebaseAdmin'
 import { isSuperAdmin } from '@/lib/superAdmin'
 import { listLeads, prepareDigestDelivery, recordDeliveryEvent, recordDigestOutcome } from '@/lib/salesAgent/leads'
 import { deriveLead, sortLeads, isoInIsrael } from '@/lib/salesAgent/leadsView'
@@ -31,6 +31,7 @@ import { buildDigest } from '@/lib/salesAgent/digest'
 import { DAILY_DIGEST_TEMPLATE, sendWhatsAppTemplate } from '@/lib/salesAgent/whatsapp'
 import { createOutboundId } from '@/lib/salesAgent/delivery'
 import { readClaudeHealth } from '@/lib/salesAgent/claudeHealth'
+import { readBookPhones } from '@/lib/salesAgent/bookPhones'
 import { readReviewContext } from '@/lib/salesAgent/leadReviewSettings'
 import { sampleAlerts } from '@/lib/salesAgent/designSamples'
 import { draftAlerts } from '@/lib/salesAgent/customerAgent'
@@ -91,9 +92,14 @@ export async function GET(req) {
         }),
     )
 
-    const [{ alert }, requests, samples, review] = await Promise.all([readClaudeHealth(), draftAlerts(), sampleAlerts(), readReviewContext()])
+    const [{ alert }, requests, samples, review, bookPhones] = await Promise.all([
+        readClaudeHealth(), draftAlerts(), sampleAlerts(), readReviewContext(),
+        // Unread: the digest leaves out who waits for the owner rather than list a customer.
+        readBookPhones(adminDb).catch(() => null),
+    ])
     const digest = buildDigest(items, {
         review,
+        bookPhones,
         ownerPhone: process.env.SALES_AGENT_OWNER_PHONE || '',
         todayISO: today,
         nowMs: now,

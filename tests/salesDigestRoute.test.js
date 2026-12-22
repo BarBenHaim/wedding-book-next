@@ -23,7 +23,7 @@ vi.mock('@/lib/salesAgent/customerAgent', () => ({ draftAlerts: async () => ['re
 // The review settings the owner block reads: not what these tests are about, and they pull in the bot's runtime.
 vi.mock('@/lib/salesAgent/leadReviewSettings', () => ({ readReviewContext: async () => undefined }))
 
-vi.mock('@/lib/firebaseAdmin', () => ({ adminAuth: { verifyIdToken: mocks.verifyIdToken } }))
+vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {}, adminAuth: { verifyIdToken: mocks.verifyIdToken } }))
 vi.mock('@/lib/superAdmin', () => ({ isSuperAdmin: mocks.isSuperAdmin }))
 vi.mock('@/lib/salesAgent/leads', () => ({
     listLeads: mocks.listLeads,

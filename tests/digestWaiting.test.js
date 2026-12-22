@@ -17,7 +17,7 @@ const TWO_DAYS_AGO = NOW - 2 * DAY
 
 const mk = over => deriveLead({ phone: '972521110001', stage: 'engaged', lastInboundAt: TWO_DAYS_AGO, ...over }, { todayISO: TODAY, nowMs: NOW })
 const SETTINGS = { mode: 'shadow', sinceMs: null, allowFallback: false, templateTested: false, agentEnabled: true }
-const digest = (items, extra = {}) => buildDigest(items, { todayISO: TODAY, nowMs: NOW, review: SETTINGS, ...extra })
+const digest = (items, extra = {}) => buildDigest(items, { todayISO: TODAY, nowMs: NOW, review: SETTINGS, bookPhones: new Set(), ...extra })
 
 const ownerReview = (extra = {}) => ({
     standing: 'x', matters: 'y', blocker: 'z', decision: 'owner', whenMs: null, why: '', message: '',
@@ -278,5 +278,23 @@ describe('the schedule', () => {
             { path: '/api/sales-agent/lead-review', schedule: '10 5-19 * * *' },
             { path: '/api/sales-agent/digest', schedule: '30 6 * * *' },
         ])
+    })
+})
+
+describe('final fixes: who is not listed', () => {
+    it('leaves out a lead whose phone owns a book', () => {
+        const d = digest([waiting(1), waiting(2)], { bookPhones: new Set(['972521110001']) })
+        expect(d.counts.ownerWaiting).toBe(1)
+        expect(d.text).not.toContain('דנה1')
+    })
+
+    it.each([[undefined], [null]])('leaves the whole block out when the book owners were not read (%s)', bookPhones => {
+        const d = digest([waiting(1)], { bookPhones })
+        expect(d.counts.ownerWaiting).toBe(0)
+        expect(d.text).not.toContain('מחכים לך')
+    })
+
+    it('leaves out a lead he already answered', () => {
+        expect(digest([waiting(1, {}, { ownerQuestion: '', answeredAtMs: NOW - H, whenMs: NOW - H })]).counts.ownerWaiting).toBe(0)
     })
 })
