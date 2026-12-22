@@ -1,18 +1,21 @@
 'use client'
 
 // The print-orders screen (the route is page.js; `api` is injectable so it can be shown without a sign-in).
-// /admin/print-orders: orders of printed books at the supplier, through GoMake's API
+// /admin/print-orders: a grid with a card per book (its cover, blessings, day, what it costs to print),
+// and a sheet that opens on one card with the details and the order to the supplier, through GoMake's API
 // (rules and the supplier's fields: lib/gomake.js, server: api/admin/gomake).
 // Nothing leaves for the supplier from here without the order's own number typed back.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { PackageCheck, Printer, RefreshCw, Send } from 'lucide-react'
-import { BOOK_TYPES, PRINT_SIZES, sizeLabel, spineMm } from '@/lib/printSpecs'
-import { GOMAKE_MESSAGES, GOMAKE_PRODUCTS, statusWord } from '@/lib/gomake'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CalendarDays, MessageCircle, PackageCheck, Printer, RefreshCw, Send, X } from 'lucide-react'
+import { BOOK_TYPES, PAGE_MIN, PAGE_STEP, PRINT_SIZES, sizeLabel, spineMm } from '@/lib/printSpecs'
+import { GOMAKE_MESSAGES, GOMAKE_PRODUCTS, estimateBookPages, printCostFor, statusWord } from '@/lib/gomake'
 import { adminApi } from '../ui/api'
 import { Band, Page, Panel, Plaque, Sheet } from '../ui/kit'
 import k from '../ui/kit.module.css'
 import p from './print-orders.module.css'
+import g from './event-grid.module.css'
+import EventCover from './EventCover'
 
 const EMPTY = {
     weddingId: '', bookType: 'hard', quantity: 1, pages: 40,
@@ -23,10 +26,25 @@ const EMPTY = {
 
 // What a customer pays for the printed book, delivery included (the offer today).
 const SELL_PRICE = 690
-const money = value => `${Math.round(value).toLocaleString('he-IL')} ₪`
+const PAGE_BATCH = 24
+const money = value => `${(Math.round(value * 100) / 100).toLocaleString('he-IL')} ₪`
 
 const when = ms => (ms ? new Date(ms).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : '—')
 const tone = status => (status === 'Done' || status === 'Delivered' ? 'good' : status === 'Canceled' ? 'bad' : 'soon')
+const KIND = { wedding: 'חתונה', bar_mitzvah: 'בר מצווה', bat_mitzvah: 'בת מצווה', birthday: 'יום הולדת' }
+const dayLabel = iso => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit' }) : 'בלי תאריך')
+
+// Where a book stands, in one word and a tone, from its orders and its prepared files.
+function stateOf({ latest, files, blessings }) {
+    if (latest?.status === 'sending') return { key: 'ordered', label: 'שליחה שלא נסגרה', tone: 'bad' }
+    if (latest?.status === 'created') {
+        if (latest.deliveryStatus === 'Delivered') return { key: 'ordered', label: 'נמסר', tone: 'good' }
+        return { key: 'ordered', label: `אצל הספק · ${statusWord(latest.productionStatus)}`, tone: 'soon' }
+    }
+    if (files) return files.expiring ? { key: 'ready', label: 'הקישורים עומדים לפוג', tone: 'bad' } : { key: 'ready', label: 'קבצים מוכנים', tone: 'good' }
+    if (blessings === 0) return { key: 'raw', label: 'אין ברכות עדיין', tone: 'none' }
+    return { key: 'raw', label: 'טרם הוכן להדפסה', tone: 'none' }
+}
 
 function Field({ id, label, hint, problems, wide, children }) {
     const own = problems?.filter(item => item.field === id) || []
@@ -51,6 +69,10 @@ export default function OrdersScreen({ api = adminApi }) {
     const [orderIds, setOrderIds] = useState({})
     const [costDraft, setCostDraft] = useState(null)
     const [files, setFiles] = useState(null)
+    const [openId, setOpenId] = useState('')
+    const [filter, setFilter] = useState('all')
+    const [shown, setShown] = useState(PAGE_BATCH)
+    const closeRef = useRef(null)
 
     const load = useCallback(async () => {
         try {
@@ -62,13 +84,77 @@ export default function OrdersScreen({ api = adminApi }) {
     }, [api])
     useEffect(() => { load() }, [load])
 
-    // The print window ("הכן להזמנת הדפסה") sends us here with ?event=<id>.
-    useEffect(() => {
-        const id = new URLSearchParams(window.location.search).get('event')
-        if (id && /^[A-Za-z0-9_-]{6,64}$/.test(id)) setForm(current => (current.weddingId ? current : { ...current, weddingId: id }))
+    const orders = useMemo(() => data?.orders || [], [data])
+    const events = useMemo(() => data?.events || [], [data])
+    const costs = useMemo(() => data?.costs || { hard: null, soft: null, flat: null }, [data])
+    const eventTitle = id => events.find(item => item.id === id)?.title || ''
+
+    // One card per event: what the book is, how long it will be, what it costs to print.
+    const cards = useMemo(() => {
+        const mineBy = new Map()
+        for (const order of orders) mineBy.set(order.weddingId, [...(mineBy.get(order.weddingId) || []), order])
+        return events.map(ev => {
+            const mine = mineBy.get(ev.id) || []
+            const latest = mine.find(o => o.status === 'created' || o.status === 'sending')
+            const prepared = data?.files?.[ev.id] || null
+            const bookType = prepared?.bookType || 'hard'
+            const pages = prepared?.pages ?? estimateBookPages(ev.blessings)
+            return {
+                ev, mine, prepared, bookType, pages,
+                estimated: !prepared,
+                cost: printCostFor(costs, bookType, pages),
+                state: stateOf({ latest, files: prepared, blessings: ev.blessings }),
+            }
+        })
+    }, [events, orders, data, costs])
+
+    const counts = useMemo(() => ({
+        all: cards.length,
+        ready: cards.filter(c => c.state.key === 'ready').length,
+        ordered: cards.filter(c => c.state.key === 'ordered').length,
+        raw: cards.filter(c => c.state.key === 'raw').length,
+    }), [cards])
+    const visible = cards.filter(c => filter === 'all' || c.state.key === filter)
+
+    const openEvent = useCallback(id => {
+        const ev = events.find(item => item.id === id)
+        setForm({ ...EMPTY, weddingId: id, pages: estimateBookPages(ev?.blessings) || EMPTY.pages })
+        setReview(null)
+        setTyped('')
+        setFiles(null)
+        setDone('')
+        setOpenId(id)
+    }, [events])
+    const closeSheet = useCallback(() => {
+        setOpenId('')
+        setForm(EMPTY)
+        setReview(null)
+        setTyped('')
     }, [])
 
-    // The cover and pages PDFs the print window kept for the chosen event. When there are
+    // The print window ("הכן להזמנת הדפסה") sends us here with ?event=<id>: open that book.
+    const asked = useRef(false)
+    useEffect(() => {
+        if (asked.current || !data) return
+        const id = new URLSearchParams(window.location.search).get('event')
+        if (id && /^[A-Za-z0-9_-]{6,64}$/.test(id)) {
+            asked.current = true
+            openEvent(id)
+        }
+    }, [data, openEvent])
+
+    // The sheet: Escape closes it, the page behind does not scroll, focus starts on the close button.
+    useEffect(() => {
+        if (!openId) return undefined
+        const onKey = event => { if (event.key === 'Escape') closeSheet() }
+        document.addEventListener('keydown', onKey)
+        const before = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+        closeRef.current?.focus()
+        return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = before }
+    }, [openId, closeSheet])
+
+    // The cover and pages PDFs the print window kept for the open event. When there are
     // some, they decide the two links, the page count and the book type: the server uses
     // them whatever is typed here (this panel gets no links; the preview shows the payload).
     useEffect(() => {
@@ -105,10 +191,6 @@ export default function OrdersScreen({ api = adminApi }) {
             setBusy('')
         }
     }, [api])
-
-    const orders = useMemo(() => data?.orders || [], [data])
-    const events = data?.events || []
-    const eventTitle = id => events.find(item => item.id === id)?.title || ''
 
     const check = async () => {
         const body = { action: 'preview', ...form, title: eventTitle(form.weddingId) }
@@ -149,7 +231,7 @@ export default function OrdersScreen({ api = adminApi }) {
         if (out) await load()
     }
 
-    const counts = {
+    const totals = {
         all: orders.filter(o => o.status === 'created').length,
         making: orders.filter(o => o.status === 'created' && o.productionStatus && o.productionStatus !== 'Done').length,
         delivered: orders.filter(o => o.deliveryStatus === 'Delivered').length,
@@ -159,13 +241,8 @@ export default function OrdersScreen({ api = adminApi }) {
     const blocked = problems.length > 0
 
     // The supplier's sheet for the chosen type, the spine for the chosen pages, and our cost.
-    const costs = data?.costs || { hard: null, soft: null, flat: null }
-    const draft = costDraft || Object.fromEntries(Object.entries(costs).map(([key, value]) => [key, value ?? '']))
-    const sheetRows = PRINT_SIZES.filter(s => s.type === form.bookType && s.w === s.h)
-    const pagesNow = Number(form.pages)
-    const spine = spineMm(form.bookType, pagesNow)
-    const typeNow = BOOK_TYPES.find(t => t.id === form.bookType)
-    const costNow = costs[form.bookType]
+    const draft = costDraft || Object.fromEntries(Object.entries(costs).map(([key, value]) => [key, { base: value?.base ?? '', step: value?.step ?? '' }]))
+    const setDraft = (type, part) => event => setCostDraft({ ...draft, [type]: { ...draft[type], [part]: event.target.value } })
     const saveCosts = async () => {
         const out = await call('costs', { action: 'saveCosts', costs: draft })
         if (!out) return
@@ -174,82 +251,224 @@ export default function OrdersScreen({ api = adminApi }) {
         await load()
     }
 
+    const open = cards.find(c => c.ev.id === openId) || null
+    const typeNow = files?.bookType || form.bookType
+    const pagesNow = files?.pages ?? Number(form.pages)
+    const costNow = printCostFor(costs, typeNow, pagesNow)
+    const priceNow = costs[typeNow]
+    const stepsNow = Number.isFinite(pagesNow) ? Math.max(0, Math.ceil((pagesNow - PAGE_MIN) / PAGE_STEP)) : 0
+    const spine = spineMm(typeNow, pagesNow)
+    const typeInfo = BOOK_TYPES.find(t => t.id === typeNow)
+    const sheetRows = PRINT_SIZES.filter(s => s.type === typeNow && s.w === s.h)
+
+    const ordersTable = list => (
+        <div className={k.tableBox}>
+            <div className={k.scroll}>
+                <table className={`${k.table} ${k.dense}`}>
+                    <thead><tr><th>אירוע</th><th>הזמנה</th><th>הספר</th><th>מצב</th><th>עודכן</th><th /></tr></thead>
+                    <tbody>
+                        {list.map(order => (
+                            <tr key={order.id} data-tone={order.status === 'sending' ? 'soon' : order.status === 'failed' ? 'bad' : undefined}>
+                                <td>{order.title || order.weddingId}<small>{when(order.createdAt)}</small></td>
+                                <td>{order.purchaseNumber}<small className={p.id}>{order.orderNumber ? `ספק: ${order.orderNumber}` : order.orderId || ''}</small></td>
+                                <td>{BOOK_TYPES.find(t => t.id === order.bookType)?.label || order.bookType}<small>{order.quantity} עותקים · {order.pages} עמודים · {order.city}</small></td>
+                                <td>
+                                    {order.status === 'created' && (
+                                        <div className={p.states}>
+                                            <span className={p.pill} data-tone={tone(order.orderStatusCode)}>הזמנה: {statusWord(order.orderStatusCode)}</span>
+                                            <span className={p.pill} data-tone={tone(order.productionStatus)}>ייצור: {statusWord(order.productionStatus)}</span>
+                                            <span className={p.pill} data-tone={tone(order.deliveryStatus)}>משלוח: {statusWord(order.deliveryStatus)}</span>
+                                        </div>
+                                    )}
+                                    {order.status === 'sending' && <span className={p.pill} data-tone='soon'>נשלחה ולא חזרה תשובה</span>}
+                                    {order.status === 'failed' && <span className={p.pill} data-tone='bad'>{order.error === 'NOT_AT_SUPPLIER' ? 'לא קיימת אצל הספק' : GOMAKE_MESSAGES[order.error] || 'נכשלה'}</span>}
+                                </td>
+                                <td>{when(order.checkedAt)}</td>
+                                <td>
+                                    {order.status === 'created' && (
+                                        <button type='button' className={`${p.button} ${p.small}`} onClick={() => refresh(order.id)} disabled={Boolean(busy)}>
+                                            {busy === `refresh-${order.id}` ? 'בודק…' : 'עדכון מצב'}
+                                        </button>
+                                    )}
+                                    {order.status === 'sending' && (
+                                        <div className={p.rowButtons}>
+                                            <input dir='ltr' aria-label='מזהה ההזמנה אצל הספק' placeholder='מזהה אצל הספק' value={orderIds[order.id] || ''} onChange={event => setOrderIds(c => ({ ...c, [order.id]: event.target.value }))} style={{ minHeight: 34, padding: '0 8px', borderRadius: 9, border: '1px solid #c9ab76' }} />
+                                            <button type='button' className={`${p.button} ${p.small}`} onClick={() => resolve(order.id, true)} disabled={Boolean(busy) || !(orderIds[order.id] || '').trim()}>קיימת אצל הספק</button>
+                                            <button type='button' className={`${p.button} ${p.small}`} onClick={() => resolve(order.id, false)} disabled={Boolean(busy)}>לא קיימת</button>
+                                        </div>
+                                    )}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    )
+
     return (
         <Page>
             <Sheet>
-                <Band title='הזמנות דפוס' subtitle='שולחים ספר לדפוס ועוקבים אחריו אצל הספק, בלי לצאת מהמערכת' />
+                <Band title='הזמנות דפוס' subtitle='כל הספרים במקום אחד: לוחצים על ספר, רואים מה עולה להדפיס אותו ושולחים לדפוס' />
 
                 {data && !data.configured && <p className={p.note} data-tone='bad' role='alert'>{GOMAKE_MESSAGES.NOT_CONFIGURED}. עד שמגדירים, אפשר למלא ולבדוק הזמנה אבל אי אפשר לשלוח.</p>}
                 {error && <p className={k.error} role='alert'>{error}</p>}
-                {done && <p className={p.note} data-tone='good' role='status'>{done}</p>}
+                {done && !openId && <p className={p.note} data-tone='good' role='status'>{done}</p>}
 
                 <div className={k.figures} style={{ marginTop: 0 }}>
-                    <Plaque value={counts.all} label='הזמנות אצל הספק' Icon={Printer} />
-                    <Plaque value={counts.making} label='בייצור' Icon={PackageCheck} />
-                    <Plaque value={counts.delivered} label='נמסרו' />
-                    <Plaque value={counts.stuck} label='שליחה שלא נסגרה' />
+                    <Plaque value={totals.all} label='הזמנות אצל הספק' Icon={Printer} />
+                    <Plaque value={totals.making} label='בייצור' Icon={PackageCheck} />
+                    <Plaque value={totals.delivered} label='נמסרו' />
+                    <Plaque value={totals.stuck} label='שליחה שלא נסגרה' />
                 </div>
 
-                <Panel title='מפרט הספק ומחיר' Icon={Printer}>
-                    <p className={p.note} data-tone='soon'>הספר שאנחנו מוכרים הוא 22×22 ואינו בגיליון של הספק. הקרוב אליו 20×20. כדאי לאשר מולו לפני הזמנה אמיתית.</p>
-                    <dl className={p.facts}>
-                        <div><dt>סוג הספר</dt><dd>{typeNow?.label} · קוד מוצר {GOMAKE_PRODUCTS[form.bookType]}</dd></div>
-                        <div><dt>עובי שדרה ל-{Number.isFinite(pagesNow) ? pagesNow : '—'} עמודים</dt><dd>{spine ? `${spine} מ"מ` : 'לא מיוצר באורך הזה'}</dd></div>
-                        <div><dt>מחיר מכירה ללקוח</dt><dd>{money(SELL_PRICE)}, כולל משלוח</dd></div>
-                        <div><dt>עלות ההדפסה לעותק</dt><dd>{costNow == null ? 'עוד לא הוזנה' : money(costNow)}</dd></div>
-                        <div><dt>נשאר מהמחיר</dt><dd>{costNow == null ? '—' : `${money(SELL_PRICE - costNow)} (${Math.round(((SELL_PRICE - costNow) / SELL_PRICE) * 100)}%), לפני פרסום ותפעול`}</dd></div>
-                    </dl>
-                    <div className={k.tableBox}>
-                        <div className={k.scroll}>
-                            <table className={`${k.table} ${k.dense}`}>
-                                <thead><tr><th>גודל הספר</th><th>כריכה (קנבס)</th><th>עמוד</th><th>כפולה</th></tr></thead>
-                                <tbody>
-                                    {sheetRows.map(s => (
-                                        <tr key={`${s.w}x${s.h}`}>
-                                            <td>{sizeLabel(s)} ס"מ</td>
-                                            <td>{s.cover[0]} × {s.cover[1]}</td>
-                                            <td>{s.page[0]} × {s.page[1]}</td>
-                                            <td>{s.spread[0]} × {s.spread[1]}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                <div className={g.toolbar}>
+                    <div className={g.chips} role='group' aria-label='סינון הספרים'>
+                        {[['all', 'הכול'], ['ready', 'קבצים מוכנים'], ['ordered', 'אצל הספק'], ['raw', 'טרם הוכנו']].map(([key, label]) => (
+                            <button key={key} type='button' className={g.chip} aria-pressed={filter === key} onClick={() => { setFilter(key); setShown(PAGE_BATCH) }}>
+                                {label}<b>{counts[key]}</b>
+                            </button>
+                        ))}
                     </div>
-                    <div className={p.form} style={{ marginTop: 14 }}>
+                    <p className={g.hint}>עלות ההדפסה בכל כרטיס מחושבת לפי מספר העמודים. עד שהקבצים מוכנים היא הערכה.</p>
+                </div>
+
+                {!data && !error && <p className={k.unread}>טוען…</p>}
+                {data && visible.length === 0 && <p className={k.unread}>אין כאן ספרים.</p>}
+                <div className={g.grid}>
+                    {visible.slice(0, shown).map(card => (
+                        <button key={card.ev.id} type='button' className={g.card} onClick={() => openEvent(card.ev.id)} aria-label={`פתיחת הספר של ${card.ev.title}`}>
+                            <EventCover cover={card.ev.cover} title={card.ev.title} />
+                            <span>
+                                <b className={g.name}>{card.ev.title}</b>
+                                <span className={g.kind}>{KIND[card.ev.eventType] || 'אירוע'}</span>
+                            </span>
+                            <span className={g.facts}>
+                                <span><MessageCircle size={15} aria-hidden='true' />{card.ev.blessings ?? '—'} ברכות</span>
+                                <span><CalendarDays size={15} aria-hidden='true' />{dayLabel(card.ev.date)}</span>
+                            </span>
+                            <span><span className={p.pill} data-tone={card.state.tone === 'none' ? undefined : card.state.tone}>{card.state.label}</span></span>
+                            <span className={g.cost} data-empty={card.cost == null || undefined}>
+                                {card.cost == null
+                                    ? 'עלות הדפסה: לא הוזן מחיר'
+                                    : <>עלות הדפסה {card.estimated ? 'כ-' : ''}{money(card.cost)}<small>{card.pages} עמודים{card.estimated ? ' (הערכה)' : ''} · {BOOK_TYPES.find(t => t.id === card.bookType)?.label}</small></>}
+                            </span>
+                        </button>
+                    ))}
+                </div>
+                {visible.length > shown && (
+                    <div className={g.more}>
+                        <button type='button' className={p.button} onClick={() => setShown(n => n + PAGE_BATCH)}>עוד ספרים ({visible.length - shown})</button>
+                    </div>
+                )}
+
+                <Panel title='מחירון הדפוס' Icon={Printer}>
+                    <p className={p.note} data-tone='soon'>המחיר ניתן לכל סוג ספר ל־{PAGE_MIN} עמודים, ועוד תוספת לכל {PAGE_STEP} עמודים. הספר שאנחנו מוכרים הוא 22×22 ואינו בהצעה של הספק. הקרוב אליו 20×20, והמחיר כאן הוא של 20×20.</p>
+                    <div className={g.rate}>
                         {BOOK_TYPES.map(type => (
-                            <Field key={type.id} id={`cost-${type.id}`} label={`עלות הדפסה: ${type.label} (₪)`} hint={type.id === 'hard' ? 'המחיר שהספק נותן לעותק אחד, לפי הצעה שלו' : undefined}>
-                                <input id={`cost-${type.id}`} type='number' min='0' step='1' inputMode='decimal' value={draft[type.id]} placeholder='עוד לא ידוע'
-                                    onChange={event => setCostDraft({ ...draft, [type.id]: event.target.value })} />
-                            </Field>
+                            <div key={type.id} className={g.rateRow}>
+                                <h4>{type.label}</h4>
+                                <div className={g.pair}>
+                                    <Field id={`cost-${type.id}-base`} label={`ל-${PAGE_MIN} עמודים (₪)`}>
+                                        <input id={`cost-${type.id}-base`} type='number' min='0' step='0.1' inputMode='decimal' value={draft[type.id].base} placeholder='לא הוזן'
+                                            onChange={setDraft(type.id, 'base')} />
+                                    </Field>
+                                    <Field id={`cost-${type.id}-step`} label={`לכל ${PAGE_STEP} נוספים (₪)`}>
+                                        <input id={`cost-${type.id}-step`} type='number' min='0' step='0.1' inputMode='decimal' value={draft[type.id].step} placeholder='0'
+                                            onChange={setDraft(type.id, 'step')} />
+                                    </Field>
+                                </div>
+                            </div>
                         ))}
                     </div>
                     <div className={p.actions}>
                         <button type='button' className={p.button} onClick={saveCosts} disabled={Boolean(busy) || !costDraft}>
-                            {busy === 'costs' ? 'שומר…' : 'שמירת מחירי הדפוס'}
+                            {busy === 'costs' ? 'שומר…' : 'שמירת המחירון'}
                         </button>
-                        <small>בגיליונות של הספק יש רק מידות ועובי שדרה. את המחיר מזינים כשמקבלים אותו.</small>
+                        <small>המחירים נשמרים אצלנו בלבד, לא בקוד, ובלי מע"מ אם כך ההצעה.</small>
                     </div>
                 </Panel>
 
-                <Panel title='הזמנה חדשה' Icon={Send}>
-                    <div className={p.form}>
-                        <Field id='weddingId' label='האירוע' problems={problems} wide>
-                            <select id='weddingId' value={form.weddingId} onChange={set('weddingId')} aria-invalid={problems.some(i => i.field === 'weddingId') || undefined}>
-                                <option value=''>בוחרים אירוע…</option>
-                                {data && form.weddingId && !events.some(item => item.id === form.weddingId) && <option value={form.weddingId}>{form.weddingId}</option>}
-                                {events.map(item => <option key={item.id} value={item.id}>{item.title}{item.paid ? '' : ' (לא שילם)'}</option>)}
-                            </select>
-                        </Field>
+                <Panel title='כל ההזמנות' Icon={Printer}
+                    aside={<button type='button' className={`${p.button} ${p.small}`} onClick={refreshAll} disabled={Boolean(busy) || !totals.all}><RefreshCw size={15} aria-hidden='true' />{busy === 'all' ? 'מעדכן…' : 'עדכון מצב לכולן'}</button>}>
+                    {!data && !error && <p className={k.unread}>טוען…</p>}
+                    {data && orders.length === 0 && <p className={k.unread}>עוד לא נשלחה אף הזמנה.</p>}
+                    {orders.length > 0 && ordersTable(orders)}
+                </Panel>
+            </Sheet>
 
-                        {form.weddingId && (
-                            <div className={p.field} data-wide>
+            {open && (
+                <div className={g.veil} onMouseDown={event => { if (event.target === event.currentTarget) closeSheet() }}>
+                    <div className={g.sheet} role='dialog' aria-modal='true' aria-labelledby='sheet-title'>
+                        <button type='button' ref={closeRef} className={g.close} onClick={closeSheet} aria-label='סגירה'><X size={20} aria-hidden='true' /></button>
+
+                        <div className={g.head}>
+                            <EventCover cover={open.ev.cover} title={open.ev.title} />
+                            <div>
+                                <h2 id='sheet-title'>{open.ev.title}</h2>
+                                <span className={g.kind}>{KIND[open.ev.eventType] || 'אירוע'}{open.ev.paid ? '' : ' · עוד לא שילם'}</span>
+                                <div className={g.facts}>
+                                    <span><MessageCircle size={17} aria-hidden='true' />{open.ev.blessings ?? '—'} ברכות</span>
+                                    <span><CalendarDays size={17} aria-hidden='true' />{dayLabel(open.ev.date)}</span>
+                                </div>
+                                <span className={p.pill} data-tone={open.state.tone === 'none' ? undefined : open.state.tone}>{open.state.label}</span>
+                            </div>
+                        </div>
+
+                        {error && <p className={k.error} role='alert'>{error}</p>}
+                        {done && <p className={p.note} data-tone='good' role='status'>{done}</p>}
+
+                        <div className={g.body}>
+                            <section className={g.block} aria-labelledby='cost-title'>
+                                <h3 id='cost-title'>מה עולה להדפיס אותו</h3>
+                                {costNow == null ? (
+                                    <p className={g.sum}>{priceNow ? 'אי אפשר לחשב: חסר מספר עמודים תקין.' : `עוד לא הוזן מחיר ל${typeInfo?.label || 'סוג הספר'}. אפשר להזין אותו במחירון, למטה בעמוד.`}</p>
+                                ) : (
+                                    <>
+                                        <div className={g.big}>{money(costNow)}</div>
+                                        <p className={g.sum}>
+                                            {money(priceNow.base)} ל־{PAGE_MIN} עמודים{stepsNow > 0 ? ` + ${stepsNow} × ${money(priceNow.step)} על ${pagesNow - PAGE_MIN} עמודים נוספים` : ''}
+                                            {!files && ' · לפי הערכה של מספר העמודים'}
+                                            <br />
+                                            נשאר מהמחיר שהלקוח משלם ({money(SELL_PRICE)}): {money(SELL_PRICE - costNow)} ({Math.round(((SELL_PRICE - costNow) / SELL_PRICE) * 100)}%), לפני משלוח, פרסום ותפעול.
+                                        </p>
+                                    </>
+                                )}
+                                <dl className={p.facts}>
+                                    <div><dt>סוג הספר</dt><dd>{typeInfo?.label} · קוד מוצר {GOMAKE_PRODUCTS[typeNow]}</dd></div>
+                                    <div><dt>עמודים</dt><dd>{Number.isFinite(pagesNow) ? pagesNow : '—'}{files ? '' : ' (הערכה)'}</dd></div>
+                                    <div><dt>עובי שדרה</dt><dd>{spine ? `${spine} מ"מ` : 'לא מיוצר באורך הזה'}</dd></div>
+                                </dl>
+                                <details style={{ marginTop: 10 }}>
+                                    <summary style={{ cursor: 'pointer', fontWeight: 800 }}>מידות הספק ל{typeInfo?.label}</summary>
+                                    <div className={k.tableBox}>
+                                        <div className={k.scroll}>
+                                            <table className={`${k.table} ${k.dense}`}>
+                                                <thead><tr><th>גודל הספר</th><th>כריכה (קנבס)</th><th>עמוד</th><th>כפולה</th></tr></thead>
+                                                <tbody>
+                                                    {sheetRows.map(s => (
+                                                        <tr key={`${s.w}x${s.h}`}>
+                                                            <td>{sizeLabel(s)} ס"מ</td>
+                                                            <td>{s.cover[0]} × {s.cover[1]}</td>
+                                                            <td>{s.page[0]} × {s.page[1]}</td>
+                                                            <td>{s.spread[0]} × {s.spread[1]}</td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </details>
+                            </section>
+
+                            <section className={g.block} aria-labelledby='files-title'>
+                                <h3 id='files-title'>הקבצים להדפסה</h3>
                                 {files ? (
                                     <>
                                         <p className={p.note} data-tone={files.expiring ? 'bad' : 'good'} role='status'>
                                             {files.expiring
                                                 ? 'הקישורים לקבצים של האירוע הזה עומדים לפוג. צריך להכין את הקבצים מחדש בחלון "הכן ספר להדפסה".'
-                                                : 'הקבצים של האירוע הזה מוכנים: כריכה ועמודים, כל אחד קישור משלנו שהספק יכול לפתוח.'}
+                                                : 'הקבצים מוכנים: כריכה ועמודים, כל אחד קישור משלנו שהספק יכול לפתוח.'}
                                         </p>
                                         <dl className={p.facts}>
                                             <div><dt>הוכנו</dt><dd>{files.sentAt ? new Date(files.sentAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</dd></div>
@@ -261,158 +480,120 @@ export default function OrdersScreen({ api = adminApi }) {
                                 ) : (
                                     <p className={p.note} data-tone='bad'>לאירוע הזה אין קבצים מוכנים. אפשר להכין אותם בחלון "הכן ספר להדפסה" בעמוד האירוע (הכפתור "הכן להזמנת הדפסה"), או להדביק כאן קישורי https לשני קבצי PDF.</p>
                                 )}
-                            </div>
-                        )}
+                            </section>
 
-                        <div className={p.field} data-wide>
-                            <span className={p.legend}>סוג הספר</span>
-                            <div className={p.types}>
-                                {BOOK_TYPES.map(type => (
-                                    <button key={type.id} type='button' className={p.type} aria-pressed={form.bookType === type.id} disabled={Boolean(files)}
-                                        onClick={() => { setForm(c => ({ ...c, bookType: type.id })); setReview(null); setTyped('') }}>
-                                        <b>{type.label}</b>
-                                        <span>{type.blurb}</span>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        <Field id='quantity' label='כמה עותקים' problems={problems}>
-                            <input id='quantity' type='number' min='1' value={form.quantity} onChange={set('quantity')} />
-                        </Field>
-                        <Field id='pages' label='מספר עמודים' hint={files ? 'לפי הקובץ שהוכן' : 'בקפיצות של 4, מ-24'} problems={problems}>
-                            <input id='pages' type='number' min='24' step='4' value={form.pages} onChange={set('pages')} readOnly={Boolean(files)} />
-                        </Field>
-
-                        {!files && (
-                            <>
-                                <Field id='coverPdfUrl' label='קישור לקובץ הכריכה (PDF)' problems={problems} wide hint='כתובת https שהספק יכול להוריד, פתוחה עד שההזמנה מעובדת'>
-                                    <input id='coverPdfUrl' dir='ltr' value={form.coverPdfUrl} onChange={set('coverPdfUrl')} placeholder='https://…/cover.pdf' />
-                                </Field>
-                                <Field id='internalPagesPdfUrl' label='קישור לקובץ העמודים (PDF)' problems={problems} wide>
-                                    <input id='internalPagesPdfUrl' dir='ltr' value={form.internalPagesPdfUrl} onChange={set('internalPagesPdfUrl')} placeholder='https://…/interior.pdf' />
-                                </Field>
-                            </>
-                        )}
-
-                        <Field id='addressCity' label='עיר למשלוח' problems={problems}>
-                            <input id='addressCity' value={form.addressCity} onChange={set('addressCity')} />
-                        </Field>
-                        <Field id='addressStreet' label='רחוב' problems={problems}>
-                            <input id='addressStreet' value={form.addressStreet} onChange={set('addressStreet')} />
-                        </Field>
-                        <Field id='addressHomeNumber' label='מספר בית' problems={problems}>
-                            <input id='addressHomeNumber' value={form.addressHomeNumber} onChange={set('addressHomeNumber')} />
-                        </Field>
-
-                        <Field id='contactName' label='איש קשר לקבלת הספר' problems={problems}>
-                            <input id='contactName' value={form.contactName} onChange={set('contactName')} />
-                        </Field>
-                        <Field id='contactPhone' label='טלפון' problems={problems}>
-                            <input id='contactPhone' dir='ltr' value={form.contactPhone} onChange={set('contactPhone')} />
-                        </Field>
-                        <Field id='contactMail' label='מייל (לא חובה)' problems={problems}>
-                            <input id='contactMail' dir='ltr' value={form.contactMail} onChange={set('contactMail')} />
-                        </Field>
-
-                        <Field id='width' label='רוחב (לא חובה)' problems={problems} hint='רק אם הספק מבקש. היחידה עוד לא ידועה'>
-                            <input id='width' type='number' value={form.width} onChange={set('width')} />
-                        </Field>
-                        <Field id='height' label='גובה (לא חובה)' problems={problems}>
-                            <input id='height' type='number' value={form.height} onChange={set('height')} />
-                        </Field>
-                        <Field id='notes' label='הערות לספק' wide problems={problems}>
-                            <textarea id='notes' value={form.notes} onChange={set('notes')} />
-                        </Field>
-                    </div>
-
-                    <div className={p.actions}>
-                        <button type='button' className={p.button} data-primary onClick={check} disabled={Boolean(busy)}>
-                            {busy === 'check' ? 'בודק…' : 'בדיקה לפני שליחה'}
-                        </button>
-                        <small>הבדיקה לא שולחת כלום לספק.</small>
-                    </div>
-
-                    {review && (
-                        <div className={p.review}>
-                            {blocked
-                                ? <p className={p.note} data-tone='bad' role='alert'>חסר או שגוי: {problems.map(item => item.message).join(' · ')}</p>
-                                : <p className={p.note} data-tone='good' role='status'>הכול תקין. זה מה שיישלח לספק:</p>}
-                            <dl className={p.facts}>
-                                <div><dt>מספר הזמנה אצלנו</dt><dd>{review.purchaseNumber}</dd></div>
-                                <div><dt>סוג וכמות</dt><dd>{BOOK_TYPES.find(t => t.id === (review.files?.bookType || form.bookType))?.label} · {form.quantity} · {review.files?.pages || form.pages} עמודים</dd></div>
-                                <div><dt>משלוח</dt><dd>{[form.addressStreet, form.addressHomeNumber, form.addressCity].filter(Boolean).join(' ') || '—'}</dd></div>
-                                <div><dt>איש קשר</dt><dd>{form.contactName || '—'} {form.contactPhone}</dd></div>
-                            </dl>
-                            {review.previous.length > 0 && (
-                                <p className={p.note} data-tone='bad'>לאירוע הזה כבר יש {review.previous.length} שליחות: {review.previous.map(item => item.purchaseNumber).join(', ')}. השליחה הבאה היא הזמנה נוספת.</p>
-                            )}
-                            <pre className={p.json}>{JSON.stringify(review.payload, null, 2)}</pre>
-                            {!blocked && (
-                                <div className={p.confirm}>
-                                    <p>זו הזמנה אמיתית אצל הספק ואי אפשר לבטל אותה מכאן. כדי לשלוח, מקלידים את מספר ההזמנה: <code>{review.purchaseNumber}</code></p>
-                                    <input dir='ltr' value={typed} onChange={event => setTyped(event.target.value)} aria-label='מספר ההזמנה לאישור' style={{ minHeight: 42, padding: '0 12px', fontSize: 16, borderRadius: 11, border: '1px solid #c9ab76' }} />
-                                    <div className={p.actions}>
-                                        <button type='button' className={p.button} data-danger onClick={send} disabled={Boolean(busy) || typed.trim() !== review.purchaseNumber || !data?.configured || Boolean(review.files?.expiring)}>
-                                            {busy === 'send' ? 'שולח…' : 'שלח לדפוס'}
-                                        </button>
+                            <section className={g.block} aria-labelledby='order-title'>
+                                <h3 id='order-title'><Send size={17} aria-hidden='true' style={{ verticalAlign: '-3px', marginInlineEnd: 7 }} />הזמנה לדפוס</h3>
+                                <div className={p.form}>
+                                    <div className={p.field} data-wide>
+                                        <span className={p.legend}>סוג הספר</span>
+                                        <div className={p.types}>
+                                            {BOOK_TYPES.map(type => (
+                                                <button key={type.id} type='button' className={p.type} aria-pressed={form.bookType === type.id} disabled={Boolean(files)}
+                                                    onClick={() => { setForm(c => ({ ...c, bookType: type.id })); setReview(null); setTyped('') }}>
+                                                    <b>{type.label}</b>
+                                                    <span>{type.blurb}</span>
+                                                </button>
+                                            ))}
+                                        </div>
                                     </div>
+
+                                    <Field id='quantity' label='כמה עותקים' problems={problems}>
+                                        <input id='quantity' type='number' min='1' value={form.quantity} onChange={set('quantity')} />
+                                    </Field>
+                                    <Field id='pages' label='מספר עמודים' hint={files ? 'לפי הקובץ שהוכן' : 'בקפיצות של 4, מ-24'} problems={problems}>
+                                        <input id='pages' type='number' min='24' step='4' value={form.pages} onChange={set('pages')} readOnly={Boolean(files)} />
+                                    </Field>
+
+                                    {!files && (
+                                        <>
+                                            <Field id='coverPdfUrl' label='קישור לקובץ הכריכה (PDF)' problems={problems} wide hint='כתובת https שהספק יכול להוריד, פתוחה עד שההזמנה מעובדת'>
+                                                <input id='coverPdfUrl' dir='ltr' value={form.coverPdfUrl} onChange={set('coverPdfUrl')} placeholder='https://…/cover.pdf' />
+                                            </Field>
+                                            <Field id='internalPagesPdfUrl' label='קישור לקובץ העמודים (PDF)' problems={problems} wide>
+                                                <input id='internalPagesPdfUrl' dir='ltr' value={form.internalPagesPdfUrl} onChange={set('internalPagesPdfUrl')} placeholder='https://…/interior.pdf' />
+                                            </Field>
+                                        </>
+                                    )}
+
+                                    <Field id='addressCity' label='עיר למשלוח' problems={problems}>
+                                        <input id='addressCity' value={form.addressCity} onChange={set('addressCity')} />
+                                    </Field>
+                                    <Field id='addressStreet' label='רחוב' problems={problems}>
+                                        <input id='addressStreet' value={form.addressStreet} onChange={set('addressStreet')} />
+                                    </Field>
+                                    <Field id='addressHomeNumber' label='מספר בית' problems={problems}>
+                                        <input id='addressHomeNumber' value={form.addressHomeNumber} onChange={set('addressHomeNumber')} />
+                                    </Field>
+
+                                    <Field id='contactName' label='איש קשר לקבלת הספר' problems={problems}>
+                                        <input id='contactName' value={form.contactName} onChange={set('contactName')} />
+                                    </Field>
+                                    <Field id='contactPhone' label='טלפון' problems={problems}>
+                                        <input id='contactPhone' dir='ltr' value={form.contactPhone} onChange={set('contactPhone')} />
+                                    </Field>
+                                    <Field id='contactMail' label='מייל (לא חובה)' problems={problems}>
+                                        <input id='contactMail' dir='ltr' value={form.contactMail} onChange={set('contactMail')} />
+                                    </Field>
+
+                                    <Field id='width' label='רוחב (לא חובה)' problems={problems} hint='רק אם הספק מבקש. היחידה עוד לא ידועה'>
+                                        <input id='width' type='number' value={form.width} onChange={set('width')} />
+                                    </Field>
+                                    <Field id='height' label='גובה (לא חובה)' problems={problems}>
+                                        <input id='height' type='number' value={form.height} onChange={set('height')} />
+                                    </Field>
+                                    <Field id='notes' label='הערות לספק' wide problems={problems}>
+                                        <textarea id='notes' value={form.notes} onChange={set('notes')} />
+                                    </Field>
                                 </div>
+
+                                <div className={p.actions}>
+                                    <button type='button' className={p.button} data-primary onClick={check} disabled={Boolean(busy)}>
+                                        {busy === 'check' ? 'בודק…' : 'בדיקה לפני שליחה'}
+                                    </button>
+                                    <small>הבדיקה לא שולחת כלום לספק.</small>
+                                </div>
+
+                                {review && (
+                                    <div className={p.review}>
+                                        {blocked
+                                            ? <p className={p.note} data-tone='bad' role='alert'>חסר או שגוי: {problems.map(item => item.message).join(' · ')}</p>
+                                            : <p className={p.note} data-tone='good' role='status'>הכול תקין. זה מה שיישלח לספק:</p>}
+                                        <dl className={p.facts}>
+                                            <div><dt>מספר הזמנה אצלנו</dt><dd>{review.purchaseNumber}</dd></div>
+                                            <div><dt>סוג וכמות</dt><dd>{BOOK_TYPES.find(t => t.id === (review.files?.bookType || form.bookType))?.label} · {form.quantity} · {review.files?.pages || form.pages} עמודים</dd></div>
+                                            <div><dt>משלוח</dt><dd>{[form.addressStreet, form.addressHomeNumber, form.addressCity].filter(Boolean).join(' ') || '—'}</dd></div>
+                                            <div><dt>איש קשר</dt><dd>{form.contactName || '—'} {form.contactPhone}</dd></div>
+                                        </dl>
+                                        {review.previous.length > 0 && (
+                                            <p className={p.note} data-tone='bad'>לאירוע הזה כבר יש {review.previous.length} שליחות: {review.previous.map(item => item.purchaseNumber).join(', ')}. השליחה הבאה היא הזמנה נוספת.</p>
+                                        )}
+                                        <pre className={p.json}>{JSON.stringify(review.payload, null, 2)}</pre>
+                                        {!blocked && (
+                                            <div className={p.confirm}>
+                                                <p>זו הזמנה אמיתית אצל הספק ואי אפשר לבטל אותה מכאן. כדי לשלוח, מקלידים את מספר ההזמנה: <code>{review.purchaseNumber}</code></p>
+                                                <input dir='ltr' value={typed} onChange={event => setTyped(event.target.value)} aria-label='מספר ההזמנה לאישור' style={{ minHeight: 42, padding: '0 12px', fontSize: 16, borderRadius: 11, border: '1px solid #c9ab76' }} />
+                                                <div className={p.actions}>
+                                                    <button type='button' className={p.button} data-danger onClick={send} disabled={Boolean(busy) || typed.trim() !== review.purchaseNumber || !data?.configured || Boolean(review.files?.expiring)}>
+                                                        {busy === 'send' ? 'שולח…' : 'שלח לדפוס'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </section>
+
+                            {open.mine.length > 0 && (
+                                <section className={g.block} aria-labelledby='orders-title'>
+                                    <h3 id='orders-title'>ההזמנות של הספר הזה</h3>
+                                    {ordersTable(open.mine)}
+                                </section>
                             )}
                         </div>
-                    )}
-                </Panel>
-
-                <Panel title='ההזמנות' Icon={Printer}
-                    aside={<button type='button' className={`${p.button} ${p.small}`} onClick={refreshAll} disabled={Boolean(busy) || !counts.all}><RefreshCw size={15} aria-hidden='true' />{busy === 'all' ? 'מעדכן…' : 'עדכון מצב לכולן'}</button>}>
-                    {!data && !error && <p className={k.unread}>טוען…</p>}
-                    {data && orders.length === 0 && <p className={k.unread}>עוד לא נשלחה אף הזמנה.</p>}
-                    {orders.length > 0 && (
-                        <div className={k.tableBox}>
-                            <div className={k.scroll}>
-                                <table className={`${k.table} ${k.dense}`}>
-                                    <thead><tr><th>אירוע</th><th>הזמנה</th><th>הספר</th><th>מצב</th><th>עודכן</th><th /></tr></thead>
-                                    <tbody>
-                                        {orders.map(order => (
-                                            <tr key={order.id} data-tone={order.status === 'sending' ? 'soon' : order.status === 'failed' ? 'bad' : undefined}>
-                                                <td>{order.title || order.weddingId}<small>{when(order.createdAt)}</small></td>
-                                                <td>{order.purchaseNumber}<small className={p.id}>{order.orderNumber ? `ספק: ${order.orderNumber}` : order.orderId || ''}</small></td>
-                                                <td>{BOOK_TYPES.find(t => t.id === order.bookType)?.label || order.bookType}<small>{order.quantity} עותקים · {order.pages} עמודים · {order.city}</small></td>
-                                                <td>
-                                                    {order.status === 'created' && (
-                                                        <div className={p.states}>
-                                                            <span className={p.pill} data-tone={tone(order.orderStatusCode)}>הזמנה: {statusWord(order.orderStatusCode)}</span>
-                                                            <span className={p.pill} data-tone={tone(order.productionStatus)}>ייצור: {statusWord(order.productionStatus)}</span>
-                                                            <span className={p.pill} data-tone={tone(order.deliveryStatus)}>משלוח: {statusWord(order.deliveryStatus)}</span>
-                                                        </div>
-                                                    )}
-                                                    {order.status === 'sending' && <span className={p.pill} data-tone='soon'>נשלחה ולא חזרה תשובה</span>}
-                                                    {order.status === 'failed' && <span className={p.pill} data-tone='bad'>{order.error === 'NOT_AT_SUPPLIER' ? 'לא קיימת אצל הספק' : GOMAKE_MESSAGES[order.error] || 'נכשלה'}</span>}
-                                                </td>
-                                                <td>{when(order.checkedAt)}</td>
-                                                <td>
-                                                    {order.status === 'created' && (
-                                                        <button type='button' className={`${p.button} ${p.small}`} onClick={() => refresh(order.id)} disabled={Boolean(busy)}>
-                                                            {busy === `refresh-${order.id}` ? 'בודק…' : 'עדכון מצב'}
-                                                        </button>
-                                                    )}
-                                                    {order.status === 'sending' && (
-                                                        <div className={p.rowButtons}>
-                                                            <input dir='ltr' aria-label='מזהה ההזמנה אצל הספק' placeholder='מזהה אצל הספק' value={orderIds[order.id] || ''} onChange={event => setOrderIds(c => ({ ...c, [order.id]: event.target.value }))} style={{ minHeight: 34, padding: '0 8px', borderRadius: 9, border: '1px solid #c9ab76' }} />
-                                                            <button type='button' className={`${p.button} ${p.small}`} onClick={() => resolve(order.id, true)} disabled={Boolean(busy) || !(orderIds[order.id] || '').trim()}>קיימת אצל הספק</button>
-                                                            <button type='button' className={`${p.button} ${p.small}`} onClick={() => resolve(order.id, false)} disabled={Boolean(busy)}>לא קיימת</button>
-                                                        </div>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    )}
-                </Panel>
-            </Sheet>
+                    </div>
+                </div>
+            )}
         </Page>
     )
 }

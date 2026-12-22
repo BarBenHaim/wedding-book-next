@@ -36,7 +36,7 @@ const OBJECT_PATH = /^print-sends\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\
 // screen gives the supplier a link for each. The folder is built from the event
 // and the set id, never taken from a request.
 const SET_ID = /^[A-Za-z0-9_-]{8,64}$/
-const ORDER_FILE_PATH = /^print-orders\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\/(cover|interior)\.pdf$/
+export const ORDER_FILE_PATH = /^print-orders\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\/(cover|interior)\.pdf$/
 const ORDER_PARTS = ['cover', 'interior']
 const ORDER_BOOK_TYPES = ['hard', 'soft', 'flat']
 const ORDER_UNITS = ['pages', 'spreads']

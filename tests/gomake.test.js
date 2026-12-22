@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-    GOMAKE_PRODUCTS, GoMakeError, buildOrder, createGoMakeClient, createGoMakeHandlers, itemKeyFor, purchaseNumberFor, statusWord,
+    GOMAKE_PRODUCTS, GoMakeError, buildOrder, cleanCosts, createGoMakeClient, createGoMakeHandlers, estimateBookPages, itemKeyFor, printCostFor, purchaseNumberFor, statusWord, summarizeOrderFiles,
 } from '@/lib/gomake'
 
 const SECRET = 'test-secret-not-real'
@@ -91,23 +91,29 @@ describe('print costs', () => {
         let saved = null
         return { readCosts: async () => saved, saveCosts: async value => { saved = value } }
     }
+    const EMPTY = { hard: null, soft: null, flat: null }
 
     it('starts empty: no cost is invented', async () => {
         const { handlers } = makeHandlers(costsDeps())
-        expect((await handlers.list()).costs).toEqual({ hard: null, soft: null, flat: null })
+        expect((await handlers.list()).costs).toEqual(EMPTY)
     })
 
-    it('saves a cost per book type and hands it back with the list', async () => {
+    it('saves, per book type, the price of the first 24 pages and the price of every 4 more', async () => {
         const { handlers } = makeHandlers(costsDeps())
-        const out = await handlers.saveCosts({ costs: { hard: '215.5', soft: '', flat: 180 } }, { by: 'owner@example.org' })
-        expect(out.costs).toEqual({ hard: 215.5, soft: null, flat: 180 })
-        expect((await handlers.list()).costs).toEqual({ hard: 215.5, soft: null, flat: 180 })
+        const out = await handlers.saveCosts({ costs: { hard: { base: '46', step: '2' }, soft: { base: '', step: '' }, flat: { base: 56.5, step: 6 } } }, { by: 'owner@example.org' })
+        const expected = { hard: { base: 46, step: 2 }, soft: null, flat: { base: 56.5, step: 6 } }
+        expect(out.costs).toEqual(expected)
+        expect((await handlers.list()).costs).toEqual(expected)
+    })
+
+    it('still reads a single number as one price for any length (what was saved before)', () => {
+        expect(cleanCosts({ hard: '215.5', soft: '', flat: 180 })).toEqual({ hard: { base: 215.5, step: 0 }, soft: null, flat: { base: 180, step: 0 } })
     })
 
     it('refuses a cost that is not a sensible price and saves nothing', async () => {
         const deps = costsDeps()
         const { handlers } = makeHandlers(deps)
-        for (const bad of ['abc', -5, 99999, NaN]) {
+        for (const bad of ['abc', -5, 99999, NaN, { base: 'x', step: 1 }, { base: 40, step: -1 }, { base: 40, step: 500 }, { base: '', step: 2 }]) {
             await expect(handlers.saveCosts({ costs: { hard: bad } }, { by: 'x' })).rejects.toMatchObject({ code: 'BAD_COST' })
         }
         expect(await deps.readCosts()).toBeNull()
@@ -115,8 +121,106 @@ describe('print costs', () => {
 
     it('ignores any other key in the request', async () => {
         const { handlers } = makeHandlers(costsDeps())
-        const out = await handlers.saveCosts({ costs: { hard: 100, secret: 5 } }, { by: 'x' })
+        const out = await handlers.saveCosts({ costs: { hard: { base: 100, step: 1, secret: 5 }, secret: 5 } }, { by: 'x' })
         expect(Object.keys(out.costs).sort()).toEqual(['flat', 'hard', 'soft'])
+        expect(Object.keys(out.costs.hard).sort()).toEqual(['base', 'step'])
+    })
+})
+
+describe('what one book costs to print', () => {
+    const costs = { hard: { base: 46, step: 2 }, soft: { base: 40, step: 2 }, flat: null }
+
+    it('is the price of 24 pages plus a step for every 4 pages more', () => {
+        expect(printCostFor(costs, 'hard', 24)).toBe(46)
+        expect(printCostFor(costs, 'hard', 28)).toBe(48)
+        expect(printCostFor(costs, 'hard', 40)).toBe(54)
+        expect(printCostFor(costs, 'soft', 66)).toBe(40 + 11 * 2)
+    })
+
+    it('rounds a length that is not a whole step up to the next one, and never goes below the base', () => {
+        expect(printCostFor(costs, 'hard', 41)).toBe(56)
+        expect(printCostFor(costs, 'hard', 12)).toBe(46)
+    })
+
+    it('is null while nobody typed a price, or without a usable length or type', () => {
+        expect(printCostFor(costs, 'flat', 40)).toBeNull()
+        expect(printCostFor(costs, 'hard', 0)).toBeNull()
+        expect(printCostFor(costs, 'hard', 'abc')).toBeNull()
+        expect(printCostFor(costs, 'spiral', 40)).toBeNull()
+        expect(printCostFor(null, 'hard', 40)).toBeNull()
+    })
+
+    it('rounds to agorot', () => {
+        expect(printCostFor({ hard: { base: 46.1, step: 1.35 } }, 'hard', 40)).toBe(51.5)
+    })
+})
+
+describe('how long a book is before its files are prepared', () => {
+    it('is two pages for each blessing, in steps of 4, never under 24', () => {
+        expect(estimateBookPages(0)).toBe(24)
+        expect(estimateBookPages(11)).toBe(24)
+        expect(estimateBookPages(12)).toBe(24)
+        expect(estimateBookPages(13)).toBe(28)
+        expect(estimateBookPages(33)).toBe(68)
+    })
+
+    it('is null without a number of blessings', () => {
+        expect(estimateBookPages(undefined)).toBeNull()
+        expect(estimateBookPages(-3)).toBeNull()
+    })
+})
+
+describe('the newest prepared files of every event', () => {
+    const NOW = Date.parse('2026-12-22T12:00:00Z')
+    const rec = (weddingId, setId, part, extra = {}) => ({
+        id: 'a'.repeat(24), kind: 'order-file', objectPath: `print-orders/${weddingId}/${setId}/${part}.pdf`,
+        bookType: 'hard', pages: 40, unit: 'pages', sentAt: '2026-12-20T10:00:00Z', expiresAt: '2027-01-19T10:00:00Z', ...extra,
+    })
+
+    it('keeps, per event, the newest set that has both PDFs', () => {
+        const out = summarizeOrderFiles([
+            rec('eventAAAAAA', 'setOld0001', 'cover', { sentAt: '2026-12-10T10:00:00Z', pages: 32 }),
+            rec('eventAAAAAA', 'setOld0001', 'interior', { sentAt: '2026-12-10T10:00:00Z', pages: 32 }),
+            rec('eventAAAAAA', 'setNew0001', 'cover'),
+            rec('eventAAAAAA', 'setNew0001', 'interior'),
+            rec('eventBBBBBB', 'setOnly001', 'cover'),
+        ], NOW)
+        expect(Object.keys(out)).toEqual(['eventAAAAAA'])
+        expect(out.eventAAAAAA).toMatchObject({ bookType: 'hard', pages: 40, unit: 'pages', sentAt: '2026-12-20T10:00:00Z', expiring: false })
+    })
+
+    it('ignores expired and failed records and anything that is not an order file', () => {
+        const out = summarizeOrderFiles([
+            rec('eventAAAAAA', 'setExp0001', 'cover', { expiresAt: '2026-12-01T00:00:00Z' }),
+            rec('eventAAAAAA', 'setExp0001', 'interior', { expiresAt: '2026-12-01T00:00:00Z' }),
+            rec('eventCCCCCC', 'setBad0001', 'cover', { failed: true }),
+            rec('eventCCCCCC', 'setBad0001', 'interior'),
+            { id: 'b'.repeat(24), kind: 'zip', objectPath: 'print-sends/eventDDDDDD/x.zip', pages: 40 },
+        ], NOW)
+        expect(out).toEqual({})
+    })
+
+    it('says when the links are about to run out', () => {
+        const out = summarizeOrderFiles([
+            rec('eventAAAAAA', 'setSoon001', 'cover', { expiresAt: '2026-12-23T12:00:00Z' }),
+            rec('eventAAAAAA', 'setSoon001', 'interior'),
+        ], NOW)
+        expect(out.eventAAAAAA.expiring).toBe(true)
+    })
+})
+
+describe('the events of the grid', () => {
+    it('hands back the events as the server listed them, with the prepared files of each', async () => {
+        const events = [{ id: 'abcDEF123456', title: 'דנה ויובל', eventType: 'wedding', paid: true, blessings: 12, date: '2027-01-30' }]
+        const { handlers } = makeHandlers({ listEvents: async () => events, fileSummaries: async () => ({ abcDEF123456: { bookType: 'hard', pages: 40, unit: 'pages', sentAt: '2026-12-20T10:00:00Z', expiring: false } }) })
+        const out = await handlers.list()
+        expect(out.events).toEqual(events)
+        expect(out.files.abcDEF123456.pages).toBe(40)
+    })
+
+    it('works without a files source', async () => {
+        const { handlers } = makeHandlers()
+        expect((await handlers.list()).files).toEqual({})
     })
 })
 

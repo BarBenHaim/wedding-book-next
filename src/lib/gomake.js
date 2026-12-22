@@ -16,6 +16,7 @@
 // sent. Open questions for the supplier are written next to the code they affect.
 
 import { PAGE_MIN, PAGE_STEP, typeById } from '@/lib/printSpecs'
+import { ORDER_FILE_PATH } from '@/lib/printSend'
 
 export const GOMAKE_BASE_URL = 'https://api.gomake.net'
 export const GOMAKE_CLIENT_NAME = 'Wedding Tales'
@@ -56,20 +57,89 @@ export const GOMAKE_MESSAGES = {
     FILES_EXPIRING: 'הקישורים לקבצי הספר עומדים לפוג. הכינו את הקבצים מחדש בחלון "הכן ספר להדפסה" ושלחו שוב',
 }
 
-// What printing one copy costs us, per book type, as the supplier quoted it.
+// What printing one copy costs us, per book type, as the supplier quoted it: the price
+// of the first PAGE_MIN pages (`base`) and what every PAGE_STEP more pages add (`step`).
 // Never invented: a type with no figure stays null until the owner types one.
 const COST_TYPES = ['hard', 'soft', 'flat']
 const MAX_COST = 5000
+const MAX_STEP = 200
 export const EMPTY_COSTS = { hard: null, soft: null, flat: null }
+
+const blank = value => value === undefined || value === null || value === ''
+const money2 = value => Math.round(value * 100) / 100
+function amount(raw, max) {
+    const value = typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN
+    if (!Number.isFinite(value) || value < 0 || value > max) throw new GoMakeError('BAD_COST', 400)
+    return money2(value)
+}
 
 export function cleanCosts(input) {
     const out = { ...EMPTY_COSTS }
     for (const type of COST_TYPES) {
         const raw = input?.[type]
-        if (raw === undefined || raw === null || raw === '') continue
-        const value = Number(raw)
-        if (!Number.isFinite(value) || value < 0 || value > MAX_COST) throw new GoMakeError('BAD_COST', 400)
-        out[type] = Math.round(value * 100) / 100
+        if (blank(raw)) continue
+        // A single number is what was kept before pages mattered: one price for any length.
+        if (typeof raw !== 'object') { out[type] = { base: amount(raw, MAX_COST), step: 0 }; continue }
+        if (Array.isArray(raw)) throw new GoMakeError('BAD_COST', 400)
+        if (blank(raw.base)) {
+            if (!blank(raw.step)) throw new GoMakeError('BAD_COST', 400)
+            continue
+        }
+        out[type] = { base: amount(raw.base, MAX_COST), step: blank(raw.step) ? 0 : amount(raw.step, MAX_STEP) }
+    }
+    return out
+}
+
+/**
+ * What one copy of a book costs us to print, from the prices typed by hand:
+ * the base (first PAGE_MIN pages) plus a step for every PAGE_STEP pages more, a length
+ * that is not a whole step rounded up. Null when no price was typed or the length is unusable.
+ */
+export function printCostFor(costs, bookType, pages) {
+    const price = costs?.[bookType]
+    const length = Number(pages)
+    if (!price || !Number.isFinite(price.base) || !Number.isFinite(length) || length <= 0) return null
+    const steps = Math.max(0, Math.ceil((length - PAGE_MIN) / PAGE_STEP))
+    return money2(price.base + steps * (Number(price.step) || 0))
+}
+
+/**
+ * How long the book will be, guessed from the number of blessings, for an event whose files
+ * are not prepared yet: two pages for each blessing (a picture page and a words page), in
+ * steps of PAGE_STEP, never under PAGE_MIN. Only a guess; the prepared files give the real count.
+ */
+export function estimateBookPages(blessings) {
+    const n = Number(blessings)
+    if (blessings === undefined || blessings === null || !Number.isFinite(n) || n < 0) return null
+    return Math.max(PAGE_MIN, Math.ceil((n * 2) / PAGE_STEP) * PAGE_STEP)
+}
+
+/**
+ * The newest prepared set (cover.pdf and interior.pdf both still linked) of every event,
+ * from the `order-file` records of printSends, as { [eventId]: { bookType, pages, unit, sentAt, expiring } }.
+ */
+export function summarizeOrderFiles(records, now = Date.now()) {
+    const sets = new Map()
+    for (const r of records || []) {
+        const match = ORDER_FILE_PATH.exec(String(r?.objectPath || ''))
+        if (!match || r.kind !== 'order-file' || r.failed || !r.expiresAt || Date.parse(r.expiresAt) <= now) continue
+        const key = `${match[1]}/${match[2]}`
+        const group = sets.get(key) || { weddingId: match[1] }
+        group[match[3]] = r
+        sets.set(key, group)
+    }
+    const out = {}
+    for (const group of sets.values()) {
+        if (!group.cover || !group.interior) continue
+        const sentAt = String(group.cover.sentAt || '')
+        if (out[group.weddingId] && String(out[group.weddingId].sentAt || '') >= sentAt) continue
+        out[group.weddingId] = {
+            bookType: group.cover.bookType,
+            pages: Number(group.cover.pages),
+            unit: group.cover.unit,
+            sentAt: group.cover.sentAt || null,
+            expiring: Math.min(Date.parse(group.cover.expiresAt), Date.parse(group.interior.expiresAt)) - now < MIN_LINK_MS,
+        }
     }
     return out
 }
@@ -263,7 +333,10 @@ export function createGoMakeHandlers(deps) {
     async function readCosts() {
         const stored = (await deps.readCosts?.()) || {}
         const out = { ...EMPTY_COSTS }
-        for (const type of COST_TYPES) if (Number.isFinite(stored[type])) out[type] = stored[type]
+        // What was kept is read as carefully as what is typed; a bad value is left out, not shown.
+        for (const type of COST_TYPES) {
+            try { out[type] = cleanCosts({ [type]: stored[type] })[type] } catch { out[type] = null }
+        }
         return out
     }
 
@@ -299,8 +372,8 @@ export function createGoMakeHandlers(deps) {
 
     return {
         async list() {
-            const [orders, events, costs] = await Promise.all([deps.listRecords(), deps.listEvents(), readCosts()])
-            return { configured, orders, events, costs }
+            const [orders, events, costs, files] = await Promise.all([deps.listRecords(), deps.listEvents(), readCosts(), deps.fileSummaries?.()])
+            return { configured, orders, events, costs, files: files || {} }
         },
 
         // The files kept for an event (no links), or null.
