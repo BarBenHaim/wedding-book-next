@@ -13,10 +13,11 @@ vi.mock('firebase-admin/firestore', () => ({
     },
 }))
 
-import { REVIEW_LIMITS } from '@/lib/salesAgent/leadReviewCore'
-import { cancelPlanOnInbound } from '@/lib/salesAgent/leadReviewPlan'
+import { REVIEW_LIMITS, reviewBlock, reviewNeeded } from '@/lib/salesAgent/leadReviewCore'
+import { cancelPlanOnInbound, recordOptOut, recordOptOutOnInbound } from '@/lib/salesAgent/leadReviewPlan'
 import {
     OPT_OUT_LINE,
+    PLAN_LEAD_MS,
     RELEASE_SLOTS_UTC,
     createReleaseStore,
     decideRelease,
@@ -46,7 +47,7 @@ function planned(n, { hoursAgo = 5, review = {}, ...over } = {}) {
         ],
         review: {
             status: 'planned', decision: 'send', message: MESSAGE, whenMs: null, stale: false, handoff: false,
-            fallback: false, basedOnInboundMs: lastInboundAt, plannedAtMs: now - 20 * MIN, createdAtMs: now - 20 * MIN,
+            fallback: false, basedOnInboundMs: lastInboundAt, plannedAtMs: now - 4 * H, createdAtMs: now - 4 * H,
             runId: 'lr-earlier', ...review,
         },
         ...over,
@@ -176,7 +177,7 @@ describe('a plan that goes out', () => {
         expect(await release(t)).toMatchObject({ status: 'ran', sent: 1, failed: 0, held: 0, needsApproval: 0 })
         expect(t.sent).toEqual([{ phone: phoneOf(1), text: MESSAGE, kind: 'text' }])
         const lead = t.db.lead(1)
-        expect(lead.review).toMatchObject({ status: 'sent', sentAtMs: now, sendError: null, whenMs: null })
+        expect(lead.review).toMatchObject({ status: 'sent', sentAtMs: now, sendError: null, whenMs: now + 2 * DAY })
         expect(lead.reviewSends).toEqual([{ atMs: now, kind: 'text' }])
         expect(lead.turns.at(-1)).toEqual({ role: 'assistant', text: MESSAGE, at: now })
         expect(lead.lastMessageAt).toBe('server-time')
@@ -221,6 +222,23 @@ describe('a plan that goes out', () => {
         expect(await release(t)).toMatchObject({ sent: 0, waiting: 1 })
         expect(t.db.lead(1).review.status).toBe('planned')
         expect(await release(t, now + 8 * H)).toMatchObject({ sent: 1 })
+    })
+
+    it('gives the owner three hours to stop it', async () => {
+        expect(PLAN_LEAD_MS).toBe(3 * H)
+        const at = async plannedAtMs => (await release(setup([planned(1, { review: { plannedAtMs } })]))).sent
+        expect(await at(now - 20 * MIN)).toBe(0)
+        expect(await at(now - 3 * H + 1)).toBe(0)
+        expect(await at(now - 3 * H)).toBe(1)
+        // The next slot takes the one that was too fresh.
+        const t = setup([planned(1, { review: { plannedAtMs: now - 20 * MIN } })])
+        expect(await release(t)).toMatchObject({ sent: 0, waiting: 1 })
+        expect(await release(t, now + 8 * H)).toMatchObject({ sent: 1 })
+    })
+
+    it('waits for the later of its date and the three hours', async () => {
+        const t = setup([planned(1, { review: { plannedAtMs: now - 20 * MIN, whenMs: now - MIN } })])
+        expect(await release(t)).toMatchObject({ sent: 0, waiting: 1 })
     })
 
     it('goes at once when its 24 hours close before the next slot', async () => {
@@ -570,6 +588,108 @@ describe('the next slot', () => {
     it('skips the slots nothing is sent at', () => {
         // Friday morning: the afternoon and Shabbat are closed, so Sunday morning.
         expect(nextReleaseSlotMs(Date.parse('2026-12-04T07:30:00Z'))).toBe(Date.parse('2026-12-06T07:30:00Z'))
+    })
+})
+
+describe('the second and the third message', () => {
+    const due = (lead, atMs) => reviewNeeded(lead, { nowMs: atMs })
+
+    it('after the first, the lead is looked at again exactly two days later', async () => {
+        const t = setup([planned(1)])
+        await release(t)
+        const lead = t.db.lead(1)
+        expect(lead.review).toMatchObject({ status: 'sent', whenMs: now + REVIEW_LIMITS.minGapMs })
+        expect(due(lead, now + 2 * DAY - 1)).toBe(false)
+        expect(due(lead, now + 2 * DAY)).toBe(true)
+    })
+
+    it('after the second as well', async () => {
+        const t = setup([planned(1, { hoursAgo: 100, reviewSends: [{ atMs: now - 3 * DAY, kind: 'text' }] })])
+        expect(await release(t)).toMatchObject({ sent: 1 })
+        expect(t.db.lead(1).review.whenMs).toBe(now + 2 * DAY)
+    })
+
+    it('after the third, never', async () => {
+        const reviewSends = [6, 3].map(days => ({ atMs: now - days * DAY, kind: 'template' }))
+        const t = setup([planned(1, { hoursAgo: 8 * 24, reviewSends })])
+        expect(await release(t)).toMatchObject({ sent: 1 })
+        const lead = t.db.lead(1)
+        expect(lead.review).toMatchObject({ status: 'sent', whenMs: null })
+        expect(due(lead, now + 60 * DAY)).toBe(false)
+    })
+
+    it('counts only what went out since the lead last wrote', async () => {
+        const reviewSends = [9, 7, 5].map(days => ({ atMs: now - days * DAY, kind: 'template' }))
+        const t = setup([planned(1, { reviewSends })])
+        await release(t)
+        expect(t.db.lead(1).review.whenMs).toBe(now + 2 * DAY)
+    })
+
+    it('sets no date for a lead who wrote while the message was leaving', async () => {
+        const t = setup([planned(1)])
+        t.deps.sendText.mockImplementation(async () => { t.db.lead(1).lastInboundAt = now + 1000 })
+        expect(await release(t)).toMatchObject({ sent: 1 })
+        expect(t.db.lead(1).review).toMatchObject({ status: 'sent', whenMs: null })
+    })
+})
+
+describe('a refusal is kept', () => {
+    const no = 'לא רלוונטי, תודה'
+
+    it('when the claim meets one that was not recorded', async () => {
+        const lead = planned(1)
+        lead.turns.push({ role: 'user', text: no })
+        const t = setup([lead])
+        expect(await release(t)).toMatchObject({ sent: 0, cancelled: 1 })
+        expect(t.db.lead(1).reviewOptedOutAtMs).toBe(now)
+    })
+
+    it('also when the plan is cancelled because the lead wrote', async () => {
+        const lead = planned(1, { review: { basedOnInboundMs: now - 9 * H } })
+        lead.turns.push({ role: 'user', text: no })
+        const t = setup([lead])
+        await release(t)
+        expect(t.db.lead(1)).toMatchObject({ reviewOptedOutAtMs: now, review: { cancelledBy: 'inbound' } })
+    })
+
+    it('and keeps its first time', async () => {
+        const lead = planned(1, { reviewOptedOutAtMs: now - DAY })
+        lead.turns.push({ role: 'user', text: no })
+        const t = setup([lead])
+        await release(t)
+        expect(t.db.lead(1).reviewOptedOutAtMs).toBe(now - DAY)
+    })
+
+    it('and a later thank you does not lift it, even with an approved plan', async () => {
+        const lead = planned(1, { reviewOptedOutAtMs: now - DAY, review: { status: 'approved' } })
+        lead.turns.push({ role: 'user', text: no }, { role: 'user', text: 'תודה רבה' })
+        const t = setup([lead])
+        expect(await release(t)).toMatchObject({ sent: 0, cancelled: 1 })
+        expect(t.sent).toEqual([])
+        expect(reviewBlock({ ...lead }, { nowMs: now })).toBe('opted-out')
+    })
+
+    it('from the message itself when the lead writes it, touching only that field', async () => {
+        const lead = planned(1)
+        const db = fakeDb([lead])
+        expect(await recordOptOutOnInbound(phoneOf(1), lead, no, { db, nowMs: now })).toBe(true)
+        expect(db.writes).toEqual([{ path: `sales_leads/${phoneOf(1)}`, patch: { reviewOptedOutAtMs: now } }])
+    })
+
+    it.each(['תודה', 'לא יודע, צריך לחשוב', '', undefined])('and nothing is written for %s', async text => {
+        const lead = planned(1)
+        const db = fakeDb([lead])
+        expect(await recordOptOutOnInbound(phoneOf(1), lead, text, { db, nowMs: now })).toBe(false)
+        expect(db.writes).toEqual([])
+    })
+
+    it('is written once, and never creates a lead', async () => {
+        const db = fakeDb([planned(1)])
+        expect(await recordOptOut(phoneOf(1), { db, nowMs: now })).toBe(true)
+        expect(await recordOptOut(phoneOf(1), { db, nowMs: now + H })).toBe(false)
+        expect(db.lead(1).reviewOptedOutAtMs).toBe(now)
+        expect(await recordOptOut(phoneOf(2), { db, nowMs: now })).toBe(false)
+        expect(db.lead(2)).toBeUndefined()
     })
 })
 

@@ -9,7 +9,8 @@
 //         writes; no second ledger).
 // Writes: sales_leads/{phone}.review (dotted-path update, so no other lead field is touched and a lead
 //         that was deleted meanwhile is not recreated), sales_leads/{phone}.reviewFailedAtMs when the
-//         model failed on that lead, and sales_runtime/lead_review (one stamp per run).
+//         model failed on that lead, sales_leads/{phone}.reviewOptedOutAtMs for a refusal that was not
+//         recorded yet, and sales_runtime/lead_review (one stamp per run).
 // No phone number goes to a log, the stamp or the result.
 //
 // The review lives on the lead, never on a wedding document.
@@ -19,8 +20,8 @@ import { callClaude, normalizePhone, providerDeadlineAt } from './agent'
 import { noteClaudeOutcome } from './claudeHealth'
 import { isoInIsrael } from './leadsView'
 import { msOf } from './leadNudgeCore'
-import { REVIEW_LIMITS, reviewBlock, reviewNeeded } from './leadReviewCore'
-import { planIsLive } from './leadReviewPlan'
+import { REVIEW_LIMITS, hasUnrecordedOptOut, reviewBlock, reviewNeeded } from './leadReviewCore'
+import { planIsLive, recordOptOut } from './leadReviewPlan'
 import { recordSpend } from './leads'
 import { reviewLead } from './leadReviewModel'
 import { isPausedForHuman } from './leadsCore'
@@ -165,6 +166,8 @@ export function createReviewStore(db) {
             })
         },
 
+        recordOptOut: (phone, nowMs) => recordOptOut(phone, { db, nowMs }),
+
         async markReviewFailed(phone, nowMs) {
             await leadRef(phone).update({ reviewFailedAtMs: nowMs })
         },
@@ -264,6 +267,8 @@ async function reviewDue({ nowMs, deps, settings, result }) {
     const runId = `lr-${nowMs}`
 
     const listed = await deps.listActive(nowMs)
+    await Promise.all(listed.filter(hasUnrecordedOptOut)
+        .map(lead => note(async () => deps.recordOptOut?.(lead.phone, nowMs))))
     const due = listed
         .filter(lead => reviewBlock(lead, { nowMs, ownerPhone: deps.ownerPhone }) === null
             && !planIsLive(lead) && reviewNeeded(lead, { nowMs }))

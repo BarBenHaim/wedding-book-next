@@ -43,7 +43,7 @@ let templateStatus
 const lead = hoursAgo => ({
     stage: 'offer_sent', lastInboundAt: now - hoursAgo * H,
     turns: [{ role: 'user', text: 'שלום, מעוניין בספר' }, { role: 'assistant', text: 'היי, אשמח לעזור', at: now - hoursAgo * H }],
-    review: { status: 'planned', decision: 'send', message: MESSAGE, whenMs: null, plannedAtMs: now - H, basedOnInboundMs: now - hoursAgo * H },
+    review: { status: 'planned', decision: 'send', message: MESSAGE, whenMs: null, plannedAtMs: now - 4 * H, basedOnInboundMs: now - hoursAgo * H },
 })
 const posts = () => fetch.mock.calls.filter(([, init]) => init.method === 'POST').map(([, init]) => JSON.parse(init.body))
 const reads = () => fetch.mock.calls.filter(([, init]) => init.method === 'GET')

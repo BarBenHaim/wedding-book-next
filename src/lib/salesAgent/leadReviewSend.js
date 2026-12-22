@@ -12,7 +12,8 @@
 // template, the token, the limits) gives the plan back and stops the run, the way leadNudge does.
 //
 // Reads:  admin_settings/leadReview, sales_leads (by review.status), sales_leads/{phone}.
-// Writes: sales_leads/{phone} review.*, reviewSends, turns, lastMessageAt, updatedAt;
+// Writes: sales_leads/{phone} review.*, reviewSends, reviewOptedOutAtMs, turns, lastMessageAt,
+//         updatedAt;
 //         sales_runtime/lead_review_send (one stamp per run in send mode).
 // No phone number goes to a log, the stamp or the result.
 
@@ -25,7 +26,7 @@ import { sendableNow } from './followupPolicy'
 import { isHoliday } from './israelHolidays'
 import { msOf } from './leadNudgeCore'
 import { checkReviewMessage } from './leadReviewChecks'
-import { REVIEW_LIMITS, needsApproval, reviewBlock, sendDecision } from './leadReviewCore'
+import { REVIEW_LIMITS, hasUnrecordedOptOut, needsApproval, reviewBlock, sendDecision, unansweredSends } from './leadReviewCore'
 import { cancelPatch, inboundUnchanged } from './leadReviewPlan'
 import { createReviewStore, handedToPerson } from './leadReviewRun'
 import { listMedia } from './leads'
@@ -39,6 +40,9 @@ const DAY_MS = 24 * HOUR_MS
 const WINDOW_MS = 24 * HOUR_MS
 
 export const OPT_OUT_LINE = 'אם זה כבר לא רלוונטי, אפשר לכתוב לי ולא אחזור'
+
+// How long the owner has to stop a message after it was written.
+export const PLAN_LEAD_MS = REVIEW_LIMITS.reviewIdleMs
 
 // When the followups route runs (vercel.json; a test holds the two together).
 export const RELEASE_SLOTS_UTC = Object.freeze([{ hour: 7, minute: 30 }, { hour: 15, minute: 30 }])
@@ -71,12 +75,12 @@ export function nextReleaseSlotMs(nowMs) {
 
 const RELEASABLE = new Set(['planned', 'approved'])
 
-// A message written in one run goes out in a later one, so the owner can stop it. The one exception:
-// its 24 hours close before the next slot.
-function mayGoInThisRun(lead, nowMs) {
+// The owner has PLAN_LEAD_MS to stop a message. The one exception: its 24 hours close before the next
+// slot. (A date on the plan is a separate wait, with no exception.)
+function ownerHadTime(lead, nowMs) {
     const plannedAtMs = lead.review.plannedAtMs
     if (!Number.isFinite(plannedAtMs)) return false
-    if (plannedAtMs < nowMs) return true
+    if (nowMs >= plannedAtMs + PLAN_LEAD_MS) return true
     const lastMs = msOf(lead.lastInboundAt)
     return lastMs != null && nowMs < lastMs + WINDOW_MS && lastMs + WINDOW_MS <= nextReleaseSlotMs(nowMs) + SLOT_DRIFT_MS
 }
@@ -143,14 +147,23 @@ export function decideRelease(lead, { nowMs, settings, ownerPhone, templateName,
     if (lead.review.fallback === true && !settings.allowFallback) return hold('fallback')
 
     if (Number.isFinite(lead.review.whenMs) && lead.review.whenMs > nowMs) return wait('date')
-    if (!mayGoInThisRun(lead, nowMs)) return wait('next-run')
+    if (!ownerHadTime(lead, nowMs)) return wait('owner-time')
     const timing = sendDecision(lead, { nowMs })
     if (timing.kind === 'wait') return wait(timing.reason)
     return timing.kind === 'text' ? textVerdict(lead, nowMs) : templateVerdict(lead, { settings, templateName, templateStatus })
 }
 
-// What the claim writes for each decision. A plan that waits is left untouched.
-function claimPatch(lead, verdict, { nowMs, runId }) {
+// What the claim writes: what the decision asks for, and a refusal nobody has recorded yet.
+function claimPatch(lead, verdict, context) {
+    const patch = {
+        ...decisionPatch(lead, verdict, context),
+        ...(hasUnrecordedOptOut(lead) ? { reviewOptedOutAtMs: context.nowMs } : {}),
+    }
+    return Object.keys(patch).length ? patch : null
+}
+
+// A plan that waits is left untouched.
+function decisionPatch(lead, verdict, { nowMs, runId }) {
     switch (verdict.action) {
         case 'cancel': return cancelPatch(verdict.reason, nowMs)
         case 'approval': return { 'review.status': 'needs_approval' }
@@ -164,7 +177,7 @@ function claimPatch(lead, verdict, { nowMs, runId }) {
             'review.whenMs': null,
             reviewSends: [...(Array.isArray(lead.reviewSends) ? lead.reviewSends : []), { atMs: nowMs, kind: verdict.kind }],
         }
-        default: return null
+        default: return {}
     }
 }
 
@@ -221,17 +234,24 @@ export function createReleaseStore(db) {
             'review.sendError': errorCode,
         }, { keepSend: mayHaveArrived }),
 
-        // The line joins the conversation, so the bot knows what the lead is answering.
-        async recordSent(phone, { text, atMs }) {
-            await leadRef(phone).update({
+        // The line joins the conversation, so the bot knows what the lead is answering. The lead is
+        // reviewed again after the two days, unless it wrote meanwhile or this was the last in a row.
+        recordSent: (phone, { text, atMs }) => db.runTransaction(async tx => {
+            const ref = leadRef(phone)
+            const snap = await tx.get(ref)
+            if (!snap.exists) return
+            const lead = snap.data()
+            const another = inboundUnchanged(lead) && unansweredSends(lead) < REVIEW_LIMITS.maxInRow
+            tx.update(ref, {
                 'review.status': 'sent',
                 'review.sendError': null,
                 'review.sentAtMs': atMs,
+                'review.whenMs': another ? atMs + REVIEW_LIMITS.minGapMs : null,
                 turns: FieldValue.arrayUnion({ role: 'assistant', text, at: atMs }),
                 lastMessageAt: FieldValue.serverTimestamp(),
                 updatedAt: FieldValue.serverTimestamp(),
             })
-        },
+        }),
 
         async stamp(result) {
             await db.collection('sales_runtime').doc('lead_review_send').set(result)

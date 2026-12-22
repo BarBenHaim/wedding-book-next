@@ -5,7 +5,8 @@
 // Lead fields relied on (all already in sales_leads): phone, stage,
 // paymentVerified, weddingId, customerSource, eventDate (YYYY-MM-DD),
 // lastInboundAt, turns [{ role, text }]. Fields this feature adds:
-// reviewSends [{ atMs, kind }] and review { optedOut, whenMs, leadDateMs, createdAtMs }.
+// reviewSends [{ atMs, kind }], reviewOptedOutAtMs, and review { status, sentAtMs, optedOut, whenMs,
+// leadDateMs, createdAtMs }.
 
 import { normalizePhone } from './agent'
 import { sendableNow } from './followupPolicy'
@@ -84,6 +85,12 @@ const israelToday = nowMs => new Intl.DateTimeFormat('en-CA', {
 
 const turnsOf = lead => (Array.isArray(lead?.turns) ? lead.turns : [])
 
+const lastUserText = lead => [...turnsOf(lead)].reverse().find(turn => turn?.role === 'user')?.text
+
+// A refusal is for good: whoever sees one that is not on the lead yet writes it there, because the
+// lead's next message ("thanks") would hide it.
+export const hasUnrecordedOptOut = lead => !lead.reviewOptedOutAtMs && isOptOut(lastUserText(lead))
+
 // Why this lead gets no review, or null when a review may be written.
 export function reviewBlock(lead, { nowMs, ownerPhone } = {}) {
     if (isTestPhone(lead.phone) || (ownerPhone && normalizePhone(lead.phone) === normalizePhone(ownerPhone))) return 'owner'
@@ -95,8 +102,7 @@ export function reviewBlock(lead, { nowMs, ownerPhone } = {}) {
     const eventDay = ISO_DAY.test(String(lead.eventDate || '')) ? String(lead.eventDate) : null
     if (eventDay && eventDay < today) return 'event-past'
 
-    const lastFromLead = [...turnsOf(lead)].reverse().find(turn => turn?.role === 'user')
-    if (lead.review?.optedOut === true || isOptOut(lastFromLead?.text)) return 'opted-out'
+    if (lead.reviewOptedOutAtMs || lead.review?.optedOut === true || isOptOut(lastUserText(lead))) return 'opted-out'
 
     // Active: wrote in the last thirty days, or an event still ahead. A lead
     // who never wrote has shown no activity.
@@ -112,7 +118,9 @@ export function reviewBlock(lead, { nowMs, ownerPhone } = {}) {
 // no review newer than what they wrote, or a date the review set has arrived.
 export function reviewNeeded(lead, { nowMs }) {
     const review = lead.review || {}
-    if (Number.isFinite(review.whenMs) && review.whenMs <= nowMs) return true
+    // The date set after a send is for a lead who stayed silent; one who answered is judged below.
+    const answered = review.status === 'sent' && msOf(lead.lastInboundAt) > review.sentAtMs
+    if (!answered && Number.isFinite(review.whenMs) && review.whenMs <= nowMs) return true
 
     const turns = turnsOf(lead)
     if (turns.at(-1)?.role !== 'assistant') return false
@@ -126,16 +134,23 @@ export function reviewNeeded(lead, { nowMs }) {
 
 const wait = reason => ({ kind: 'wait', reason })
 
+const sendsOf = lead => (Array.isArray(lead.reviewSends) ? lead.reviewSends : [])
+    .filter(send => Number.isFinite(send?.atMs))
+
+// How many of our messages went out since the lead last wrote.
+export function unansweredSends(lead) {
+    const lastInboundMs = msOf(lead.lastInboundAt)
+    return sendsOf(lead).filter(send => lastInboundMs == null || send.atMs > lastInboundMs).length
+}
+
 export function sendDecision(lead, { nowMs }) {
     const hours = sendableNow(nowMs)
     if (!hours.ok) return wait(hours.reason)
     if (isHoliday(nowMs)) return wait('holiday')
 
     const lastInboundMs = msOf(lead.lastInboundAt)
-    const sends = (Array.isArray(lead.reviewSends) ? lead.reviewSends : [])
-        .filter(send => Number.isFinite(send?.atMs))
-    const unanswered = sends.filter(send => lastInboundMs == null || send.atMs > lastInboundMs)
-    if (unanswered.length >= REVIEW_LIMITS.maxInRow) return wait('max-in-row')
+    const sends = sendsOf(lead)
+    if (unansweredSends(lead) >= REVIEW_LIMITS.maxInRow) return wait('max-in-row')
 
     const lastSendMs = sends.reduce((latest, send) => Math.max(latest, send.atMs), -Infinity)
     if (nowMs - lastSendMs < REVIEW_LIMITS.minGapMs) {

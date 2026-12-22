@@ -5,6 +5,7 @@ process.env.WT_FREE_BOOK = 'on'
 
 const mocks = vi.hoisted(() => ({
     cancelPlanOnInbound: vi.fn(),
+    recordOptOutOnInbound: vi.fn(),
     buildSystemPrompt: vi.fn(),
     addDaysISO: vi.fn(() => '2026-08-17'),
     callClaude: vi.fn(),
@@ -91,7 +92,7 @@ const mocks = vi.hoisted(() => ({
     stopOwnerTest: vi.fn(),
 }))
 
-vi.mock('@/lib/salesAgent/leadReviewPlan', () => ({ cancelPlanOnInbound: mocks.cancelPlanOnInbound }))
+vi.mock('@/lib/salesAgent/leadReviewPlan', () => ({ cancelPlanOnInbound: mocks.cancelPlanOnInbound, recordOptOutOnInbound: mocks.recordOptOutOnInbound }))
 vi.mock('@/lib/customerData', () => ({ optOutCustomer: mocks.optOutCustomer }))
 
 vi.mock('@/lib/salesAgent/leadNudge', () => ({ sendNudgePreview: mocks.sendNudgePreview, readNudgeSwitch: mocks.readNudgeSwitch }))
@@ -305,6 +306,7 @@ beforeEach(async () => {
     mocks.recordMediaSent.mockResolvedValue(undefined)
     mocks.getLead.mockResolvedValue(lead)
     mocks.cancelPlanOnInbound.mockResolvedValue(false)
+    mocks.recordOptOutOnInbound.mockResolvedValue(false)
     mocks.readSalesSettings.mockResolvedValue({
         revision: 1, enabled: true, mode: 'full_sales', provider: 'anthropic', model: 'claude-haiku-4-5',
         fallbackModel: 'claude-haiku-4-5', businessInstructions: 'תשאל שאלה אחת',
@@ -3270,8 +3272,21 @@ describe('a planned review message', () => {
         const after = await post(inbound({ text: 'יש לי שאלה' }))
         expect(after).toEqual(before)
     })
+    it('hands every message of the lead to the refusal record, even when the cancel fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        mocks.cancelPlanOnInbound.mockRejectedValue(new Error('down'))
+        await post(inbound({ text: 'לא רלוונטי, תודה' }))
+        expect(mocks.recordOptOutOnInbound).toHaveBeenCalledWith('test-phone-token', lead, 'לא רלוונטי, תודה')
+    })
+    it('does not cost the lead an answer when the refusal is not recorded', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        const before = await post(inbound({ text: 'יש לי שאלה' }))
+        mocks.recordOptOutOnInbound.mockRejectedValue(new Error('down'))
+        expect(await post(inbound({ text: 'יש לי שאלה' }))).toEqual(before)
+    })
     it('is not touched by the echo of our own message', async () => {
         await post(inbound({ text: 'תשובה', from: 'business-token', businessPhone: 'business-token', to: 'test-phone-token' }))
         expect(mocks.cancelPlanOnInbound).not.toHaveBeenCalled()
+        expect(mocks.recordOptOutOnInbound).not.toHaveBeenCalled()
     })
 })

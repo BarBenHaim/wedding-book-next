@@ -161,6 +161,57 @@ describe('a plan that is still live', () => {
     })
 })
 
+describe('a lead who got a message', () => {
+    const sentReview = { status: 'sent', sentAtMs: now - 2 * DAY, whenMs: now, createdAtMs: now - 3 * DAY, basedOnInboundMs: now - 80 * H }
+
+    it('is reviewed again when the two days are over and it stayed silent', async () => {
+        const deps = fakeDeps({ leads: [waiting(1, 80, { review: sentReview })] })
+        expect(await run(deps)).toMatchObject({ reviewed: 1 })
+        expect(deps.saved[0].stored.status).toBe('planned')
+    })
+
+    it('is not before that', async () => {
+        const deps = fakeDeps({ leads: [waiting(1, 80, { review: { ...sentReview, whenMs: now + 1 } })] })
+        expect(await run(deps)).toMatchObject({ reviewed: 0 })
+    })
+
+    it('is left to the ordinary rule when it answered: the date alone does not bring it back mid-conversation', async () => {
+        const deps = fakeDeps({ leads: [waiting(1, 1, { review: sentReview })] })
+        expect(await run(deps)).toMatchObject({ reviewed: 0 })
+        const later = fakeDeps({ leads: [waiting(1, 4, { review: sentReview })] })
+        expect(await run(later)).toMatchObject({ reviewed: 1 })
+    })
+})
+
+describe('a lead who refused', () => {
+    const refused = n => waiting(n, 5, { turns: [{ role: 'user', text: 'לא רלוונטי, תודה' }, { role: 'assistant', text: 'בסדר גמור' }] })
+
+    it('is recorded by the run that meets it, once, and not reviewed', async () => {
+        const recordOptOut = vi.fn()
+        const deps = { ...fakeDeps({ leads: [refused(1), { ...refused(2), reviewOptedOutAtMs: now - DAY }, waiting(3)] }), recordOptOut }
+        expect(await run(deps)).toMatchObject({ reviewed: 1 })
+        expect(recordOptOut.mock.calls).toEqual([[refused(1).phone, now]])
+    })
+
+    it('is not recorded with the mode off', async () => {
+        const recordOptOut = vi.fn()
+        await run({ ...fakeDeps({ leads: [refused(1)], settings: { mode: 'off' } }), recordOptOut })
+        expect(recordOptOut).not.toHaveBeenCalled()
+    })
+
+    it('does not stop the run when it cannot be recorded', async () => {
+        const deps = { ...fakeDeps({ leads: [refused(1), waiting(3)] }), recordOptOut: vi.fn().mockRejectedValue(new Error('down')) }
+        expect(await run(deps)).toMatchObject({ status: 'ran', reviewed: 1 })
+    })
+
+    it('is written by the store on the lead itself, outside the review', async () => {
+        const lead = refused(1)
+        const db = fakeDb({ [`sales_leads/${lead.phone}`]: lead })
+        await createReviewStore(db).recordOptOut(lead.phone, now)
+        expect(db.calls.updates).toEqual([{ path: `sales_leads/${lead.phone}`, patch: { reviewOptedOutAtMs: now } }])
+    })
+})
+
 describe('a lead whose review failed', () => {
     it('is marked, outside the review', async () => {
         const lead = waiting(1)

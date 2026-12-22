@@ -163,6 +163,7 @@ describe('reviewBlock', () => {
         ['said no for good', { stage: 'closed_lost' }, 'closed'],
         ['has an event that is over', { eventDate: '2026-12-10' }, 'event-past'],
         ['was marked as opted out', { review: { optedOut: true } }, 'opted-out'],
+        ['refused once and wrote "thanks" later', { reviewOptedOutAtMs: now - DAY, ...said('תודה רבה') }, 'opted-out'],
         ['asked to be removed', said('הסר'), 'opted-out'],
         ['wrote only "stop"', said('STOP'), 'opted-out'],
         ['wrote only "unsubscribe"', said('unsubscribe'), 'opted-out'],
