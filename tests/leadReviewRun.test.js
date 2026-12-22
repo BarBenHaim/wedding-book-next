@@ -2,7 +2,11 @@
 // stops it, and every run leaves a stamp. All data below is invented; the store is a fake.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const mocks = vi.hoisted(() => ({ callClaude: vi.fn(), recordSpend: vi.fn(), noteClaudeOutcome: vi.fn() }))
 vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {}, adminAuth: {} }))
+vi.mock('@/lib/salesAgent/agent', async importOriginal => ({ ...(await importOriginal()), callClaude: mocks.callClaude }))
+vi.mock('@/lib/salesAgent/leads', async importOriginal => ({ ...(await importOriginal()), recordSpend: mocks.recordSpend }))
+vi.mock('@/lib/salesAgent/claudeHealth', () => ({ noteClaudeOutcome: mocks.noteClaudeOutcome }))
 vi.mock('firebase-admin/firestore', () => ({
     FieldValue: { increment: v => v, serverTimestamp: () => 'ts', delete: () => 'del' },
 }))
@@ -12,6 +16,7 @@ import {
     RUN_START_BUDGET_MS,
     buildStoredReview,
     createReviewStore,
+    productionDeps,
     runLeadReviews,
 } from '@/lib/salesAgent/leadReviewRun'
 import { REVIEW_LIMITS, reviewNeeded } from '@/lib/salesAgent/leadReviewCore'
@@ -75,7 +80,7 @@ describe('the mode', () => {
         expect(deps.spentToday).not.toHaveBeenCalled()
         expect(deps.review).not.toHaveBeenCalled()
         expect(deps.saved).toEqual([])
-        expect(deps.stamps).toEqual([{ atMs: now, mode: 'off', status: 'off', reviewed: 0, skipped: 0, failed: 0, stoppedBy: null }])
+        expect(deps.stamps).toEqual([{ atMs: now, mode: 'off', status: 'off', reviewed: 0, skipped: 0, failed: 0, unreadable: 0, stoppedBy: null }])
     })
 
     it.each(['shadow', 'send'])('writes reviews and nothing else in mode %s', async mode => {
@@ -165,8 +170,26 @@ describe('what is saved', () => {
         const base = { lead: waiting(1), basedOnInboundMs: now - 5 * H, nowMs: now, runId: 'r' }
         const near = buildStoredReview({ ...base, review: sendReview({ decision: 'wait', message: '', whenMs: now + 2 * DAY + 0.6 }) })
         expect(near.whenMs).toBe(now + 2 * DAY + 1)
+        const rounded = buildStoredReview({ ...base, review: sendReview({ decision: 'wait', message: '', whenMs: now + 2 * DAY + 0.4 }) })
+        expect(rounded.whenMs).toBe(now + 2 * DAY + 1)
         const far = buildStoredReview({ ...base, review: sendReview({ decision: 'wait', message: '', whenMs: now + 90 * DAY }) })
         expect(far.whenMs).toBe(now + 21 * DAY)
+    })
+
+    it('lifts a date sooner than the idle time to now plus the idle time', () => {
+        const base = { lead: waiting(1), basedOnInboundMs: now - 5 * H, nowMs: now, runId: 'r' }
+        for (const when of [now - DAY, now, now + H, now + 3 * H - 1]) {
+            const stored = buildStoredReview({ ...base, review: sendReview({ decision: 'wait', message: '', whenMs: when }) })
+            expect(stored.whenMs).toBe(now + REVIEW_LIMITS.reviewIdleMs)
+        }
+        const later = buildStoredReview({ ...base, review: sendReview({ decision: 'wait', message: '', whenMs: now + 3 * H + 1 }) })
+        expect(later.whenMs).toBe(now + 3 * H + 1)
+    })
+
+    it('records whether a fallback provider wrote the review', () => {
+        const base = { lead: waiting(1), basedOnInboundMs: now - 5 * H, nowMs: now, runId: 'r' }
+        expect(buildStoredReview({ ...base, review: sendReview() }).fallback).toBe(false)
+        expect(buildStoredReview({ ...base, review: sendReview({ fallback: true }) }).fallback).toBe(true)
     })
 
     it('saves a review as stale and does not plan it when the lead wrote while the model was working', async () => {
@@ -267,6 +290,18 @@ describe('a model that fails', () => {
         expect(await run(deps)).toMatchObject({ reviewed: 1, failed: 1, stoppedBy: null })
     })
 
+    it('counts a review the model gave in unreadable form', async () => {
+        const deps = fakeDeps({
+            leads: [waiting(1, 9), waiting(2, 8)],
+            review: vi.fn()
+                .mockResolvedValueOnce({ ...sendReview({ decision: 'owner', message: '' }), why: 'unreadable' })
+                .mockResolvedValueOnce(sendReview()),
+        })
+        const result = await run(deps)
+        expect(result).toMatchObject({ reviewed: 2, unreadable: 1 })
+        expect(deps.stamps[0]).toMatchObject({ unreadable: 1 })
+    })
+
     it('counts a lead that vanished before the save as skipped, not reviewed', async () => {
         const deps = fakeDeps({ leads: [waiting(1)] })
         deps.saveReview.mockResolvedValueOnce({ saved: false })
@@ -288,6 +323,19 @@ describe('the daily spend cap', () => {
         // 0, 0.8 and 1.6 are under 2; after three reviews the ledger reads 2.4.
         expect(result).toMatchObject({ stoppedBy: 'cap', reviewed: 3 })
         expect(deps.spentToday).toHaveBeenCalledTimes(4)
+    })
+
+    it('is not stopped by a busy bot: only the reviews\' own spend counts', async () => {
+        const db = fakeDb({ 'sales_usage/2026-12-01': { usd: 37, leadReviewUsd: 0.2 } })
+        const deps = { ...fakeDeps({ leads: [waiting(1), waiting(2)] }), spentToday: nowMs => createReviewStore(db).spentToday(nowMs) }
+        expect(await run(deps)).toMatchObject({ stoppedBy: null, reviewed: 2 })
+    })
+
+    it('stops when the reviews\' own spend is at the cap', async () => {
+        const db = fakeDb({ 'sales_usage/2026-12-01': { usd: 3, leadReviewUsd: 2 } })
+        const deps = { ...fakeDeps({ leads: [waiting(1)] }), spentToday: nowMs => createReviewStore(db).spentToday(nowMs) }
+        expect(await run(deps)).toMatchObject({ stoppedBy: 'cap', reviewed: 0 })
+        expect(deps.review).not.toHaveBeenCalled()
     })
 
     it('treats an explicit zero as no model calls at all', async () => {
@@ -328,7 +376,7 @@ describe('the stamp', () => {
         await run(deps)
         expect(deps.stamps).toHaveLength(1)
         const stamp = deps.stamps[0]
-        expect(stamp).toEqual({ atMs: now, mode: 'shadow', status: 'ran', reviewed: 1, skipped: 1, failed: 0, stoppedBy: null })
+        expect(stamp).toEqual({ atMs: now, mode: 'shadow', status: 'ran', reviewed: 1, skipped: 1, failed: 0, unreadable: 0, stoppedBy: null })
         expect(JSON.stringify(stamp)).not.toContain('97250111')
         expect(Object.values(stamp).includes(undefined)).toBe(false)
     })
@@ -363,7 +411,7 @@ describe('the stamp', () => {
 
 function fakeDb(docs = {}) {
     const store = new Map(Object.entries(docs))
-    const calls = { updates: [], sets: [], queries: [] }
+    const calls = { updates: [], sets: [], queries: [], orders: [] }
     const snap = (path, id) => ({ id, exists: store.has(path), data: () => (store.has(path) ? store.get(path) : undefined) })
     const docRef = (collection, id) => {
         const path = `${collection}/${id}`
@@ -379,28 +427,31 @@ function fakeDb(docs = {}) {
         collection: name => ({
             doc: id => docRef(name, id),
             where: (field, op, value) => ({
-                limit: () => ({
-                    get: async () => {
-                        calls.queries.push({ name, field, op, value })
-                        const docsOut = [...store.entries()]
-                            .filter(([path]) => path.startsWith(`${name}/`))
-                            .filter(([, data]) => {
-                                const v = data[field]
-                                if (v == null) return false
-                                const left = v instanceof Date ? v.getTime() : v
-                                const right = value instanceof Date ? value.getTime() : value
-                                return left >= right
-                            })
-                            .map(([path]) => snap(path, path.split('/')[1]))
-                        return { docs: docsOut }
-                    },
-                }),
+                orderBy: (orderField, direction) => ({ limit: limit => ({ get: async () => {
+                    calls.orders.push({ name, field, orderField, direction, limit })
+                    return query(name, field, op, value)
+                } }) }),
             }),
         }),
         runTransaction: async fn => fn({
             get: ref => ref.get(),
             update: (ref, patch) => calls.updates.push({ path: ref.path, patch }),
         }),
+    }
+    function query(name, field, op, value) {
+        calls.queries.push({ name, field, op, value })
+        return {
+            docs: [...store.entries()]
+                .filter(([path]) => path.startsWith(`${name}/`))
+                .filter(([, data]) => {
+                    const v = data[field]
+                    if (v == null) return false
+                    const left = v instanceof Date ? v.getTime() : v
+                    const right = value instanceof Date ? value.getTime() : value
+                    return left >= right
+                })
+                .map(([path]) => snap(path, path.split('/')[1])),
+        }
     }
     return db
 }
@@ -433,6 +484,11 @@ describe('createReviewStore', () => {
         // Whole documents come back: the rules read the turns.
         expect(listed.find(lead => lead.phone === 'a').turns).toHaveLength(1)
         expect(db.calls.queries.map(q => q.field).sort()).toEqual(['eventDate', 'lastInboundAt'])
+        // Ordered on the field they range over (no composite index), newest writers first.
+        expect(db.calls.orders).toEqual(expect.arrayContaining([
+            expect.objectContaining({ field: 'lastInboundAt', orderField: 'lastInboundAt', direction: 'desc', limit: 500 }),
+            expect.objectContaining({ field: 'eventDate', orderField: 'eventDate', direction: 'asc', limit: 500 }),
+        ]))
     })
 
     it('writes the review with dotted paths, so no other lead field is touched', async () => {
@@ -462,12 +518,18 @@ describe('createReviewStore', () => {
         expect(db.calls.updates).toEqual([])
     })
 
-    it('reads today from the ledger the spend recorder writes, on the Israel day', async () => {
-        const db = fakeDb({ 'sales_usage/2026-12-01': { usd: 1.25, calls: 3 }, 'sales_usage/2026-11-30': { usd: 9 } })
+    it('reads the reviews\' share of today from the ledger the spend recorder writes, on the Israel day', async () => {
+        const db = fakeDb({
+            'sales_usage/2026-12-01': { usd: 40, leadReviewUsd: 1.25, calls: 3 },
+            'sales_usage/2026-11-30': { usd: 9, leadReviewUsd: 9 },
+            'sales_usage/2026-12-02': { usd: 5 },
+        })
         const store = createReviewStore(db)
+        // The bot's own replies (usd 40) are not the reviews' spend.
         expect(await store.spentToday(now)).toBe(1.25)
         // 23:30 UTC on the 30th is already the 1st in Israel.
         expect(await store.spentToday(Date.parse('2026-11-30T23:30:00Z'))).toBe(1.25)
+        expect(await store.spentToday(Date.parse('2026-12-02T10:00:00Z'))).toBe(0)
         expect(await createReviewStore(fakeDb({})).spentToday(now)).toBe(0)
     })
 
@@ -475,5 +537,49 @@ describe('createReviewStore', () => {
         const db = fakeDb({})
         await createReviewStore(db).stamp({ atMs: now, status: 'ran' })
         expect(db.calls.sets).toEqual([{ path: 'sales_runtime/lead_review', value: { atMs: now, status: 'ran' } }])
+    })
+})
+
+// ── The production wiring, with the model and the ledger replaced ───
+
+describe('the production review call', () => {
+    const body = JSON.stringify({ standing: 'a', matters: 'b', blocker: 'c', decision: 'wait', whenMs: null, why: 'd', message: '', ownerQuestion: '' })
+    const answer = (over = {}) => ({ text: body, usage: { input_tokens: 1000, output_tokens: 200 }, model: 'claude-sonnet-4-5', provider: 'anthropic', ...over })
+    const wired = lead => {
+        const deps = fakeDeps({ leads: [lead] })
+        // Only the model call and the booking are real wiring here; the store is the fake.
+        return { ...productionDeps(), readSettings: deps.readSettings, listActive: deps.listActive, saveReview: deps.saveReview, spentToday: deps.spentToday, stamp: deps.stamp, ownerPhone: '972520000000', saved: deps.saved }
+    }
+
+    beforeEach(() => {
+        mocks.callClaude.mockReset()
+        mocks.recordSpend.mockReset().mockResolvedValue(undefined)
+        mocks.noteClaudeOutcome.mockReset()
+    })
+
+    it('books the cost with the lead-review tag and notes the answer for the health alert', async () => {
+        mocks.callClaude.mockResolvedValue(answer())
+        const deps = wired(waiting(1))
+        await run(deps)
+        expect(mocks.recordSpend).toHaveBeenCalledTimes(1)
+        expect(mocks.recordSpend).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'leadReview', provider: 'anthropic' }))
+        expect(mocks.noteClaudeOutcome).toHaveBeenCalledWith(expect.objectContaining({ provider: 'anthropic' }))
+        expect(deps.saved[0].stored.fallback).toBe(false)
+    })
+
+    it('marks a review written by a fallback provider, and notes why Claude was skipped', async () => {
+        const fallbackAnswer = answer({ provider: 'openai', fallbackFrom: 'anthropic', fallbackError: 'low_credit' })
+        mocks.callClaude.mockResolvedValue(fallbackAnswer)
+        const deps = wired(waiting(1))
+        await run(deps)
+        expect(deps.saved[0].stored.fallback).toBe(true)
+        expect(mocks.noteClaudeOutcome).toHaveBeenCalledWith(fallbackAnswer)
+    })
+
+    it('gives the call a deadline inside the run', async () => {
+        mocks.callClaude.mockResolvedValue(answer())
+        await run(wired(waiting(1)))
+        const { deadlineAtMs } = mocks.callClaude.mock.calls[0][0]
+        expect(deadlineAtMs).toBeLessThanOrEqual(Date.now() + 55_000)
     })
 })

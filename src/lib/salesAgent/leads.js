@@ -1675,7 +1675,7 @@ const usageRef = id => adminDb.collection(USAGE_COLLECTION).doc(id)
  * conversation, and a failed write here must not cost somebody an answer
  * — the money is the cheaper of the two things to lose.
  */
-export async function recordSpend({ provider, model, usd, usage, images = 0, todayISO }) {
+export async function recordSpend({ provider, model, usd, usage, images = 0, todayISO, purpose }) {
     try {
         const day = todayISO || isoInIsrael()
         const u = usage || {}
@@ -1696,6 +1696,9 @@ export async function recordSpend({ provider, model, usd, usage, images = 0, tod
             // Written every time on purpose: if the model is swapped, the
             // most recent id is the one whose rates the number reflects.
             lastModel: String(model || ''),
+            // The lead reviews' own share of the day, so their daily cap is not eaten by the bot's replies.
+            // `usd` above still counts every call, this one included.
+            ...(purpose === 'leadReview' ? { leadReviewUsd: inc(Number(usd) || 0) } : {}),
         }
         await Promise.all([
             usageRef(day).set({ date: day, ...patch }, { merge: true }),

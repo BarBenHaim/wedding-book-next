@@ -5,7 +5,8 @@
 // another task, so here `send` writes reviews exactly like `shadow`. Nobody is messaged from here.
 //
 // Reads:  admin_settings/leadReview { mode, sinceMs, dailyUsdCap }, sales_leads (two range queries),
-//         sales_usage/{israel day}.usd (the ledger recordSpend writes; no second ledger).
+//         sales_usage/{israel day}.leadReviewUsd (the reviews' own share of the ledger recordSpend
+//         writes; no second ledger).
 // Writes: sales_leads/{phone}.review (dotted-path update, so no other lead field is touched and a lead
 //         that was deleted meanwhile is not recreated) and sales_runtime/lead_review (one stamp per run).
 // No phone number goes to a log, the stamp or the result.
@@ -18,6 +19,7 @@ import { noteClaudeOutcome } from './claudeHealth'
 import { isoInIsrael } from './leadsView'
 import { msOf } from './leadNudgeCore'
 import { REVIEW_LIMITS, reviewBlock, reviewNeeded } from './leadReviewCore'
+import { recordSpend } from './leads'
 import { reviewLead } from './leadReviewModel'
 import { isPausedForHuman } from './leadsCore'
 
@@ -68,9 +70,11 @@ export function buildStoredReview({ review, lead, basedOnInboundMs, nowMs, runId
         message = ''
     }
 
-    // Bounded and whole: far-future guesses are pulled in, and a stale or handed-off review has no date.
+    // Bounded and whole: far-future guesses are pulled in, a date sooner than the idle time is lifted to
+    // it (the lead is not looked at again within three hours anyway), and a stale or handed-off review
+    // has no date.
     const whenMs = !handoff && !stale && Number.isFinite(review.whenMs)
-        ? Math.min(Math.round(review.whenMs), nowMs + MAX_WHEN_AHEAD_MS)
+        ? Math.min(Math.max(Math.ceil(review.whenMs), nowMs + REVIEW_LIMITS.reviewIdleMs), nowMs + MAX_WHEN_AHEAD_MS)
         : null
 
     const planned = decision === 'send' && !!message && !stale && !handoff
@@ -87,6 +91,8 @@ export function buildStoredReview({ review, lead, basedOnInboundMs, nowMs, runId
         status: planned ? 'planned' : 'none',
         stale,
         handoff,
+        // Written by a provider other than the first choice: later steps may decide not to plan it.
+        fallback: review.fallback === true,
         // The run's own clock for all three: a stale save stamped later than the lead's new message
         // would hide the lead from the next review.
         plannedAtMs: nowMs,
@@ -118,8 +124,10 @@ export function createReviewStore(db) {
         async listActive(nowMs) {
             const from = new Date(nowMs - REVIEW_LIMITS.activeDays * DAY_MS)
             const [recent, ahead] = await Promise.all([
-                db.collection('sales_leads').where('lastInboundAt', '>=', from).limit(FETCH_LIMIT).get(),
-                db.collection('sales_leads').where('eventDate', '>=', isoInIsrael(nowMs)).limit(FETCH_LIMIT).get(),
+                // Newest first, so the limit never drops the leads who wrote last; the soonest events first
+                // for the same reason. Range and order on one field need no composite index.
+                db.collection('sales_leads').where('lastInboundAt', '>=', from).orderBy('lastInboundAt', 'desc').limit(FETCH_LIMIT).get(),
+                db.collection('sales_leads').where('eventDate', '>=', isoInIsrael(nowMs)).orderBy('eventDate', 'asc').limit(FETCH_LIMIT).get(),
             ])
             const byPhone = new Map()
             for (const doc of [...recent.docs, ...ahead.docs]) byPhone.set(doc.id, { ...doc.data(), phone: doc.id })
@@ -141,10 +149,11 @@ export function createReviewStore(db) {
             })
         },
 
-        // What the shared ledger holds for today (Israel day). The same document recordSpend increments.
+        // What the reviews themselves spent today (Israel day): the `leadReviewUsd` field of the document
+        // recordSpend increments. The bot's replies are in `usd` and do not count against the cap.
         async spentToday(nowMs) {
             const snap = await db.collection('sales_usage').doc(isoInIsrael(nowMs)).get()
-            return Number(snap.data()?.usd) || 0
+            return Number(snap.data()?.leadReviewUsd) || 0
         },
 
         async stamp(result) {
@@ -153,16 +162,29 @@ export function createReviewStore(db) {
     }
 }
 
-// The model call as production makes it: it may never outlive the run, and a dead account is noted for
-// the Claude health alert (the original error is the cause of the review error).
-const firebaseDeps = () => ({
+// The model call as production makes it: it may never outlive the run, its cost is booked with the
+// reviews' own tag (their cap counts only that), and every answer or error is noted for the Claude
+// health alert the way the reply route does, so a low-credit Claude that a fallback provider covered is
+// noticed too. An answer from a fallback provider marks the review `fallback: true`.
+export const productionDeps = () => ({
     ...createReviewStore(adminDb),
     ownerPhone: normalizePhone(process.env.SALES_AGENT_OWNER_PHONE || ''),
     clock: () => Date.now(),
-    review: (lead, { nowMs, deadlineAtMs }) => reviewLead(lead, {
-        nowMs,
-        call: input => callClaude({ ...input, deadlineAtMs: Math.min(providerDeadlineAt(), deadlineAtMs) }),
-    }),
+    review: async (lead, { nowMs, deadlineAtMs }) => {
+        let fallback = false
+        const review = await reviewLead(lead, {
+            nowMs,
+            record: entry => recordSpend({ ...entry, purpose: 'leadReview' }),
+            call: async input => {
+                const answer = await callClaude({ ...input, deadlineAtMs: Math.min(providerDeadlineAt(), deadlineAtMs) })
+                noteClaudeOutcome(answer)
+                if (answer?.fallbackFrom || answer?.fallbackError) fallback = true
+                return answer
+            },
+        })
+        return fallback ? { ...review, fallback: true } : review
+    },
+    // A provider that threw: the original error is the cause of the review error.
     noteFailure: error => noteClaudeOutcome(error?.cause),
 })
 
@@ -186,14 +208,14 @@ const note = async write => {
 // The stamp holds counts and codes only, and no `undefined` (Firestore refuses it, and a swallowed
 // refusal would read as "never ran").
 const stampOf = (result, { mode, nowMs }) => {
-    const { status, reviewed, skipped, failed, stoppedBy, reason } = result
-    return { atMs: nowMs, mode, status, reviewed, skipped, failed, stoppedBy: stoppedBy ?? null, ...(reason ? { reason } : {}) }
+    const { status, reviewed, skipped, failed, unreadable, stoppedBy, reason } = result
+    return { atMs: nowMs, mode, status, reviewed, skipped, failed, unreadable, stoppedBy: stoppedBy ?? null, ...(reason ? { reason } : {}) }
 }
 
 // Every run is stamped, whatever came of it, so "it ran and did nothing" can be told from "it never ran".
-export async function runLeadReviews({ nowMs = Date.now(), deps = firebaseDeps() } = {}) {
+export async function runLeadReviews({ nowMs = Date.now(), deps = productionDeps() } = {}) {
     let mode = 'off'
-    const result = { status: 'ran', reviewed: 0, skipped: 0, failed: 0, stoppedBy: null }
+    const result = { status: 'ran', reviewed: 0, skipped: 0, failed: 0, unreadable: 0, stoppedBy: null }
     try {
         const settings = await deps.readSettings()
         mode = MODES.has(settings?.mode) ? settings.mode : 'off'
@@ -270,6 +292,7 @@ async function reviewDue({ nowMs, deps, settings, result }) {
                 result.skipped++
             } else {
                 result.reviewed++
+                if (review?.why === 'unreadable') result.unreadable++
                 if (saved?.stale) result.stale = (result.stale || 0) + 1
             }
         } catch {
