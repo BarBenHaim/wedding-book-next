@@ -217,6 +217,11 @@ export const PLAN_MAX_AGE_MS = 3 * 24 * 3600 * 1000
 export const planIsTooOld = (lead, nowMs) => lead?.review?.status === 'planned'
     && nowMs - Math.max(lead.review.plannedAtMs, lead.review.whenMs ?? 0) > PLAN_MAX_AGE_MS
 
+// Something of ours reached the lead after the plan was written (the owner, a sample), so the plan
+// answers a conversation that has moved on. An approved plan is not judged: the owner's yes came later.
+export const weWroteSince = lead => lead.review.status === 'planned'
+    && (Array.isArray(lead.turns) ? lead.turns : []).some(turn => turn?.role === 'assistant' && msOf(turn.at) > lead.review.plannedAtMs)
+
 // ── The next release slot ───────────────────────────────────────────
 
 const MINUTE_MS = 60 * 1000

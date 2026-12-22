@@ -31,6 +31,7 @@ export const LABELS = Object.freeze({
     cancelled: 'ההודעה בוטלה',
     next: 'ממתין לסקירה הבאה',
     stale: 'הליד כתב אחרי הסקירה, ממתין לסקירה חדשה',
+    willCancel: 'ההודעה תבוטל: נשלחה הודעה אחרי שנכתבה',
 })
 
 export const DECISION_WORDS = Object.freeze({
@@ -50,6 +51,7 @@ export const whyText = why => {
 export const heldText = reason => {
     const text = String(reason || '')
     if (text === 'fallback') return 'הטיוטה נכתבה במודל הגיבוי ולכן לא תצא בלי אישור מהמערכת.'
+    if (text === 'template-not-tested') return 'ההודעה מחוץ ל-24 שעות, והתבנית עוד לא נבדקה בהודעת ניסוי, ולכן לא תצא.'
     if (text === 'plan-too-old') return 'התוכנית ישנה מדי ולא תצא.'
     if (text.startsWith('template')) return 'תבנית ההודעה מחוץ ל-24 שעות עוד לא מוכנה לשליחה.'
     if (text.startsWith('checks:')) return 'ההודעה לא עברה את בדיקות הבטיחות ולכן לא תישלח.'
@@ -64,6 +66,7 @@ export const NOTES = Object.freeze({
     blocked: 'ההודעה שנכתבה לא עברה את הבדיקות ולכן לא תישלח.',
     noSlot: 'אין כרגע מועד שבו ההודעה יכולה לצאת (מגבלת הודעות ברצף או ימי חופשה).',
     stale: 'הליד כתב אחרי הסקירה. תיכתב סקירה חדשה.',
+    willCancel: 'נשלחה הודעה לליד אחרי שההודעה הזאת נכתבה (למשל מהטלפון או דוגמה), והיא תבוטל בריצה הבאה.',
     fallback: 'הטיוטה נכתבה במודל הגיבוי.',
     due: 'הגיע המועד שנקבע לחזור לליד.',
 })

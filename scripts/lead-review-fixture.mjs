@@ -51,7 +51,7 @@ const leads = [
 ]
 
 const { rows, counts } = buildPeople({
-    today: TODAY, nowMs: NOW, books: [], leads, drafts: [], samples: [], reviewSettings: { mode: 'send', sinceMs: NOW - 10 * DAY },
+    today: TODAY, nowMs: NOW, books: [], leads, drafts: [], samples: [], reviewSettings: { mode: 'send', templateTested: true, allowFallback: false, sinceMs: NOW - 10 * DAY },
 })
 const body = { today: TODAY, rows, counts, drafts: [], samples: [], unread: [] }
 const out = path.resolve(process.argv[2] || '.superpowers/sdd/2026-12-22-lead-management/task-7-fixture.json')

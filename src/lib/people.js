@@ -241,7 +241,10 @@ export function buildPeople({
     baseUrl = 'https://app.weddingtales.co.il', reviewSettings = { mode: 'off', sinceMs: null },
 }) {
     // `review`: admin_settings/leadReview's mode and start date, which decide what a plan on a lead really means.
-    const context = { today, nowMs, baseUrl, sendsUnknown, ownerPhone, review: { mode: reviewSettings?.mode || 'off', sinceMs: reviewSettings?.sinceMs ?? null } }
+    const context = { today, nowMs, baseUrl, sendsUnknown, ownerPhone, review: {
+        mode: reviewSettings?.mode || 'off', sinceMs: reviewSettings?.sinceMs ?? null,
+        allowFallback: reviewSettings?.allowFallback === true, templateTested: reviewSettings?.templateTested === true,
+    } }
     const owner = mobileOf(ownerPhone)
     const shelf = books
         .map(source => ({ source, board: boardRow({ w: source.w, facts: source.facts, today, enabledDay }) }))

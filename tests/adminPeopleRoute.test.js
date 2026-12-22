@@ -78,6 +78,20 @@ describe('GET /api/admin/people', () => {
         expect(JSON.stringify(body)).not.toContain('חסום-לא-לחשוף')
     })
 
+    it('reads the two switches a plan is also held on (template tested, backup model allowed)', async () => {
+        const plan = {
+            decision: 'send', status: 'planned', message: 'הודעה מתוכננת', fallback: true, plannedAtMs: Date.now() - 86_400_000, basedOnInboundMs: 1,
+        }
+        mocks.leads.mockResolvedValue({ docs: [doc('972521111111', { stage: 'engaged', lastInboundAt: { toMillis: () => 1 }, review: plan })] })
+        mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: 1, templateTested: false, allowFallback: false }) })
+        const held = await (await GET(request('t'))).json()
+        expect(held.rows[0].review).toMatchObject({ state: 'waiting', asks: true })
+
+        mocks.reviewSettings.mockResolvedValue({ data: () => ({ mode: 'send', sinceMs: 1, templateTested: true, allowFallback: true }) })
+        const open = await (await GET(request('t'))).json()
+        expect(open.rows[0].review.label).toMatch(/^(תצא היום|מחכה עד)/)
+    })
+
     it('promises no send time when the switch cannot be read', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         mocks.reviewSettings.mockRejectedValue(new Error('down'))

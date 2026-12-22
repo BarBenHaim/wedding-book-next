@@ -21,7 +21,11 @@ const LEAD_FIELDS = [
 const REVIEW_MODES = new Set(['off', 'shadow', 'send'])
 async function readReviewSettings() {
     const data = (await adminDb.collection('admin_settings').doc('leadReview').get()).data() || {}
-    return { mode: REVIEW_MODES.has(data.mode) ? data.mode : 'off', sinceMs: Number(data.sinceMs) > 0 ? Number(data.sinceMs) : null }
+    return {
+        mode: REVIEW_MODES.has(data.mode) ? data.mode : 'off', sinceMs: Number(data.sinceMs) > 0 ? Number(data.sinceMs) : null,
+        // The two switches the release also holds a plan on.
+        allowFallback: data.allowFallback === true, templateTested: !!data.templateTested,
+    }
 }
 
 export async function loadPeople({ today, nowMs = Date.now() }) {

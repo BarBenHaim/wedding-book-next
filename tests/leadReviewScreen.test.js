@@ -19,7 +19,7 @@ const DAY = 24 * H
 const NOW = Date.parse('2026-12-22T06:00:00Z')
 const TODAY = '2026-12-22'
 const LAST = NOW - 2 * DAY
-const SEND = { mode: 'send', sinceMs: NOW - 10 * DAY }
+const SEND = { mode: 'send', templateTested: true, allowFallback: false, sinceMs: NOW - 10 * DAY }
 
 const review = (extra = {}) => ({
     standing: 'שאל על המחיר ונעלם', matters: 'התאריך של האירוע', blocker: 'לא ידוע', decision: 'send', whenMs: null,
@@ -51,7 +51,7 @@ describe('the four states on a lead row', () => {
     it('reads the slot on the Israel clock, so summer time moves the label with it', () => {
         const summer = Date.parse('2026-07-14T06:00:00Z')
         const row = only({
-            nowMs: summer, today: '2026-07-14', reviewSettings: { mode: 'send', sinceMs: summer - 10 * DAY },
+            nowMs: summer, today: '2026-07-14', reviewSettings: { mode: 'send', templateTested: true, sinceMs: summer - 10 * DAY },
             leads: [lead({ lastInboundAt: summer - 2 * DAY, createdAt: summer - 20 * DAY, review: review({ plannedAtMs: summer - H, basedOnInboundMs: summer - 2 * DAY }) })],
         })
         expect(row.review).toMatchObject({ state: 'today', label: 'תצא היום ב-18:30' })
@@ -82,7 +82,7 @@ describe('the four states on a lead row', () => {
         // Friday 12:00 in Israel: the 17:30 run is after the Friday cut-off and Shabbat follows; Sunday 09:30 it is.
         const friday = Date.parse('2026-12-25T10:00:00Z')
         const row = only({
-            nowMs: friday, today: '2026-12-25', reviewSettings: { mode: 'send', sinceMs: friday - 10 * DAY },
+            nowMs: friday, today: '2026-12-25', reviewSettings: { mode: 'send', templateTested: true, sinceMs: friday - 10 * DAY },
             leads: [lead({ lastInboundAt: friday - 2 * DAY, createdAt: friday - 20 * DAY, review: review({ plannedAtMs: friday - 8 * H, basedOnInboundMs: friday - 2 * DAY }) })],
         })
         expect(row.review).toMatchObject({ state: 'until', label: 'מחכה עד 27.12' })
@@ -224,7 +224,7 @@ describe('what the switch says', () => {
     })
 
     it('sends nothing without a start date either', () => {
-        const row = only({ reviewSettings: { mode: 'send', sinceMs: null }, leads: [lead({ review: review() })] })
+        const row = only({ reviewSettings: { mode: 'send', templateTested: true, sinceMs: null }, leads: [lead({ review: review() })] })
         expect(row.review).toMatchObject({ notSending: true })
         expect(row.review.label).not.toMatch(/תצא/)
     })
@@ -281,10 +281,54 @@ describe('a lead never has a blank step without a reason', () => {
         expect(row.next).toBeNull()
     })
 
-    it('asks him to go back himself when the date has come and nothing will write for him', () => {
-        const row = only({ reviewSettings: { mode: 'shadow', sinceMs: null }, leads: [lead({ review: review({ decision: 'wait', status: 'none', message: '', whenMs: NOW - H }) })] })
+    it('asks him to go back himself when the date has come and the reviewer is off', () => {
+        const row = only({ reviewSettings: { mode: 'off', sinceMs: null }, leads: [lead({ review: review({ decision: 'wait', status: 'none', message: '', whenMs: NOW - H }) })] })
         expect(row.next).toMatchObject({ key: 'review_due', action: 'whatsapp' })
         expect(row.inToday).toBe(true)
+    })
+})
+
+describe('what the release would refuse, seen before it runs', () => {
+    it('holds a plan the backup model wrote until the owner allows those', () => {
+        const row = withReview({ fallback: true })
+        expect(row.review).toMatchObject({ state: 'waiting', label: 'מחכה לך', asks: true, fallback: true })
+        expect(row.review.notes.join(' ')).toContain('מודל הגיבוי')
+        expect(withReview({ fallback: true }, {}, { reviewSettings: { ...SEND, allowFallback: true } }).review.state).toBe('today')
+    })
+
+    it('holds a plan that must go by template while the template is untested', () => {
+        // The lead wrote two days ago: outside the 24 hours the line goes by template.
+        const row = withReview({}, {}, { reviewSettings: { ...SEND, templateTested: false } })
+        expect(row.review).toMatchObject({ state: 'waiting', label: 'מחכה לך', asks: true })
+        expect(row.review.notes.join(' ')).toContain('התבנית עוד לא נבדקה')
+        // Inside the 24 hours it is plain text, and the template does not matter.
+        const inside = withReview({ basedOnInboundMs: NOW - 2 * H }, { lastInboundAt: NOW - 2 * H }, { reviewSettings: { ...SEND, templateTested: false } })
+        expect(inside.review.state).toBe('today')
+    })
+
+    it('says a plan will be cancelled when we wrote to the lead after it was made', () => {
+        const turns = [{ role: 'user', text: 'שלום' }, { role: 'assistant', text: 'הודעה ישנה', at: NOW - 8 * H }, { role: 'assistant', text: 'הודעה שנשלחה מאז', at: NOW - H }]
+        const row = withReview({}, { turns })
+        expect(row.review).toMatchObject({ state: 'none', label: 'ההודעה תבוטל: נשלחה הודעה אחרי שנכתבה', planWaiting: true })
+        expect(row.review.label).not.toMatch(/תצא/)
+        // An approved plan is not judged by it: the owner's yes came later.
+        expect(withReview({ status: 'approved' }, { turns }).review.state).toBe('today')
+    })
+
+    it('does not ask about a plan that is over, whatever its old holding reason says', () => {
+        for (const status of ['cancelled', 'sent', 'none']) {
+            const row = withReview({ status, heldReason: 'fallback', message: '' })
+            expect(row.review.asks, status).toBe(false)
+            expect(row.review.notes.join(' '), status).not.toContain('מודל הגיבוי')
+            expect(row.inToday, status).toBe(false)
+        }
+        expect(withReview({ status: 'planned', heldReason: 'fallback', fallback: true }).review.asks).toBe(true)
+    })
+
+    it('does not write the date-came step in shadow, where the reviewer writes the next review itself', () => {
+        const row = only({ reviewSettings: { mode: 'shadow', sinceMs: null }, leads: [lead({ review: review({ decision: 'wait', status: 'none', message: '', whenMs: NOW - H }) })] })
+        expect(row.review).toMatchObject({ state: 'none', due: false })
+        expect(row.next).toBeNull()
     })
 })
 

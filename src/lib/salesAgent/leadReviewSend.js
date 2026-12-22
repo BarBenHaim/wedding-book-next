@@ -27,7 +27,7 @@ import { isHoliday } from './israelHolidays'
 import { msOf } from './leadNudgeCore'
 import { OPT_OUT_LINE, checkReviewMessage } from './leadReviewChecks'
 import {
-    RELEASE_SLOTS_UTC, REVIEW_LIMITS, hasUnrecordedOptOut, needsApproval, nextReleaseSlotMs, ownerHadTime, reviewBlock, sendDecision, unansweredSends,
+    RELEASE_SLOTS_UTC, REVIEW_LIMITS, hasUnrecordedOptOut, needsApproval, nextReleaseSlotMs, ownerHadTime, reviewBlock, sendDecision, unansweredSends, weWroteSince,
 } from './leadReviewCore'
 import { cancelPatch, inboundUnchanged, planIsTooOld } from './leadReviewPlan'
 import { createReviewStore, handedToPerson } from './leadReviewRun'
@@ -56,11 +56,6 @@ const LIST_LIMIT = 500
 // ── The decision ────────────────────────────────────────────────────
 
 const RELEASABLE = new Set(['planned', 'approved'])
-
-// Something of ours reached the lead after the plan was written (the owner, a sample), so the plan
-// answers a conversation that has moved on. An approved plan is not judged: the owner's yes came later.
-const weWroteSince = lead => lead.review.status === 'planned'
-    && (Array.isArray(lead.turns) ? lead.turns : []).some(turn => turn?.role === 'assistant' && msOf(turn.at) > lead.review.plannedAtMs)
 
 // Why this plan is over, whatever the hour.
 function cancelReason(lead, { nowMs, ownerPhone }) {

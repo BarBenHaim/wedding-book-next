@@ -9,7 +9,7 @@
 
 import { msOf } from './leadNudgeCore'
 import {
-    inboundUnchanged, isWaiting, needsApproval, nextReleaseSlotMs, ownerHadTime, planIsTooOld, reviewBlock, sendDecision,
+    inboundUnchanged, isWaiting, needsApproval, nextReleaseSlotMs, ownerHadTime, planIsTooOld, reviewBlock, sendDecision, weWroteSince,
 } from './leadReviewCore'
 import {
     DECISION_WORDS, LABELS, NOTES, dayMonth, heldText, israelDay, israelTime, whyText,
@@ -22,7 +22,8 @@ const SLOT_SEARCH = 40
 const text = value => (typeof value === 'string' ? value.trim() : '')
 const finite = value => (Number.isFinite(value) ? value : null)
 
-// The first release run at which this plan would really go, or null when no run in two weeks would send it.
+// The first release run at which this plan would really go, with how it would go (text or template), or null
+// when no run in two weeks would send it.
 function sendMoment(lead, nowMs) {
     const { whenMs } = lead.review
     let cursor = nowMs
@@ -33,8 +34,9 @@ function sendMoment(lead, nowMs) {
         cursor = slot
         if (Number.isFinite(whenMs) && whenMs > slot) continue
         if (!ownerHadTime(lead, slot)) continue
-        if (sendDecision(lead, { nowMs: slot }).kind === 'wait') continue
-        return slot
+        const timing = sendDecision(lead, { nowMs: slot })
+        if (timing.kind === 'wait') continue
+        return { slot, kind: timing.kind }
     }
     return null
 }
@@ -48,10 +50,12 @@ const sendsOf = raw => {
  * The review block of a lead row, or null when the row has none (a lead who paid, a customer's book, the
  * owner's own number, a lead nobody reviews while the feature is off).
  *
- * `raw` is the lead document; `settings` is `{ mode, sinceMs }` of admin_settings/leadReview;
+ * `raw` is the lead document; `mode`, `sinceMs`, `allowFallback`, `templateTested` are admin_settings/leadReview's;
  * `attention` is deriveLead's bucket for the lead.
  */
-export function reviewOf(raw, { nowMs, mode = 'off', sinceMs = null, ownerPhone = '', attention = null } = {}) {
+export function reviewOf(raw, {
+    nowMs, mode = 'off', sinceMs = null, allowFallback = false, templateTested = false, ownerPhone = '', attention = null,
+} = {}) {
     const block = reviewBlock(raw, { nowMs, ownerPhone })
     if (['paid', 'customer', 'owner'].includes(block) || raw.stage === 'closed_won') return null
 
@@ -78,7 +82,7 @@ export function reviewOf(raw, { nowMs, mode = 'off', sinceMs = null, ownerPhone 
 
     const notes = []
     const owner = r != null && (waitingForApproval || failed || (!stale && (
-        decision === 'owner' || r.handoff === true || reviewWhy === 'unreadable' || Boolean(question) || Boolean(heldReason) || blockedDraft
+        decision === 'owner' || r.handoff === true || reviewWhy === 'unreadable' || Boolean(question) || (planLive && Boolean(heldReason)) || blockedDraft
     )))
 
     let state = 'none'
@@ -101,7 +105,7 @@ export function reviewOf(raw, { nowMs, mode = 'off', sinceMs = null, ownerPhone 
         asks = true
         if (failed) notes.push(NOTES.failed)
         if (blockedDraft) notes.push(NOTES.blocked)
-        if (heldReason) notes.push(heldText(heldReason))
+        if (planLive && heldReason) notes.push(heldText(heldReason))
     } else if (attention === 'handoff') {
         state = 'waiting'
         label = LABELS.waiting
@@ -115,21 +119,36 @@ export function reviewOf(raw, { nowMs, mode = 'off', sinceMs = null, ownerPhone 
             state = 'waiting'
             label = LABELS.waiting
             notes.push(NOTES.oldLead)
+        } else if (weWroteSince(lead)) {
+            // The release cancels it at its next run: something of ours reached the lead after the plan.
+            label = LABELS.willCancel
+            notes.push(NOTES.willCancel)
+        } else if (r.fallback === true && !allowFallback) {
+            state = 'waiting'
+            label = LABELS.waiting
+            asks = true
+            notes.push(heldText('fallback'))
         } else {
-            const slot = sendMoment(lead, nowMs)
-            if (slot == null) {
+            const moment = sendMoment(lead, nowMs)
+            if (moment == null) {
                 state = 'waiting'
                 label = LABELS.waiting
                 asks = true
                 notes.push(NOTES.noSlot)
-            } else if (israelDay(slot) === israelDay(nowMs)) {
+            } else if (moment.kind === 'template' && !templateTested) {
+                // Outside the 24 hours it goes by template, and the template has not been tried on the owner's own phone.
+                state = 'waiting'
+                label = LABELS.waiting
+                asks = true
+                notes.push(heldText('template-not-tested'))
+            } else if (israelDay(moment.slot) === israelDay(nowMs)) {
                 state = 'today'
-                label = LABELS.today(israelTime(slot))
-                whenDay = israelDay(slot)
-                when = `היום ב-${israelTime(slot)}`
+                label = LABELS.today(israelTime(moment.slot))
+                whenDay = israelDay(moment.slot)
+                when = `היום ב-${israelTime(moment.slot)}`
             } else {
                 state = 'until'
-                whenDay = israelDay(slot)
+                whenDay = israelDay(moment.slot)
                 label = LABELS.until(dayMonth(whenDay))
                 when = dayMonth(whenDay)
             }
@@ -149,7 +168,8 @@ export function reviewOf(raw, { nowMs, mode = 'off', sinceMs = null, ownerPhone 
             // otherwise nothing will, and the step is his.
             label = LABELS.next
             whenDay = israelDay(r.whenMs)
-            due = !autopilot
+            // Only while the reviewer does not run at all; in shadow and send it writes the next review within the hour.
+            due = mode === 'off'
             if (due) notes.push(NOTES.due)
         } else if (status === 'sent') label = LABELS.sent
         else if (status === 'cancelled') label = LABELS.cancelled
