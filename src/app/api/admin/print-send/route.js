@@ -3,6 +3,8 @@
 //   { action: 'prepare', weddingId, filename }   -> { uploadUrl, objectPath, contentType }
 //   { action: 'send', objectPath, summary, mode } -> { ok, to, cc, bytes, linkDays, link, subject, text }
 //   { action: 'list', weddingId }                -> { items: [packages still linked, each with its message], owner, to }
+//   { action: 'prepareOrderFiles', weddingId }   -> { setId, files: { cover, interior }: { uploadUrl, objectPath } }   (two PDFs for an order)
+//   { action: 'finishOrderFiles', weddingId, setId, bookType, pages, unit } -> { setId, cover, interior }             (both uploaded: keep them)
 //
 // The print window's "send to the printer" button. The browser builds the ZIP,
 // PUTs it to the signed address `prepare` gives (the same way the sales media
@@ -28,6 +30,8 @@ const MESSAGES = {
     EMPTY_FILE: 'הקובץ שהועלה ריק',
     TOO_BIG: 'החבילה גדולה מדי לשליחה',
     SIGNING_FAILED: 'לא הצלחתי ליצור קישור. נסה שוב',
+    BAD_SET: 'מזהה חבילת הקבצים לא תקין',
+    BAD_BOOK: 'סוג הספר או מספר העמודים לא תקינים',
 }
 
 export async function POST(req) {
@@ -51,6 +55,8 @@ export async function POST(req) {
     try {
         if (body?.action === 'prepare') return NextResponse.json(await handlers.prepare(body))
         if (body?.action === 'list') return NextResponse.json(await handlers.list(body))
+        if (body?.action === 'prepareOrderFiles') return NextResponse.json(await handlers.prepareOrderFiles(body))
+        if (body?.action === 'finishOrderFiles') return NextResponse.json(await handlers.finishOrderFiles(body, { by: decoded.email }))
         if (body?.action === 'send') return NextResponse.json(await handlers.send(body, { by: decoded.email }))
         return NextResponse.json({ error: 'Bad request' }, { status: 400 })
     } catch (err) {

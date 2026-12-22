@@ -48,6 +48,7 @@ describe('the menu', () => {
         expect(activeNav('/admin/customers/')).toBe('/admin/customers')
         expect(activeNav('/admin')).toBe('/admin')
         expect(activeNav('/admin/qrcodes')).toBe('/admin')
+        expect(activeNav('/admin/print-orders')).toBe('/admin')
         for (const path of ['/admin/sales-leads', '/admin/customers/board', '/admin/emails']) expect(activeNav(path), path).toBe('/admin/sales-leads')
         for (const path of ['/admin/studio', '/admin/guest-design']) expect(activeNav(path), path).toBe('/admin/studio')
         expect(activeNav('/admin/nothing-here')).toBe(null)
@@ -55,7 +56,7 @@ describe('the menu', () => {
 
     it('offers the neighbouring screens of a place as tabs', () => {
         expect(tabsFor('/admin/emails').map(tab => tab.href)).toEqual(['/admin/sales-leads', '/admin/customers/board', '/admin/emails'])
-        expect(tabsFor('/admin').map(tab => tab.href)).toEqual(['/admin', '/admin/qrcodes'])
+        expect(tabsFor('/admin').map(tab => tab.href)).toEqual(['/admin', '/admin/qrcodes', '/admin/print-orders'])
         expect(tabsFor('/admin/guest-design/').map(tab => tab.href)).toEqual(['/admin/studio', '/admin/guest-design'])
     })
 

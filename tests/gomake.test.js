@@ -1,0 +1,369 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+    GOMAKE_PRODUCTS, GoMakeError, buildOrder, createGoMakeClient, createGoMakeHandlers, itemKeyFor, purchaseNumberFor, statusWord,
+} from '@/lib/gomake'
+
+const SECRET = 'test-secret-not-real'
+const ORDER_ID = '7a391244-b6ee-476b-be58-f096913ba3b4'
+
+const valid = (extra = {}) => ({
+    weddingId: 'abcDEF123456',
+    title: 'דנה ויובל',
+    bookType: 'hard',
+    quantity: 2,
+    pages: 40,
+    coverPdfUrl: 'https://files.example.org/cover.pdf',
+    internalPagesPdfUrl: 'https://files.example.org/interior.pdf',
+    addressCity: 'חיפה',
+    addressStreet: 'רחוב הדוגמה',
+    addressHomeNumber: '12',
+    contactName: 'דנה',
+    contactPhone: '0500000000',
+    ...extra,
+})
+
+const response = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
+
+describe('buildOrder', () => {
+    it('maps the book type to the supplier product code and keeps one stable line', () => {
+        const { payload, problems } = buildOrder(valid(), { clientCode: '90001' })
+        expect(problems).toEqual([])
+        const [item] = payload.items
+        expect(item.productId).toBe(GOMAKE_PRODUCTS.hard)
+        expect(item.productId).toBe('11052')
+        expect(item.key).toBe(itemKeyFor(payload.purchaseNumber))
+        expect(payload.purchaseNumber).toBe(purchaseNumberFor('abcDEF123456'))
+        expect(payload.clientCode).toBe('90001')
+        expect(item).toMatchObject({ quantity: 2, internalPagesNumber: 40, isForTesting: false })
+        // one line, no design variants: the guide does not say which file belongs to which
+        expect(payload.items).toHaveLength(1)
+        expect(item).not.toHaveProperty('workTypes')
+        expect(item).not.toHaveProperty('fileUrls')
+    })
+
+    it('maps soft and flat to their own codes', () => {
+        expect(buildOrder(valid({ bookType: 'soft' })).payload.items[0].productId).toBe('11051')
+        expect(buildOrder(valid({ bookType: 'flat' })).payload.items[0].productId).toBe('11053')
+    })
+
+    it('does not send a size unless both sides are given (the unit is not known)', () => {
+        expect(buildOrder(valid()).payload.items[0]).not.toHaveProperty('width')
+        expect(buildOrder(valid({ width: 20, height: 20 })).payload.items[0]).toMatchObject({ width: 20, height: 20 })
+        expect(buildOrder(valid({ width: 20 })).problems.map(p => p.field)).toContain('width')
+    })
+
+    it('names what is wrong, field by field', () => {
+        const fields = input => buildOrder(input).problems.map(p => p.field)
+        expect(fields(valid({ weddingId: '..' }))).toContain('weddingId')
+        expect(fields(valid({ bookType: 'tin' }))).toContain('bookType')
+        expect(fields(valid({ quantity: 0 }))).toContain('quantity')
+        expect(fields(valid({ quantity: 1.5 }))).toContain('quantity')
+        expect(fields(valid({ pages: 26 }))).toContain('pages')
+        expect(fields(valid({ pages: 20 }))).toContain('pages')
+        expect(fields(valid({ coverPdfUrl: 'http://files.example.org/c.pdf' }))).toContain('coverPdfUrl')
+        expect(fields(valid({ internalPagesPdfUrl: 'not a link' }))).toContain('internalPagesPdfUrl')
+        expect(fields(valid({ addressCity: '' }))).toContain('addressCity')
+        expect(fields(valid({ contactPhone: '' }))).toContain('contactName')
+    })
+})
+
+function makeHandlers(overrides = {}) {
+    const store = new Map()
+    const client = { createOrder: vi.fn(async () => ORDER_ID), getStatus: vi.fn(async () => ({ orderNumber: 'SO-1', orderStatusCode: 'Open', productionStatus: 'In process', deliveryStatus: 'NotDelivered' })) }
+    let n = 0
+    const deps = {
+        client,
+        clientCode: '90001',
+        listRecords: async () => [...store.values()].sort((a, b) => b.createdAt - a.createdAt),
+        readRecord: async id => store.get(id) || null,
+        saveRecord: async (id, record) => { store.set(id, { ...record }) },
+        patchRecord: async (id, patch) => { store.set(id, { ...store.get(id), ...patch }) },
+        listEvents: async () => [{ id: 'abcDEF123456', title: 'דנה ויובל', eventType: 'wedding', paid: true }],
+        randomId: () => String(++n).padStart(24, '0'),
+        now: () => 1_000 + n,
+        ...overrides,
+    }
+    return { handlers: createGoMakeHandlers(deps), store, client }
+}
+
+describe('print costs', () => {
+    const costsDeps = () => {
+        let saved = null
+        return { readCosts: async () => saved, saveCosts: async value => { saved = value } }
+    }
+
+    it('starts empty: no cost is invented', async () => {
+        const { handlers } = makeHandlers(costsDeps())
+        expect((await handlers.list()).costs).toEqual({ hard: null, soft: null, flat: null })
+    })
+
+    it('saves a cost per book type and hands it back with the list', async () => {
+        const { handlers } = makeHandlers(costsDeps())
+        const out = await handlers.saveCosts({ costs: { hard: '215.5', soft: '', flat: 180 } }, { by: 'owner@example.org' })
+        expect(out.costs).toEqual({ hard: 215.5, soft: null, flat: 180 })
+        expect((await handlers.list()).costs).toEqual({ hard: 215.5, soft: null, flat: 180 })
+    })
+
+    it('refuses a cost that is not a sensible price and saves nothing', async () => {
+        const deps = costsDeps()
+        const { handlers } = makeHandlers(deps)
+        for (const bad of ['abc', -5, 99999, NaN]) {
+            await expect(handlers.saveCosts({ costs: { hard: bad } }, { by: 'x' })).rejects.toMatchObject({ code: 'BAD_COST' })
+        }
+        expect(await deps.readCosts()).toBeNull()
+    })
+
+    it('ignores any other key in the request', async () => {
+        const { handlers } = makeHandlers(costsDeps())
+        const out = await handlers.saveCosts({ costs: { hard: 100, secret: 5 } }, { by: 'x' })
+        expect(Object.keys(out.costs).sort()).toEqual(['flat', 'hard', 'soft'])
+    })
+})
+
+const create = (handlers, extra = {}) => handlers.create({ ...valid(), confirm: 'WT-abcDEF123456', ...extra }, { by: 'owner@example.org' })
+
+describe('create', () => {
+    it('writes the record before calling the supplier, then stores the order id', async () => {
+        const seen = []
+        const { handlers, store, client } = makeHandlers()
+        client.createOrder.mockImplementation(async () => {
+            seen.push([...store.values()].map(r => r.status))
+            return ORDER_ID
+        })
+        const { order } = await create(handlers)
+        expect(seen).toEqual([['sending']])
+        expect(order).toMatchObject({ status: 'created', orderId: ORDER_ID, purchaseNumber: 'WT-abcDEF123456', quantity: 2 })
+    })
+
+    it('keeps no address, phone or file link in the record', async () => {
+        const { handlers, store } = makeHandlers()
+        await create(handlers)
+        const text = JSON.stringify([...store.values()])
+        for (const secret of ['0500000000', 'רחוב הדוגמה', 'files.example.org']) expect(text).not.toContain(secret)
+    })
+
+    it('refuses without the order number typed back', async () => {
+        const { handlers, client } = makeHandlers()
+        await expect(create(handlers, { confirm: 'yes' })).rejects.toMatchObject({ code: 'NOT_CONFIRMED' })
+        await expect(create(handlers, { confirm: undefined })).rejects.toMatchObject({ code: 'NOT_CONFIRMED' })
+        expect(client.createOrder).not.toHaveBeenCalled()
+    })
+
+    it('does not call the supplier when something is wrong', async () => {
+        const { handlers, client } = makeHandlers()
+        await expect(create(handlers, { pages: 7 })).rejects.toMatchObject({ code: 'INVALID' })
+        expect(client.createOrder).not.toHaveBeenCalled()
+    })
+
+    it('refuses a second order for the same event unless asked on purpose', async () => {
+        const { handlers, client } = makeHandlers()
+        await create(handlers)
+        await expect(create(handlers)).rejects.toMatchObject({ code: 'NOT_CONFIRMED' }) // the second round has its own number
+        await expect(create(handlers, { confirm: 'WT-abcDEF123456-2' })).rejects.toMatchObject({ code: 'ALREADY_ORDERED' })
+        expect(client.createOrder).toHaveBeenCalledTimes(1)
+        const again = await create(handlers, { confirm: 'WT-abcDEF123456-2', again: true })
+        expect(again.order.purchaseNumber).toBe('WT-abcDEF123456-2')
+        expect(client.createOrder).toHaveBeenCalledTimes(2)
+    })
+
+    it('leaves a silent failure unresolved and blocks a blind retry', async () => {
+        const { handlers, client, store } = makeHandlers()
+        client.createOrder.mockRejectedValueOnce(new GoMakeError('SUPPLIER_DOWN', 502))
+        await expect(create(handlers)).rejects.toMatchObject({ code: 'SUPPLIER_DOWN' })
+        const [record] = [...store.values()]
+        expect(record.status).toBe('sending')
+        // the same order number, because nothing was confirmed
+        await expect(create(handlers, { confirm: 'WT-abcDEF123456-2' })).rejects.toMatchObject({ code: 'UNRESOLVED' })
+        expect(client.createOrder).toHaveBeenCalledTimes(1)
+    })
+
+    it('marks a refusal from the supplier as failed, so the order can be sent again', async () => {
+        const { handlers, client, store } = makeHandlers()
+        client.createOrder.mockRejectedValueOnce(new GoMakeError('SUPPLIER_REJECTED', 422))
+        await expect(create(handlers)).rejects.toMatchObject({ code: 'SUPPLIER_REJECTED' })
+        expect([...store.values()][0]).toMatchObject({ status: 'failed', error: 'SUPPLIER_REJECTED' })
+        const ok = await create(handlers, { confirm: 'WT-abcDEF123456-2' })
+        expect(ok.order.status).toBe('created')
+    })
+
+    it('is refused while the connection is not configured', async () => {
+        const { handlers } = makeHandlers({ client: null })
+        await expect(create(handlers)).rejects.toMatchObject({ code: 'NOT_CONFIGURED' })
+        const list = await handlers.list()
+        expect(list.configured).toBe(false)
+    })
+})
+
+describe('preview, refresh and resolve', () => {
+    it('previews without saving or sending anything', async () => {
+        const { handlers, store, client } = makeHandlers()
+        const out = await handlers.preview(valid())
+        expect(out.problems).toEqual([])
+        expect(out.purchaseNumber).toBe('WT-abcDEF123456')
+        expect(out.payload.clientCode).toBe('••••')
+        expect(store.size).toBe(0)
+        expect(client.createOrder).not.toHaveBeenCalled()
+    })
+
+    it('reads the status back and keeps it', async () => {
+        const { handlers } = makeHandlers()
+        const { order } = await create(handlers)
+        const out = await handlers.refresh({ id: order.id })
+        expect(out.order).toMatchObject({ orderNumber: 'SO-1', orderStatusCode: 'Open', productionStatus: 'In process', deliveryStatus: 'NotDelivered' })
+        expect(out.order.checkedAt).toBeGreaterThan(0)
+    })
+
+    it('closes an order that never came back, either way', async () => {
+        const first = makeHandlers()
+        first.client.createOrder.mockRejectedValueOnce(new GoMakeError('SUPPLIER_DOWN', 502))
+        await expect(create(first.handlers)).rejects.toBeInstanceOf(GoMakeError)
+        const [record] = [...first.store.values()]
+        const found = await first.handlers.resolve({ id: record.id, orderId: ORDER_ID })
+        expect(found.order).toMatchObject({ status: 'created', orderId: ORDER_ID })
+
+        const second = makeHandlers()
+        second.client.createOrder.mockRejectedValueOnce(new GoMakeError('SUPPLIER_DOWN', 502))
+        await expect(create(second.handlers)).rejects.toBeInstanceOf(GoMakeError)
+        const [pending] = [...second.store.values()]
+        expect((await second.handlers.resolve({ id: pending.id })).order.status).toBe('failed')
+    })
+})
+
+describe('the supplier client', () => {
+    const client = fetchImpl => createGoMakeClient({ fetchImpl, clientId: 'id-1', clientSecret: SECRET, timeoutMs: 50 })
+
+    it('sends the two headers and the body, and returns the order id', async () => {
+        const fetchImpl = vi.fn(async () => response(200, { success: true, data: ORDER_ID }))
+        expect(await client(fetchImpl).createOrder({ a: 1 })).toBe(ORDER_ID)
+        const [url, init] = fetchImpl.mock.calls[0]
+        expect(url).toBe('https://api.gomake.net/api/sales-orders/create')
+        expect(init.method).toBe('POST')
+        expect(init.headers).toMatchObject({ 'X-Client-Id': 'id-1', 'X-Client-Secret': SECRET })
+        expect(JSON.parse(init.body)).toEqual({ a: 1 })
+    })
+
+    it('asks the status endpoint with the order id', async () => {
+        const fetchImpl = vi.fn(async () => response(200, { success: true, data: { orderId: ORDER_ID, orderNumber: 'SO-9', orderStatusCode: 'Open', productionStatus: 'In process', deliveryStatus: 'NotDelivered' } }))
+        const status = await client(fetchImpl).getStatus(ORDER_ID)
+        expect(fetchImpl.mock.calls[0][0]).toBe('https://api.gomake.net/api/sales-orders/get-status')
+        expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({ orderId: ORDER_ID })
+        expect(status.orderNumber).toBe('SO-9')
+    })
+
+    it('turns each failure into a code and never repeats the secret', async () => {
+        const codes = async status => client(async () => response(status, { success: false, message: SECRET })).createOrder({}).catch(err => err)
+        expect((await codes(401)).code).toBe('SUPPLIER_AUTH')
+        expect((await codes(404)).code).toBe('NOT_FOUND')
+        expect((await codes(409)).code).toBe('SUPPLIER_REJECTED')
+        expect((await codes(500)).code).toBe('SUPPLIER_DOWN')
+        const down = await client(async () => { throw new Error(`boom ${SECRET}`) }).createOrder({}).catch(err => err)
+        expect(down.code).toBe('SUPPLIER_DOWN')
+        expect(JSON.stringify({ message: down.message, code: down.code })).not.toContain(SECRET)
+    })
+
+    it('does not accept a success that has no order id', async () => {
+        const err = await client(async () => response(200, { success: true, data: null })).createOrder({}).catch(e => e)
+        expect(err.code).toBe('SUPPLIER_DOWN')
+    })
+
+    it('gives up on a supplier that does not answer', async () => {
+        const hang = (url, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+        const err = await client(hang).createOrder({}).catch(e => e)
+        expect(err.code).toBe('SUPPLIER_DOWN')
+    })
+
+    it('refuses to call without credentials', async () => {
+        const fetchImpl = vi.fn()
+        const err = await createGoMakeClient({ fetchImpl, clientId: '', clientSecret: '' }).createOrder({}).catch(e => e)
+        expect(err.code).toBe('NOT_CONFIGURED')
+        expect(fetchImpl).not.toHaveBeenCalled()
+    })
+
+    it('rejects a malformed order id before any call', async () => {
+        const fetchImpl = vi.fn()
+        const err = await client(fetchImpl).getStatus('../etc').catch(e => e)
+        expect(err.code).toBe('BAD_ORDER')
+        expect(fetchImpl).not.toHaveBeenCalled()
+    })
+})
+
+describe('statusWord', () => {
+    it('translates the known words and shows others as they came', () => {
+        expect(statusWord('In process')).toBe('בייצור')
+        expect(statusWord('Whatever')).toBe('Whatever')
+        expect(statusWord(null)).toBe('—')
+    })
+})
+
+// ── the order takes its files from what the print window kept ───────────────
+describe('an event with files kept by the print window', () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const files = (extra = {}) => ({
+        setId: 'aabbccddeeff00112233aabb',
+        bookType: 'flat',
+        pages: 36,
+        unit: 'spreads',
+        sentAt: '2026-12-22T10:00:00.000Z',
+        msLeft: 29 * DAY,
+        cover: { link: 'https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1', bytes: 5e6, downloads: 0 },
+        interior: { link: 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2', bytes: 5e7, downloads: 0 },
+        ...extra,
+    })
+    const withFiles = (extra, overrides) => makeHandlers({ orderFiles: async () => files(extra), ...overrides })
+
+    it('puts both links, the page count and the book type in the order, whatever was typed', async () => {
+        const { handlers } = withFiles()
+        const { payload, problems } = await handlers.preview(valid({ bookType: 'hard', pages: 40, coverPdfUrl: '', internalPagesPdfUrl: '' }))
+        expect(problems).toEqual([])
+        expect(payload.items[0]).toMatchObject({
+            coverPdfUrl: 'https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1',
+            internalPagesPdfUrl: 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2',
+            internalPagesNumber: 36,
+            productId: GOMAKE_PRODUCTS.flat,
+        })
+    })
+
+    it('sends the same links when the order is created, and keeps none of them in the record', async () => {
+        const { handlers, client, store } = withFiles()
+        await create(handlers, { coverPdfUrl: 'https://elsewhere.example/c.pdf', pages: 40, bookType: 'hard' })
+        expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({
+            coverPdfUrl: 'https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1',
+            internalPagesNumber: 36,
+            productId: GOMAKE_PRODUCTS.flat,
+        })
+        expect(JSON.stringify([...store.values()])).not.toContain('print-download')
+        expect([...store.values()][0]).toMatchObject({ bookType: 'flat', pages: 36 })
+    })
+
+    it('refuses to order when the links are about to stop working, and sends nothing', async () => {
+        const { handlers, client, store } = withFiles({ msLeft: 1 * DAY })
+        await expect(create(handlers)).rejects.toMatchObject({ code: 'FILES_EXPIRING' })
+        expect(client.createOrder).not.toHaveBeenCalled()
+        expect(store.size).toBe(0)
+    })
+
+    it('still shows the preview when the links are about to stop, so the screen can say so', async () => {
+        const { handlers } = withFiles({ msLeft: 1 * DAY })
+        const out = await handlers.preview(valid())
+        expect(out.files).toMatchObject({ expiring: true })
+    })
+
+    it('hands the screen what it needs to show: type, pages, unit, when, and whether the supplier opened them', async () => {
+        const { handlers } = withFiles({ cover: { link: 'https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1', bytes: 5e6, downloads: 2, lastDownloadAt: '2026-12-23T08:00:00.000Z' } })
+        const { files: shown } = await handlers.files({ weddingId: 'abcDEF123456' })
+        expect(shown).toMatchObject({ bookType: 'flat', pages: 36, unit: 'spreads', expiring: false, cover: { downloads: 2, lastDownloadAt: '2026-12-23T08:00:00.000Z' } })
+        expect(shown.cover.bytes).toBe(5e6)
+    })
+
+    it('says null for an event with no files, and refuses an id that is not one', async () => {
+        const { handlers } = makeHandlers({ orderFiles: async () => null })
+        expect(await handlers.files({ weddingId: 'abcDEF123456' })).toEqual({ files: null })
+        await expect(handlers.files({ weddingId: '../x' })).rejects.toMatchObject({ code: 'BAD_EVENT' })
+    })
+
+    it('keeps typed links working for an event with no files', async () => {
+        const { handlers, client } = makeHandlers({ orderFiles: async () => null })
+        await create(handlers)
+        expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({ coverPdfUrl: 'https://files.example.org/cover.pdf', internalPagesNumber: 40 })
+    })
+})

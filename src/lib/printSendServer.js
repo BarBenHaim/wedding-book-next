@@ -27,6 +27,12 @@ export const printSendHandlers = createPrintSendHandlers({
         const snap = await adminDb.collection(COLLECTION).where('weddingId', '==', weddingId).limit(40).get()
         return snap.docs.map(d => ({ id: d.id, ...d.data() }))
     },
+    // The order PDFs of an event: two equality filters, so Firestore answers from its
+    // built-in indexes (no new index). Newest is picked in code, so the limit is generous.
+    listOrderFiles: async weddingId => {
+        const snap = await adminDb.collection(COLLECTION).where('weddingId', '==', weddingId).where('kind', '==', 'order-file').limit(200).get()
+        return snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    },
     touchSend: (id, patch) => adminDb.collection(COLLECTION).doc(id).set(patch, { merge: true }),
     randomId: () => randomBytes(12).toString('hex'),
     now: () => Date.now(),

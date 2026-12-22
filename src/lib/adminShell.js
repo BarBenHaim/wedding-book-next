@@ -11,7 +11,7 @@ const SERIF = ['/admin', '/admin/customers', '/admin/customers/board', '/admin/s
 // Four places and two windows. A place with several screens shows them as tabs.
 export const NAV = [
     { href: '/admin/customers', label: 'היום' },
-    { href: '/admin', label: 'אירועים', tabs: [{ href: '/admin', label: 'אירועים' }, { href: '/admin/qrcodes', label: 'ברקודים' }] },
+    { href: '/admin', label: 'אירועים', tabs: [{ href: '/admin', label: 'אירועים' }, { href: '/admin/qrcodes', label: 'ברקודים' }, { href: '/admin/print-orders', label: 'הזמנות דפוס' }] },
     {
         href: '/admin/sales-leads', label: 'הודעות',
         tabs: [{ href: '/admin/sales-leads', label: 'לידים' }, { href: '/admin/customers/board', label: 'אוטומציות' }, { href: '/admin/emails', label: 'מיילים' }],

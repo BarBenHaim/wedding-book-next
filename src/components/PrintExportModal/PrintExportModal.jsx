@@ -373,6 +373,9 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     const [sendFrom, setSendFrom] = useState('system')
     // the quick send: idle | uploading | mailing | sent | error
     const [send, setSend] = useState({ phase: 'idle', pct: 0, msg: '' })
+    // the order files: idle | uploading | saved | error. The cover and the pages go up as two
+    // PDFs and the order screen (/admin/print-orders) takes it from there.
+    const [order, setOrder] = useState({ phase: 'idle', pct: 0, msg: '' })
     const [error, setError] = useState('')
     const [stage, setStage] = useState(null)
     const [startNote, setStartNote] = useState('')
@@ -382,7 +385,8 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     const builtRef = useRef(null)
     const cancelRef = useRef(false)
     const dialogRef = useRef(null)
-    const sending = send.phase === 'uploading' || send.phase === 'mailing'
+    const ordering = order.phase === 'uploading' || order.phase === 'building'
+    const sending = send.phase === 'uploading' || send.phase === 'mailing' || ordering
     // packages of this event already uploaded (null until loaded; never blocks the window)
     const [previous, setPrevious] = useState(null)
     useEffect(() => {
@@ -554,12 +558,20 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
 
     // mode 'download': build the ZIP and save it on this computer.
     // mode 'send': build it, then mail the printer a link (the quick send).
+    // mode 'order': build it, then keep the cover and the pages as two PDFs for an order
+    // at the supplier (no ZIP is made). Needs the cover in.
     const run = async (mode = 'download') => {
         if (!canRun) return
+        if (mode === 'order' && !includeCover) return
         builtRef.current = null
         setDownloaded(false)
         setSend({ phase: 'idle', pct: 0, msg: '' })
+        // 'building' keeps the window on the order text from the end of the build to the end of
+        // the upload, so no other buttons flash in between
+        setOrder({ phase: mode === 'order' ? 'building' : 'idle', pct: 0, msg: '' })
         let sendAfter = false
+        let orderAfter = false
+        let coverPdf = null
         // remember this choice for the next event
         savePrintPrefs(typeof window !== 'undefined' ? window.localStorage : null, { typeId, sizeKey, unit, keepLastPage })
         cancelRef.current = false
@@ -616,7 +628,8 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                 wrapCanvas.height = wrap.height
                 wrapCanvas.getContext('2d').putImageData(new ImageData(wrap.data, wrap.width, wrap.height), 0, 0)
                 const wrapJpeg = await canvasBlob(wrapCanvas)
-                zip.file('cover.pdf', await pdfBlob([{ data: wrapJpeg, widthCm: coverW, heightCm: coverH }], `${albumName} - כריכה`))
+                coverPdf = await pdfBlob([{ data: wrapJpeg, widthCm: coverW, heightCm: coverH }], `${albumName} - כריכה`)
+                zip.file('cover.pdf', coverPdf)
                 step++
 
                 tick('מצייר קווי הדרכה...')
@@ -651,7 +664,8 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
 
             tick('בונה קובץ PDF...')
             await nextFrame()
-            zip.file('interior.pdf', await pdfBlob(interior, albumName))
+            const interiorPdf = await pdfBlob(interior, albumName)
+            zip.file('interior.pdf', interiorPdf)
 
             zip.file('README.txt', readmeText({ spec, title, albumName, unit, pageCount, layout, spreads, includeCover, entryCount: blessings }))
             zip.file('manifest.json', JSON.stringify({
@@ -680,12 +694,15 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                 },
             }, null, 1))
 
-            tick('אורז ZIP...')
-            const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' })
+            if (mode !== 'order') tick('אורז ZIP...')
+            // an order needs the two PDFs as they are, not a ZIP of them
+            const blob = mode === 'order' ? null : await zip.generateAsync({ type: 'blob', compression: 'STORE' })
             const safe = String(title || weddingId).replace(/[^a-zA-Z0-9א-ת_-]+/g, '_').slice(0, 60)
             const filename = `print-${safe}-${spec.type.id}-${spec.size.w}x${spec.size.h}-${pageCount}p-${unit}.zip`
             builtRef.current = {
-                blob: new Blob([blob], { type: 'application/zip' }),
+                blob: blob ? new Blob([blob], { type: 'application/zip' }) : null,
+                parts: { cover: coverPdf, interior: interiorPdf },
+                book: { bookType: spec.type.id, pages: pageCount, unit },
                 filename,
                 summary: {
                     title,
@@ -701,6 +718,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                 },
             }
             if (mode === 'send') sendAfter = true
+            else if (mode === 'order') orderAfter = true
             else saveBuilt()
             setProgress({ done: total, total, label: 'מוכן' })
             setDone(true)
@@ -714,12 +732,15 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
             setStage(null)
             setRunning(false)
         }
+        // a build that failed or was cancelled leaves nothing to upload
+        if (!orderAfter) setOrder({ phase: 'idle', pct: 0, msg: '' })
         if (sendAfter) await sendBuilt()
+        if (orderAfter) await orderBuilt()
     }
 
     const saveBuilt = () => {
         const built = builtRef.current
-        if (!built) return
+        if (!built?.blob) return
         const a = document.createElement('a')
         const url = URL.createObjectURL(built.blob)
         a.href = url
@@ -742,13 +763,34 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
         }
     }
 
+    // Keeping the two PDFs for an order at the supplier: nothing is sent to anyone. They go to
+    // Storage, the server keeps a link of ours for each, and /admin/print-orders picks them up
+    // from the event (it never takes a link from the browser). The order itself is placed there.
+    const orderBuilt = async () => {
+        const built = builtRef.current
+        if (!built?.parts?.cover || !built?.parts?.interior || order.phase === 'uploading') return
+        setOrder({ phase: 'uploading', pct: 0, msg: '' })
+        try {
+            const prepared = await callPrintSend({ action: 'prepareOrderFiles', weddingId })
+            const total = built.parts.cover.size + built.parts.interior.size
+            const part = (name, before) => fraction => setOrder({ phase: 'uploading', pct: Math.round(((before + fraction * built.parts[name].size) / total) * 100), msg: '' })
+            await putFile(prepared.files.cover.uploadUrl, built.parts.cover, prepared.contentType, part('cover', 0))
+            await putFile(prepared.files.interior.uploadUrl, built.parts.interior, prepared.contentType, part('interior', built.parts.cover.size))
+            await callPrintSend({ action: 'finishOrderFiles', weddingId, setId: prepared.setId, ...built.book })
+            setOrder({ phase: 'saved', pct: 100, msg: '' })
+        } catch (err) {
+            console.error('[print-order-files] failed', err)
+            setOrder({ phase: 'error', pct: 0, msg: err?.message || 'ההעלאה נכשלה' })
+        }
+    }
+
     // The ZIP is too big to attach (a 64-page book is about 100 MB), so it goes
     // to Storage and the printer gets a download link by e-mail, the owner a copy.
     // from: 'system' mails the printer from the system address; 'me' only makes the
     // message and link (to copy, or to open in the owner's own Gmail).
     const sendBuilt = async (from = sendFrom) => {
         const built = builtRef.current
-        if (!built || sending) return
+        if (!built?.blob || sending) return
         setSend({ phase: 'uploading', pct: 0, msg: '' })
         try {
             const prepared = await callPrintSend({ action: 'prepare', weddingId, filename: built.filename })
@@ -1000,6 +1042,16 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                             >
                                 <Send size={16} /> {sendFrom === 'me' ? 'הכן הודעה להעתקה' : `הכן ושלח ל${SUPPLIER.name}`}
                             </button>
+                            <button
+                                type='button'
+                                onClick={() => run('order')}
+                                disabled={!canRun || !includeCover}
+                                title={includeCover ? 'מכין את הכריכה והעמודים כשני קבצי PDF ושומר אותם להזמנה. לא נשלח כלום לספק' : 'ההזמנה צריכה את הכריכה: סמן "כולל כריכה"'}
+                                className='inline-flex items-center justify-center gap-2 px-5 h-12 rounded-xl text-[14px] font-bold text-[#7a5a1c] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2 disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-px'
+                                style={{ background: '#fffdf7', border: '1.5px solid #c9ab76' }}
+                            >
+                                <Printer size={16} /> הכן להזמנת הדפסה
+                            </button>
                             <span className='text-[12.5px] text-[#7a6a52]'>
                                 {loadState === 'ready' && spec ? `${fileCount} ${fileCount === 1 ? 'קובץ PDF' : 'קבצי PDF'} בחבילה אחת · השליחה אל ` : ''}
                                 {loadState === 'ready' && spec && <bdi dir='ltr'>{SUPPLIER.email}</bdi>}
@@ -1021,7 +1073,47 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                             </div>
                         </div>
                     )}
-                    {done && !running && (
+                    {done && !running && order.phase !== 'idle' && (
+                        <>
+                            {order.phase === 'error' ? <AlertTriangle size={22} className='text-[#b32424]' /> : ordering ? <Loader2 size={22} className='animate-spin text-[#aa8840]' /> : <CheckCircle2 size={22} className='text-[#4f7a3e]' />}
+                            <div className='flex-1 min-w-[220px]'>
+                                <p className='text-[14px] font-bold text-[#2a1f10]'>
+                                    {order.phase === 'saved' ? 'הקבצים מוכנים להזמנה'
+                                        : order.phase === 'error' ? 'שמירת הקבצים לא הצליחה'
+                                            : `מעלה את הכריכה והעמודים... ${order.pct}%`}
+                                </p>
+                                <p className='text-[12px] leading-relaxed' style={{ color: order.phase === 'error' ? '#b32424' : '#7a6a52' }}>
+                                    {order.phase === 'saved'
+                                        ? 'נשמרו שני קבצי PDF, כריכה ועמודים. לא נשלח כלום לספק. ההזמנה עצמה נעשית במסך "הזמנות דפוס", שם ממלאים כתובת ואיש קשר ומאשרים בשם ההזמנה.'
+                                        : order.phase === 'error'
+                                            ? `${order.msg}. הקבצים עדיין אצלך בדפדפן, אפשר לנסות שוב בלי להכין מחדש.`
+                                            : 'אל תסגור את החלון עד שזה נגמר.'}
+                                </p>
+                                {ordering && (
+                                    <div className='h-1.5 rounded-full overflow-hidden mt-2' style={{ background: '#f0e8d4' }} role='progressbar' aria-valuemin={0} aria-valuemax={100} aria-valuenow={order.pct}>
+                                        <div className='h-full rounded-full transition-[width] duration-300' style={{ width: `${order.pct}%`, background: 'linear-gradient(90deg, #d3b46a 0%, #aa8840 100%)' }} />
+                                    </div>
+                                )}
+                            </div>
+                            {order.phase === 'saved' && (
+                                <a href={`/admin/print-orders?event=${encodeURIComponent(weddingId)}`} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-bold text-[#fbeed0] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}>
+                                    <Printer size={14} /> פתח את מסך ההזמנה
+                                </a>
+                            )}
+                            {order.phase === 'error' && (
+                                <button type='button' onClick={orderBuilt} className='inline-flex items-center gap-1.5 px-4 h-10 rounded-lg text-[13px] font-bold text-[#fbeed0] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2' style={{ background: 'linear-gradient(180deg, #2c2473 0%, #171049 100%)' }}>
+                                    <Send size={14} /> נסה שוב
+                                </button>
+                            )}
+                            {!ordering && (
+                                <>
+                                    <button type='button' onClick={() => { setDone(false); setOrder({ phase: 'idle', pct: 0, msg: '' }) }} className='px-4 h-10 rounded-lg text-[13px] font-semibold text-[#7a5a1c] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]' style={{ border: '1px solid #e1cd96' }}>הכן שוב</button>
+                                    <button type='button' onClick={onClose} className='px-4 h-10 rounded-lg text-[13px] text-[#7a6a52] hover:bg-[#f6efdc] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]'>סגור</button>
+                                </>
+                            )}
+                        </>
+                    )}
+                    {done && !running && order.phase === 'idle' && (
                         <>
                             {send.phase === 'error' ? <AlertTriangle size={22} className='text-[#b32424]' /> : sending ? <Loader2 size={22} className='animate-spin text-[#aa8840]' /> : <CheckCircle2 size={22} className='text-[#4f7a3e]' />}
                             <div className='flex-1 min-w-[220px]'>

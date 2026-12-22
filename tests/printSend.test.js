@@ -292,3 +292,184 @@ describe('errors', () => {
         expect(error).toMatchObject({ code: 'TOO_BIG', status: 413 })
     })
 })
+
+// ── the book's two PDFs, kept for an order at the print supplier ─────────────
+// Not the ZIP: the order screen hands the supplier two links, one per file, and
+// the supplier's system fetches them on its own time. Same short link as the
+// ZIP (/api/print-download/<id>), so each open signs a fresh address.
+describe('order files: the cover and the pages as two PDFs', () => {
+    const SET = 'aabbccddeeff00112233aabb'
+    const COVER = `print-orders/evt12345/${SET}/cover.pdf`
+    const INTERIOR = `print-orders/evt12345/${SET}/interior.pdf`
+    const DAY = 24 * 60 * 60 * 1000
+
+    // every record gets its own id, as in the real wiring
+    function orderSetup(options) {
+        const made = setup(options)
+        let n = 0
+        made.deps.randomId = () => `${String(++n).padStart(2, '0')}cdef0123456789abcdef`.slice(0, 24).padEnd(24, '0')
+        return made
+    }
+    const finish = (handlers, extra = {}) => handlers.finishOrderFiles({ weddingId: 'evt12345', setId: SET, bookType: 'hard', pages: 40, unit: 'pages', ...extra }, { by: OWNER })
+
+    it('signs one hour of writing for each PDF under its own folder', async () => {
+        const { handlers, deps } = orderSetup()
+        deps.randomId = () => SET
+        const out = await handlers.prepareOrderFiles({ weddingId: 'evt12345' })
+        expect(out.setId).toBe(SET)
+        expect(out.files.cover.objectPath).toBe(COVER)
+        expect(out.files.interior.objectPath).toBe(INTERIOR)
+        expect(out.files.cover.uploadUrl.startsWith('https://')).toBe(true)
+        expect(deps.signWrite).toHaveBeenCalledTimes(2)
+        for (const call of deps.signWrite.mock.calls) expect(call[1]).toEqual({ contentType: 'application/pdf', expires: NOW + 60 * 60 * 1000 })
+    })
+
+    it('refuses an event id that is not one, and signs nothing', async () => {
+        const { handlers, deps } = orderSetup()
+        await expect(handlers.prepareOrderFiles({ weddingId: '../x' })).rejects.toMatchObject({ code: 'BAD_EVENT' })
+        expect(deps.signWrite).not.toHaveBeenCalled()
+    })
+
+    it('after the upload, keeps one record per PDF and gives each its short link', async () => {
+        const { handlers, logged } = orderSetup()
+        const out = await finish(handlers)
+        expect(out.setId).toBe(SET)
+        expect(out.cover.link).toMatch(/^https:\/\/app\.test\/api\/print-download\/[a-f0-9]{24}$/)
+        expect(out.interior.link).toMatch(/^https:\/\/app\.test\/api\/print-download\/[a-f0-9]{24}$/)
+        expect(out.cover.link).not.toBe(out.interior.link)
+        expect(logged).toHaveLength(2)
+        expect(logged.map(r => r.objectPath).sort()).toEqual([COVER, INTERIOR])
+        expect(logged[0]).toMatchObject({ kind: 'order-file', weddingId: 'evt12345', setId: SET, bookType: 'hard', pages: 40, unit: 'pages', downloads: 0, by: OWNER })
+    })
+
+    it('does not accept a path from the request: the folder comes from the event and the set', async () => {
+        const { handlers, logged } = orderSetup()
+        await finish(handlers, { objectPath: 'print-sends/other/x/y.zip', cover: 'x' })
+        expect(logged.every(r => r.objectPath.startsWith(`print-orders/evt12345/${SET}/`))).toBe(true)
+    })
+
+    it('refuses when either PDF never arrived, and keeps nothing', async () => {
+        const { handlers, deps, logged } = orderSetup()
+        deps.fileForPath = path => ({ path, exists: async () => [!path.endsWith('interior.pdf')], getMetadata: async () => [{ size: '5000000' }] })
+        await expect(finish(handlers)).rejects.toMatchObject({ code: 'NOT_UPLOADED' })
+        expect(logged).toHaveLength(0)
+    })
+
+    it('refuses an empty PDF', async () => {
+        const { handlers, logged } = orderSetup({ size: 10 })
+        await expect(finish(handlers)).rejects.toMatchObject({ code: 'EMPTY_FILE' })
+        expect(logged).toHaveLength(0)
+    })
+
+    it.each([
+        ['a set id that climbs out', { setId: '../x' }, 'BAD_SET'],
+        ['a missing set id', { setId: undefined }, 'BAD_SET'],
+        ['a book type we do not print', { bookType: 'tin' }, 'BAD_BOOK'],
+        ['a page count off the steps of four', { pages: 26 }, 'BAD_BOOK'],
+        ['fewer pages than the supplier takes', { pages: 20 }, 'BAD_BOOK'],
+        ['a unit that is neither pages nor spreads', { unit: 'rolls' }, 'BAD_BOOK'],
+        ['an event id that is not one', { weddingId: '..' }, 'BAD_EVENT'],
+    ])('refuses %s', async (_name, extra, code) => {
+        const { handlers, logged } = orderSetup()
+        await expect(finish(handlers, extra)).rejects.toMatchObject({ code })
+        expect(logged).toHaveLength(0)
+    })
+
+    it('finds the newest set whose two PDFs are both still linked', async () => {
+        const { handlers, deps } = orderSetup()
+        await finish(handlers)
+        deps.now = () => NOW + DAY
+        const second = 'ffeeddccbbaa99887766ffee'
+        await finish(handlers, { setId: second, bookType: 'flat', pages: 36, unit: 'spreads' })
+        const latest = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+        expect(latest).toMatchObject({ setId: second, bookType: 'flat', pages: 36, unit: 'spreads' })
+        expect(latest.cover.link).toMatch(/\/api\/print-download\/[a-f0-9]{24}$/)
+        expect(latest.interior.link).toMatch(/\/api\/print-download\/[a-f0-9]{24}$/)
+        // how long both links still work, so the order can refuse a nearly dead one
+        expect(latest.msLeft).toBeGreaterThan(20 * DAY)
+    })
+
+    it('says nothing for a set with one PDF, an expired set, a failed record or an event with only ZIPs', async () => {
+        const { handlers, deps, store } = orderSetup()
+        await handlers.send({ objectPath: PATH, summary: SUMMARY }, { by: OWNER })
+        expect(await handlers.latestOrderFiles({ weddingId: 'evt12345' })).toBeNull()
+        await finish(handlers)
+        const keys = [...store.keys()].filter(key => store.get(key).kind === 'order-file')
+        store.set(keys[0], { ...store.get(keys[0]), failed: true })
+        expect(await handlers.latestOrderFiles({ weddingId: 'evt12345' })).toBeNull()
+        store.set(keys[0], { ...store.get(keys[0]), failed: false })
+        deps.now = () => NOW + 365 * DAY
+        expect(await handlers.latestOrderFiles({ weddingId: 'evt12345' })).toBeNull()
+    })
+
+    it('refuses an event id that is not one', async () => {
+        const { handlers } = orderSetup()
+        await expect(handlers.latestOrderFiles({ weddingId: '../x' })).rejects.toMatchObject({ code: 'BAD_EVENT' })
+    })
+
+    it('does not show these PDFs among the ZIP packages', async () => {
+        const { handlers } = orderSetup()
+        await finish(handlers)
+        expect((await handlers.list({ weddingId: 'evt12345' })).items).toEqual([])
+    })
+
+    it('lets the supplier open a PDF link: a ten-minute address, and the open is counted', async () => {
+        const { handlers, deps, touched } = orderSetup()
+        const { cover } = await finish(handlers)
+        const id = cover.link.split('/').pop()
+        const url = await handlers.download(id)
+        expect(url).toBe(`https://storage.test/get/${COVER}?exp=${NOW + 10 * 60 * 1000}`)
+        expect(deps.signRead).toHaveBeenCalledTimes(1)
+        expect(touched).toEqual([expect.objectContaining({ id, downloads: 1 })])
+    })
+
+    it('still refuses a record whose path is neither a package ZIP nor an order PDF', async () => {
+        const { handlers, deps } = orderSetup()
+        const future = new Date(NOW + 1e9).toISOString()
+        for (const [id, objectPath] of [
+            ['aaaaaaaaaaaaaaaaaaaaaaa1', 'print-orders/evt12345/x/cover.pdf'],
+            ['aaaaaaaaaaaaaaaaaaaaaaa2', `print-orders/evt12345/${SET}/../../secret.pdf`],
+            ['aaaaaaaaaaaaaaaaaaaaaaa3', `print-orders/evt12345/${SET}/other.pdf`],
+            ['aaaaaaaaaaaaaaaaaaaaaaa4', 'weddings/evt12345/photo.jpg'],
+        ]) {
+            await deps.saveSend(id, { objectPath, expiresAt: future })
+            expect(await handlers.download(id)).toBeNull()
+        }
+        expect(deps.signRead).not.toHaveBeenCalled()
+    })
+})
+
+describe('order files: finding the newest set among many records', () => {
+    const SET_OLD = 'aabbccddeeff00112233aa01'
+    const SET_NEW = 'aabbccddeeff00112233aa02'
+    const record = (id, setId, part, sentAt) => ({
+        id, kind: 'order-file', part, setId, weddingId: 'evt12345', objectPath: `print-orders/evt12345/${setId}/${part}.pdf`,
+        bookType: 'hard', pages: 40, unit: 'pages', bytes: 5e6, sentAt, expiresAt: new Date(NOW + 20 * 24 * 60 * 60 * 1000).toISOString(), downloads: 0,
+    })
+
+    it('asks for the order files on their own when the wiring can, so ZIP records cannot crowd them out', async () => {
+        const { handlers, deps } = setup()
+        // a listing of every record of the event that would hide the newest set (it cuts at 40)
+        deps.listSends = async () => []
+        deps.listOrderFiles = async weddingId => {
+            expect(weddingId).toBe('evt12345')
+            return [
+                record('aaaaaaaaaaaaaaaaaaaaaaa1', SET_OLD, 'cover', '2026-12-01T10:00:00.000Z'),
+                record('aaaaaaaaaaaaaaaaaaaaaaa2', SET_OLD, 'interior', '2026-12-01T10:00:00.000Z'),
+                record('bbbbbbbbbbbbbbbbbbbbbbb1', SET_NEW, 'cover', '2026-12-05T10:00:00.000Z'),
+                record('bbbbbbbbbbbbbbbbbbbbbbb2', SET_NEW, 'interior', '2026-12-05T10:00:00.000Z'),
+            ]
+        }
+        const latest = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+        expect(latest.setId).toBe(SET_NEW)
+    })
+
+    it('falls back to the general listing when the wiring has no separate one', async () => {
+        const { handlers, deps } = setup()
+        deps.listSends = async () => [
+            record('aaaaaaaaaaaaaaaaaaaaaaa1', SET_OLD, 'cover', '2026-12-01T10:00:00.000Z'),
+            record('aaaaaaaaaaaaaaaaaaaaaaa2', SET_OLD, 'interior', '2026-12-01T10:00:00.000Z'),
+        ]
+        expect((await handlers.latestOrderFiles({ weddingId: 'evt12345' })).setId).toBe(SET_OLD)
+    })
+})

@@ -14,7 +14,7 @@
 //  - the file must sit under print-sends/<event>/, so the route can never be
 //    pointed at another object in the bucket.
 
-import { SUPPLIER, spineMm, typeById } from '@/lib/printSpecs'
+import { PAGE_MIN, PAGE_STEP, SUPPLIER, spineMm, typeById } from '@/lib/printSpecs'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -31,6 +31,19 @@ export const MIN_ZIP_BYTES = 1024
 const EVENT_ID = /^[A-Za-z0-9_-]{6,64}$/
 const FILE_NAME = /^[A-Za-z0-9א-ת._-]{1,120}\.zip$/
 const OBJECT_PATH = /^print-sends\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\/([A-Za-z0-9א-ת._-]{1,120}\.zip)$/
+
+// The two PDFs of an order (cover, pages), kept apart from the ZIP: the order
+// screen gives the supplier a link for each. The folder is built from the event
+// and the set id, never taken from a request.
+const SET_ID = /^[A-Za-z0-9_-]{8,64}$/
+const ORDER_FILE_PATH = /^print-orders\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\/(cover|interior)\.pdf$/
+const ORDER_PARTS = ['cover', 'interior']
+const ORDER_BOOK_TYPES = ['hard', 'soft', 'flat']
+const ORDER_UNITS = ['pages', 'spreads']
+// How long the supplier's links work. Longer than the ZIP's: the supplier's system
+// fetches the files when it gets to the order, and we do not know when that is.
+export const ORDER_LINK_DAYS = 30
+const isServedPath = path => OBJECT_PATH.test(String(path || '')) || ORDER_FILE_PATH.test(String(path || ''))
 
 // What a package holds, read back from its file name, for records made before
 // the summary was stored: print-<title>-<type>-<w>x<h>-<pages>p-<unit>.zip
@@ -206,6 +219,98 @@ export function createPrintSendHandlers(deps) {
             return { ok: true, to: SUPPLIER.email, cc: deps.owner, bytes, linkDays: LINK_DAYS, link, subject: mail.subject, text: mail.text }
         },
 
+        // Order files, step 1: an address for each of the two PDFs (cover, pages), one hour.
+        async prepareOrderFiles({ weddingId } = {}) {
+            if (!EVENT_ID.test(String(weddingId || ''))) throw new PrintSendError('BAD_EVENT')
+            const setId = deps.randomId()
+            const files = {}
+            for (const part of ORDER_PARTS) {
+                const objectPath = `print-orders/${weddingId}/${setId}/${part}.pdf`
+                const uploadUrl = await deps.signWrite(deps.fileForPath(objectPath), { contentType: 'application/pdf', expires: now() + HOUR_MS })
+                if (typeof uploadUrl !== 'string' || !uploadUrl.startsWith('https://')) throw new PrintSendError('SIGNING_FAILED', 500)
+                files[part] = { uploadUrl, objectPath }
+            }
+            return { setId, files, contentType: 'application/pdf' }
+        },
+
+        // Order files, step 2: both PDFs are there. One record each, under the same
+        // short link the ZIP uses, so the supplier opens it and each open is counted.
+        // What the book is (type, pages, unit) is stored with them: the order takes it
+        // from here and not from what is typed, so it cannot say 40 pages of a 36-page PDF.
+        async finishOrderFiles({ weddingId, setId, bookType, pages, unit } = {}, { by } = {}) {
+            if (!EVENT_ID.test(String(weddingId || ''))) throw new PrintSendError('BAD_EVENT')
+            if (!SET_ID.test(String(setId || ''))) throw new PrintSendError('BAD_SET')
+            const pageCount = Number(pages)
+            if (!ORDER_BOOK_TYPES.includes(bookType) || !ORDER_UNITS.includes(unit)
+                || !Number.isInteger(pageCount) || pageCount < PAGE_MIN || pageCount % PAGE_STEP !== 0) {
+                throw new PrintSendError('BAD_BOOK')
+            }
+            const sizes = {}
+            for (const part of ORDER_PARTS) {
+                const file = deps.fileForPath(`print-orders/${weddingId}/${setId}/${part}.pdf`)
+                const [exists] = await file.exists()
+                if (!exists) throw new PrintSendError('NOT_UPLOADED', 409)
+                const [meta] = await file.getMetadata()
+                const bytes = Number(meta?.size || 0)
+                if (bytes < MIN_ZIP_BYTES) throw new PrintSendError('EMPTY_FILE', 409)
+                if (bytes > MAX_ZIP_BYTES) throw new PrintSendError('TOO_BIG', 413)
+                sizes[part] = bytes
+            }
+            const sentAt = new Date(now()).toISOString()
+            const expiresAt = new Date(now() + ORDER_LINK_DAYS * DAY_MS).toISOString()
+            const out = { setId, bookType, pages: pageCount, unit, sentAt, expiresAt }
+            for (const part of ORDER_PARTS) {
+                const downloadId = deps.randomId()
+                const objectPath = `print-orders/${weddingId}/${setId}/${part}.pdf`
+                await deps.saveSend(downloadId, {
+                    kind: 'order-file', part, setId, weddingId, objectPath,
+                    filename: `${part}.pdf`, bytes: sizes[part], bookType, pages: pageCount, unit,
+                    to: null, supplier: SUPPLIER.id, by: by || null, sentAt, expiresAt, downloads: 0,
+                })
+                out[part] = { link: `${deps.baseUrl}/api/print-download/${downloadId}`, bytes: sizes[part], downloads: 0 }
+            }
+            return out
+        },
+
+        // The newest set of an event whose two PDFs both still have a working link,
+        // or null. `msLeft` is how long the sooner of the two lasts.
+        async latestOrderFiles({ weddingId } = {}) {
+            if (!EVENT_ID.test(String(weddingId || ''))) throw new PrintSendError('BAD_EVENT')
+            // Asked for on their own when the wiring can: the general listing cuts at 40
+            // records of any kind, and an older set must never win because ZIPs filled it.
+            const records = await (deps.listOrderFiles || deps.listSends)(weddingId)
+            const sets = new Map()
+            for (const r of records) {
+                const match = ORDER_FILE_PATH.exec(String(r?.objectPath || ''))
+                if (!match || r.kind !== 'order-file' || r.failed || !DOWNLOAD_ID.test(String(r.id || ''))) continue
+                if (match[1] !== weddingId || !r.expiresAt || Date.parse(r.expiresAt) <= now()) continue
+                const group = sets.get(match[2]) || {}
+                group[match[3]] = r
+                sets.set(match[2], group)
+            }
+            const whole = [...sets.entries()]
+                .filter(([, group]) => group.cover && group.interior)
+                .sort(([, a], [, b]) => String(b.cover.sentAt || '').localeCompare(String(a.cover.sentAt || '')))
+            if (!whole.length) return null
+            const [setId, group] = whole[0]
+            const view = r => ({
+                link: `${deps.baseUrl}/api/print-download/${r.id}`,
+                bytes: Number(r.bytes) || 0,
+                downloads: Number(r.downloads) || 0,
+                lastDownloadAt: r.lastDownloadAt || null,
+            })
+            return {
+                setId,
+                bookType: group.cover.bookType,
+                pages: Number(group.cover.pages),
+                unit: group.cover.unit,
+                sentAt: group.cover.sentAt || null,
+                msLeft: Math.min(Date.parse(group.cover.expiresAt), Date.parse(group.interior.expiresAt)) - now(),
+                cover: view(group.cover),
+                interior: view(group.interior),
+            }
+        },
+
         // The packages already uploaded for this event whose link still works,
         // newest first, one per file, each with the finished message to copy.
         async list({ weddingId } = {}) {
@@ -245,7 +350,7 @@ export function createPrintSendHandlers(deps) {
         async download(id) {
             if (!DOWNLOAD_ID.test(String(id || ''))) return null
             const record = await deps.readSend(id)
-            if (!record || !record.objectPath || !OBJECT_PATH.test(record.objectPath)) return null
+            if (!record || !record.objectPath || !isServedPath(record.objectPath)) return null
             if (!record.expiresAt || Date.parse(record.expiresAt) <= now()) return null
             const file = deps.fileForPath(record.objectPath)
             const [exists] = await file.exists()

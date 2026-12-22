@@ -1,0 +1,414 @@
+// Print orders to GoMake, the layer that connects our book supplier's production
+// system (api.gomake.net). Pure logic with its dependencies passed in, so the tests
+// run it without the network or Firebase (same shape as lib/printSend.js).
+//
+// What holds here, not in the screen:
+//  - only a super admin can ask (the route checks the token first);
+//  - the client id and secret come from the server environment and never reach the
+//    browser, a record, a log line or an error message;
+//  - one event gets one order: a second `create` for the same event is refused
+//    unless it is asked for on purpose, and a request that never came back is not
+//    retried by itself (it may have gone through);
+//  - the exact payload is built by one function, so what the screen shows before
+//    "send" is what is sent.
+//
+// Sources: GoMake's create-orders guide (public) and the integration sheet the supplier
+// sent. Open questions for the supplier are written next to the code they affect.
+
+import { PAGE_MIN, PAGE_STEP, typeById } from '@/lib/printSpecs'
+
+export const GOMAKE_BASE_URL = 'https://api.gomake.net'
+export const GOMAKE_CLIENT_NAME = 'Wedding Tales'
+
+// The supplier's product codes (sent as strings), by our book type.
+export const GOMAKE_PRODUCTS = { soft: '11051', hard: '11052', flat: '11053' }
+
+const REQUEST_TIMEOUT_MS = 20_000
+const EVENT_ID = /^[A-Za-z0-9_-]{6,64}$/
+const ORDER_ID = /^[0-9a-fA-F-]{8,64}$/
+const MAX_QUANTITY = 500
+// An order is refused when the file links kept for it would stop working within this long:
+// the supplier fetches the files on its own time.
+const MIN_LINK_MS = 2 * 24 * 60 * 60 * 1000
+
+export class GoMakeError extends Error {
+    constructor(code, status = 400) {
+        super(code)
+        this.code = code
+        this.status = status
+    }
+}
+
+// The words the screen shows for each reason a request is refused.
+export const GOMAKE_MESSAGES = {
+    NOT_CONFIGURED: 'החיבור לגומק עוד לא הוגדר בשרת (מזהה, סוד וקוד לקוח)',
+    BAD_EVENT: 'מזהה האירוע לא תקין',
+    BAD_ORDER: 'מזהה ההזמנה לא תקין',
+    NOT_FOUND: 'ההזמנה לא נמצאה',
+    INVALID: 'חסרים או שגויים פרטים בהזמנה',
+    NOT_CONFIRMED: 'צריך לאשר את ההזמנה בשם שלה לפני השליחה',
+    ALREADY_ORDERED: 'לאירוע הזה כבר יש הזמנה אצל הספק',
+    UNRESOLVED: 'שליחה קודמת של האירוע הזה לא נסגרה: בדקו מול הספק לפני שליחה נוספת',
+    SUPPLIER_REJECTED: 'הספק דחה את הבקשה',
+    SUPPLIER_AUTH: 'הספק לא קיבל את פרטי ההתחברות',
+    SUPPLIER_DOWN: 'הספק לא ענה. ההזמנה לא ידועה: בדקו מול הספק',
+    BAD_COST: 'מחיר ההדפסה לא תקין: מספר בין 0 ל-5,000 ש"ח',
+    FILES_EXPIRING: 'הקישורים לקבצי הספר עומדים לפוג. הכינו את הקבצים מחדש בחלון "הכן ספר להדפסה" ושלחו שוב',
+}
+
+// What printing one copy costs us, per book type, as the supplier quoted it.
+// Never invented: a type with no figure stays null until the owner types one.
+const COST_TYPES = ['hard', 'soft', 'flat']
+const MAX_COST = 5000
+export const EMPTY_COSTS = { hard: null, soft: null, flat: null }
+
+export function cleanCosts(input) {
+    const out = { ...EMPTY_COSTS }
+    for (const type of COST_TYPES) {
+        const raw = input?.[type]
+        if (raw === undefined || raw === null || raw === '') continue
+        const value = Number(raw)
+        if (!Number.isFinite(value) || value < 0 || value > MAX_COST) throw new GoMakeError('BAD_COST', 400)
+        out[type] = Math.round(value * 100) / 100
+    }
+    return out
+}
+
+// Status words as the supplier's example shows them (the list is not complete: an
+// unknown word is shown as it came).
+const STATUS_WORDS = {
+    Open: 'פתוחה', Draft: 'טיוטה', Approved: 'אושרה', Canceled: 'בוטלה', Done: 'הושלמה',
+    'In process': 'בייצור', NotDelivered: 'טרם נמסרה', PartiallyDelivered: 'נמסרה חלקית', Delivered: 'נמסרה',
+}
+export const statusWord = value => (value ? STATUS_WORDS[value] || String(value) : '—')
+
+// One order per event: the number the supplier sees and the key of its one line.
+export const purchaseNumberFor = (weddingId, round = 1) => `WT-${weddingId}${round > 1 ? `-${round}` : ''}`
+export const itemKeyFor = purchaseNumber => `BOOK-${purchaseNumber}`
+
+const text = (value, max) => String(value ?? '').trim().slice(0, max)
+const numberOrNull = value => {
+    if (value === '' || value == null) return null
+    const n = Number(value)
+    return Number.isFinite(n) ? n : NaN
+}
+const isHttps = value => {
+    try {
+        return new URL(value).protocol === 'https:'
+    } catch {
+        return false
+    }
+}
+
+// What the form sends -> what the supplier gets, and what is wrong with it.
+// `problems` is a list of { field, message } for the screen; the payload is only
+// meant to be sent when it is empty. One book type and one line per order: the
+// design variants (`workTypes`) are not used, because the guide does not say which
+// file belongs to which variant.
+export function buildOrder(input, { clientCode = '', purchaseNumber } = {}) {
+    const problems = []
+    const bad = (field, message) => problems.push({ field, message })
+
+    if (!EVENT_ID.test(String(input?.weddingId || ''))) bad('weddingId', 'לבחור אירוע')
+    const type = typeById(input?.bookType)
+    if (!type || !GOMAKE_PRODUCTS[input?.bookType]) bad('bookType', 'לבחור סוג ספר')
+
+    const quantity = Number(input?.quantity)
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) bad('quantity', `כמות בין 1 ל-${MAX_QUANTITY}`)
+
+    const pages = Number(input?.pages)
+    if (!Number.isInteger(pages) || pages < PAGE_MIN || pages % PAGE_STEP !== 0) bad('pages', `מספר עמודים בקפיצות של ${PAGE_STEP}, מ-${PAGE_MIN}`)
+
+    const coverPdfUrl = text(input?.coverPdfUrl, 2000)
+    const internalPagesPdfUrl = text(input?.internalPagesPdfUrl, 2000)
+    if (!isHttps(coverPdfUrl)) bad('coverPdfUrl', 'קישור https לקובץ הכריכה')
+    if (!isHttps(internalPagesPdfUrl)) bad('internalPagesPdfUrl', 'קישור https לקובץ העמודים')
+
+    const width = numberOrNull(input?.width)
+    const height = numberOrNull(input?.height)
+    for (const [field, value] of [['width', width], ['height', height]]) {
+        if (Number.isNaN(value) || (value !== null && value <= 0)) bad(field, 'מידה חיובית')
+    }
+    if ((width === null) !== (height === null)) bad('width', 'לשלוח רוחב וגובה יחד, או לא לשלוח אף אחד')
+
+    const city = text(input?.addressCity, 80)
+    const street = text(input?.addressStreet, 120)
+    const homeNumber = text(input?.addressHomeNumber, 20)
+    // The guide: the city is what makes an address.
+    if (!city) bad('addressCity', 'עיר למשלוח')
+    if (!street) bad('addressStreet', 'רחוב למשלוח')
+
+    const contactName = text(input?.contactName, 80)
+    const contactPhone = text(input?.contactPhone, 30)
+    const contactMail = text(input?.contactMail, 120)
+    if (!contactName || !contactPhone) bad('contactName', 'איש קשר: שם וטלפון')
+
+    const number = purchaseNumber || purchaseNumberFor(String(input?.weddingId || ''))
+    const title = text(input?.title, 80)
+    const payload = {
+        clientCode: String(clientCode || ''),
+        clientName: GOMAKE_CLIENT_NAME,
+        purchaseNumber: number,
+        notes: text(input?.notes, 500),
+        addressCity: city,
+        addressStreet: street,
+        addressHomeNumber: homeNumber,
+        orderContacts: contactName
+            ? [{ contactName, contactPhone, ...(contactMail ? { contactMail } : {}) }]
+            : [],
+        items: [{
+            key: itemKeyFor(number),
+            productId: GOMAKE_PRODUCTS[input?.bookType] || '',
+            workName: title ? `ספר ברכות — ${title}` : 'ספר ברכות',
+            quantity,
+            internalPagesNumber: pages,
+            ...(width !== null && height !== null ? { width, height } : {}),
+            coverPdfUrl,
+            internalPagesPdfUrl,
+            isForTesting: false,
+        }],
+    }
+    return { payload, problems }
+}
+
+// What a record keeps of an order: enough to find it and read its state, never the
+// address, phone or file links (the supplier has those).
+export function recordFromOrder({ id, payload, input, by, now, orderId = null }) {
+    const item = payload.items[0]
+    return {
+        id,
+        weddingId: String(input.weddingId),
+        title: text(input.title, 80),
+        purchaseNumber: payload.purchaseNumber,
+        bookType: input.bookType,
+        quantity: item.quantity,
+        pages: item.internalPagesNumber,
+        city: payload.addressCity,
+        status: orderId ? 'created' : 'sending',
+        orderId,
+        orderNumber: null,
+        orderStatusCode: null,
+        productionStatus: null,
+        deliveryStatus: null,
+        createdAt: now,
+        createdBy: by || null,
+        checkedAt: null,
+        error: null,
+    }
+}
+
+const readJson = async res => {
+    try {
+        return await res.json()
+    } catch {
+        return null
+    }
+}
+
+// The supplier's API: the two headers go on every call (the guide's own examples do
+// it this way; the token exchange behind it is the gateway's). The secret is only
+// ever put in a header.
+export function createGoMakeClient({ fetchImpl, clientId, clientSecret, baseUrl = GOMAKE_BASE_URL, timeoutMs = REQUEST_TIMEOUT_MS }) {
+    async function post(path, body) {
+        if (!clientId || !clientSecret) throw new GoMakeError('NOT_CONFIGURED', 503)
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), timeoutMs)
+        let res
+        try {
+            res = await fetchImpl(`${baseUrl}${path}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId, 'X-Client-Secret': clientSecret },
+                body: JSON.stringify(body),
+                signal: controller.signal,
+            })
+        } catch {
+            throw new GoMakeError('SUPPLIER_DOWN', 502)
+        } finally {
+            clearTimeout(timer)
+        }
+        const data = await readJson(res)
+        if (res.status === 401 || res.status === 403) throw new GoMakeError('SUPPLIER_AUTH', 502)
+        if (res.status === 404) throw new GoMakeError('NOT_FOUND', 404)
+        if (res.status >= 500) throw new GoMakeError('SUPPLIER_DOWN', 502)
+        if (!res.ok || data?.success === false) throw new GoMakeError('SUPPLIER_REJECTED', 422)
+        return data?.data
+    }
+    return {
+        // -> the supplier's order id
+        async createOrder(payload) {
+            const orderId = await post('/api/sales-orders/create', payload)
+            if (typeof orderId !== 'string' || !ORDER_ID.test(orderId)) throw new GoMakeError('SUPPLIER_DOWN', 502)
+            return orderId
+        },
+        // -> { orderId, orderNumber, orderStatusCode, productionStatus, deliveryStatus }
+        async getStatus(orderId) {
+            if (!ORDER_ID.test(String(orderId || ''))) throw new GoMakeError('BAD_ORDER', 400)
+            const data = await post('/api/sales-orders/get-status', { orderId })
+            return {
+                orderNumber: data?.orderNumber == null ? null : String(data.orderNumber),
+                orderStatusCode: data?.orderStatusCode ?? null,
+                productionStatus: data?.productionStatus ?? null,
+                deliveryStatus: data?.deliveryStatus ?? null,
+            }
+        },
+    }
+}
+
+// The four things the screen can ask. `deps`: client (or null when not
+// configured), clientCode, listRecords, readRecord, saveRecord, patchRecord,
+// listEvents, randomId, now.
+export function createGoMakeHandlers(deps) {
+    const configured = Boolean(deps.client && deps.clientCode)
+
+    async function readCosts() {
+        const stored = (await deps.readCosts?.()) || {}
+        const out = { ...EMPTY_COSTS }
+        for (const type of COST_TYPES) if (Number.isFinite(stored[type])) out[type] = stored[type]
+        return out
+    }
+
+    // The files the print window kept for this event, if any. They are the truth for the
+    // two links, the page count and the book type: what was typed for those is ignored,
+    // so an order cannot say 40 pages for a 36-page PDF.
+    async function withFiles(input) {
+        const weddingId = String(input?.weddingId || '')
+        const files = EVENT_ID.test(weddingId) ? await deps.orderFiles?.(weddingId) : null
+        if (!files) return { input, files: null }
+        return {
+            files,
+            input: { ...input, bookType: files.bookType, pages: files.pages, coverPdfUrl: files.cover.link, internalPagesPdfUrl: files.interior.link },
+        }
+    }
+
+    // What the screen may show of them. The links stay on the server.
+    const shapeFiles = files => (files ? {
+        setId: files.setId,
+        bookType: files.bookType,
+        pages: files.pages,
+        unit: files.unit,
+        sentAt: files.sentAt,
+        expiring: files.msLeft < MIN_LINK_MS,
+        cover: { bytes: files.cover.bytes, downloads: files.cover.downloads, lastDownloadAt: files.cover.lastDownloadAt || null },
+        interior: { bytes: files.interior.bytes, downloads: files.interior.downloads, lastDownloadAt: files.interior.lastDownloadAt || null },
+    } : null)
+
+    async function numberFor(weddingId) {
+        const records = (await deps.listRecords()).filter(r => r.weddingId === weddingId)
+        return { records, round: records.length + 1 }
+    }
+
+    return {
+        async list() {
+            const [orders, events, costs] = await Promise.all([deps.listRecords(), deps.listEvents(), readCosts()])
+            return { configured, orders, events, costs }
+        },
+
+        // The files kept for an event (no links), or null.
+        async files({ weddingId } = {}) {
+            const id = String(weddingId || '')
+            if (!EVENT_ID.test(id)) throw new GoMakeError('BAD_EVENT', 400)
+            const files = await deps.orderFiles?.(id)
+            return { files: shapeFiles(files || null) }
+        },
+
+        // The print cost per copy, kept by hand: the supplier's sheets carry no prices.
+        async saveCosts(input, { by = '' } = {}) {
+            const costs = cleanCosts(input?.costs)
+            await deps.saveCosts?.({ ...costs, updatedAt: deps.now(), updatedBy: String(by).slice(0, 120) })
+            return { costs }
+        },
+
+        // Nothing is sent: the payload as it would go, and what is wrong with it.
+        async preview(input) {
+            const weddingId = String(input?.weddingId || '')
+            if (!EVENT_ID.test(weddingId)) throw new GoMakeError('BAD_EVENT', 400)
+            const { records, round } = await numberFor(weddingId)
+            const purchaseNumber = purchaseNumberFor(weddingId, round)
+            const kept = await withFiles(input)
+            const { payload, problems } = buildOrder(kept.input, { clientCode: deps.clientCode, purchaseNumber })
+            return {
+                purchaseNumber,
+                payload: redact(payload),
+                problems,
+                files: shapeFiles(kept.files),
+                previous: records.map(r => ({ id: r.id, purchaseNumber: r.purchaseNumber, status: r.status })),
+                configured,
+            }
+        },
+
+        // The one call that spends money. Needs `confirm` to equal the order's own
+        // number (a click on the wrong button cannot pass it), writes a record
+        // BEFORE calling the supplier, and refuses a second order for the same
+        // event unless `again` is set.
+        async create(input, { by } = {}) {
+            if (!configured) throw new GoMakeError('NOT_CONFIGURED', 503)
+            const weddingId = String(input?.weddingId || '')
+            if (!EVENT_ID.test(weddingId)) throw new GoMakeError('BAD_EVENT', 400)
+            const { records, round } = await numberFor(weddingId)
+            const purchaseNumber = purchaseNumberFor(weddingId, round)
+            if (input?.confirm !== purchaseNumber) throw new GoMakeError('NOT_CONFIRMED', 400)
+            if (records.some(r => r.status === 'sending')) throw new GoMakeError('UNRESOLVED', 409)
+            if (records.some(r => r.status === 'created') && input?.again !== true) throw new GoMakeError('ALREADY_ORDERED', 409)
+
+            const kept = await withFiles(input)
+            if (kept.files && kept.files.msLeft < MIN_LINK_MS) throw new GoMakeError('FILES_EXPIRING', 409)
+            input = kept.input
+            const { payload, problems } = buildOrder(input, { clientCode: deps.clientCode, purchaseNumber })
+            if (problems.length) {
+                const err = new GoMakeError('INVALID', 400)
+                err.problems = problems
+                throw err
+            }
+            const id = deps.randomId()
+            const record = recordFromOrder({ id, payload, input, by, now: deps.now() })
+            await deps.saveRecord(id, record)
+            try {
+                const orderId = await deps.client.createOrder(payload)
+                const patch = { status: 'created', orderId }
+                await deps.patchRecord(id, patch)
+                return { order: { ...record, ...patch } }
+            } catch (err) {
+                // A refusal from the supplier is final; a silence is not (the order may exist).
+                const definite = err instanceof GoMakeError && ['SUPPLIER_REJECTED', 'SUPPLIER_AUTH', 'NOT_CONFIGURED'].includes(err.code)
+                if (definite) await deps.patchRecord(id, { status: 'failed', error: err.code })
+                else await deps.patchRecord(id, { error: err instanceof GoMakeError ? err.code : 'UNKNOWN' })
+                throw err
+            }
+        },
+
+        // Asks the supplier where an order stands and keeps the answer.
+        async refresh({ id }) {
+            if (!deps.client) throw new GoMakeError('NOT_CONFIGURED', 503)
+            const record = await deps.readRecord(String(id || ''))
+            if (!record) throw new GoMakeError('NOT_FOUND', 404)
+            if (!record.orderId) throw new GoMakeError('BAD_ORDER', 400)
+            const status = await deps.client.getStatus(record.orderId)
+            const patch = { ...status, checkedAt: deps.now(), status: 'created' }
+            await deps.patchRecord(record.id, patch)
+            return { order: { ...record, ...patch } }
+        },
+
+        // The owner learns that an order that never came back does exist at the supplier
+        // (or does not): the only way out of 'sending'.
+        async resolve({ id, orderId }) {
+            const record = await deps.readRecord(String(id || ''))
+            if (!record) throw new GoMakeError('NOT_FOUND', 404)
+            if (record.status !== 'sending') throw new GoMakeError('BAD_ORDER', 400)
+            if (orderId) {
+                if (!ORDER_ID.test(String(orderId))) throw new GoMakeError('BAD_ORDER', 400)
+                const patch = { status: 'created', orderId: String(orderId), error: null }
+                await deps.patchRecord(record.id, patch)
+                return { order: { ...record, ...patch } }
+            }
+            const patch = { status: 'failed', error: 'NOT_AT_SUPPLIER' }
+            await deps.patchRecord(record.id, patch)
+            return { order: { ...record, ...patch } }
+        },
+    }
+}
+
+// The preview shows the order as it goes: the contact and the file links are the
+// owner's own input. Only the account's client code at the supplier is masked.
+function redact(payload) {
+    return { ...payload, clientCode: payload.clientCode ? '••••' : '' }
+}
