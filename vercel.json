@@ -33,6 +33,7 @@
     { "path": "/api/cron/sales-model-status", "schedule": "15 8 * * *" },
     { "path": "/api/cron/sales-model-status", "schedule": "15 18 * * *" },
     { "path": "/api/sales-agent/followups", "schedule": "30 7 * * *" },
-    { "path": "/api/sales-agent/followups", "schedule": "30 15 * * *" }
+    { "path": "/api/sales-agent/followups", "schedule": "30 15 * * *" },
+    { "path": "/api/sales-agent/lead-review", "schedule": "10 5-19 * * *" }
   ]
 }

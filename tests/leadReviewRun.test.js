@@ -1,0 +1,479 @@
+// The run that writes lead reviews: off does nothing, shadow only writes, a dead model or a spent cap
+// stops it, and every run leaves a stamp. All data below is invented; the store is a fake.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {}, adminAuth: {} }))
+vi.mock('firebase-admin/firestore', () => ({
+    FieldValue: { increment: v => v, serverTimestamp: () => 'ts', delete: () => 'del' },
+}))
+
+import {
+    DEFAULT_DAILY_USD_CAP,
+    RUN_START_BUDGET_MS,
+    buildStoredReview,
+    createReviewStore,
+    runLeadReviews,
+} from '@/lib/salesAgent/leadReviewRun'
+import { REVIEW_LIMITS, reviewNeeded } from '@/lib/salesAgent/leadReviewCore'
+
+const H = 3600 * 1000
+const DAY = 24 * H
+// Tuesday 10:00 in Israel.
+const now = Date.parse('2026-12-01T10:00:00+02:00')
+
+// A lead whose last word is ours and who has been quiet for `hoursAgo` hours: due for a review.
+const waiting = (n, hoursAgo = 5, over = {}) => ({
+    phone: `97250111${String(n).padStart(4, '0')}`,
+    stage: 'offer_sent',
+    createdAt: now - 3 * DAY,
+    lastInboundAt: now - hoursAgo * H,
+    turns: [{ role: 'user', text: 'שלום, מעוניין בספר' }, { role: 'assistant', text: 'היי, אשמח לעזור' }],
+    ...over,
+})
+
+const sendReview = (over = {}) => ({
+    standing: 'שאל על הספר', matters: 'התאריך', blocker: 'לא ידוע', decision: 'send', whenMs: null,
+    why: 'שקט כמה שעות', message: 'היי, רציתי לבדוק אם יש עוד שאלות', ownerQuestion: '', ...over,
+})
+
+function fakeDeps({ leads = [], settings = {}, review, spent = () => 0, clock } = {}) {
+    const byPhone = new Map(leads.map(lead => [lead.phone, { ...lead }]))
+    const saved = []
+    const deps = {
+        saved, byPhone, stamps: [],
+        ownerPhone: '972520000000',
+        readSettings: vi.fn(async () => ({ mode: 'shadow', sinceMs: null, dailyUsdCap: 2, ...settings })),
+        listActive: vi.fn(async () => [...byPhone.values()].map(lead => ({ ...lead }))),
+        review: vi.fn(review || (async () => sendReview())),
+        // Same builder the Firestore store uses, on the fake's own (possibly changed) copy of the lead.
+        saveReview: vi.fn(async (phone, rev, basedOnInboundMs, ctx) => {
+            const stored = buildStoredReview({ review: rev, lead: byPhone.get(phone), basedOnInboundMs, ...ctx })
+            saved.push({ phone, stored })
+            byPhone.get(phone).review = { ...byPhone.get(phone).review, ...stored }
+            return { saved: true, status: stored.status, stale: stored.stale }
+        }),
+        spentToday: vi.fn(async () => spent(saved.length)),
+        stamp: vi.fn(async result => { deps.stamps.push(result) }),
+        noteFailure: vi.fn(),
+        // The runner must never reach for any of these.
+        send: vi.fn(), sendText: vi.fn(), sendTemplate: vi.fn(),
+    }
+    if (clock) deps.clock = clock
+    return deps
+}
+const run = deps => runLeadReviews({ nowMs: now, deps })
+const failure = (errorCode, cause) => Object.assign(new Error(`lead review failed: ${errorCode}`, { cause }), { reviewFailed: true, errorCode })
+
+beforeEach(() => vi.spyOn(console, 'warn').mockImplementation(() => {}))
+
+describe('the mode', () => {
+    it.each(['off', undefined, 'maybe', 'SHADOW', 7])('does nothing and stamps when the mode is %s', async mode => {
+        const deps = fakeDeps({ leads: [waiting(1)], settings: { mode } })
+        const result = await run(deps)
+        expect(result).toMatchObject({ status: 'off', mode: 'off', reviewed: 0, failed: 0 })
+        expect(deps.listActive).not.toHaveBeenCalled()
+        expect(deps.spentToday).not.toHaveBeenCalled()
+        expect(deps.review).not.toHaveBeenCalled()
+        expect(deps.saved).toEqual([])
+        expect(deps.stamps).toEqual([{ atMs: now, mode: 'off', status: 'off', reviewed: 0, skipped: 0, failed: 0, stoppedBy: null }])
+    })
+
+    it.each(['shadow', 'send'])('writes reviews and nothing else in mode %s', async mode => {
+        const deps = fakeDeps({ leads: [waiting(1)], settings: { mode } })
+        expect(await run(deps)).toMatchObject({ status: 'ran', mode, reviewed: 1 })
+        expect(deps.saved).toHaveLength(1)
+        expect(deps.send).not.toHaveBeenCalled()
+        expect(deps.sendText).not.toHaveBeenCalled()
+        expect(deps.sendTemplate).not.toHaveBeenCalled()
+    })
+})
+
+describe('who is reviewed', () => {
+    it('reviews only leads that pass the block rules and are due, oldest waiting first, six at most', async () => {
+        const due = Array.from({ length: 8 }, (_unused, i) => waiting(i + 1, 4 + i))
+        const leads = [
+            ...due,
+            waiting(20, 6, { paymentVerified: true }),
+            waiting(21, 6, { turns: [{ role: 'assistant', text: 'ענינו' }, { role: 'user', text: 'עוד שאלה' }] }),
+            waiting(22, 1),
+            waiting(23, 6, { phone: '972520000000' }),
+        ]
+        const deps = fakeDeps({ leads })
+        const result = await run(deps)
+
+        expect(result).toMatchObject({ reviewed: REVIEW_LIMITS.reviewsPerRun, failed: 0, stoppedBy: null, eligible: 8 })
+        expect(result.skipped).toBe(4)
+        // 4 + i hours ago: the highest i has waited longest.
+        const order = deps.review.mock.calls.map(([lead]) => lead.phone)
+        expect(order).toEqual(due.slice().reverse().slice(0, 6).map(lead => lead.phone))
+        expect(deps.saved.map(item => item.phone)).toEqual(order)
+    })
+
+    it('saves each review with the inbound time it was based on', async () => {
+        const lead = waiting(1, 7)
+        const deps = fakeDeps({ leads: [lead] })
+        await run(deps)
+        expect(deps.saveReview).toHaveBeenCalledWith(lead.phone, expect.objectContaining({ decision: 'send' }), lead.lastInboundAt, { nowMs: now, runId: expect.any(String) })
+        expect(deps.saved[0].stored).toMatchObject({ basedOnInboundMs: lead.lastInboundAt, plannedAtMs: now, createdAtMs: now, stale: false })
+    })
+
+    it('is a run that did nothing, and says so, when nobody is due', async () => {
+        const deps = fakeDeps({ leads: [waiting(1, 1), waiting(2, 2, { paymentVerified: true })] })
+        expect(await run(deps)).toMatchObject({ status: 'ran', reviewed: 0, skipped: 2, failed: 0, stoppedBy: null })
+        expect(deps.review).not.toHaveBeenCalled()
+        expect(deps.stamps).toEqual([expect.objectContaining({ status: 'ran', reviewed: 0, skipped: 2, mode: 'shadow' })])
+    })
+})
+
+describe('what is saved', () => {
+    it('plans only a send that has a message, and writes every key every time', async () => {
+        const lead = waiting(1)
+        const deps = fakeDeps({ leads: [lead] })
+        await run(deps)
+        const { stored } = deps.saved[0]
+        expect(stored).toMatchObject({ status: 'planned', decision: 'send', message: 'היי, רציתי לבדוק אם יש עוד שאלות', whenMs: null, blockedMessage: '', stale: false, handoff: false })
+        // Each key is present (a merge keeps an old value for any key left out) and none is undefined.
+        for (const key of ['standing', 'matters', 'blocker', 'decision', 'whenMs', 'why', 'message', 'ownerQuestion', 'blockedMessage', 'status', 'stale', 'handoff', 'plannedAtMs', 'createdAtMs', 'runId', 'basedOnInboundMs']) {
+            expect(stored[key]).not.toBeUndefined()
+        }
+        // The rules' own fields are not the review's to write.
+        expect(stored).not.toHaveProperty('optedOut')
+        expect(stored).not.toHaveProperty('leadDateMs')
+    })
+
+    it.each([
+        ['wait', { decision: 'wait', message: '', whenMs: now + 2 * DAY }],
+        ['owner', { decision: 'owner', message: '', ownerQuestion: 'להציע אקספרס?' }],
+        ['close', { decision: 'close', message: '' }],
+        ['a send with no message', { decision: 'send', message: '' }],
+    ])('is not planned for %s', async (_name, over) => {
+        const deps = fakeDeps({ leads: [waiting(1)], review: async () => sendReview(over) })
+        await run(deps)
+        expect(deps.saved[0].stored.status).toBe('none')
+    })
+
+    it('replaces an old date and an old quarantined draft when the new review has none', () => {
+        const stored = buildStoredReview({
+            review: { ...sendReview({ decision: 'wait', message: '', whenMs: null }) },
+            lead: waiting(1, 5, { review: { whenMs: now - DAY, blockedMessage: 'ישן', stale: true } }),
+            basedOnInboundMs: now - 5 * H, nowMs: now, runId: 'r',
+        })
+        expect(stored).toMatchObject({ whenMs: null, blockedMessage: '', stale: false })
+    })
+
+    it('rounds a date and holds it to 21 days ahead', () => {
+        const base = { lead: waiting(1), basedOnInboundMs: now - 5 * H, nowMs: now, runId: 'r' }
+        const near = buildStoredReview({ ...base, review: sendReview({ decision: 'wait', message: '', whenMs: now + 2 * DAY + 0.6 }) })
+        expect(near.whenMs).toBe(now + 2 * DAY + 1)
+        const far = buildStoredReview({ ...base, review: sendReview({ decision: 'wait', message: '', whenMs: now + 90 * DAY }) })
+        expect(far.whenMs).toBe(now + 21 * DAY)
+    })
+
+    it('saves a review as stale and does not plan it when the lead wrote while the model was working', async () => {
+        const lead = waiting(1)
+        const deps = fakeDeps({
+            leads: [lead],
+            review: async () => {
+                deps.byPhone.get(lead.phone).lastInboundAt = now + 5 * 60 * 1000
+                deps.byPhone.get(lead.phone).turns.push({ role: 'user', text: 'עוד דבר' })
+                return sendReview({ whenMs: now + DAY })
+            },
+        })
+        expect(await run(deps)).toMatchObject({ reviewed: 1, stale: 1 })
+        const { stored } = deps.saved[0]
+        expect(stored).toMatchObject({ stale: true, status: 'none', whenMs: null, basedOnInboundMs: lead.lastInboundAt })
+        // The draft is kept out of `message`.
+        expect(stored.message).toBe('')
+        expect(stored.blockedMessage).toBe('היי, רציתי לבדוק אם יש עוד שאלות')
+    })
+
+    it('does not hide a stale-saved lead from the next review', () => {
+        const lead = waiting(1)
+        const stored = buildStoredReview({
+            review: sendReview(), lead: { ...lead, lastInboundAt: now + 60_000 }, basedOnInboundMs: lead.lastInboundAt, nowMs: now, runId: 'r',
+        })
+        expect(stored.stale).toBe(true)
+        // The lead wrote at now + 1 min; we answered; three hours later it is due again.
+        const later = {
+            ...lead, lastInboundAt: now + 60_000, review: stored,
+            turns: [{ role: 'user', text: 'עוד דבר' }, { role: 'assistant', text: 'ענינו' }],
+        }
+        expect(reviewNeeded(later, { nowMs: now + 60_000 + 3 * H })).toBe(true)
+    })
+
+    it.each([
+        ['a handoff stage', { stage: 'handoff' }],
+        ['a human flag', { human: true }],
+        ['an expired human pause', { human: true, humanSince: now - 10 * DAY }],
+        ['a human since time', { humanSince: now - H }],
+    ])('reviews %s but never plans it, and keeps the draft only in quarantine', async (_name, over) => {
+        const deps = fakeDeps({ leads: [waiting(1, 5, over)], review: async () => sendReview({ whenMs: now + DAY }) })
+        expect(await run(deps)).toMatchObject({ reviewed: 1 })
+        expect(deps.saved[0].stored).toMatchObject({
+            decision: 'owner', status: 'none', message: '', handoff: true, whenMs: null,
+            blockedMessage: 'היי, רציתי לבדוק אם יש עוד שאלות',
+        })
+    })
+
+    it('keeps the model\'s own quarantined draft when it has one', () => {
+        const stored = buildStoredReview({
+            review: { ...sendReview({ decision: 'owner', message: '' }), blockedMessage: 'הצעה שנחסמה' },
+            lead: waiting(1, 5, { stage: 'handoff' }), basedOnInboundMs: now - 5 * H, nowMs: now, runId: 'r',
+        })
+        expect(stored.blockedMessage).toBe('הצעה שנחסמה')
+    })
+})
+
+describe('a model that fails', () => {
+    it('stops the run, writes nothing for that lead, and records the code', async () => {
+        const leads = [waiting(1, 9), waiting(2, 8), waiting(3, 7)]
+        let calls = 0
+        const deps = fakeDeps({
+            leads,
+            review: async () => {
+                calls++
+                if (calls === 2) throw failure('rate_limit')
+                return sendReview()
+            },
+        })
+        const result = await run(deps)
+        expect(result).toMatchObject({ status: 'stopped', reviewed: 1, failed: 1, stoppedBy: 'model', reason: 'rate_limit' })
+        expect(deps.review).toHaveBeenCalledTimes(2)
+        expect(deps.saved.map(item => item.phone)).toEqual([leads[0].phone])
+        expect(deps.stamps[0]).toMatchObject({ stoppedBy: 'model', reason: 'rate_limit', failed: 1, reviewed: 1 })
+    })
+
+    it.each([
+        ['the wrapper code', failure('low_credit')],
+        ['the provider error under it', failure('provider_error', Object.assign(new Error('x'), { errorCode: 'low_credit' }))],
+        ['the fallback code under it', failure('provider_error', Object.assign(new Error('x'), { fallbackError: 'low_credit' }))],
+    ])('reads a dead account from %s', async (_name, error) => {
+        const deps = fakeDeps({ leads: [waiting(1), waiting(2)], review: async () => { throw error } })
+        const result = await run(deps)
+        expect(result).toMatchObject({ stoppedBy: 'model', reason: 'low_credit', reviewed: 0, failed: 1 })
+        expect(deps.saved).toEqual([])
+        expect(deps.noteFailure).toHaveBeenCalledWith(error)
+    })
+
+    it('stops on any other error from the review too, and writes nothing', async () => {
+        const deps = fakeDeps({ leads: [waiting(1), waiting(2)], review: async () => { throw new TypeError('boom') } })
+        expect(await run(deps)).toMatchObject({ stoppedBy: 'error', failed: 1, reviewed: 0 })
+        expect(deps.saved).toEqual([])
+    })
+
+    it('goes on to the next lead when only one save fails', async () => {
+        const deps = fakeDeps({ leads: [waiting(1, 9), waiting(2, 8)] })
+        deps.saveReview.mockRejectedValueOnce(new Error('write failed'))
+        expect(await run(deps)).toMatchObject({ reviewed: 1, failed: 1, stoppedBy: null })
+    })
+
+    it('counts a lead that vanished before the save as skipped, not reviewed', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)] })
+        deps.saveReview.mockResolvedValueOnce({ saved: false })
+        expect(await run(deps)).toMatchObject({ reviewed: 0, skipped: 1, failed: 0 })
+    })
+})
+
+describe('the daily spend cap', () => {
+    it('stops before the first call when the day is already at the cap', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)], settings: { dailyUsdCap: 2 }, spent: () => 2 })
+        expect(await run(deps)).toMatchObject({ status: 'stopped', stoppedBy: 'cap', reviewed: 0 })
+        expect(deps.review).not.toHaveBeenCalled()
+    })
+
+    it('checks the ledger before every call and stops once it is reached', async () => {
+        const leads = [1, 2, 3, 4, 5].map(i => waiting(i, 10 - i))
+        const deps = fakeDeps({ leads, settings: { dailyUsdCap: 2 }, spent: reviewed => reviewed * 0.8 })
+        const result = await run(deps)
+        // 0, 0.8 and 1.6 are under 2; after three reviews the ledger reads 2.4.
+        expect(result).toMatchObject({ stoppedBy: 'cap', reviewed: 3 })
+        expect(deps.spentToday).toHaveBeenCalledTimes(4)
+    })
+
+    it('treats an explicit zero as no model calls at all', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)], settings: { dailyUsdCap: 0 } })
+        expect(await run(deps)).toMatchObject({ stoppedBy: 'cap', reviewed: 0 })
+        expect(deps.review).not.toHaveBeenCalled()
+    })
+
+    it('stops when the spend cannot be read, rather than reading it as nothing spent', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)] })
+        deps.spentToday.mockRejectedValue(new Error('unavailable'))
+        expect(await run(deps)).toMatchObject({ stoppedBy: 'cap', reason: 'spend_unreadable', reviewed: 0 })
+        expect(deps.review).not.toHaveBeenCalled()
+    })
+})
+
+describe('the time budget', () => {
+    it('starts no new review once the run has used its budget', async () => {
+        let t = 0
+        const deps = fakeDeps({
+            leads: [1, 2, 3, 4].map(i => waiting(i, 10 - i)),
+            clock: () => t,
+            review: async () => { t += RUN_START_BUDGET_MS / 2 + 1; return sendReview() },
+        })
+        expect(await run(deps)).toMatchObject({ stoppedBy: 'time', reviewed: 2 })
+    })
+
+    it('passes each call a deadline inside the run', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)], clock: () => 1000 })
+        await run(deps)
+        expect(deps.review.mock.calls[0][1]).toMatchObject({ nowMs: now, deadlineAtMs: 1000 + 55_000 })
+    })
+})
+
+describe('the stamp', () => {
+    it('is written on every run, with counts and codes only and no phone numbers', async () => {
+        const deps = fakeDeps({ leads: [waiting(1), waiting(2, 1)] })
+        await run(deps)
+        expect(deps.stamps).toHaveLength(1)
+        const stamp = deps.stamps[0]
+        expect(stamp).toEqual({ atMs: now, mode: 'shadow', status: 'ran', reviewed: 1, skipped: 1, failed: 0, stoppedBy: null })
+        expect(JSON.stringify(stamp)).not.toContain('97250111')
+        expect(Object.values(stamp).includes(undefined)).toBe(false)
+    })
+
+    it('is written, and the error rethrown, when the run itself breaks', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)] })
+        deps.listActive.mockRejectedValue(new Error('read failed'))
+        await expect(run(deps)).rejects.toThrow('read failed')
+        expect(deps.stamps[0]).toMatchObject({ status: 'failed', stoppedBy: 'error', mode: 'shadow' })
+    })
+
+    it('is written when the settings cannot be read', async () => {
+        const deps = fakeDeps()
+        deps.readSettings.mockRejectedValue(new Error('read failed'))
+        await expect(run(deps)).rejects.toThrow('read failed')
+        expect(deps.stamps[0]).toMatchObject({ status: 'failed', mode: 'off' })
+    })
+
+    it('does not fail the run when the stamp cannot be written', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)] })
+        deps.stamp.mockRejectedValue(new Error('write failed'))
+        await expect(run(deps)).resolves.toMatchObject({ reviewed: 1 })
+    })
+
+    it('is part of what the result says, with no phone number in it', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)] })
+        expect(JSON.stringify(await run(deps))).not.toContain('97250111')
+    })
+})
+
+// ── The Firestore store, against a hand-rolled fake database ────────
+
+function fakeDb(docs = {}) {
+    const store = new Map(Object.entries(docs))
+    const calls = { updates: [], sets: [], queries: [] }
+    const snap = (path, id) => ({ id, exists: store.has(path), data: () => (store.has(path) ? store.get(path) : undefined) })
+    const docRef = (collection, id) => {
+        const path = `${collection}/${id}`
+        return {
+            path,
+            get: async () => snap(path, id),
+            set: async value => { calls.sets.push({ path, value }); store.set(path, value) },
+            update: async patch => { calls.updates.push({ path, patch }) },
+        }
+    }
+    const db = {
+        calls, store,
+        collection: name => ({
+            doc: id => docRef(name, id),
+            where: (field, op, value) => ({
+                limit: () => ({
+                    get: async () => {
+                        calls.queries.push({ name, field, op, value })
+                        const docsOut = [...store.entries()]
+                            .filter(([path]) => path.startsWith(`${name}/`))
+                            .filter(([, data]) => {
+                                const v = data[field]
+                                if (v == null) return false
+                                const left = v instanceof Date ? v.getTime() : v
+                                const right = value instanceof Date ? value.getTime() : value
+                                return left >= right
+                            })
+                            .map(([path]) => snap(path, path.split('/')[1]))
+                        return { docs: docsOut }
+                    },
+                }),
+            }),
+        }),
+        runTransaction: async fn => fn({
+            get: ref => ref.get(),
+            update: (ref, patch) => calls.updates.push({ path: ref.path, patch }),
+        }),
+    }
+    return db
+}
+
+describe('createReviewStore', () => {
+    it.each([
+        ['no document', undefined, { mode: 'off', sinceMs: null, dailyUsdCap: DEFAULT_DAILY_USD_CAP }],
+        ['an unknown mode', { mode: 'loud' }, { mode: 'off', sinceMs: null, dailyUsdCap: 2 }],
+        ['shadow with a cap', { mode: 'shadow', dailyUsdCap: 5, sinceMs: 1700000000000 }, { mode: 'shadow', sinceMs: 1700000000000, dailyUsdCap: 5 }],
+        ['an explicit zero cap', { mode: 'shadow', dailyUsdCap: 0 }, { mode: 'shadow', sinceMs: null, dailyUsdCap: 0 }],
+        ['an unreadable cap', { mode: 'shadow', dailyUsdCap: 'lots' }, { mode: 'shadow', sinceMs: null, dailyUsdCap: 2 }],
+        ['a negative cap', { mode: 'send', dailyUsdCap: -1 }, { mode: 'send', sinceMs: null, dailyUsdCap: 2 }],
+    ])('reads the settings from %s', async (_name, doc, expected) => {
+        const db = fakeDb(doc ? { 'admin_settings/leadReview': doc } : {})
+        expect(await createReviewStore(db).readSettings()).toEqual(expected)
+        // Reading never writes: the owner flips the switch.
+        expect(db.calls.sets).toEqual([])
+        expect(db.calls.updates).toEqual([])
+    })
+
+    it('lists leads active in the last 30 days or with an event ahead, once each', async () => {
+        const db = fakeDb({
+            'sales_leads/a': { lastInboundAt: new Date(now - 2 * DAY), eventDate: '2027-02-01', turns: [{ role: 'user', text: 'x' }] },
+            'sales_leads/b': { lastInboundAt: new Date(now - 40 * DAY), eventDate: '2027-03-01' },
+            'sales_leads/c': { lastInboundAt: new Date(now - 40 * DAY), eventDate: '2020-01-01' },
+            'sales_leads/d': { lastInboundAt: new Date(now - DAY) },
+        })
+        const listed = await createReviewStore(db).listActive(now)
+        expect(listed.map(lead => lead.phone).sort()).toEqual(['a', 'b', 'd'])
+        // Whole documents come back: the rules read the turns.
+        expect(listed.find(lead => lead.phone === 'a').turns).toHaveLength(1)
+        expect(db.calls.queries.map(q => q.field).sort()).toEqual(['eventDate', 'lastInboundAt'])
+    })
+
+    it('writes the review with dotted paths, so no other lead field is touched', async () => {
+        const lead = waiting(1)
+        const db = fakeDb({ [`sales_leads/${lead.phone}`]: lead })
+        const outcome = await createReviewStore(db).saveReview(lead.phone, sendReview(), lead.lastInboundAt, { nowMs: now, runId: 'r1' })
+        expect(outcome).toEqual({ saved: true, status: 'planned', stale: false })
+        expect(db.calls.updates).toHaveLength(1)
+        const { patch } = db.calls.updates[0]
+        expect(Object.keys(patch).every(key => key.startsWith('review.'))).toBe(true)
+        expect(patch['review.status']).toBe('planned')
+        expect(patch['review.whenMs']).toBeNull()
+        expect(Object.values(patch).includes(undefined)).toBe(false)
+        expect(db.calls.sets).toEqual([])
+    })
+
+    it('marks the review stale from the lead as it is inside the transaction', async () => {
+        const lead = waiting(1)
+        const db = fakeDb({ [`sales_leads/${lead.phone}`]: { ...lead, lastInboundAt: lead.lastInboundAt + 60_000 } })
+        const outcome = await createReviewStore(db).saveReview(lead.phone, sendReview(), lead.lastInboundAt, { nowMs: now, runId: 'r1' })
+        expect(outcome).toEqual({ saved: true, status: 'none', stale: true })
+    })
+
+    it('writes nothing for a lead that is gone', async () => {
+        const db = fakeDb({})
+        expect(await createReviewStore(db).saveReview('972501110099', sendReview(), null, { nowMs: now, runId: 'r' })).toEqual({ saved: false })
+        expect(db.calls.updates).toEqual([])
+    })
+
+    it('reads today from the ledger the spend recorder writes, on the Israel day', async () => {
+        const db = fakeDb({ 'sales_usage/2026-12-01': { usd: 1.25, calls: 3 }, 'sales_usage/2026-11-30': { usd: 9 } })
+        const store = createReviewStore(db)
+        expect(await store.spentToday(now)).toBe(1.25)
+        // 23:30 UTC on the 30th is already the 1st in Israel.
+        expect(await store.spentToday(Date.parse('2026-11-30T23:30:00Z'))).toBe(1.25)
+        expect(await createReviewStore(fakeDb({})).spentToday(now)).toBe(0)
+    })
+
+    it('writes the stamp whole, to its own document', async () => {
+        const db = fakeDb({})
+        await createReviewStore(db).stamp({ atMs: now, status: 'ran' })
+        expect(db.calls.sets).toEqual([{ path: 'sales_runtime/lead_review', value: { atMs: now, status: 'ran' } }])
+    })
+})

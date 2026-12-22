@@ -1,0 +1,281 @@
+// The run that reads the leads and writes a review on each lead that is due. Server only.
+//
+// This file only WRITES reviews. It has no send dependency at all: with `admin_settings/leadReview.mode`
+// `off` it does nothing, with `shadow` it writes reviews, and `send` (the release of planned reviews) is
+// another task, so here `send` writes reviews exactly like `shadow`. Nobody is messaged from here.
+//
+// Reads:  admin_settings/leadReview { mode, sinceMs, dailyUsdCap }, sales_leads (two range queries),
+//         sales_usage/{israel day}.usd (the ledger recordSpend writes; no second ledger).
+// Writes: sales_leads/{phone}.review (dotted-path update, so no other lead field is touched and a lead
+//         that was deleted meanwhile is not recreated) and sales_runtime/lead_review (one stamp per run).
+// No phone number goes to a log, the stamp or the result.
+//
+// The review lives on the lead, never on a wedding document.
+
+import { adminDb } from '@/lib/firebaseAdmin'
+import { callClaude, normalizePhone, providerDeadlineAt } from './agent'
+import { noteClaudeOutcome } from './claudeHealth'
+import { isoInIsrael } from './leadsView'
+import { msOf } from './leadNudgeCore'
+import { REVIEW_LIMITS, reviewBlock, reviewNeeded } from './leadReviewCore'
+import { reviewLead } from './leadReviewModel'
+import { isPausedForHuman } from './leadsCore'
+
+const DAY_MS = 24 * 3600 * 1000
+
+// A first shadow run must be bounded even when the owner has set nothing.
+export const DEFAULT_DAILY_USD_CAP = 2
+// A date further away than this is the model guessing; the lead is looked at again by then anyway.
+export const MAX_WHEN_AHEAD_MS = 21 * DAY_MS
+// Six calls of up to 16 s each do not fit a 60 s function: no new review starts after this much of the
+// run has passed, and a call never outlives the run's own deadline.
+export const RUN_START_BUDGET_MS = 40_000
+export const RUN_DEADLINE_MS = 55_000
+
+const MODES = new Set(['off', 'shadow', 'send'])
+const FETCH_LIMIT = 500
+
+// ── What gets stored ────────────────────────────────────────────────
+
+const text = value => (typeof value === 'string' ? value : '')
+
+// An owner (or a person) answering the lead's chat: the chat is theirs, whatever the 48 h pause says.
+const handedToPerson = (lead, nowMs) => lead?.stage === 'handoff' || !!lead?.human || !!lead?.humanSince
+    || isPausedForHuman(lead, nowMs)
+
+// What goes on `sales_leads/{phone}.review`. Pure; the Firestore store and the fake store both use it.
+//
+// EVERY key is written on EVERY save: the write merges field by field, so a key left out would keep
+// the value of an earlier review (a cleared `whenMs`, an old `blockedMessage`, a stale flag). Never
+// written here: `optedOut` and `leadDateMs`, which belong to other writers and survive the merge (an
+// opted-out lead is blocked before it is ever reviewed).
+//
+// `blockedMessage` is quarantined text. It is NEVER to be sent or shown as the message: it is what the
+// model wanted to write and was not allowed to (failed the checks, or the lead is with a person, or
+// the lead wrote while the model was thinking).
+export function buildStoredReview({ review, lead, basedOnInboundMs, nowMs, runId }) {
+    const based = Number.isFinite(basedOnInboundMs) ? basedOnInboundMs : null
+    const stale = msOf(lead?.lastInboundAt) !== based
+    const handoff = handedToPerson(lead, nowMs)
+
+    let decision = review.decision
+    let message = text(review.message)
+    let blockedMessage = text(review.blockedMessage)
+    // Whatever the model drafted that may not go out is kept in quarantine, never as `message`.
+    if (handoff) decision = 'owner'
+    if ((handoff || stale) && message) {
+        blockedMessage = blockedMessage || message
+        message = ''
+    }
+
+    // Bounded and whole: far-future guesses are pulled in, and a stale or handed-off review has no date.
+    const whenMs = !handoff && !stale && Number.isFinite(review.whenMs)
+        ? Math.min(Math.round(review.whenMs), nowMs + MAX_WHEN_AHEAD_MS)
+        : null
+
+    const planned = decision === 'send' && !!message && !stale && !handoff
+    return {
+        standing: text(review.standing),
+        matters: text(review.matters),
+        blocker: text(review.blocker),
+        decision,
+        whenMs,
+        why: text(review.why),
+        message,
+        ownerQuestion: text(review.ownerQuestion),
+        blockedMessage,
+        status: planned ? 'planned' : 'none',
+        stale,
+        handoff,
+        // The run's own clock for all three: a stale save stamped later than the lead's new message
+        // would hide the lead from the next review.
+        plannedAtMs: nowMs,
+        createdAtMs: nowMs,
+        runId,
+        basedOnInboundMs: based,
+    }
+}
+
+// ── The Firestore store ─────────────────────────────────────────────
+
+export function createReviewStore(db) {
+    const leadRef = phone => db.collection('sales_leads').doc(phone)
+    return {
+        async readSettings() {
+            const data = (await db.collection('admin_settings').doc('leadReview').get()).data() || {}
+            const cap = data.dailyUsdCap == null || data.dailyUsdCap === '' ? NaN : Number(data.dailyUsdCap)
+            return {
+                mode: MODES.has(data.mode) ? data.mode : 'off',
+                // Not used here (the approval of old leads belongs to the release task); read for it.
+                sinceMs: Number(data.sinceMs) > 0 ? Number(data.sinceMs) : null,
+                // An explicit 0 stays 0 (no model calls); only a missing or unreadable cap gets the default.
+                dailyUsdCap: Number.isFinite(cap) && cap >= 0 ? cap : DEFAULT_DAILY_USD_CAP,
+            }
+        },
+
+        // Leads that wrote in the last 30 days, plus leads whose event is still ahead. Two single-field
+        // queries (no composite index), merged by phone. Whole documents: the rules read `turns`.
+        async listActive(nowMs) {
+            const from = new Date(nowMs - REVIEW_LIMITS.activeDays * DAY_MS)
+            const [recent, ahead] = await Promise.all([
+                db.collection('sales_leads').where('lastInboundAt', '>=', from).limit(FETCH_LIMIT).get(),
+                db.collection('sales_leads').where('eventDate', '>=', isoInIsrael(nowMs)).limit(FETCH_LIMIT).get(),
+            ])
+            const byPhone = new Map()
+            for (const doc of [...recent.docs, ...ahead.docs]) byPhone.set(doc.id, { ...doc.data(), phone: doc.id })
+            return [...byPhone.values()]
+        },
+
+        // The lead is read inside the transaction: if it wrote since the model started, the review is
+        // saved but stale and not planned. The release step re-checks the same fields before any send.
+        async saveReview(phone, review, basedOnInboundMs, { nowMs, runId }) {
+            const ref = leadRef(phone)
+            return db.runTransaction(async tx => {
+                const snap = await tx.get(ref)
+                if (!snap.exists) return { saved: false }
+                const stored = buildStoredReview({ review, lead: snap.data(), basedOnInboundMs, nowMs, runId })
+                const patch = {}
+                for (const [key, value] of Object.entries(stored)) patch[`review.${key}`] = value
+                tx.update(ref, patch)
+                return { saved: true, status: stored.status, stale: stored.stale }
+            })
+        },
+
+        // What the shared ledger holds for today (Israel day). The same document recordSpend increments.
+        async spentToday(nowMs) {
+            const snap = await db.collection('sales_usage').doc(isoInIsrael(nowMs)).get()
+            return Number(snap.data()?.usd) || 0
+        },
+
+        async stamp(result) {
+            await db.collection('sales_runtime').doc('lead_review').set(result)
+        },
+    }
+}
+
+// The model call as production makes it: it may never outlive the run, and a dead account is noted for
+// the Claude health alert (the original error is the cause of the review error).
+const firebaseDeps = () => ({
+    ...createReviewStore(adminDb),
+    ownerPhone: normalizePhone(process.env.SALES_AGENT_OWNER_PHONE || ''),
+    clock: () => Date.now(),
+    review: (lead, { nowMs, deadlineAtMs }) => reviewLead(lead, {
+        nowMs,
+        call: input => callClaude({ ...input, deadlineAtMs: Math.min(providerDeadlineAt(), deadlineAtMs) }),
+    }),
+    noteFailure: error => noteClaudeOutcome(error?.cause),
+})
+
+// ── The run ─────────────────────────────────────────────────────────
+
+const LOW_CREDIT = 'low_credit'
+
+// The account is out of credit: the wrapper's own code, the provider error under it, or the fallback
+// code recorded when another provider answered instead (claudeHealth.js reads the same field).
+const isLowCredit = error => [error?.errorCode, error?.cause?.errorCode, error?.cause?.fallbackError, error?.fallbackError]
+    .includes(LOW_CREDIT)
+
+const note = async write => {
+    try {
+        await write()
+    } catch {
+        console.warn('[lead-review] record failed')
+    }
+}
+
+// The stamp holds counts and codes only, and no `undefined` (Firestore refuses it, and a swallowed
+// refusal would read as "never ran").
+const stampOf = (result, { mode, nowMs }) => {
+    const { status, reviewed, skipped, failed, stoppedBy, reason } = result
+    return { atMs: nowMs, mode, status, reviewed, skipped, failed, stoppedBy: stoppedBy ?? null, ...(reason ? { reason } : {}) }
+}
+
+// Every run is stamped, whatever came of it, so "it ran and did nothing" can be told from "it never ran".
+export async function runLeadReviews({ nowMs = Date.now(), deps = firebaseDeps() } = {}) {
+    let mode = 'off'
+    const result = { status: 'ran', reviewed: 0, skipped: 0, failed: 0, stoppedBy: null }
+    try {
+        const settings = await deps.readSettings()
+        mode = MODES.has(settings?.mode) ? settings.mode : 'off'
+        if (mode === 'off') {
+            result.status = 'off'
+        } else {
+            await reviewDue({ nowMs, deps, settings, result })
+            if (result.stoppedBy) result.status = 'stopped'
+        }
+    } catch (error) {
+        result.status = 'failed'
+        result.stoppedBy = 'error'
+        console.warn('[lead-review] run failed', error?.code || 'UNKNOWN')
+        await note(() => deps.stamp(stampOf(result, { mode, nowMs })))
+        throw error
+    }
+    await note(() => deps.stamp(stampOf(result, { mode, nowMs })))
+    return { mode, ...result }
+}
+
+async function reviewDue({ nowMs, deps, settings, result }) {
+    const clock = deps.clock || (() => Date.now())
+    const startedAt = clock()
+    const runId = `lr-${nowMs}`
+
+    const listed = await deps.listActive(nowMs)
+    const due = listed
+        .filter(lead => reviewBlock(lead, { nowMs, ownerPhone: deps.ownerPhone }) === null && reviewNeeded(lead, { nowMs }))
+        // Whoever has waited longest for us comes first.
+        .sort((a, b) => (msOf(a.lastInboundAt) ?? 0) - (msOf(b.lastInboundAt) ?? 0))
+    result.eligible = due.length
+    result.skipped = listed.length - due.length
+
+    for (const lead of due) {
+        if (result.reviewed + result.failed >= REVIEW_LIMITS.reviewsPerRun) break
+        if (clock() - startedAt >= RUN_START_BUDGET_MS) {
+            result.stoppedBy = 'time'
+            break
+        }
+
+        // Before every call, not once per run: the ledger moves with each one. A spend that cannot be
+        // read is not "nothing spent".
+        let spent
+        try {
+            spent = await deps.spentToday(nowMs)
+        } catch {
+            result.stoppedBy = 'cap'
+            result.reason = 'spend_unreadable'
+            break
+        }
+        if (!Number.isFinite(spent) || spent >= settings.dailyUsdCap) {
+            result.stoppedBy = 'cap'
+            break
+        }
+
+        const basedOnInboundMs = msOf(lead.lastInboundAt)
+        let review
+        try {
+            review = await deps.review(lead, { nowMs, deadlineAtMs: startedAt + RUN_DEADLINE_MS })
+        } catch (error) {
+            // A provider failure stops the run: the next lead would fail the same way and spend the same.
+            // Nothing is written for this lead.
+            result.failed++
+            result.stoppedBy = error?.reviewFailed ? 'model' : 'error'
+            result.reason = isLowCredit(error) ? LOW_CREDIT : (typeof error?.errorCode === 'string' ? error.errorCode : 'provider_error')
+            console.warn('[lead-review] model call failed', result.reason)
+            if (error?.reviewFailed) await note(async () => deps.noteFailure?.(error))
+            break
+        }
+
+        try {
+            const saved = await deps.saveReview(lead.phone, review, basedOnInboundMs, { nowMs, runId })
+            if (saved?.saved === false) {
+                result.skipped++
+            } else {
+                result.reviewed++
+                if (saved?.stale) result.stale = (result.stale || 0) + 1
+            }
+        } catch {
+            // This lead's write failed; the others are independent.
+            result.failed++
+            console.warn('[lead-review] save failed')
+        }
+    }
+}
