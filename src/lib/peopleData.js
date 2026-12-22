@@ -7,6 +7,7 @@ import { loadCustomerBooks, readFollowupSettings } from '@/lib/customerData'
 import { listDrafts } from '@/lib/salesAgent/customerAgent'
 import { listSamples } from '@/lib/salesAgent/designSamples'
 import { readBotEnabled } from '@/lib/salesAgent/botSwitch'
+import { readReviewSettings } from '@/lib/salesAgent/leadReviewSettings'
 import { buildPeople } from '@/lib/people'
 
 // Every lead, with no limit: a cut-off read would split people from their books.
@@ -17,17 +18,6 @@ const LEAD_FIELDS = [
     // The smart review: the review itself, the owner's hold, what was sent, a refusal; and what decides who is reviewed.
     'review', 'reviewHold', 'reviewSends', 'reviewOptedOutAtMs', 'paymentVerified', 'customerSource',
 ]
-
-// admin_settings/leadReview: whether a plan goes out at all. Read the way the reviewer reads it.
-const REVIEW_MODES = new Set(['off', 'shadow', 'send'])
-async function readReviewSettings() {
-    const data = (await adminDb.collection('admin_settings').doc('leadReview').get()).data() || {}
-    return {
-        mode: REVIEW_MODES.has(data.mode) ? data.mode : 'off', sinceMs: Number(data.sinceMs) > 0 ? Number(data.sinceMs) : null,
-        // The two switches the release also holds a plan on.
-        allowFallback: data.allowFallback === true, templateTested: !!data.templateTested,
-    }
-}
 
 export async function loadPeople({ today, nowMs = Date.now() }) {
     const unread = []

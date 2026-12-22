@@ -23,6 +23,10 @@
 import { relativeHe } from './leadsView'
 import { isVerifiedPayment } from './paymentTruth'
 import { isTestPhone } from './leadsCore'
+import { msOf } from './leadNudgeCore'
+import { reviewOf } from './leadReviewView'
+
+export { outcomeOf, weeklySummary } from './leadReviewMeasure'
 
 const DAY_MS = 86400000
 
@@ -62,14 +66,78 @@ function waitingLines(leads, limit = 4) {
     return out
 }
 
+// ── Leads whose review is waiting for the owner ─────────────────────
+
+// How a lead is shown in the digest when it has no name: the last four digits, never the number.
+const labelOf = l => l.name || l.profileName || l.celebrantName || `מספר שמסתיים ב-${String(l.phone || '').slice(-4)}`
+
+// A review that asks for the owner always has a reason on it; when the model wrote no question, the
+// state says what is wanted. Never the planned message and never the quarantined one.
+const QUESTION_FALLBACK = Object.freeze({ approval: 'טיוטה מחכה לאישורך', decision: 'מחכה להחלטה שלך' })
+
+/**
+ * The leads the customers screen shows as "מחכה לך" with something asked of the owner, oldest first.
+ * The classification is the screen's own (reviewOf), so the two cannot disagree. Left out on purpose:
+ * a lead the owner holds ("אני מטפל"), who is with a person already (the handoff block says so),
+ * who paid, is a customer, or whose conversation is closed (reviewOf gives those no `asks`).
+ *
+ * @param {Array}  items  leads already run through deriveLead()
+ * @param {object} review admin_settings/leadReview as the screen reads it: { mode, sinceMs, allowFallback,
+ *                        templateTested, agentEnabled }
+ * @returns {Array<{ label: string, question: string, hours: number|null }>}
+ */
+export function ownerWaitingOf(items = [], { nowMs = Date.now(), review = {}, ownerPhone = '' } = {}) {
+    const out = []
+    for (const l of items) {
+        if (!l || l.attention === 'handoff' || isTestPhone(l.phone) || isVerifiedPayment(l)) continue
+        const row = reviewOf(l, { nowMs, ...review, ownerPhone, attention: l.attention })
+        if (!row || row.held || row.state !== 'waiting' || row.asks !== true) continue
+        const r = l.review && typeof l.review === 'object' ? l.review : {}
+        const since = [r.createdAtMs, r.plannedAtMs, l.lastInboundMs].map(v => msOf(v)).find(v => Number.isFinite(v))
+        out.push({
+            label: labelOf(l),
+            question: row.question || (row.needsApproval ? QUESTION_FALLBACK.approval : QUESTION_FALLBACK.decision),
+            hours: Number.isFinite(since) ? Math.max(0, Math.floor((nowMs - since) / 3600000)) : null,
+            sinceMs: Number.isFinite(since) ? since : nowMs,
+        })
+    }
+    // Whoever has waited longest first.
+    return out.sort((a, b) => a.sinceMs - b.sinceMs).map(({ sinceMs, ...rest }) => rest)
+}
+
+const clip = (text, n) => {
+    const t = sanitizeParam(text)
+    return t.length > n ? `${t.slice(0, n - 1)}…` : t
+}
+
+function ownerWaitingText(list, limit = 4) {
+    const out = []
+    for (const w of list.slice(0, limit)) {
+        const age = w.hours != null ? ` (${w.hours} שע׳)` : ''
+        out.push(`· ${clip(w.label, 40)}${age} · ${clip(w.question, 80)}`)
+    }
+    if (list.length > limit) out.push(`· ועוד ${list.length - limit}`)
+    return out
+}
+
+// One line for a template parameter.
+function ownerWaitingInline(list, limit = 4) {
+    const parts = list.slice(0, limit).map(w => `${clip(w.label, 30)}${w.hours != null ? ` (${w.hours} שע׳)` : ''}: ${clip(w.question, 50)}`)
+    if (list.length > limit) parts.push(`ועוד ${list.length - limit}`)
+    return `מחכים לך: ${list.length} - ${parts.join(' / ')}`
+}
+
 /**
  * @param {Array}  items     leads already run through deriveLead()
  * @param {string} todayISO  'YYYY-MM-DD' in Israel
  * @param {object} experiments  summarizeExperiments() output
  * @param {Array}  gaps         summarizeGaps() output
  * @param {Array}  alerts       something broken that Lord has to know today
+ * @param {object} review       admin_settings/leadReview as the screen reads it (mode, sinceMs, allowFallback,
+ *                              templateTested, agentEnabled); without it only what the review itself asks counts
+ * @param {string} ownerPhone   the owner's own number: never a lead
  */
-export function buildDigest(items = [], { todayISO, nowMs = Date.now(), experiments, gaps = [], alerts = [] } = {}) {
+export function buildDigest(items = [], { todayISO, nowMs = Date.now(), experiments, gaps = [], alerts = [], review, ownerPhone = '' } = {}) {
     // The owner's own test chats are not business.
     items = items.filter(l => !isTestPhone(l?.phone))
     const yISO = yesterdayISO(todayISO)
@@ -77,6 +145,7 @@ export function buildDigest(items = [], { todayISO, nowMs = Date.now(), experime
     const inYesterday = ms => ms != null && ms >= start && ms < end
 
     const waiting = items.filter(l => l.attention === 'handoff')
+    const ownerWaiting = ownerWaitingOf(items, { nowMs, review, ownerPhone })
     const readyToPay = items.filter(l => l.attention === 'ready_to_pay')
     const dueToday = items.filter(l => l.attention === 'followup_due' || l.attention === 'callback_due')
 
@@ -88,7 +157,7 @@ export function buildDigest(items = [], { todayISO, nowMs = Date.now(), experime
     // test is "is there anything to do, or anything that happened" — not
     // "does the CRM contain rows".
     const hasNews =
-        alerts.length > 0 || waiting.length > 0 || readyToPay.length > 0 || dueToday.length > 0 || activeYesterday.length > 0
+        alerts.length > 0 || waiting.length > 0 || ownerWaiting.length > 0 || readyToPay.length > 0 || dueToday.length > 0 || activeYesterday.length > 0
 
     const blocks = []
     blocks.push(`בוקר טוב. סיכום ל-${heDate(yISO)}.`)
@@ -96,6 +165,9 @@ export function buildDigest(items = [], { todayISO, nowMs = Date.now(), experime
 
     if (waiting.length > 0) {
         blocks.push([`צריכים אותך עכשיו: ${waiting.length}`, ...waitingLines(waiting)].join('\n'))
+    }
+    if (ownerWaiting.length > 0) {
+        blocks.push([`מחכים לך: ${ownerWaiting.length}`, ...ownerWaitingText(ownerWaiting)].join('\n'))
     }
     if (readyToPay.length > 0) {
         blocks.push([`מוכנים לשלם: ${readyToPay.length}`, ...waitingLines(readyToPay, 3)].join('\n'))
@@ -131,8 +203,13 @@ export function buildDigest(items = [], { todayISO, nowMs = Date.now(), experime
     // of spaces — WhatsApp rejects a template parameter containing any of
     // those, which is exactly how a scheduled digest silently stops
     // arriving.
+    // The template has four parameters and no more: the owner block rides in the first one, next to the handoffs.
+    const first = [
+        ...(waiting.length > 0 ? [`צריכים אותך: ${waiting.length}`] : []),
+        ...(ownerWaiting.length > 0 ? [ownerWaitingInline(ownerWaiting)] : []),
+    ]
     const lines = [
-        waiting.length > 0 ? `צריכים אותך: ${waiting.length}` : 'אף אחד לא ממתין לך',
+        first.length > 0 ? first.join(' | ') : 'אף אחד לא ממתין לך',
         dueToday.length > 0 ? `פולו-אפ להיום: ${dueToday.length}` : 'אין פולו-אפים להיום',
         `אתמול: ${y.join(', ')}`,
         readyToPay.length > 0 ? `מוכנים לשלם: ${readyToPay.length}` : 'אין מוכנים לשלם',
@@ -145,6 +222,7 @@ export function buildDigest(items = [], { todayISO, nowMs = Date.now(), experime
         lines,
         counts: {
             waiting: waiting.length,
+            ownerWaiting: ownerWaiting.length,
             readyToPay: readyToPay.length,
             dueToday: dueToday.length,
             activeYesterday: activeYesterday.length,

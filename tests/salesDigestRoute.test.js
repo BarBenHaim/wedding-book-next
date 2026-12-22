@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/salesAgent/claudeHealth', () => ({ readClaudeHealth: mocks.readClaudeHealth }))
 vi.mock('@/lib/salesAgent/designSamples', () => ({ sampleAlerts: async () => ['sample-words'] }))
 vi.mock('@/lib/salesAgent/customerAgent', () => ({ draftAlerts: async () => ['request-words'] }))
+// The review settings the owner block reads: not what these tests are about, and they pull in the bot's runtime.
+vi.mock('@/lib/salesAgent/leadReviewSettings', () => ({ readReviewContext: async () => undefined }))
 
 vi.mock('@/lib/firebaseAdmin', () => ({ adminAuth: { verifyIdToken: mocks.verifyIdToken } }))
 vi.mock('@/lib/superAdmin', () => ({ isSuperAdmin: mocks.isSuperAdmin }))

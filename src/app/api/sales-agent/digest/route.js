@@ -31,6 +31,7 @@ import { buildDigest } from '@/lib/salesAgent/digest'
 import { DAILY_DIGEST_TEMPLATE, sendWhatsAppTemplate } from '@/lib/salesAgent/whatsapp'
 import { createOutboundId } from '@/lib/salesAgent/delivery'
 import { readClaudeHealth } from '@/lib/salesAgent/claudeHealth'
+import { readReviewContext } from '@/lib/salesAgent/leadReviewSettings'
 import { sampleAlerts } from '@/lib/salesAgent/designSamples'
 import { draftAlerts } from '@/lib/salesAgent/customerAgent'
 
@@ -72,7 +73,7 @@ export async function GET(req) {
 
     let raw
     try {
-        raw = await listLeads({ limit: 500 })
+        raw = await listLeads({ limit: 500, withTurns: true })
     } catch {
         console.error('[digest] list failed')
         return NextResponse.json({ error: 'list-failed' }, { status: 500 })
@@ -90,8 +91,10 @@ export async function GET(req) {
         }),
     )
 
-    const [{ alert }, requests, samples] = await Promise.all([readClaudeHealth(), draftAlerts(), sampleAlerts()])
+    const [{ alert }, requests, samples, review] = await Promise.all([readClaudeHealth(), draftAlerts(), sampleAlerts(), readReviewContext()])
     const digest = buildDigest(items, {
+        review,
+        ownerPhone: process.env.SALES_AGENT_OWNER_PHONE || '',
         todayISO: today,
         nowMs: now,
         experiments: summarizeExperiments(items),

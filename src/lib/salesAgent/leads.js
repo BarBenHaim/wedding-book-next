@@ -1493,12 +1493,15 @@ export async function deleteLeads(phones = []) {
 // `turns` is stripped here rather than in the route: 24 turns × 2000
 // chars per lead is megabytes over the wire for a list nobody reads in
 // full. The transcript is fetched one lead at a time by getLead().
-export async function listLeads({ limit = 500 } = {}) {
+// `withTurns` keeps the conversation on each lead, for a caller whose rules read the lead's own words
+// (the digest's owner-waiting block). Everyone else gets the light shape: a count, no text.
+export async function listLeads({ limit = 500, withTurns = false } = {}) {
     const snap = await adminDb.collection(COLLECTION).limit(limit).get()
     return snap.docs.map(doc => {
         const { turns, ...rest } = doc.data() || {}
         return {
             ...rest,
+            ...(withTurns && Array.isArray(turns) ? { turns } : {}),
             phone: doc.id,
             turnCount: Array.isArray(turns) ? turns.length : 0,
         }
