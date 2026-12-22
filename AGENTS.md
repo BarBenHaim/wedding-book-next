@@ -11,6 +11,18 @@ the ones that touch what you are about to change.
 
 ---
 
+## Stopping the proactive lead messages (`admin_settings/leadReview`)
+
+To stop everything instantly: **keep `mode: 'send'` and clear `sinceMs`** (null). Nothing goes out, and the old
+nudge stays replaced. The release reads the document again before every single message, so a run that is already
+going stops too (`stopped: 'switch'`); only a message that has already been claimed may still arrive.
+
+- `mode: 'off'` or `'shadow'` also stops these messages, but it hands the job back to the **old nudge**, which
+  starts writing to leads again if its own switch is on.
+- Turning the bot off stops the messages as well, and the **live replies** to leads with them.
+- To go again set `sinceMs` to a time in milliseconds, 22.12.2026 or later. An earlier one, seconds, or a string
+  counts as none, and `templateTested` counts only when it is exactly `true` (`parseReviewSettings`).
+
 ## 14.12 — the reply to the child's name explains the book, and a small child is not a mitzvah
 
 The owner, in his own words: after the child's name, two ways to collect blessings. 1: a link to share (blessings
