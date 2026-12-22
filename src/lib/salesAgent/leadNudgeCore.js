@@ -35,6 +35,10 @@ export function nudgeBlock(lead, { nowMs, sinceMs, ownerPhone }) {
     const createdMs = msOf(lead.createdAt)
     if (!sinceMs || createdMs == null || createdMs < sinceMs) return 'before-start'
     if (lead.nudge) return 'already-nudged'
+    // What the smart reviews know (leadReviewCore.js) holds here too, also when they are switched back off.
+    if (lead.reviewHold || lead.review?.hold) return 'hold'
+    if (lead.reviewOptedOutAtMs || lead.review?.optedOut === true) return 'opted-out'
+    if (Array.isArray(lead.reviewSends) && lead.reviewSends.length > 0) return 'already-written'
     // Once the owner has stepped into a chat it stays theirs.
     if (lead.human || lead.humanSince) return 'human'
     if (lead.weddingId || lead.customerSource) return 'customer'

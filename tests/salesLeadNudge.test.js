@@ -231,3 +231,17 @@ describe('the store', () => {
         expect(Object.keys(data).sort()).toEqual(['lastMessageAt', 'nudge', 'turns', 'updatedAt'])
     })
 })
+
+describe('a lead the new reviews know more about', () => {
+    it.each([
+        ['is held', { reviewHold: { sinceMs: now - H } }],
+        ['refused for good', { reviewOptedOutAtMs: now - H }],
+        ['already heard from the reviews', { reviewSends: [{ atMs: now - 30 * H, kind: 'text' }] }],
+    ])('gets nothing when the claim finds it %s', async (_name, change) => {
+        const deps = fakeDeps({ leads: [quiet('972501111111', 4)] })
+        const claim = deps.claim
+        deps.claim = async (phone, ...rest) => { Object.assign(deps.byPhone.get(phone), change); return claim(phone, ...rest) }
+        expect(await run(deps)).toMatchObject({ sent: 0 })
+        expect(deps.send).not.toHaveBeenCalled()
+    })
+})
