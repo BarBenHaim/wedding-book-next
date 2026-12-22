@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest'
 import { decideSalesTurn, enforceSalesReply, hasCheckoutLink } from '@/lib/salesAgent/decisionPolicy'
 import { PRINT_IN_BOOK_REPLY, PRINT_REQUEST_REPLY } from '@/lib/onboarding'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const LOGIN = 'https://app.weddingtales.co.il/login'
 const START = 'https://app.weddingtales.co.il/start'

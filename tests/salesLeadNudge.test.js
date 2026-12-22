@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {} }))
 
 import { createNudgeStore, runLeadNudges, sendNudgePreview } from '@/lib/salesAgent/leadNudge'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const H = 3600 * 1000
 // Tuesday 09:30 in Israel.

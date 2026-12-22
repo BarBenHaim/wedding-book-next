@@ -43,9 +43,8 @@ const ORDER_REQUEST = /רוצ(?:ה|ים|ות)\s+להזמין|רוצ[הים]\s+ל
 const ORDER_REQUEST_ALL = new RegExp(ORDER_REQUEST.source, 'g')
 const isOrderRequest = text => ORDER_REQUEST.test(text)
 // The one soft line at the end of a price answer: the door, not a push.
-// A brit is the one event the start page does not have, so it keeps the 4.12.2026 sample cover.
-const COVER_DOOR = `אפשר לראות איך זה ייראה אצלכם: שלחו שם ותמונה של התינוק ואכין כריכה לדוגמה, בחינם ובלי התחייבות.
-כשתרצו להזמין, כתבו לי.`
+// 22.12.2026, the owner: no free book and no sample cover, the same soft door as the bar/bat mitzvah track.
+const COVER_DOOR = mz.DOOR_LINE
 const COVER_ASKED = /כשתרצו\s+להזמין,\s+כתבו\s+לי/
 // 8.12.2026, the owner: everyone who writes may open a book free (catalog.startsFree). The first
 // reply is the wording he approved; the same link and closing line follow a price when it was not sent yet.
@@ -661,9 +660,14 @@ export function decideSalesTurn({ lead = {}, incomingText = '', isExistingCustom
 
     const intent = detectSalesIntent(incomingText, lead)
     const road = nextAction(intent, lead, incomingText)
+    const printsFromBook = (lead, text) => {
+        const event = recordedEvent(lead?.eventType, eventTypeOf(text))
+        return startsFree(event) || (event !== 'brit' && (asked(lead, FREE_LINK_SENT) || asked(lead, OPENED_ASK)))
+    }
     const action = mz.isMitzvahLead(lead, incomingText)
         ? mitzvahRoad(road, lead, incomingText)
-        : PAY_ROADS.has(road) && startsFree(recordedEvent(lead?.eventType, eventTypeOf(incomingText))) ? 'free_print' : road
+        // Whoever already got the free link (before 22.12.2026) still prints from inside their book.
+        : PAY_ROADS.has(road) && printsFromBook(lead, incomingText) ? 'free_print' : road
     return {
         ...base,
         conversationKind: 'sales',
@@ -821,9 +825,8 @@ function mentionsPrice(text) {
 // price, the free first step, the example. Nothing to answer, nothing to type.
 function firstTouchOffer({ parsed, lead, incomingText }) {
     const type = knownEvent({ parsed, lead, incomingText })
-    // A brit, the one event the start page does not have. 4.12.2026 evening, the owner: the one ask comes
-    // first, as a statement (one question per reply): a name and a photo, for a free sample of their own.
-    return ['היי, מזל טוב! 🎉 שלחו שם ותמונה של החוגג, ואכין בחינם כריכה לדוגמה. התמונה רק לדוגמה.',
+    // 22.12.2026, the owner: like the bar/bat mitzvah opening, the example book to look at and nothing asked of the lead.
+    return ['היי, מזל טוב! 🎉',
         'האורחים סורקים QR וכותבים ברכה, ואתם מקבלים ספר בכריכה קשה.',
         `הכי קל לראות: ${demoLinkFor(type)}`].join('\n')
 }

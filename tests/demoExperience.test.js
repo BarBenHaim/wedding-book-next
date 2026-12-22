@@ -6,6 +6,8 @@ import { DEMO, MEDIA } from '@/lib/salesAgent/catalog'
 import { buildDeterministicSalesReply, decideSalesTurn, enforceSalesReply, TURN_LIMITS } from '@/lib/salesAgent/decisionPolicy'
 import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
 import nextConfig from '../next.config.mjs'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const entries = [{ id: `${SAMPLE_ENTRY_PREFIX}1` }, { id: `${SAMPLE_ENTRY_PREFIX}2` }, { id: 'lead-a' }, { id: 'lead-b' }]
 

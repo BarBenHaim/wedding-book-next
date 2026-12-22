@@ -3,6 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SALES_LINKS } from '@/lib/salesAgent/catalog'
 import { decideSalesTurn, enforceSalesReply } from '@/lib/salesAgent/decisionPolicy'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const at = israel => vi.setSystemTime(new Date(israel))
 beforeEach(() => { vi.useFakeTimers(); at('2026-11-30T22:55:00+02:00') })

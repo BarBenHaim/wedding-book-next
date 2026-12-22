@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildDeterministicSalesReply, decideSalesTurn } from '@/lib/salesAgent/decisionPolicy'
 import { DEMO, SALES_LINKS } from '@/lib/salesAgent/catalog'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 // 8.12.2026: the soft line is the way to open the book free. A brit keeps the sample cover.
 const START = 'https://app.weddingtales.co.il/start'
@@ -122,8 +124,8 @@ describe('the door to ordering is always open', () => {
 
 describe('who is asked for a name and a photo', () => {
     const said = eventType => text(answer({ eventType, turns: [{ role: 'user', text: 'שלום' }, { role: 'assistant', text: 'היי 😊' }] }))
-    it('only a brit: the start page does not have it, so it keeps the free sample cover', () => {
-        expect(said('brit')).toContain('שם ותמונה של התינוק')
+    it('nobody, a brit included: the free sample cover was dropped on 22.12.2026', () => {
+        expect(said('brit')).not.toContain('שם ותמונה של התינוק')
         expect(said('brit')).not.toContain(START)
     })
     it('every other event gets the start page instead', () => {

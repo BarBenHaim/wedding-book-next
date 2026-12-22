@@ -5,6 +5,8 @@ import { describe, it, expect } from 'vitest'
 import { decideSalesTurn, buildDeterministicSalesReply } from '../src/lib/salesAgent/decisionPolicy'
 import { nudgeMessage, nudgeTexts } from '../src/lib/salesAgent/leadNudgeCore'
 import { buildSystemPrompt } from '../src/lib/salesAgent/prompt'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const LINK = 'https://app.weddingtales.co.il/start'
 const PAGES = 'אין מכסת עמודים: אוספים ברכות ותמונות בלי הגבלה, וכל ברכה מקבלת עמוד משלה.'

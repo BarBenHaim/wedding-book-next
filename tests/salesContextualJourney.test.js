@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { decideSalesTurn, enforceSalesReply, buildDeterministicSalesReply, hasCheckoutLink } from '@/lib/salesAgent/decisionPolicy'
 import { SALES_LINKS } from '@/lib/salesAgent/catalog'
 import { buildFollowUpMessages, planFollowUp } from '@/lib/salesAgent/followupStrategy'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 // 8.12.2026: a free book is paid inside it (salesFreePrint.test.js); the deposit road is a brit's.
 const known = { isNew: false, eventType: 'brit', stage: 'offer_sent', turns: [] }

@@ -4,6 +4,8 @@ import { describe, it, expect } from 'vitest'
 import { decideSalesTurn, buildDeterministicSalesReply } from '../src/lib/salesAgent/decisionPolicy'
 import { buildSystemPrompt } from '../src/lib/salesAgent/prompt'
 import { PRINT_IN_BOOK_REPLY } from '../src/lib/onboarding'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const LINK = 'https://app.weddingtales.co.il/start'
 const DEMO = 'https://app.weddingtales.co.il/demo'
@@ -43,9 +45,9 @@ describe('the first reply gives every lead the free book', () => {
     })
 
     // The start page has no brit: sending it there would open the wrong book.
-    it('a brit keeps the sample cover and gets no start link', () => {
+    it('a brit gets the example book, no sample cover and no start link', () => {
         const { text } = reply(fresh(), 'ספר ברכות לברית')
-        expect(text).toContain(COVER)
+        expect(text).not.toContain(COVER)
         expect(text).not.toContain(LINK)
     })
 })

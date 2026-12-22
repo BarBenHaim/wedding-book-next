@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest'
 import { DEMO, SALES_LINKS } from '@/lib/salesAgent/catalog'
 import { decideSalesTurn, enforceSalesReply } from '@/lib/salesAgent/decisionPolicy'
 import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 // 8.12.2026, the owner: every first reply is the free book to open now (a brit is the exception).
 const START = 'https://app.weddingtales.co.il/start'

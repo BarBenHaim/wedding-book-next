@@ -5,6 +5,8 @@ import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { decideSalesTurn, buildDeterministicSalesReply, firstReplyCard } from '../src/lib/salesAgent/decisionPolicy'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const LINK = 'https://app.weddingtales.co.il/start'
 const CARDS = 'https://app.weddingtales.co.il/first-reply'

@@ -4,6 +4,8 @@
 // A first message with no words in it (an emoji, a sticker caption of symbols) is a greeting.
 import { describe, it, expect } from 'vitest'
 import { decideSalesTurn, enforceSalesReply, firstReplyCard } from '../src/lib/salesAgent/decisionPolicy'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const MODEL_OPENER = 'היי, כאן Wedding Tales. האורחים סורקים QR באירוע, כותבים ברכה ומצרפים תמונה, ואתם מקבלים ספר בכריכה קשה עם כל הברכות. לאיזה אירוע ומתי בערך?'
 const newLead = () => ({ isNew: true, stage: 'new', turns: [] })

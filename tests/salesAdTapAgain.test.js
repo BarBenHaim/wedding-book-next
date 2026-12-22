@@ -3,6 +3,8 @@
 // The owner: that is not good. A tap asks for the information again, so it gets the information.
 import { describe, it, expect } from 'vitest'
 import { decideSalesTurn, enforceSalesReply, firstReplyCard } from '../src/lib/salesAgent/decisionPolicy'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const TAP = 'שלום! אפשר לקבל מידע נוסף על זה?'
 const LINK = 'https://app.weddingtales.co.il/start'
@@ -75,7 +77,7 @@ describe('the ad button pressed again after the chat went quiet', () => {
     it('a brit gets its own opening, with no start link', () => {
         const { card, text } = send(lead([user('ספר ברכות לברית', 3 * DAYS), bot('היי, מזל טוב', 3 * DAYS)], { eventType: 'brit' }))
         expect(card).toBeNull()
-        expect(text).toContain('כריכה לדוגמה')
+        expect(text).not.toContain('כריכה לדוגמה')
         expect(text).toContain(DEMO)
         expect(text).not.toContain(LINK)
         expect(text).not.toMatch(ABOVE)

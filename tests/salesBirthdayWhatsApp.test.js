@@ -4,6 +4,8 @@
 // (price, free first step, example) and not a question nobody answered (43 leads, 0 date replies).
 import { describe, expect, it } from 'vitest'
 import { TURN_LIMITS, buildDeterministicSalesReply, decideSalesTurn } from '@/lib/salesAgent/decisionPolicy'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const reply = (lead, incomingText) => {
     const decision = decideSalesTurn({ lead, incomingText, todayISO: '2026-12-03' })

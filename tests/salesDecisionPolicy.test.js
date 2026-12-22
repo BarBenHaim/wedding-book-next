@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildDeterministicSalesReply, decideSalesTurn, detectSalesIntent, enforceSalesReply, warmPaymentOpener, liftInlineImageMarkers, resolveOfferToSend, isAdCta, hasMixedScript, hasCheckoutLink, pricesStated, pricesRecentlyStated, TURN_LIMITS } from '@/lib/salesAgent/decisionPolicy'
 import { SALES_LINKS, DEPOSIT, PACKAGES } from '@/lib/salesAgent/catalog'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 describe('conversation-learned sales decision policy', () => {
     it.each([

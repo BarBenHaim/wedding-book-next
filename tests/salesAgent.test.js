@@ -6,6 +6,8 @@ import { callClaude, parseAgentJson, normalizePhone, resolveFollowUp, sanitizeRe
 // which needs service-account credentials the test runner has no business
 // holding. The pure logic lives in leadsCore for exactly this reason.
 import { toApiMessages, trimTurns, isPausedForHuman, isOwnEcho, isOwnMediaEcho, OWN_MEDIA_ECHO_WINDOW_MS, parseOwnerCommand, MAX_TURNS, HUMAN_PAUSE_HOURS } from '@/lib/salesAgent/leadsCore'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 // The agent talks to paying customers with no human in the loop. These
 // tests pin the things that would be expensive to discover in production:

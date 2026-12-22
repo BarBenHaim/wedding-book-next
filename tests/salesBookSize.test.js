@@ -3,6 +3,8 @@
 import { describe, it, expect } from 'vitest'
 import { decideSalesTurn, buildDeterministicSalesReply, enforceSalesReply } from '../src/lib/salesAgent/decisionPolicy'
 import { SIZE_FACT, FACTS } from '../src/lib/salesAgent/catalog'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const LINK = 'https://app.weddingtales.co.il/start'
 const PROMISES_A_PERSON = /יחזור|נחזור|אחזור|הצוות|מעבירה|בטלפון/

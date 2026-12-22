@@ -5,6 +5,8 @@ import { SALES_LINKS } from '@/lib/salesAgent/catalog'
 import { TURN_LIMITS, decideSalesTurn, enforceSalesReply } from '@/lib/salesAgent/decisionPolicy'
 import { buildSystemPrompt } from '@/lib/salesAgent/prompt'
 import { priceFallbackMessage } from '@/lib/salesAgent/selling'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const PAY_ASK = 'לשלוח קישור לתשלום?'
 const BIRTHDAY = { isNew: false, stage: 'engaged', eventType: 'birthday', turns: [] }

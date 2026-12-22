@@ -7,6 +7,8 @@ import { TURN_LIMITS, decideSalesTurn, enforceSalesReply } from '@/lib/salesAgen
 import { planFollowUp } from '@/lib/salesAgent/followupStrategy'
 import { buildSystemPrompt } from '@/lib/salesAgent/prompt'
 import { priceFallbackMessage } from '@/lib/salesAgent/selling'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const TYPES = ['bar_mitzvah', 'bat_mitzvah', 'wedding', 'birthday', 'brit', 'other', null]
 const FREE = TYPES.filter(type => type !== 'brit')

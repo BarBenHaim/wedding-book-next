@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { planFollowUp, readFollowUpOffer, FOLLOWUP_STRATEGY_IDS, FOLLOWUP_CTAS } from '@/lib/salesAgent/followupStrategy'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 // The plans below were written for the universal template (`wt_followup`,
 // {{1}} = the whole message). Production defaults to the template Meta

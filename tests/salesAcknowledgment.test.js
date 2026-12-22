@@ -3,6 +3,8 @@
 // nothing: it gets a warm word and, once, the step that makes a new book useful.
 import { describe, it, expect } from 'vitest'
 import { decideSalesTurn, buildDeterministicSalesReply, enforceSalesReply, isAckOnly, ACK_LINE, ACK_VALUE_STEP } from '../src/lib/salesAgent/decisionPolicy'
+// 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
+process.env.WT_FREE_BOOK = 'on'
 
 const LINK = 'https://app.weddingtales.co.il/start'
 const NOW = Date.now()

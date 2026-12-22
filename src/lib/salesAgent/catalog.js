@@ -32,7 +32,11 @@ export const SALES_LINKS = Object.freeze({
 // book is approved for print. Not a brit, which the start page does not have: it keeps the hand-made
 // sample cover and pays in two steps at the shop.
 export const FREE_START = Object.freeze({ link: 'https://app.weddingtales.co.il/start' })
-export const startsFree = eventType => eventType !== 'brit'
+// 22.12.2026, the owner: the bot no longer sends anyone to open a free book ("אני לא רוצה שתשלח יותר
+// לאנשים לפתוח ספר ברכות בחינם"), and the other events are sold like the bar/bat mitzvah: the example
+// book to look at, the price when asked, an order goes through the checkout. The free-book code below is
+// kept, switched off. WT_FREE_BOOK=on brings it back (only the owner decides that).
+export const startsFree = eventType => process.env.WT_FREE_BOOK === 'on' && eventType !== 'brit'
 
 // The printed book is paid in two steps: a deposit today, the balance only
 // when the book is ready and the customer approved it for print. The total
@@ -181,7 +185,8 @@ export const FACTS = [
 // The facts as they apply to one event.
 const FREE_START_FACT = `ליום הולדת אפשר להתחיל בחינם ובלי כרטיס אשראי: פותחים את הספר כאן ${FREE_START.link}, כל המשפחה והחברים כותבים ברכה ומוסיפים תמונה, ומשלמים ${PACKAGES[0].price} ₪ רק כשהספר מוכן והמשפחה אישרה אותו להדפסה.`
 const FREE_BOOK_FACT = `אפשר לפתוח ספר ברכות בחינם ובלי כרטיס אשראי כאן ${FREE_START.link} ולהתחיל לאסוף ברכות כבר עכשיו. משלמים על הספר המודפס, ורק כשהוא מוכן.`
-export const factsFor = eventType => (!startsFree(eventType) ? FACTS : FACTS.map(fact => {
+// No free book, no free sample cover either: a lead is shown the example book, nothing is asked of them.
+export const factsFor = eventType => (!startsFree(eventType) ? FACTS.filter(fact => fact !== COVER_FACT) : FACTS.map(fact => {
     if (fact === PRICE_FACT) return FREE_PRICE_FACT
     // A free book is opened in the app, and its link and sign come before any payment.
     if (fact === BUILD_FACT) return 'פותחים את הספר באפליקציה: בוחרים סוג אירוע ומקלידים את השם, בלי כרטיס אשראי.'
