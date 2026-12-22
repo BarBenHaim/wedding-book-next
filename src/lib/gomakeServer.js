@@ -8,8 +8,10 @@
 // reachable through the Admin SDK only (this file and nothing in the browser).
 
 import { randomBytes } from 'node:crypto'
+import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebaseAdmin'
-import { eventNameOf } from '@/lib/customerFollowups'
+import { eventNameOf, mobileOf } from '@/lib/customerFollowups'
+import { stageOfBook } from '@/lib/printStatus'
 import { createGoMakeClient, createGoMakeHandlers, summarizeOrderFiles } from '@/lib/gomake'
 import { ownerWeddingView } from '@/lib/server/ownerViews'
 import { printSendHandlers } from '@/lib/printSendServer'
@@ -34,6 +36,7 @@ export function gomakeHandlers(env = process.env) {
     const clientSecret = env.GOMAKE_CLIENT_SECRET
     const client = clientId && clientSecret ? createGoMakeClient({ fetchImpl: fetch, clientId, clientSecret }) : null
     const orders = adminDb.collection(COLLECTION)
+    const baseUrl = String(env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il').replace(/\/+$/, '')
     return createGoMakeHandlers({
         client,
         clientCode: String(env.GOMAKE_CLIENT_CODE || ''),
@@ -60,9 +63,16 @@ export function gomakeHandlers(env = process.env) {
                 } catch {
                     blessings = null
                 }
+                const token = w.digitalTokens?.[0]
                 return {
                     id: doc.id,
                     title: eventNameOf(w) || w.ownerName || doc.id,
+                    // For the owner's own message to the customer (this answer goes to the super admin only):
+                    // the mobile in international form, the first name, the book's view link, and where it stands.
+                    phone: mobileOf(w.ownerPhone) || '',
+                    firstName: String(w.ownerName || '').trim().split(/\s+/)[0] || '',
+                    viewUrl: token ? `${baseUrl}/wedding/${encodeURIComponent(doc.id)}/book/${token}` : '',
+                    stage: stageOfBook(w),
                     eventType: w.eventType || null,
                     paid: Number(w.amountPaid) > 0,
                     date: dayOf(w.weddingDate),
@@ -70,6 +80,22 @@ export function gomakeHandlers(env = process.env) {
                     cover: { ...ownerWeddingView(w), weddingDate: undefined },
                 }
             }))
+        },
+        // The three marks of a stage on the event (printStatus.js): a mark that is wanted and missing is
+        // written now, one that is not wanted and is there is removed, the rest stay as they were.
+        // false when there is no such event.
+        setStage: async (weddingId, flags) => {
+            const ref = adminDb.collection('weddings').doc(weddingId)
+            const snap = await ref.get()
+            if (!snap.exists) return false
+            const book = snap.data()
+            const patch = { updatedAt: FieldValue.serverTimestamp() }
+            for (const [field, wanted] of Object.entries(flags)) {
+                if (wanted && !book[field]) patch[field] = FieldValue.serverTimestamp()
+                if (!wanted && book[field]) patch[field] = FieldValue.delete()
+            }
+            await ref.set(patch, { merge: true })
+            return true
         },
         // The prepared PDFs of every event in one read (one equality filter, built-in index).
         fileSummaries: async () => {

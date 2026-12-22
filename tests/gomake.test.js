@@ -471,3 +471,41 @@ describe('an event with files kept by the print window', () => {
         expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({ coverPdfUrl: 'https://files.example.org/cover.pdf', internalPagesNumber: 40 })
     })
 })
+
+describe('the stage of a book, set by hand', () => {
+    it('writes the marks of the stage on the event and says what it did', async () => {
+        const setStage = vi.fn(async () => true)
+        const { handlers } = makeHandlers({ setStage })
+        const out = await handlers.setStage({ weddingId: 'abcDEF123456', stage: 'shipped' }, { by: 'owner@example.org' })
+        expect(setStage).toHaveBeenCalledWith('abcDEF123456', { printOrderedAt: true, shippedAt: true, deliveredAt: false })
+        expect(out).toEqual({ stage: 'shipped' })
+    })
+
+    it('clears the marks to go back to "not prepared"', async () => {
+        const setStage = vi.fn(async () => true)
+        const { handlers } = makeHandlers({ setStage })
+        await handlers.setStage({ weddingId: 'abcDEF123456', stage: 'none' })
+        expect(setStage).toHaveBeenCalledWith('abcDEF123456', { printOrderedAt: false, shippedAt: false, deliveredAt: false })
+    })
+
+    it('refuses a stage it does not know and an event id that is not one, before touching anything', async () => {
+        const setStage = vi.fn(async () => true)
+        const { handlers } = makeHandlers({ setStage })
+        await expect(handlers.setStage({ weddingId: 'abcDEF123456', stage: 'closed' })).rejects.toMatchObject({ code: 'BAD_STAGE', status: 400 })
+        await expect(handlers.setStage({ weddingId: '../x', stage: 'shipped' })).rejects.toMatchObject({ code: 'BAD_EVENT', status: 400 })
+        await expect(handlers.setStage({ weddingId: '', stage: 'shipped' })).rejects.toMatchObject({ code: 'BAD_EVENT' })
+        expect(setStage).not.toHaveBeenCalled()
+    })
+
+    it('says so when the event is not there', async () => {
+        const { handlers } = makeHandlers({ setStage: async () => false })
+        await expect(handlers.setStage({ weddingId: 'abcDEF123456', stage: 'ordered' })).rejects.toMatchObject({ code: 'BAD_EVENT', status: 404 })
+    })
+
+    it('never sends anything to the supplier', async () => {
+        const { handlers, client } = makeHandlers({ setStage: async () => true })
+        await handlers.setStage({ weddingId: 'abcDEF123456', stage: 'ordered' })
+        expect(client.createOrder).not.toHaveBeenCalled()
+        expect(client.getStatus).not.toHaveBeenCalled()
+    })
+})

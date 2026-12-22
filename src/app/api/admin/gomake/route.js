@@ -7,6 +7,7 @@
 //   { action: 'refresh', id }                -> { order }                                         (asks the supplier for the status)
 //   { action: 'resolve', id, orderId? }      -> { order }                                         (closes an order that never came back)
 //   { action: 'saveCosts', costs }           -> { costs }                                         (our print cost per copy, typed by hand)
+//   { action: 'setStage', weddingId, stage } -> { stage }                                         (where the book stands for the customer; sends nothing)
 //
 // The print supplier's order screen: /admin/print-orders. The logic is in
 // lib/gomake.js; the credentials only ever live in the server environment.
@@ -47,6 +48,7 @@ export async function POST(req) {
         if (body?.action === 'create') return NextResponse.json(await handlers.create(body, { by: decoded.email }))
         if (body?.action === 'refresh') return NextResponse.json(await handlers.refresh(body))
         if (body?.action === 'resolve') return NextResponse.json(await handlers.resolve(body))
+        if (body?.action === 'setStage') return NextResponse.json(await handlers.setStage(body))
         if (body?.action === 'saveCosts') return NextResponse.json(await handlers.saveCosts(body, { by: decoded.email }))
         return NextResponse.json({ error: 'Bad request' }, { status: 400 })
     } catch (err) {

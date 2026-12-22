@@ -7,9 +7,10 @@
 // Nothing leaves for the supplier from here without the order's own number typed back.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, MessageCircle, PackageCheck, Printer, RefreshCw, Send, X } from 'lucide-react'
+import { CalendarDays, Check, Copy, MessageCircle, MessageSquareText, PackageCheck, Printer, RefreshCw, Send, X } from 'lucide-react'
 import { BOOK_TYPES, PAGE_MIN, PAGE_STEP, PRINT_SIZES, sizeLabel, spineMm } from '@/lib/printSpecs'
 import { GOMAKE_MESSAGES, GOMAKE_PRODUCTS, estimateBookPages, printCostFor, statusWord } from '@/lib/gomake'
+import { STAGES, statusMessage, whatsappUrl } from '@/lib/printStatus'
 import { adminApi } from '../ui/api'
 import { Band, Page, Panel, Plaque, Sheet } from '../ui/kit'
 import k from '../ui/kit.module.css'
@@ -35,7 +36,7 @@ const KIND = { wedding: 'חתונה', bar_mitzvah: 'בר מצווה', bat_mitzva
 const dayLabel = iso => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit' }) : 'בלי תאריך')
 
 // Where a book stands, in one word and a tone, from its orders and its prepared files.
-function stateOf({ latest, files, blessings }) {
+function autoStateOf({ latest, files, blessings }) {
     if (latest?.status === 'sending') return { key: 'ordered', label: 'שליחה שלא נסגרה', tone: 'bad' }
     if (latest?.status === 'created') {
         if (latest.deliveryStatus === 'Delivered') return { key: 'ordered', label: 'נמסר', tone: 'good' }
@@ -45,6 +46,20 @@ function stateOf({ latest, files, blessings }) {
     if (blessings === 0) return { key: 'raw', label: 'אין ברכות עדיין', tone: 'none' }
     return { key: 'raw', label: 'טרם הוכן להדפסה', tone: 'none' }
 }
+
+// The same, with what the owner marked by hand on top: shipped and arrived win, "ordered" yields to
+// a real order at the supplier (which says more). `auto` keeps the unmarked reading, for the menu.
+function stateOf({ latest, files, blessings, stage }) {
+    const auto = autoStateOf({ latest, files, blessings })
+    if (stage === 'delivered') return { key: 'done', label: 'הגיע ללקוח', tone: 'good', auto }
+    if (stage === 'shipped') return { key: 'done', label: 'נשלח ללקוח', tone: 'good', auto }
+    if (stage === 'ordered' && auto.key !== 'ordered') return { key: 'ordered', label: 'הוזמן להדפסה', tone: 'soon', auto }
+    return { ...auto, auto }
+}
+
+// The menu of a book's status: the first line reads as the book stands without a mark.
+const stageOptions = card => STAGES.map(stage => (stage.id === 'none' ? { id: 'none', label: card.state.auto.label } : stage))
+const phoneLabel = phone => (/^9725\d{8}$/.test(phone || '') ? `0${phone.slice(3, 5)}-${phone.slice(5, 8)}-${phone.slice(8)}` : '')
 
 function Field({ id, label, hint, problems, wide, children }) {
     const own = problems?.filter(item => item.field === id) || []
@@ -72,11 +87,19 @@ export default function OrdersScreen({ api = adminApi }) {
     const [openId, setOpenId] = useState('')
     const [filter, setFilter] = useState('all')
     const [shown, setShown] = useState(PAGE_BATCH)
+    // Where each book stands for the customer, as changed on this screen since the list was read.
+    const [stages, setStages] = useState({})
+    const [stageBusy, setStageBusy] = useState('')
+    const [stageError, setStageError] = useState({ id: '', message: '' })
+    // The owner's own wording of the message about the open book (kept only while the facts stay as they were).
+    const [draftMessage, setDraftMessage] = useState(null)
+    const [copied, setCopied] = useState(false)
     const closeRef = useRef(null)
 
     const load = useCallback(async () => {
         try {
             setData(await api('/api/admin/gomake', { action: 'list' }))
+            setStages({})
             setError('')
         } catch (err) {
             setError(`לא הצלחנו לקרוא את ההזמנות: ${err.message}`)
@@ -99,20 +122,28 @@ export default function OrdersScreen({ api = adminApi }) {
             const prepared = data?.files?.[ev.id] || null
             const bookType = prepared?.bookType || 'hard'
             const pages = prepared?.pages ?? estimateBookPages(ev.blessings)
+            const stage = stages[ev.id] ?? ev.stage ?? 'none'
+            // The words the owner can send about this book, and the chat that opens with them typed in.
+            const message = statusMessage({
+                name: ev.firstName, event: ev.title === ev.id ? '' : ev.title, blessings: ev.blessings,
+                viewUrl: ev.viewUrl, stage, filesReady: Boolean(prepared && !prepared.expiring),
+            })
             return {
-                ev, mine, prepared, bookType, pages,
+                ev, mine, prepared, bookType, pages, stage, message,
+                wa: whatsappUrl(ev.phone, message),
                 estimated: !prepared,
                 cost: printCostFor(costs, bookType, pages),
-                state: stateOf({ latest, files: prepared, blessings: ev.blessings }),
+                state: stateOf({ latest, files: prepared, blessings: ev.blessings, stage }),
             }
         })
-    }, [events, orders, data, costs])
+    }, [events, orders, data, costs, stages])
 
     const counts = useMemo(() => ({
         all: cards.length,
         ready: cards.filter(c => c.state.key === 'ready').length,
         ordered: cards.filter(c => c.state.key === 'ordered').length,
         raw: cards.filter(c => c.state.key === 'raw').length,
+        done: cards.filter(c => c.state.key === 'done').length,
     }), [cards])
     const visible = cards.filter(c => filter === 'all' || c.state.key === filter)
 
@@ -208,6 +239,34 @@ export default function OrdersScreen({ api = adminApi }) {
         await load()
     }
 
+    // Where the book stands for the customer: shown at once, written on the event (the same marks the
+    // customer board keeps), and put back with a word on the card if the server refuses.
+    const changeStage = async (id, stage) => {
+        const before = cards.find(c => c.ev.id === id)?.stage || 'none'
+        if (stage === before) return
+        setStages(current => ({ ...current, [id]: stage }))
+        setStageBusy(id)
+        setStageError({ id: '', message: '' })
+        try {
+            await api('/api/admin/gomake', { action: 'setStage', weddingId: id, stage })
+        } catch (err) {
+            setStages(current => ({ ...current, [id]: before }))
+            setStageError({ id, message: `הסטטוס לא נשמר: ${err.message}` })
+        } finally {
+            setStageBusy('')
+        }
+    }
+
+    const copyMessage = async text => {
+        try {
+            await navigator.clipboard.writeText(text)
+            setCopied(true)
+            setTimeout(() => setCopied(false), 2200)
+        } catch {
+            setError('לא הצלחנו להעתיק. אפשר לסמן את ההודעה ולהעתיק ידנית.')
+        }
+    }
+
     const refresh = async id => {
         const out = await call(`refresh-${id}`, { action: 'refresh', id })
         if (out) await load()
@@ -252,6 +311,10 @@ export default function OrdersScreen({ api = adminApi }) {
     }
 
     const open = cards.find(c => c.ev.id === openId) || null
+    // The words shown in the sheet: the ones made from the facts, unless the owner changed them (and the
+    // facts have not changed since: a new stage or blessing count writes the message again).
+    const openMessage = open ? (draftMessage?.id === open.ev.id && draftMessage.base === open.message ? draftMessage.text : open.message) : ''
+    const openWa = open ? whatsappUrl(open.ev.phone, openMessage) : ''
     const typeNow = files?.bookType || form.bookType
     const pagesNow = files?.pages ?? Number(form.pages)
     const costNow = printCostFor(costs, typeNow, pagesNow)
@@ -324,7 +387,7 @@ export default function OrdersScreen({ api = adminApi }) {
 
                 <div className={g.toolbar}>
                     <div className={g.chips} role='group' aria-label='סינון הספרים'>
-                        {[['all', 'הכול'], ['ready', 'קבצים מוכנים'], ['ordered', 'אצל הספק'], ['raw', 'טרם הוכנו']].map(([key, label]) => (
+                        {[['all', 'הכול'], ['raw', 'טרם הוכנו'], ['ready', 'קבצים מוכנים'], ['ordered', 'הוזמנו'], ['done', 'נשלחו והגיעו']].map(([key, label]) => (
                             <button key={key} type='button' className={g.chip} aria-pressed={filter === key} onClick={() => { setFilter(key); setShown(PAGE_BATCH) }}>
                                 {label}<b>{counts[key]}</b>
                             </button>
@@ -337,23 +400,33 @@ export default function OrdersScreen({ api = adminApi }) {
                 {data && visible.length === 0 && <p className={k.unread}>אין כאן ספרים.</p>}
                 <div className={g.grid}>
                     {visible.slice(0, shown).map(card => (
-                        <button key={card.ev.id} type='button' className={g.card} onClick={() => openEvent(card.ev.id)} aria-label={`פתיחת הספר של ${card.ev.title}`}>
-                            <EventCover cover={card.ev.cover} title={card.ev.title} />
-                            <span>
-                                <b className={g.name}>{card.ev.title}</b>
-                                <span className={g.kind}>{KIND[card.ev.eventType] || 'אירוע'}</span>
-                            </span>
-                            <span className={g.facts}>
-                                <span><MessageCircle size={15} aria-hidden='true' />{card.ev.blessings ?? '—'} ברכות</span>
-                                <span><CalendarDays size={15} aria-hidden='true' />{dayLabel(card.ev.date)}</span>
-                            </span>
-                            <span><span className={p.pill} data-tone={card.state.tone === 'none' ? undefined : card.state.tone}>{card.state.label}</span></span>
+                        <article key={card.ev.id} className={g.card}>
+                            <button type='button' className={g.open} onClick={() => openEvent(card.ev.id)} aria-label={`פתיחת הספר של ${card.ev.title}`}>
+                                <EventCover cover={card.ev.cover} title={card.ev.title} />
+                                <span>
+                                    <b className={g.name}>{card.ev.title}</b>
+                                    <span className={g.kind}>{KIND[card.ev.eventType] || 'אירוע'}</span>
+                                </span>
+                                <span className={g.facts}>
+                                    <span><MessageCircle size={15} aria-hidden='true' />{card.ev.blessings ?? '—'} ברכות</span>
+                                    <span><CalendarDays size={15} aria-hidden='true' />{dayLabel(card.ev.date)}</span>
+                                </span>
+                            </button>
+                            <select className={`${p.pill} ${g.stageSelect}`} data-tone={card.state.tone === 'none' ? undefined : card.state.tone}
+                                value={card.stage} disabled={stageBusy === card.ev.id} onChange={event => changeStage(card.ev.id, event.target.value)}
+                                aria-label={`סטטוס הספר של ${card.ev.title}`}>
+                                {stageOptions(card).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+                            </select>
+                            {stageError.id === card.ev.id && <small className={g.cardError} role='alert'>{stageError.message}</small>}
                             <span className={g.cost} data-empty={card.cost == null || undefined}>
                                 {card.cost == null
                                     ? 'עלות הדפסה: לא הוזן מחיר'
                                     : <>עלות הדפסה {card.estimated ? 'כ-' : ''}{money(card.cost)}<small>{card.pages} עמודים{card.estimated ? ' (הערכה)' : ''} · {BOOK_TYPES.find(t => t.id === card.bookType)?.label}</small></>}
                             </span>
-                        </button>
+                            {card.wa
+                                ? <a className={g.wa} href={card.wa} target='_blank' rel='noopener noreferrer' aria-label={`הודעת וואטסאפ על הספר של ${card.ev.title}`}><MessageSquareText size={17} aria-hidden='true' />הודעה בוואטסאפ</a>
+                                : <span className={g.wa} data-off title='אין מספר נייד תקין לאירוע הזה'><MessageSquareText size={17} aria-hidden='true' />אין מספר נייד</span>}
+                        </article>
                     ))}
                 </div>
                 {visible.length > shown && (
@@ -419,6 +492,42 @@ export default function OrdersScreen({ api = adminApi }) {
                         {done && <p className={p.note} data-tone='good' role='status'>{done}</p>}
 
                         <div className={g.body}>
+                            <section className={g.block} aria-labelledby='stage-title'>
+                                <h3 id='stage-title'>איפה הספר עומד</h3>
+                                <div className={g.stages} role='group' aria-label='סטטוס הספר'>
+                                    {STAGES.map(stage => (
+                                        <button key={stage.id} type='button' className={g.stage} aria-pressed={open.stage === stage.id}
+                                            disabled={stageBusy === open.ev.id} onClick={() => changeStage(open.ev.id, stage.id)}>
+                                            {stage.id === 'none' ? open.state.auto.label : stage.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                {stageError.id === open.ev.id && <p className={p.note} data-tone='bad' role='alert'>{stageError.message}</p>}
+                                <small className={g.fine}>זה מה שאתה מסמן בעצמך, והוא נשמר גם בלוח הלקוחות (הוזמן, נשלח, הגיע). שום דבר לא נשלח ללקוח או לספק מכאן.</small>
+                            </section>
+
+                            <section className={g.block} aria-labelledby='message-title'>
+                                <h3 id='message-title'><MessageSquareText size={19} aria-hidden='true' />הודעה ללקוח</h3>
+                                <p className={g.sum}>
+                                    {open.ev.phone
+                                        ? <>הודעה על הספר של {open.ev.firstName || open.ev.title}, למספר <span dir='ltr'>{phoneLabel(open.ev.phone)}</span>. אפשר לערוך אותה לפני הפתיחה.</>
+                                        : 'אין מספר נייד תקין לאירוע הזה, אז אי אפשר לפתוח שיחה. אפשר להעתיק את ההודעה ולשלוח בעצמך.'}
+                                </p>
+                                <textarea className={g.message} rows={7} value={openMessage} aria-label='נוסח ההודעה ללקוח'
+                                    onChange={event => setDraftMessage({ id: open.ev.id, base: open.message, text: event.target.value })} />
+                                <div className={p.actions}>
+                                    {openWa
+                                        ? <a className={`${p.button} ${g.waButton}`} data-primary href={openWa} target='_blank' rel='noopener noreferrer'><MessageSquareText size={18} aria-hidden='true' />פתיחה בוואטסאפ</a>
+                                        : <span className={`${p.button} ${g.waButton}`} aria-disabled='true' data-off><MessageSquareText size={18} aria-hidden='true' />אין מספר נייד</span>}
+                                    <button type='button' className={p.button} onClick={() => copyMessage(openMessage)}>
+                                        {copied ? <Check size={18} aria-hidden='true' /> : <Copy size={18} aria-hidden='true' />}{copied ? 'הועתק' : 'העתקת ההודעה'}
+                                    </button>
+                                    {draftMessage?.id === open.ev.id && draftMessage.base === open.message && (
+                                        <button type='button' className={`${p.button} ${p.small}`} onClick={() => setDraftMessage(null)}>החזרת הנוסח המקורי</button>
+                                    )}
+                                </div>
+                                <small className={g.fine}>ההודעה נפתחת בוואטסאפ עם הטקסט מוכן, ואתה שולח אותה בעצמך. כשהסטטוס או מספר הברכות משתנים היא נכתבת מחדש.</small>
+                            </section>
                             <section className={g.block} aria-labelledby='cost-title'>
                                 <h3 id='cost-title'>מה עולה להדפיס אותו</h3>
                                 {costNow == null ? (
@@ -483,7 +592,7 @@ export default function OrdersScreen({ api = adminApi }) {
                             </section>
 
                             <section className={g.block} aria-labelledby='order-title'>
-                                <h3 id='order-title'><Send size={17} aria-hidden='true' style={{ verticalAlign: '-3px', marginInlineEnd: 7 }} />הזמנה לדפוס</h3>
+                                <h3 id='order-title'><Send size={19} aria-hidden='true' />הזמנה לדפוס</h3>
                                 <div className={p.form}>
                                     <div className={p.field} data-wide>
                                         <span className={p.legend}>סוג הספר</span>

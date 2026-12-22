@@ -17,6 +17,7 @@
 
 import { PAGE_MIN, PAGE_STEP, typeById } from '@/lib/printSpecs'
 import { ORDER_FILE_PATH } from '@/lib/printSend'
+import { stageFlags } from '@/lib/printStatus'
 
 export const GOMAKE_BASE_URL = 'https://api.gomake.net'
 export const GOMAKE_CLIENT_NAME = 'Wedding Tales'
@@ -44,6 +45,7 @@ export class GoMakeError extends Error {
 export const GOMAKE_MESSAGES = {
     NOT_CONFIGURED: 'החיבור לגומק עוד לא הוגדר בשרת (מזהה, סוד וקוד לקוח)',
     BAD_EVENT: 'מזהה האירוע לא תקין',
+    BAD_STAGE: 'שלב הספר לא תקין',
     BAD_ORDER: 'מזהה ההזמנה לא תקין',
     NOT_FOUND: 'ההזמנה לא נמצאה',
     INVALID: 'חסרים או שגויים פרטים בהזמנה',
@@ -382,6 +384,17 @@ export function createGoMakeHandlers(deps) {
             if (!EVENT_ID.test(id)) throw new GoMakeError('BAD_EVENT', 400)
             const files = await deps.orderFiles?.(id)
             return { files: shapeFiles(files || null) }
+        },
+
+        // Where the book stands for the customer, set by hand from the card: the same three
+        // marks the customer board writes (printStatus.js). It sends nothing to the supplier.
+        async setStage(input) {
+            const weddingId = String(input?.weddingId || '')
+            if (!EVENT_ID.test(weddingId)) throw new GoMakeError('BAD_EVENT', 400)
+            const flags = stageFlags(input?.stage)
+            if (!flags) throw new GoMakeError('BAD_STAGE', 400)
+            if (!(await deps.setStage?.(weddingId, flags))) throw new GoMakeError('BAD_EVENT', 404)
+            return { stage: input.stage }
         },
 
         // The print cost per copy, kept by hand: the supplier's sheets carry no prices.
