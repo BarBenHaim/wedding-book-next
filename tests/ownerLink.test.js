@@ -1,0 +1,142 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: null }))
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'NOW', arrayUnion: (...v) => v } }))
+
+import { bookOfPhone, matchBookOfPhone, ownerManageLink } from '@/lib/server/ownerLink'
+
+const PHONE = '972500000001'
+const OLD = 'A'.repeat(43)
+const NEW = 'B'.repeat(43)
+const at = ms => ({ toMillis: () => ms })
+
+// Transactions run one after the other, as they do on a document both of them read and write.
+function fakeDb(seed) {
+    const rows = new Map(Object.entries(seed))
+    const ref = path => ({
+        path,
+        get: async () => ({ id: path.split('/')[1], exists: rows.has(path), data: () => rows.get(path) }),
+        update: async value => { rows.set(path, { ...rows.get(path), ...value }) },
+    })
+    const collection = name => ({
+        doc: id => ref(`${name}/${id}`),
+        where: (field, op, value) => ({
+            get: async () => ({
+                docs: [...rows].filter(([path, row]) => path.startsWith(`${name}/`) && (op === 'in' ? value.includes(row[field]) : row[field] === value))
+                    .map(([path, row]) => ({ id: path.split('/')[1], data: () => row })),
+            }),
+        }),
+    })
+    let queue = Promise.resolve()
+    return {
+        rows,
+        collection,
+        runTransaction: work => {
+            const run = queue.then(async () => {
+                const writes = []
+                const result = await work({
+                    get: target => target.get(),
+                    set: (target, value) => writes.push([target.path, value]),
+                    update: (target, value) => writes.push([target.path, { ...rows.get(target.path), ...value }]),
+                })
+                for (const [path, value] of writes) rows.set(path, value)
+                return result
+            })
+            queue = run.catch(() => {})
+            return run
+        },
+    }
+}
+const links = db => [...db.rows].filter(([path]) => path.startsWith('arrange_links/')).map(([path, row]) => ({ token: path.split('/')[1], ...row }))
+const book = extra => ({ ownerPhone: '050-0000001', digitalTokens: ['view'], ...extra })
+
+beforeEach(() => {
+    vi.restoreAllMocks()
+    delete process.env.NEXT_PUBLIC_BASE_URL
+})
+
+describe('the link of a book', () => {
+    it('is the newest active manage link, and nothing is written', async () => {
+        const db = fakeDb({
+            'weddings/w1': book(),
+            [`arrange_links/${OLD}`]: { weddingId: 'w1', scope: 'manage', createdAt: at(1) },
+            [`arrange_links/${NEW}`]: { weddingId: 'w1', scope: 'manage', createdAt: at(5) },
+            [`arrange_links/${'C'.repeat(43)}`]: { weddingId: 'w1', scope: 'manage', createdAt: at(9), revokedAt: at(10) },
+            [`arrange_links/${'D'.repeat(43)}`]: { weddingId: 'w1', createdAt: at(9) },
+            [`arrange_links/${'E'.repeat(43)}`]: { weddingId: 'w2', scope: 'manage', createdAt: at(9) },
+        })
+        const before = structuredClone([...db.rows.keys()])
+
+        expect(await ownerManageLink('w1', { by: 'bot', db })).toBe(`https://app.weddingtales.co.il/manage/${NEW}`)
+        expect([...db.rows.keys()]).toEqual(before)
+        expect(db.rows.get('weddings/w1')).toEqual(book())
+    })
+
+    it('is made once when there is none, even for two messages at once', async () => {
+        const db = fakeDb({ 'weddings/w1': book() })
+
+        const [a, b] = await Promise.all([ownerManageLink('w1', { by: 'bot', db }), ownerManageLink('w1', { by: 'bot', db })])
+
+        expect(a).toBe(b)
+        expect(links(db)).toEqual([{
+            token: a.split('/manage/')[1], weddingId: 'w1', scope: 'manage', createdAt: 'NOW', createdBy: 'bot',
+            revokedAt: null, lastUsedAt: null, saves: 0,
+        }])
+    })
+
+    it('leaves only a time on the book, which anyone can read', async () => {
+        const db = fakeDb({ 'weddings/w1': book() })
+        const url = await ownerManageLink('w1', { by: 'order', db })
+
+        expect(db.rows.get('weddings/w1')).toEqual({ ...book(), manageLinkMadeAt: 'NOW' })
+        expect(JSON.stringify(db.rows.get('weddings/w1'))).not.toContain(url.split('/manage/')[1])
+    })
+
+    it('is still given when the view token cannot be made, without naming it in the log', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const db = fakeDb({ 'weddings/w1': book({ digitalTokens: [] }) })
+        const collection = db.collection
+        db.collection = name => ({ ...collection(name), doc: id => ({ ...collection(name).doc(id), update: async () => { throw new Error('down') } }) })
+
+        const url = await ownerManageLink('w1', { by: 'bot', db })
+
+        expect(url).toContain('/manage/')
+        expect(JSON.stringify(warn.mock.calls)).not.toContain(url.split('/manage/')[1])
+    })
+
+    it('is not made for a book that does not exist, or after the time is up', async () => {
+        const db = fakeDb({ 'weddings/w1': book() })
+        await expect(ownerManageLink('gone', { by: 'bot', db })).rejects.toThrow()
+        await expect(ownerManageLink('w1', { by: 'bot', deadlineAtMs: Date.now() - 1, db })).rejects.toThrow()
+        expect(links(db)).toEqual([])
+    })
+})
+
+describe('whose book it is', () => {
+    const find = books => matchBookOfPhone(PHONE, { db: fakeDb(Object.fromEntries(books.map((b, i) => [`weddings/w${i}`, b]))) })
+
+    it.each(['0500000001', '050-0000001', '+972500000001', '972500000001'])('finds the one book of %s', async ownerPhone => {
+        expect(await find([book({ ownerPhone }), book({ ownerPhone: '0500000002' })])).toEqual({ weddingId: 'w0' })
+    })
+
+    it('does not choose between two books', async () => {
+        expect(await find([book(), book({ ownerPhone: '0500000001' })])).toEqual({ weddingId: null, why: 'several' })
+    })
+
+    it('does not count demo books', async () => {
+        expect(await find([book({ isDemo: true }), book({ createdVia: 'demo' }), book()])).toEqual({ weddingId: 'w2' })
+        expect(await find([book({ isDemo: true })])).toEqual({ weddingId: null, why: 'none' })
+    })
+
+    it('wants the whole number to be the same, not only one of its spellings', async () => {
+        // a foreign number whose last digits, read as an Israeli one, belong to somebody else
+        const db = fakeDb({ 'weddings/w1': book({ ownerPhone: '0500000001' }) })
+        expect(await bookOfPhone('447500000001', { db })).toBeNull()
+        expect(await bookOfPhone(PHONE, { db })).toBe('w1')
+    })
+
+    it('has nothing for a number it cannot read', async () => {
+        expect(await bookOfPhone('', { db: fakeDb({}) })).toBeNull()
+        expect(await bookOfPhone('12', { db: fakeDb({}) })).toBeNull()
+    })
+})

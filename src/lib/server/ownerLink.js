@@ -1,0 +1,72 @@
+// The one link of a book, /manage/[token], for everything that sends it to a customer by itself: the bot,
+// the customer drafts and the e-mails after a purchase.
+//
+// Whoever holds the link can edit and delete the book without a password. So it goes only to the owner's
+// own number or e-mail, and any doubt means no link. Never log a token or an address made of one.
+
+import { FieldValue } from 'firebase-admin/firestore'
+import { adminDb } from '@/lib/firebaseAdmin'
+import { ARRANGE_LINKS_COLLECTION, isArrangeLinkActive, isArrangeTokenShape, newArrangeToken } from '@/lib/arrangeLinks'
+import { MANAGE_SCOPE, canManage, manageLinkUrl } from '@/lib/manageLinks'
+import { normalizePhone } from '@/lib/salesAgent/agent'
+import { phoneVariants } from '@/lib/salesAgent/customerInboxCore'
+import { ensureViewToken } from './viewToken'
+
+const createdMs = link => link.createdAt?.toMillis?.() ?? 0
+
+/**
+ * The address of the book's newest active manage link (the one the admin's window shows). One is made only
+ * when there is none. `by` says who asked: 'bot' or 'order'. Nothing is made after `deadlineAtMs`, when
+ * nobody is waiting for the answer any more. Throws when the link cannot be read or made.
+ */
+export async function ownerManageLink(weddingId, { by, deadlineAtMs = Infinity, db = adminDb } = {}) {
+    const weddingRef = db.collection('weddings').doc(weddingId)
+    const links = db.collection(ARRANGE_LINKS_COLLECTION)
+    // Reading and stamping the book makes two messages at once take turns, so only one of them makes a link.
+    const { token, wedding } = await db.runTransaction(async tx => {
+        const book = await tx.get(weddingRef)
+        if (!book.exists) throw new Error('book not found')
+        const found = await tx.get(links.where('weddingId', '==', weddingId))
+        const [newest] = found.docs
+            .map(doc => ({ ...doc.data(), token: doc.id }))
+            .filter(link => isArrangeLinkActive(link) && canManage(link) && isArrangeTokenShape(link.token))
+            .sort((a, b) => createdMs(b) - createdMs(a))
+        if (newest) return { token: newest.token, wedding: book.data() }
+        if (Date.now() >= deadlineAtMs) throw new Error('too late to make a link')
+
+        const made = newArrangeToken()
+        tx.set(links.doc(made), {
+            weddingId,
+            scope: MANAGE_SCOPE,
+            createdAt: FieldValue.serverTimestamp(),
+            createdBy: by,
+            revokedAt: null,
+            lastUsedAt: null,
+            saves: 0,
+        })
+        // The book document is readable by anyone: a time, never the token.
+        tx.update(weddingRef, { manageLinkMadeAt: FieldValue.serverTimestamp() })
+        return { token: made, wedding: book.data() }
+    })
+    // The link opens the book too. Best effort: its home screen makes the same token if this did not.
+    await ensureViewToken(weddingRef, wedding, by)
+        .catch(error => console.warn('[owner-link] view token not made', error?.code || 'UNKNOWN'))
+    return manageLinkUrl(process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il', token)
+}
+
+/** { weddingId } when this number is the owner of exactly one book, else { weddingId: null, why }. */
+export async function matchBookOfPhone(rawPhone, { db = adminDb } = {}) {
+    const phone = normalizePhone(rawPhone)
+    const variants = phoneVariants(phone)
+    if (!variants.length) return { weddingId: null, why: 'none' }
+    const found = await db.collection('weddings').where('ownerPhone', 'in', variants).get()
+    const books = found.docs.filter(doc => doc.data().isDemo !== true && doc.data().createdVia !== 'demo')
+    if (books.length > 1) return { weddingId: null, why: 'several' }
+    if (!books.length || normalizePhone(books[0].data().ownerPhone) !== phone) return { weddingId: null, why: 'none' }
+    return { weddingId: books[0].id }
+}
+
+/** The id of the one book this number owns, or null. */
+export async function bookOfPhone(phone, options) {
+    return (await matchBookOfPhone(phone, options)).weddingId
+}
