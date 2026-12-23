@@ -3276,12 +3276,12 @@ describe('a planned review message', () => {
             runTransaction: work => work({ get: async () => ({ exists: true, data: () => stored }), update: (ref, patch) => updates.push({ id: ref.id, patch }) }),
         }
         const order = []
-        mocks.cancelPlanOnInbound.mockImplementation(async (phone, read) => {
+        mocks.cancelPlanOnInbound.mockImplementationOnce(async (phone, read) => {
             const done = await cancelPlanOnInbound(phone, read, { db, nowMs: 1000 })
             order.push('cancelled')
             return done
         })
-        mocks.setHuman.mockImplementation(async () => { order.push('human') })
+        mocks.setHuman.mockImplementationOnce(async () => { order.push('human') })
         mocks.getLead.mockResolvedValue(stored)
         mocks.findCustomerByPhone.mockResolvedValue({ weddingId: 'open-book', ownerName: null })
 

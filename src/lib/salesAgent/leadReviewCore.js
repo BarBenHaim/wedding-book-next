@@ -132,6 +132,10 @@ export const OPEN_BOOK_FIELDS = Object.freeze([
     'printOrder', 'printOrderedAt', 'shippedAt', 'deliveredAt', 'closedAt',
 ])
 
+// How a book opened for nothing says so, since the first one (lib/onboarding.js). A shop order was once known
+// only by having no origin, and a copy of such a book has none either, so no origin means a customer.
+const OPENED_FREE = new Set(['self_serve', 'app'])
+
 // A book somebody opened and did not pay for: its owner is still a lead. True only when nothing on the book
 // says it is a customer's, a demo, or one the owner silenced. What cannot be read counts as a customer.
 // `todayIso` is the Israel calendar day.
@@ -139,10 +143,10 @@ export function isOpenBook(wedding, todayIso) {
     if (!wedding || !ISO_DAY.test(String(todayIso))) return false
     const { amountPaid, weddingDate } = wedding
     if (amountPaid && !(Number(amountPaid) <= 0)) return false
-    // A shop order opened it. Older ones carry no amount: it stayed on the raw order (api/admin/weddings).
-    if (wedding.orderId || wedding.createdVia === 'order') return false
+    // An order may carry no amount: it stayed on the raw order (api/admin/weddings).
+    if (wedding.orderId || !OPENED_FREE.has(wedding.createdVia)) return false
     if (wedding.paymentStage || wedding.printOrder || wedding.printOrderedAt || wedding.shippedAt || wedding.deliveredAt || wedding.closedAt) return false
-    if (wedding.isDemo === true || wedding.createdVia === 'demo' || wedding.lifecycleOff === true) return false
+    if (wedding.isDemo === true || wedding.lifecycleOff === true) return false
     if (!weddingDate) return true
     const day = eventDay(weddingDate)
     return Boolean(day) && day >= todayIso

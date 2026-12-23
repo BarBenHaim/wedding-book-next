@@ -837,7 +837,7 @@ describe('a lead who owns a book by phone only', () => {
     })
 
     it('reads the books once, as owner phones, in the way the customers screen joins them', async () => {
-        const snapshot = { docs: [{ data: () => ({ ownerPhone: '0501110001', amountPaid: 690 }) }, { data: () => ({ ownerPhone: '0501110002' }) }, { data: () => ({ ownerPhone: '' }) }, { data: () => ({}) }] }
+        const snapshot = { docs: [{ data: () => ({ ownerPhone: '0501110001', amountPaid: 690 }) }, { data: () => ({ ownerPhone: '0501110002', createdVia: 'self_serve' }) }, { data: () => ({ ownerPhone: '' }) }, { data: () => ({}) }] }
         const select = vi.fn(() => ({ get: async () => snapshot }))
         const phones = await readBookPhones({ collection: name => (name === 'weddings' ? { select } : null) })
         expect(select).toHaveBeenCalledTimes(1)
@@ -847,7 +847,7 @@ describe('a lead who owns a book by phone only', () => {
 
     it('asks the books for every field the rule reads, so a paid book cannot look open', async () => {
         const read = new Set()
-        const book = new Proxy({}, { get: (_target, key) => { read.add(key); return undefined } })
+        const book = new Proxy({}, { get: (_target, key) => { read.add(key); return key === 'createdVia' ? 'self_serve' : undefined } })
         expect(isOpenBook(book, '2026-12-01')).toBe(true)
         const select = vi.fn(() => ({ get: async () => ({ docs: [] }) }))
         await readBookPhones({ collection: () => ({ select }) })
@@ -855,7 +855,7 @@ describe('a lead who owns a book by phone only', () => {
     })
 
     it('reads the event day against the time of the run', async () => {
-        const db = { collection: () => ({ select: () => ({ get: async () => ({ docs: [{ data: () => ({ ownerPhone: '0501110001', weddingDate: '2026-12-01' }) }] }) }) }) }
+        const db = { collection: () => ({ select: () => ({ get: async () => ({ docs: [{ data: () => ({ ownerPhone: '0501110001', createdVia: 'self_serve', weddingDate: '2026-12-01' }) }] }) }) }) }
         expect((await readBookPhones(db, { nowMs: now })).open.size).toBe(1)
         expect((await readBookPhones(db, { nowMs: now + DAY })).has('972501110001')).toBe(true)
     })

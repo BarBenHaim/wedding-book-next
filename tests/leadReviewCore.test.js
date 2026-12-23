@@ -632,6 +632,9 @@ describe('isOpenBook: a book somebody opened and did not pay for', () => {
         ['an event of yesterday as a timestamp', { weddingDate: stamp(Date.parse('2026-12-14T20:00:00Z')) }],
         ['a date nobody can read', { weddingDate: 'אחרי החגים' }],
         // Paid orders whose amount was never copied to the book (the admin list reads it from the raw order).
+        // Before 22.11 a shop order was known only by having no origin at all, and a copy of such a book has none.
+        ['no origin', { createdVia: undefined }],
+        ['an origin nobody knows', { createdVia: 'import' }],
         ['a book a shop order opened', { createdVia: 'order', amountPaid: null }],
         ['an order number', { orderId: '7001' }],
     ])('is a customer: %s', (_name, over) => {
@@ -651,8 +654,8 @@ describe('isOpenBook: a book somebody opened and did not pay for', () => {
         const paid = over => free({ amountPaid: 690, ...over })
 
         it('keeps customers in the set and phones with only open books beside it', () => {
-            const phones = splitBookPhones([free(), paid({ ownerPhone: '0501110002' }), free({ ownerPhone: '' }), {}], TODAY)
-            expect([...phones]).toEqual(['972501110002'])
+            const phones = splitBookPhones([free(), paid({ ownerPhone: '0501110002' }), free({ ownerPhone: '' }), {}, { ownerPhone: '0501110003' }], TODAY)
+            expect([...phones]).toEqual(['972501110002', '972501110003'])
             expect([...phones.open]).toEqual(['972501110001'])
         })
 

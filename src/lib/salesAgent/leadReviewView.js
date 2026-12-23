@@ -20,6 +20,8 @@ import {
 const DAY_MS = 24 * 3600 * 1000
 // How far ahead a run is looked for: the furthest date a plan may have, and two weeks for a closed stretch after it.
 const SEARCH_AHEAD_MS = MAX_WHEN_AHEAD_MS + 14 * DAY_MS
+// More than two runs a day over that range; the search always ends, whatever it was given.
+const SLOT_SEARCH = 100
 
 const text = value => (typeof value === 'string' ? value.trim() : '')
 const finite = value => (Number.isFinite(value) ? value : null)
@@ -29,7 +31,7 @@ const finite = value => (Number.isFinite(value) ? value : null)
 function sendMoment(lead, nowMs) {
     const { whenMs } = lead.review
     let cursor = nowMs
-    for (;;) {
+    for (let i = 0; i < SLOT_SEARCH; i++) {
         const slot = nextReleaseSlotMs(cursor)
         // Too far, or the finder's answer when nothing opens in the two weeks after the last one.
         if (slot > nowMs + SEARCH_AHEAD_MS || slot > cursor + 13 * DAY_MS) return null
