@@ -1433,12 +1433,16 @@ function clipMessage(message, maxChars, fallback) {
 // A short answer to "when do you want the book in your hands" is acknowledged once, then the name or the date.
 function choiceAnswer(result, { lead = {}, incomingText = '' }) {
     const way = mz.chosenWay(incomingText)
-    if (!way || result.noReply || !mz.isMitzvahLead(lead, incomingText) || !asked(lead, mz.CHOICE_ASKED)) return result
-    if ((lead.turns || []).some(t => t.role === 'user' && mz.chosenWay(t.text))) return result
+    if (!way || result.noReply || !mz.isMitzvahLead(lead, incomingText)) return result
+    // Only as an answer to the message that asked: the same short words answer other questions too.
+    if (!mz.CHOICE_ASKED.test(assistantTexts(lead).at(-1) || '')) return result
+    if (lead.eventType && !/mitzvah/.test(lead.eventType)) return result
     const text = mz.chosenReply(way, {
         eventType: lead.eventType,
         needName: lead.designSample?.status === 'offered',
         askDate: !dateIsKnown({ parsed: result, lead, incomingText }) && !asked(lead, DATE_ASK),
+        // Printing and delivery take up to 14 working days: an event inside three weeks is not promised.
+        tooClose: !!lead.eventDate && Date.parse(lead.eventDate) - Date.now() < 21 * 86_400_000,
     })
     return {
         ...result, messages: [text], handoff: false, handoffReason: null, image: null, openingMediaKeys: [],

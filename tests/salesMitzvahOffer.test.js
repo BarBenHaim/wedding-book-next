@@ -271,7 +271,7 @@ describe('what else writes to a lead on this track', () => {
         const system = buildSystemPrompt(talking(), '2026-12-12', { incomingText: 'כמה עולה?', turnDecision: decideSalesTurn({ lead: talking(), incomingText: 'כמה עולה?' }) })
         expect(system).toContain('990')
         expect(system).toContain('12 מעמדים שולחניים')
-        expect(system).toContain('מזכירים אותם רק כששואלים עליהם')
+        expect(system).toContain('הפתיחה כבר מציגה אותם כאחת משתי הדרכים')
         expect(system).not.toMatch(/690|weddingtales\.co\.il\/start|מקדמה של|checkout|עמוד המכירה: /)
     })
 })

@@ -1845,7 +1845,7 @@ async function runDraftCommand({ decision, number }) {
 // A lead sent the picture for a sample. It is drawn on Lord's computer.
 function samplePing(phone, name, childName = '') {
     return [
-        childName ? '🎨 שם לדוגמת שלט' : '🎨 תמונה לדוגמת שלט',
+        childName ? '🎨 שם לדוגמה של כריכה ושלט' : '🎨 תמונה לדוגמת שלט',
         `טלפון: ${phone}`,
         name ? `שם: ${name}` : null,
         childName ? `לשלט: ${childName}` : null,

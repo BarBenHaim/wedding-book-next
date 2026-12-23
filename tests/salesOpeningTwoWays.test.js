@@ -73,14 +73,15 @@ describe('the opening', () => {
 
 describe('an answer to "when do you want the book"', () => {
     it.each([
-        ['כבר באירוע', 'before'], ['באירוע', 'before'], ['לפני האירוע', 'before'], ['אפשרות 1', 'before'],
-        ['אחרי האירוע', 'after'], ['אחרי', 'after'], ['האפשרות השנייה', 'after'], ['גם באירוע', 'after'],
+        ['כבר באירוע', 'before'], ['לפני האירוע', 'before'], ['לפני', 'before'],
+        ['אחרי האירוע', 'after'], ['אחרי', 'after'], ['עם המעמדים', 'after'], ['גם באירוע', 'after'],
         ['שניהם', 'both'], ['גם וגם 🙂', 'both'],
     ])('«%s» reads as %s', (text, way) => {
         expect(chosenWay(text)).toBe(way)
     })
 
-    it.each(['אחרי שנחזור מחו״ל נדבר', 'זה לפני פסח', 'כמה זה עולה?', 'איתמר', 'כן'])('«%s» is not a choice', text => {
+    // Numbers and «the second» answer the sign samples (אפשרות 1–4), and «באירוע» is in both ways.
+    it.each(['אחרי שנחזור מחו״ל נדבר', 'זה לפני פסח', 'כמה זה עולה?', 'איתמר', 'כן', 'אפשרות 2', '1', 'השנייה', 'באירוע', 'בחגיגה'])('«%s» is not a choice', text => {
         expect(chosenWay(text)).toBe(null)
     })
 
@@ -105,6 +106,34 @@ describe('an answer to "when do you want the book"', () => {
         const out = enforceSalesReply({ parsed: { messages: ['x'] }, decision: decideSalesTurn({ lead, incomingText: 'אחרי', todayISO: '2026-12-23' }), lead, incomingText: 'אחרי' })
         expect(out.messages[0]).toContain('מתי האירוע?')
         expect(out.messages[0]).not.toContain('איך קוראים')
+    })
+
+    const enforce = (lead, incomingText, messages = ['x']) => enforceSalesReply({
+        parsed: { messages, stage: 'engaged' }, decision: decideSalesTurn({ lead, incomingText, todayISO: '2026-12-23' }), lead, incomingText,
+    })
+
+    it('only the message that asked is being answered: after anything else, the same words are left alone', () => {
+        const later = asked()
+        later.turns = [...later.turns, { role: 'user', text: 'איתמר' }, { role: 'assistant', text: 'איזה סגנון אהבתם?' }]
+        expect(enforce(later, 'אחרי').messages.join(' ')).not.toMatch(/מעמדי "ברכו את" על השולחנות/)
+    })
+
+    it('does not confirm a book before an event that is too close', () => {
+        const soon = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)
+        const out = enforce(asked({ eventDate: soon }), 'כבר באירוע')
+        expect(out.messages[0]).not.toContain('מגיע אליכם לפני החגיגה')
+        expect(out.messages[0]).toContain('14 ימי עסקים')
+    })
+
+    it('leaves a lead who turned out to be a birthday alone', () => {
+        expect(enforce(asked({ eventType: 'birthday' }), 'אחרי האירוע').messages.join(' ')).not.toMatch(/מעמדי/)
+    })
+
+    it('a model reply that speaks of the stands is sent as it is, to nobody for checking', () => {
+        const draft = 'אפשר להוסיף ברכות גם במעמדים שבאירוע, סורקים מהנייד.'
+        const out = enforce(asked(), 'ואם סבתא בלי טלפון חכם', [draft])
+        expect(out.messages.join(' ')).toContain('במעמדים')
+        expect(out.handoff).toBeFalsy()
     })
 
     it('the same words from a lead who was never asked are left to the usual reply', () => {

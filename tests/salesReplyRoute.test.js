@@ -3151,7 +3151,7 @@ describe('the bar mitzvah track, as sent', () => {
             const result = await post(inbound({ text: 'איתמר' }))
 
             expect(mocks.requestNameSample).toHaveBeenCalledWith(expect.objectContaining({ phone: 'test-phone-token', childName: 'איתמר' }))
-            expect(mocks.notifyOwnerOfPhoto).toHaveBeenCalledWith(expect.stringMatching(/שם לדוגמת שלט[\s\S]*איתמר/))
+            expect(mocks.notifyOwnerOfPhoto).toHaveBeenCalledWith(expect.stringMatching(/שם לדוגמה של כריכה ושלט[\s\S]*איתמר/))
             expect(result.body.send).toEqual([answer])
             expect(result.body.handoff).toBe(false)
         })
