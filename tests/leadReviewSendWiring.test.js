@@ -110,7 +110,7 @@ describe('the release as production runs it', () => {
         ['the bot is switched off', () => mocks.readSalesSettings.mockResolvedValue({ enabled: false })],
         ['the mode is shadow', () => mocks.docs.set('admin_settings/leadReview', { mode: 'shadow', sinceMs: 1, templateTested: true })],
         ['the lead is the owner', () => mocks.docs.set('sales_leads/972520000000', lead(5)) && mocks.docs.delete('sales_leads/972501110001')],
-        ['the lead owns a book by phone only', () => mocks.docs.set('weddings/book1', { ownerPhone: '050-111-0001' })],
+        ['the lead owns a paid book by phone only', () => mocks.docs.set('weddings/book1', { ownerPhone: '050-111-0001', amountPaid: 690 })],
     ])('asks the network nothing when %s', async (_name, arrange) => {
         mocks.docs.set('sales_leads/972501110001', lead(5))
         arrange()

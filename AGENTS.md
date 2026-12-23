@@ -22,6 +22,12 @@ going stops too (`stopped: 'switch'`); only a message that has already been clai
 - Turning the bot off stops the messages as well, and the **live replies** to leads with them.
 - To go again set `sinceMs` to a time in milliseconds, 22.12.2026 or later. An earlier one, seconds, or a string
   counts as none, and `templateTested` counts only when it is exactly `true` (`parseReviewSettings`).
+- The morning digest (`/api/sales-agent/digest`) is not scheduled: `vercel.json` has only the `lead-review` cron,
+  which plans and never sends. Scheduling the digest sends the owner a message a day, so it needs his yes.
+- A lead who opened a free book and did not pay is still a lead: reviewed, released to and shown with a review on
+  the book's row. `isOpenBook` (`leadReviewCore.js`) decides, and any sign of a customer closes it (a payment, an
+  order, print, delivery, a demo, `lifecycleOff`, an event that has passed). One customer book makes the phone a
+  customer's. The three readers share `splitBookPhones`; a new sign must also go into `OPEN_BOOK_FIELDS`.
 
 ## 14.12 — the reply to the child's name explains the book, and a small child is not a mitzvah
 

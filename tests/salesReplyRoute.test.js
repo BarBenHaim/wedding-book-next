@@ -3266,6 +3266,31 @@ describe('a planned review message', () => {
         expect(mocks.cancelPlanOnInbound).toHaveBeenCalledTimes(1)
         expect(mocks.cancelPlanOnInbound).toHaveBeenCalledWith('test-phone-token', lead)
     })
+    // Someone who opened a free book is found by phone and leaves through the existing-customer door.
+    it('is cancelled before the route takes the existing-customer way out', async () => {
+        const { cancelPlanOnInbound } = await vi.importActual('@/lib/salesAgent/leadReviewPlan')
+        const stored = { ...lead, isNew: false, review: { status: 'approved', message: 'טיוטה', basedOnInboundMs: 1 } }
+        const updates = []
+        const db = {
+            collection: () => ({ doc: id => ({ id }) }),
+            runTransaction: work => work({ get: async () => ({ exists: true, data: () => stored }), update: (ref, patch) => updates.push({ id: ref.id, patch }) }),
+        }
+        const order = []
+        mocks.cancelPlanOnInbound.mockImplementation(async (phone, read) => {
+            const done = await cancelPlanOnInbound(phone, read, { db, nowMs: 1000 })
+            order.push('cancelled')
+            return done
+        })
+        mocks.setHuman.mockImplementation(async () => { order.push('human') })
+        mocks.getLead.mockResolvedValue(stored)
+        mocks.findCustomerByPhone.mockResolvedValue({ weddingId: 'open-book', ownerName: null })
+
+        const result = await post(inbound({ text: 'איך מוסיפים ברכה?' }))
+
+        expect(result.body).toMatchObject({ customer: true, handoff: true })
+        expect(order).toEqual(['cancelled', 'human'])
+        expect(updates).toEqual([{ id: 'test-phone-token', patch: { 'review.status': 'cancelled', 'review.cancelledBy': 'inbound', 'review.cancelledAtMs': 1000, 'review.whenMs': null } }])
+    })
     it('does not cost the lead an answer when the cancel fails', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         const before = await post(inbound({ text: 'יש לי שאלה' }))

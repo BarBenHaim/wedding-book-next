@@ -820,14 +820,26 @@ describe('a lead who writes', () => {
 })
 
 describe('a lead who owns a book by phone only', () => {
-    // The free-book funnel makes a book for a lead without writing a weddingId on the lead.
-    const book = { ownerPhone: '050-111-0001' }
+    // A book by phone, with no weddingId on the lead; paid, so its owner is a customer.
+    const book = { ownerPhone: '050-111-0001', amountPaid: 690 }
 
     it('never gets the message, and its plan is cancelled for good', async () => {
         const t = setup([planned(1), planned(2)], {}, {}, [book])
         expect(await release(t)).toMatchObject({ sent: 1, cancelled: 1 })
         expect(t.sent.map(item => item.phone)).toEqual([phoneOf(2)])
         expect(t.db.lead(1).review).toMatchObject({ status: 'cancelled', cancelledBy: 'blocked:customer-linked' })
+    })
+
+    it('gets it when the book is open: opened free, nothing paid', async () => {
+        const open = { ownerPhone: '050-111-0001', createdVia: 'self_serve', weddingDate: '2027-04-01' }
+        const t = setup([planned(1)], {}, {}, [open])
+        expect(await release(t)).toMatchObject({ sent: 1, cancelled: 0 })
+        // Another book of the same phone that was paid, or an event that has passed, and it is a customer again.
+        for (const books of [[open, book], [{ ...open, weddingDate: '2027-02-15' }]]) {
+            const other = setup([planned(1)], {}, {}, books)
+            expect(await release(other)).toMatchObject({ sent: 0, cancelled: 1 })
+            expect(other.db.lead(1).review.cancelledBy).toBe('blocked:customer-linked')
+        }
     })
 
     it('does not read the books when there is no plan to release', async () => {
@@ -946,5 +958,19 @@ describe('a missing list of book owners', () => {
         const t = setup([planned(1)], {}, { readBookPhones })
         expect(await release(t)).toMatchObject({ status: 'books-unreadable', sent: 0 })
         expect(t.sent).toEqual([])
+    })
+})
+
+describe('a lead somebody has ever answered by hand', () => {
+    it.each([
+        ['a minute ago', now - MIN], ['a week ago', now - 7 * DAY], ['two years ago', now - 730 * DAY],
+        ['at a time in another shape', { _seconds: (now - 400 * DAY) / 1000 }],
+    ])('gets nothing from the release, planned or approved: %s', async (_name, humanSince) => {
+        const approved = { review: { status: 'approved', approvedAtMs: now - H } }
+        // `human: false`: the 48 hours are long over, and the chat is still a person's.
+        const t = setup([planned(1, { humanSince, human: false }), planned(2, { humanSince, human: false, ...approved }), planned(3, { humanSince, hoursAgo: 30 })])
+        expect(await release(t)).toMatchObject({ sent: 0, cancelled: 3 })
+        expect(t.sent).toEqual([])
+        expect(t.db.lead(1).review).toMatchObject({ status: 'cancelled', cancelledBy: 'human' })
     })
 })

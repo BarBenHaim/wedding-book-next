@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest'
 import {
     REVIEW_LIMITS,
     isHardOptOut,
+    isOpenBook,
     isOptOut,
     needsApproval,
     planIsTooOld,
     reviewBlock,
     reviewNeeded,
     sendDecision,
+    splitBookPhones,
 } from '@/lib/salesAgent/leadReviewCore'
 
 const H = 3600 * 1000
@@ -593,5 +595,76 @@ describe('planIsTooOld: a plan with a date ahead', () => {
         expect(planIsTooOld(waits({ whenMs: now - 7 * DAY - 1 }), now)).toBe(true)
         expect(planIsTooOld(waits({}, { callbackPromised: day(now + DAY) }), now)).toBe(false)
         expect(planIsTooOld(waits({ plannedAtMs: undefined, whenMs: now + DAY }), now)).toBe(true)
+    })
+})
+
+describe('isOpenBook: a book somebody opened and did not pay for', () => {
+    const TODAY = '2026-12-15'
+    // As the start page writes it.
+    const free = (over = {}) => ({ ownerPhone: '0501110001', createdVia: 'self_serve', weddingDate: '2027-02-10', ...over })
+
+    it.each([
+        ['opened free, with the event ahead', {}],
+        ['opened free, with no date', { weddingDate: undefined }],
+        ['on the event day itself', { weddingDate: TODAY }],
+        ['opened from the app', { createdVia: 'app' }],
+        ['with a payment of nothing', { amountPaid: 0 }],
+        ['with every mark empty', { amountPaid: null, paymentStage: '', printOrder: null, printOrderedAt: null, shippedAt: null, deliveredAt: null, closedAt: null, isDemo: false, lifecycleOff: false, orderId: null }],
+    ])('is open: %s', (_name, over) => {
+        expect(isOpenBook(free(over), TODAY)).toBe(true)
+    })
+
+    it.each([
+        ['a payment', { amountPaid: 690 }],
+        ['a payment as text', { amountPaid: '690.00' }],
+        ['a payment nobody can read', { amountPaid: '1,090' }],
+        ['a deposit', { paymentStage: 'deposit' }],
+        ['a payment stage', { paymentStage: 'paid' }],
+        ['a print order', { printOrder: { id: 'p' } }],
+        ['a print mark', { printOrderedAt: stamp(now) }],
+        ['a shipping mark', { shippedAt: stamp(now) }],
+        ['a delivery mark', { deliveredAt: '2026-12-01T10:00:00Z' }],
+        ['a closed book', { closedAt: stamp(now) }],
+        ['a demo', { isDemo: true }],
+        ['a demo by its origin', { createdVia: 'demo' }],
+        ['a book the owner silenced', { lifecycleOff: true }],
+        ['an event that was yesterday', { weddingDate: '2026-12-14' }],
+        ['an event of yesterday as a timestamp', { weddingDate: stamp(Date.parse('2026-12-14T20:00:00Z')) }],
+        ['a date nobody can read', { weddingDate: 'אחרי החגים' }],
+        // Paid orders whose amount was never copied to the book (the admin list reads it from the raw order).
+        ['a book a shop order opened', { createdVia: 'order', amountPaid: null }],
+        ['an order number', { orderId: '7001' }],
+    ])('is a customer: %s', (_name, over) => {
+        expect(isOpenBook(free(over), TODAY)).toBe(false)
+    })
+
+    it('reads the event day on the Israel calendar', () => {
+        // 23:30 UTC on the 14th is already the 15th in Israel.
+        expect(isOpenBook(free({ weddingDate: stamp(Date.parse('2026-12-14T23:30:00Z')) }), TODAY)).toBe(true)
+    })
+
+    it.each([[null, TODAY], [undefined, TODAY], [free(), undefined], [free(), 'today']])('is not open when something is missing (%#)', (book, today) => {
+        expect(isOpenBook(book, today)).toBe(false)
+    })
+
+    describe('splitBookPhones', () => {
+        const paid = over => free({ amountPaid: 690, ...over })
+
+        it('keeps customers in the set and phones with only open books beside it', () => {
+            const phones = splitBookPhones([free(), paid({ ownerPhone: '0501110002' }), free({ ownerPhone: '' }), {}], TODAY)
+            expect([...phones]).toEqual(['972501110002'])
+            expect([...phones.open]).toEqual(['972501110001'])
+        })
+
+        it.each([[[free(), paid()]], [[paid({ ownerPhone: '+972 50-111-0001' }), free()]]])('is a customer when one of two books is paid, in either order', books => {
+            const phones = splitBookPhones(books, TODAY)
+            expect(phones.has('972501110001')).toBe(true)
+            expect(phones.open.size).toBe(0)
+        })
+
+        it('decides what reviewBlock says', () => {
+            expect(block({ phone: '972501110001' }, { bookPhones: splitBookPhones([free()], TODAY) })).toBeNull()
+            expect(block({ phone: '972501110001' }, { bookPhones: splitBookPhones([paid()], TODAY) })).toBe('customer-linked')
+        })
     })
 })

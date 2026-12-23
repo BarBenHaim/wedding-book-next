@@ -9,7 +9,9 @@ import { eventDay } from './journeyStage'
 import { boardRow } from './customerBoard'
 import { mobileOf, renderFollowup } from './customerFollowups'
 import { deriveLead } from './salesAgent/leadsView'
+import { normalizePhone } from './salesAgent/agent'
 import { isTestPhone } from './salesAgent/leadsCore'
+import { splitBookPhones } from './salesAgent/leadReviewCore'
 import { reviewOf } from './salesAgent/leadReviewView'
 
 const REST_AFTER_DAYS = 14
@@ -89,6 +91,11 @@ function leadStep(entry, phone) {
     }
 }
 
+const reviewFor = (entry, context) =>
+    reviewOf(entry.raw, { nowMs: context.nowMs, ...context.review, ownerPhone: context.ownerPhone, attention: entry.info.attention })
+// Somebody who only opened a book and did not pay is still a lead, and the system may plan a message for them.
+const onlyOpenBooks = (entry, context) => Boolean(entry) && context.openPhones.has(normalizePhone(entry.phone))
+
 // What the review of a lead turns into on its row. Only what asks something of him has an action (and so
 // lands in today); the rest is a word about what the system does.
 function reviewStep(review, phone) {
@@ -130,7 +137,8 @@ function bookPerson({ w, facts }, board, entry, extra, context) {
     const heardSince = !w.boardDeferAt || (entry?.lastInboundMs || 0) > millis(w.boardDeferAt)
     // A finished or an old book does not silence a person who is waiting now.
     const fromLead = entry && (!entry.silent || entry.promised) && (!deferred || heardSince) ? leadStep(entry, phone) : null
-    const resting = board.group === 'triage' && !waiting && !extra.samples.length && !fromLead && !(entry && !entry.silent)
+    const review = onlyOpenBooks(entry, context) ? reviewFor(entry, context) : null
+    const resting = board.group === 'triage' && !waiting && !extra.samples.length && !fromLead && !(entry && !entry.silent) && !review?.asks
 
     let step = null
     let due = today
@@ -139,7 +147,7 @@ function bookPerson({ w, facts }, board, entry, extra, context) {
     else if (fromLead) {
         step = fromLead.step
         due = fromLead.due || today
-    } else if (!resting && !['none', 'triage', 'request'].includes(board.next.key)) {
+    } else if (!resting && !review?.asks && !['none', 'triage', 'request'].includes(board.next.key)) {
         const key = board.next.key
         // An automatic message is shown, but it is not his to do. Neither is one
         // that may be automatic because the settings were not read.
@@ -154,6 +162,12 @@ function bookPerson({ w, facts }, board, entry, extra, context) {
         }
         due = board.group === 'chance' ? today : board.due || today
     }
+    // What the review asks comes before the book's own step; what it only tells fills a row with nothing to do.
+    const fromReview = !resting && !step?.action ? reviewStep(review, phone) : null
+    if (fromReview) {
+        step = fromReview.step
+        due = fromReview.due || today
+    }
 
     return finish({
         key: `b:${w.id}`, kind: 'book', name: board.title, ownerName: board.ownerName, what: EVENT[board.eventType] || '',
@@ -162,6 +176,8 @@ function bookPerson({ w, facts }, board, entry, extra, context) {
         deferredUntil: deferred ? w.boardDeferUntil : null, lead: entry?.info || null,
         ...waitingIds(extra), lastAt: entry?.info.lastInboundMs || null,
         requests: facts.openRequests || 0, messages: facts.openMessages || [],
+        // A customer's book has no review at all.
+        ...(review ? { review } : {}),
     }, { step, due }, today)
 }
 
@@ -170,8 +186,8 @@ function leadPerson(entry, extra, context, { linked = false } = {}) {
     const { today, nowMs } = context
     const { raw, phone, info } = entry
     const day = eventDay(raw.eventDate) || null
-    // The other conversation of a book belongs to the book: no review of its own.
-    const review = linked ? null : reviewOf(raw, { nowMs, ...context.review, ownerPhone: context.ownerPhone, attention: info.attention })
+    // The other conversation of a customer's book belongs to the book: no review of its own.
+    const review = linked && !onlyOpenBooks(entry, context) ? null : reviewFor(entry, context)
     const paidAt = millis(raw.closedAt) || millis(raw.paymentVerifiedAt)
     const unopened = !linked && info.stage === 'closed_won' && paidAt > 0 && nowMs - paidAt < REST_AFTER_DAYS * DAY_MS
     const open = !['closed_won', 'closed_lost'].includes(info.stage)
@@ -240,8 +256,10 @@ export function buildPeople({
     today, nowMs, books = [], leads = [], drafts = [], samples = [], ownerPhone = '', enabledDay = null, sendsUnknown = false,
     baseUrl = 'https://app.weddingtales.co.il', reviewSettings = { mode: 'off', sinceMs: null },
 }) {
+    // The same split the reviewer and the release make, over every book, the demos too.
+    const openPhones = splitBookPhones(books.map(source => source.w), today).open
     // `review`: admin_settings/leadReview's mode and start date, which decide what a plan on a lead really means.
-    const context = { today, nowMs, baseUrl, sendsUnknown, ownerPhone, review: {
+    const context = { today, nowMs, baseUrl, sendsUnknown, ownerPhone, openPhones, review: {
         mode: reviewSettings?.mode || 'off', sinceMs: reviewSettings?.sinceMs ?? null,
         allowFallback: reviewSettings?.allowFallback === true, templateTested: reviewSettings?.templateTested === true,
         // A bot that is off sends nothing; one that could not be read is not promised to send.

@@ -20,7 +20,7 @@ import {
     productionDeps,
     runLeadReviews,
 } from '@/lib/salesAgent/leadReviewRun'
-import { REVIEW_LIMITS, reviewNeeded } from '@/lib/salesAgent/leadReviewCore'
+import { REVIEW_LIMITS, isOpenBook, reviewNeeded, splitBookPhones } from '@/lib/salesAgent/leadReviewCore'
 
 const H = 3600 * 1000
 const DAY = 24 * H
@@ -837,11 +837,27 @@ describe('a lead who owns a book by phone only', () => {
     })
 
     it('reads the books once, as owner phones, in the way the customers screen joins them', async () => {
-        const snapshot = { docs: [{ data: () => ({ ownerPhone: '0501110001' }) }, { data: () => ({ ownerPhone: '' }) }, { data: () => ({}) }] }
+        const snapshot = { docs: [{ data: () => ({ ownerPhone: '0501110001', amountPaid: 690 }) }, { data: () => ({ ownerPhone: '0501110002' }) }, { data: () => ({ ownerPhone: '' }) }, { data: () => ({}) }] }
         const select = vi.fn(() => ({ get: async () => snapshot }))
         const phones = await readBookPhones({ collection: name => (name === 'weddings' ? { select } : null) })
-        expect(select).toHaveBeenCalledWith('ownerPhone')
+        expect(select).toHaveBeenCalledTimes(1)
         expect([...phones]).toEqual(['972501110001'])
+        expect([...phones.open]).toEqual(['972501110002'])
+    })
+
+    it('asks the books for every field the rule reads, so a paid book cannot look open', async () => {
+        const read = new Set()
+        const book = new Proxy({}, { get: (_target, key) => { read.add(key); return undefined } })
+        expect(isOpenBook(book, '2026-12-01')).toBe(true)
+        const select = vi.fn(() => ({ get: async () => ({ docs: [] }) }))
+        await readBookPhones({ collection: () => ({ select }) })
+        expect(select.mock.calls[0]).toEqual(expect.arrayContaining([...read, 'ownerPhone']))
+    })
+
+    it('reads the event day against the time of the run', async () => {
+        const db = { collection: () => ({ select: () => ({ get: async () => ({ docs: [{ data: () => ({ ownerPhone: '0501110001', weddingDate: '2026-12-01' }) }] }) }) }) }
+        expect((await readBookPhones(db, { nowMs: now })).open.size).toBe(1)
+        expect((await readBookPhones(db, { nowMs: now + DAY })).has('972501110001')).toBe(true)
     })
 })
 
@@ -895,5 +911,39 @@ describe('who the run does not touch', () => {
         const deps = { ...fakeDeps({ leads: [waiting(1)] }), readBookPhones }
         expect(await run(deps)).toMatchObject({ reviewed: 0, stoppedBy: 'error', reason: 'books_unreadable' })
         expect(deps.review).not.toHaveBeenCalled()
+    })
+})
+
+describe('a lead who opened a book and did not pay', () => {
+    const TODAY = '2026-12-01'
+    const book = (n, over = {}) => ({ ownerPhone: waiting(n).phone, createdVia: 'self_serve', weddingDate: '2027-03-01', ...over })
+    const booksOf = (...books) => async () => splitBookPhones(books, TODAY)
+
+    it('is reviewed, and the reviewer is told; one with a paid book is not', async () => {
+        const deps = fakeDeps({ leads: [waiting(1), waiting(2), waiting(3)] })
+        deps.readBookPhones = booksOf(book(1), book(2, { amountPaid: 690 }))
+        expect(await run(deps)).toMatchObject({ reviewed: 2 })
+        const told = Object.fromEntries(deps.review.mock.calls.map(([lead, options]) => [lead.phone, options.openBook]))
+        expect(told).toEqual({ [waiting(1).phone]: true, [waiting(3).phone]: false })
+    })
+
+    it('is not reviewed when a second book of the same phone was paid', async () => {
+        const deps = fakeDeps({ leads: [waiting(1)] })
+        deps.readBookPhones = booksOf(book(1), book(1, { paymentStage: 'paid' }))
+        expect(await run(deps)).toMatchObject({ reviewed: 0 })
+        expect(deps.review).not.toHaveBeenCalled()
+    })
+
+    it('reaches the model as one line of facts, with no phone number', async () => {
+        const deps = fakeDeps({ leads: [waiting(1), waiting(2)] })
+        mocks.recordSpend.mockReset().mockResolvedValue(undefined)
+        mocks.callClaude.mockReset().mockResolvedValue({
+            text: JSON.stringify(sendReview({ decision: 'wait', message: '' })), usage: { input_tokens: 1, output_tokens: 1 }, model: 'claude-sonnet-4-5', provider: 'anthropic',
+        })
+        await run({ ...deps, readBookPhones: booksOf(book(1)), review: productionDeps().review })
+        const inputs = mocks.callClaude.mock.calls.map(([input]) => JSON.stringify([input.system, input.messages]))
+        expect(inputs).toHaveLength(2)
+        expect(inputs.filter(input => input.includes('הליד כבר פתח ספר ברכות'))).toHaveLength(1)
+        for (const input of inputs) expect(input).not.toMatch(/97250111|0501110/)
     })
 })

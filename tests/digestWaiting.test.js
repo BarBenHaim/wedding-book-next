@@ -6,6 +6,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildDigest, outcomeOf, weeklySummary } from '@/lib/salesAgent/digest'
 import { deriveLead } from '@/lib/salesAgent/leadsView'
+import { splitBookPhones } from '@/lib/salesAgent/leadReviewCore'
 import { reviewOf } from '@/lib/salesAgent/leadReviewView'
 
 const H = 3_600_000
@@ -285,6 +286,13 @@ describe('final fixes: who is not listed', () => {
         const d = digest([waiting(1), waiting(2)], { bookPhones: new Set(['972521110001']) })
         expect(d.counts.ownerWaiting).toBe(1)
         expect(d.text).not.toContain('דנה1')
+    })
+
+    it('lists a lead whose books are all open, and leaves out one who also paid for a book', () => {
+        const open = { ownerPhone: '0521110001', createdVia: 'self_serve', weddingDate: '2027-03-01' }
+        const listed = books => digest([waiting(1)], { bookPhones: splitBookPhones(books, TODAY) }).counts.ownerWaiting
+        expect(listed([open])).toBe(1)
+        expect(listed([open, { ...open, paymentStage: 'deposit' }])).toBe(0)
     })
 
     it.each([[undefined], [null]])('leaves the whole block out when the book owners were not read (%s)', bookPhones => {

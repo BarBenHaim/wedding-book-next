@@ -85,7 +85,7 @@ const QUESTION_FALLBACK = Object.freeze({ approval: 'טיוטה מחכה לאי�
  * @param {Array}  items  leads already run through deriveLead()
  * @param {object} review admin_settings/leadReview as the screen reads it: { mode, sinceMs, allowFallback,
  *                        templateTested, agentEnabled }
- * @param {Set}    bookPhones the phones of every book's owner. A lead on one is a customer and is left out;
+ * @param {Set}    bookPhones the phones of customers' books. A lead on one is a customer and is left out;
  *                        without the list nobody can be told apart, so nobody is listed.
  * @returns {Array<{ label: string, question: string, hours: number|null }>}
  */

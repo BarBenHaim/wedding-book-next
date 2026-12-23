@@ -8,6 +8,7 @@
 // reviewSends [{ atMs, kind }], reviewOptedOutAtMs, reviewHold, reviewReleasedAtMs, and review { status, sentAtMs,
 // optedOut, whenMs, leadDateMs, createdAtMs, plannedAtMs, approvedAtMs, answeredAtMs, cancelledAtMs, hold }.
 
+import { eventDay } from '../journeyStage'
 import { normalizePhone } from './agent'
 import { sendableNow } from './followupPolicy'
 import { isHoliday } from './israelHolidays'
@@ -112,7 +113,7 @@ export const isOptOut = text => isHardOptOut(text) || isAny(shortWords(text), SO
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 
 // Today as an Israel calendar date, so a late-evening UTC time is the next day.
-const israelToday = nowMs => new Intl.DateTimeFormat('en-CA', {
+export const israelToday = nowMs => new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(new Date(nowMs))
 
@@ -124,9 +125,46 @@ const lastUserText = lead => [...turnsOf(lead)].reverse().find(turn => turn?.rol
 // the lead's next message ("thanks") would hide it.
 export const hasUnrecordedOptOut = lead => !lead.reviewOptedOutAtMs && isHardOptOut(lastUserText(lead))
 
+// Everything isOpenBook reads. The reader of the books selects exactly these (bookPhones.js): a sign that was
+// not read would make a customer look like a lead.
+export const OPEN_BOOK_FIELDS = Object.freeze([
+    'amountPaid', 'paymentStage', 'orderId', 'createdVia', 'isDemo', 'lifecycleOff', 'weddingDate',
+    'printOrder', 'printOrderedAt', 'shippedAt', 'deliveredAt', 'closedAt',
+])
+
+// A book somebody opened and did not pay for: its owner is still a lead. True only when nothing on the book
+// says it is a customer's, a demo, or one the owner silenced. What cannot be read counts as a customer.
+// `todayIso` is the Israel calendar day.
+export function isOpenBook(wedding, todayIso) {
+    if (!wedding || !ISO_DAY.test(String(todayIso))) return false
+    const { amountPaid, weddingDate } = wedding
+    if (amountPaid && !(Number(amountPaid) <= 0)) return false
+    // A shop order opened it. Older ones carry no amount: it stayed on the raw order (api/admin/weddings).
+    if (wedding.orderId || wedding.createdVia === 'order') return false
+    if (wedding.paymentStage || wedding.printOrder || wedding.printOrderedAt || wedding.shippedAt || wedding.deliveredAt || wedding.closedAt) return false
+    if (wedding.isDemo === true || wedding.createdVia === 'demo' || wedding.lifecycleOff === true) return false
+    if (!weddingDate) return true
+    const day = eventDay(weddingDate)
+    return Boolean(day) && day >= todayIso
+}
+
+// The phones of the books' owners (normalised), told apart: the Set itself holds the customers, and `.open` on
+// it the phones that have only open books. One customer book is enough to make the phone a customer's.
+export function splitBookPhones(books, todayIso) {
+    const customers = new Set()
+    const open = new Set()
+    for (const book of books) {
+        const phone = normalizePhone(book?.ownerPhone)
+        if (phone) (isOpenBook(book, todayIso) ? open : customers).add(phone)
+    }
+    customers.open = new Set([...open].filter(phone => !customers.has(phone)))
+    return customers
+}
+
 // Why this lead gets no review, or null when a review may be written.
-// `bookPhones`: the phones of every book's owner (a Set of normalised numbers). A lead on one of them is a
-// customer of the books side, who gets one login line and then silence, even with no `weddingId` on the lead.
+// `bookPhones`: the phones of customers' books (splitBookPhones). A lead on one of them is a customer of the
+// books side, who gets one login line and then silence, even with no `weddingId` on the lead. Someone who
+// opened a book and did not pay is not in it, and is reviewed like any lead.
 export function reviewBlock(lead, { nowMs, ownerPhone, bookPhones } = {}) {
     if (isTestPhone(lead.phone) || (ownerPhone && normalizePhone(lead.phone) === normalizePhone(ownerPhone))) return 'owner'
     if (lead.paymentVerified === true) return 'paid'

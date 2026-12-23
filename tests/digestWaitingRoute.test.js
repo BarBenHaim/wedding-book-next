@@ -156,8 +156,12 @@ describe('the scheduled digest with a lead waiting for the owner', () => {
 
     it('leaves out a lead who owns a book by phone, and the whole block when the books cannot be read', async () => {
         mocks.docs.set('sales_leads/972521110001', lead())
-        mocks.docs.set('weddings/w-1', { ownerPhone: '0521110001' })
+        mocks.docs.set('weddings/w-1', { ownerPhone: '0521110001', amountPaid: 690 })
         expect((await call()).body.counts.ownerWaiting).toBe(0)
+
+        // Opened and not paid for: still a lead.
+        mocks.docs.set('weddings/w-1', { ownerPhone: '0521110001', createdVia: 'self_serve' })
+        expect((await call()).body.counts.ownerWaiting).toBe(1)
 
         mocks.docs.delete('weddings/w-1')
         mocks.booksDown.value = true

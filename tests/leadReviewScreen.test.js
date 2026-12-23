@@ -9,10 +9,13 @@ import { buildPeople } from '@/lib/people'
 import { RELEASE_SLOTS_UTC, nextReleaseSlotMs } from '@/lib/salesAgent/leadReviewCore'
 import { BY_HAND_WARNING, LABELS, NOTES, QUESTIONS, REVIEW_REFUSALS, israelDay, israelTime, panelModel, whyText } from '@/lib/salesAgent/leadReviewText'
 
+// The person window reaches the signed-in client, which has no key here.
+vi.mock('@/lib/firebaseClient', () => ({ auth: {}, db: {}, storage: {} }))
 // Next compiles JSX by itself; vitest here expects React in scope.
 vi.stubGlobal('React', React)
 const { default: ReviewPanel, askProposal, storeGuidance } = await import('@/app/admin/customers/ReviewPanel.jsx')
 const { reviewCaption } = await import('@/app/admin/customers/personParts.jsx')
+const { default: PersonWindow } = await import('@/app/admin/customers/PersonWindow.jsx')
 
 const H = 3_600_000
 const DAY = 24 * H
@@ -757,5 +760,109 @@ describe('final fixes: the screen says what the release would do', () => {
         for (const field of ['designSample', 'customerDeferred', 'customerCallbackAt', 'callbackPromised', 'reviewReleasedAtMs']) {
             expect(source).toContain(`'${field}'`)
         }
+    })
+})
+
+describe('a lead who opened a book and did not pay', () => {
+    const PHONE = '972501234567'
+    const openBook = (extra = {}, facts = {}) => ({
+        w: { id: 'w1', createdVia: 'self_serve', plan: 'free', createdAt: '2026-12-10T10:00:00Z', weddingDate: '2027-02-20', slug: 's', ownerName: null, eventType: 'birthday', celebrantName: 'נועם', ownerPhone: '0501234567', digitalTokens: ['t'], ...extra },
+        facts: { entries: 0, openRequests: 0, sends: {}, ...facts },
+    })
+    const joined = (reviewExtra = {}, leadExtra = {}, input = {}) => only({ books: [openBook()], leads: [lead({ phone: PHONE, review: review(reviewExtra), ...leadExtra })], ...input })
+    const ASKS = { decision: 'owner', status: 'none', message: '', ownerQuestion: 'לכתוב לו לפני החג?' }
+
+    it('has his review and his plan on the book row', () => {
+        const row = joined({}, {}, { books: [openBook({ weddingDate: null })] })
+        expect(row).toMatchObject({ kind: 'book', weddingId: 'w1', leadPhone: PHONE, next: { key: 'review_today', action: null }, inToday: false })
+        expect(row.review).toMatchObject({ state: 'today', planWaiting: true, message: 'שלום, רציתי לדעת אם יש שאלות' })
+    })
+
+    it.each([
+        ['a paid book', { amountPaid: 690 }],
+        ['a deposit', { paymentStage: 'deposit' }],
+        ['a book the owner silenced', { lifecycleOff: true }],
+        ['an event that has passed', { weddingDate: '2026-12-21' }],
+    ])('has none with %s', (_name, extra) => {
+        expect(joined({}, {}, { books: [openBook(extra)] })).not.toHaveProperty('review')
+    })
+
+    it('has none when any other book of the phone is a customer\'s, a demo too', () => {
+        for (const other of [{ amountPaid: 690, weddingDate: '2027-06-01' }, { isDemo: true }]) {
+            const { rows } = build({ books: [openBook(), openBook({ id: 'w2', ...other })], leads: [lead({ phone: PHONE, review: review() })] })
+            expect(rows.length).toBeGreaterThan(0)
+            for (const row of rows) expect(row.review ?? null, row.key).toBeNull()
+        }
+    })
+
+    it('keeps the review with two open books, on the row that shows the conversation', () => {
+        const { rows } = build({ books: [openBook(), openBook({ id: 'w2', weddingDate: '2027-06-01' })], leads: [lead({ phone: PHONE, review: review() })] })
+        expect(rows.find(row => row.weddingId === 'w1').review).toBeTruthy()
+        expect(rows.find(row => row.weddingId === 'w2')).not.toHaveProperty('review')
+    })
+
+    it('has none for a conversation that is linked to the book as a sale', () => {
+        expect(joined({}, { weddingId: 'w1' })).not.toHaveProperty('review')
+    })
+
+    it('puts what the review asks before the book\'s own next step', () => {
+        const books = [openBook({}, { entries: 3 })]
+        expect(only({ books, leads: [lead({ phone: PHONE })] }).next.key).toBe('check_payment')
+        for (const asks of [ASKS, { status: 'needs_approval' }]) {
+            expect(joined(asks, {}, { books })).toMatchObject({ inToday: true, next: { key: 'review_owner', action: 'open' } })
+        }
+    })
+
+    it('shows a review that asks nothing only when the book has nothing for him to do', () => {
+        const row = joined({}, {}, { books: [openBook({}, { entries: 3 })] })
+        expect(row.next.key).toBe('check_payment')
+        expect(row.review.state).toBe('today')
+        // A step of its own further ahead still counts as one.
+        expect(joined()).toMatchObject({ inToday: false, next: { key: 'offer_help' }, review: { state: 'today' } })
+        // No date and no blessings yet: the book asks nothing of him.
+        const empty = [openBook({ weddingDate: null })]
+        expect(only({ books: empty, leads: [lead({ phone: PHONE })] }).next).toBeNull()
+        expect(joined({ whenMs: NOW + 5 * DAY }, {}, { books: empty })).toMatchObject({ next: { key: 'review_until', action: null }, due: '2026-12-27' })
+    })
+
+    it('still answers a request, a sample and the conversation first', () => {
+        const draft = { number: 7, status: 'pending', phone: PHONE, customerName: '', weddingId: null }
+        expect(joined(ASKS, {}, { drafts: [draft] }).next.key).toBe('request')
+        expect(joined(ASKS, {}, { samples: [{ id: 's1', status: 'ready', phone: PHONE }] }).next.key).toBe('sample')
+        expect(joined(ASKS, { stage: 'handoff' }).next.key).toBe('handoff')
+        expect(joined(ASKS, { callbackPromised: TODAY }).next.key).toBe('callback_due')
+    })
+
+    it('does not rest while the review asks, and rests with one that does not', () => {
+        // Opened before the funnel with no date: an old row to sort once.
+        const books = [openBook({ createdAt: '2026-10-01T10:00:00Z', weddingDate: null }, { entries: 2 })]
+        const silent = { lastInboundAt: NOW - 20 * DAY, eventDate: '2027-03-01' }
+        const based = { basedOnInboundMs: NOW - 20 * DAY }
+        expect(joined({ ...ASKS, ...based }, silent, { books })).toMatchObject({ resting: false, inToday: true, next: { key: 'review_owner' } })
+        expect(joined({ ...based, decision: 'wait', status: 'none', message: '', whenMs: NOW + 3 * DAY }, silent, { books })).toMatchObject({ resting: true, next: null })
+    })
+
+    it('gives a second conversation its own controls when its phone has only open books', () => {
+        // One conversation is linked to the book, the other shares its phone: both may not be hidden.
+        const { rows } = build({
+            books: [openBook()],
+            leads: [lead({ phone: '972521111111', weddingId: 'w1', lastInboundAt: NOW - H }), lead({ phone: PHONE, review: review() })],
+        })
+        expect(rows.find(row => row.kind === 'book').leadPhone).toBe('972521111111')
+        expect(rows.find(row => row.kind === 'lead')).toMatchObject({ leadPhone: PHONE, review: { planWaiting: true } })
+    })
+
+    it('has the same card and buttons in the person window, on the phone of the lead', () => {
+        const row = joined({ status: 'needs_approval' })
+        const act = vi.fn()
+        const props = { row, drafts: [], samples: [], busy: false, error: '', act, api: vi.fn(), onClose: vi.fn() }
+        const html = renderToStaticMarkup(React.createElement(PersonWindow, props))
+        for (const text of ['סקירת הליד', 'אשר ושלח', 'אל תשלח', 'אני מטפל', 'תשלום רשום']) expect(html).toContain(text)
+        expect(reviewCaption(row)).toContain('מחכה לך')
+
+        const buttons = node => (Array.isArray(node) ? node.flatMap(buttons) : node?.props ? [...(node.type === 'button' ? [node] : []), ...buttons(node.props.children)] : [])
+        const found = buttons(ReviewPanel(props)).find(item => item.props.children === 'אשר ושלח')
+        found.props.onClick()
+        expect(act.mock.calls).toEqual([[{ phone: PHONE, action: 'approve', plannedAtMs: NOW - 4 * H }, QUESTIONS.approve, '/api/sales-agent/lead-review', 'PATCH']])
     })
 })

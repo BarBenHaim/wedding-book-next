@@ -171,7 +171,7 @@ export function createReleaseStore(db) {
 
     return {
         readSettings: () => createReviewStore(db).readSettings(),
-        readBookPhones: () => readBookPhones(db),
+        readBookPhones: nowMs => readBookPhones(db, { nowMs }),
 
         // Single-field query, no composite index.
         async listPlans() {
@@ -310,11 +310,11 @@ async function releasePlans({ nowMs, deps, settings, result }) {
     // No plans, nothing to tell from a customer: the books are not read.
     if (!plans.length) return
 
-    // Whoever owns a book gets one login line and then silence: a plan for them is cancelled, never sent.
+    // Whoever bought a book gets one login line and then silence: a plan for them is cancelled, never sent.
     // A phone list that cannot be read stops the run: nothing can be told apart from a customer.
     let bookPhones = null
     try {
-        bookPhones = await requireBookPhones(deps)
+        bookPhones = await requireBookPhones(deps, nowMs)
     } catch {
         result.status = 'books-unreadable'
         return

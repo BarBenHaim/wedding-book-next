@@ -209,14 +209,15 @@ export function createReviewStore(db) {
 // noticed too. An answer from a fallback provider marks the review `fallback: true`.
 export const productionDeps = () => ({
     ...createReviewStore(adminDb),
-    readBookPhones: () => readBookPhones(adminDb),
+    readBookPhones: nowMs => readBookPhones(adminDb, { nowMs }),
     ownerPhone: normalizePhone(process.env.SALES_AGENT_OWNER_PHONE || ''),
     clock: () => Date.now(),
-    review: async (lead, { nowMs, deadlineAtMs, guidance }) => {
+    review: async (lead, { nowMs, deadlineAtMs, guidance, openBook }) => {
         let fallback = false
         const review = await reviewLead(lead, {
             nowMs,
             guidance,
+            openBook,
             record: entry => recordSpend({ ...entry, purpose: 'leadReview' }),
             call: async input => {
                 const answer = await callClaude({ ...input, deadlineAtMs: Math.min(providerDeadlineAt(), deadlineAtMs) })
@@ -302,7 +303,7 @@ async function reviewDue({ nowMs, deps, settings, result }) {
     // Without the book owners' phones a customer cannot be told from a lead, so the run stops like an unread spend.
     let bookPhones = null
     try {
-        bookPhones = await requireBookPhones(deps)
+        bookPhones = await requireBookPhones(deps, nowMs)
     } catch {
         result.stoppedBy = 'error'
         result.reason = 'books_unreadable'
@@ -347,7 +348,11 @@ async function reviewDue({ nowMs, deps, settings, result }) {
         const basedOnInboundMs = msOf(lead.lastInboundAt)
         let review
         try {
-            review = await deps.review(lead, { nowMs, deadlineAtMs: startedAt + RUN_DEADLINE_MS, guidance })
+            review = await deps.review(lead, {
+                nowMs, deadlineAtMs: startedAt + RUN_DEADLINE_MS, guidance,
+                // Yes or no only: the phones stay here.
+                openBook: bookPhones.open?.has(normalizePhone(lead.phone)) === true,
+            })
         } catch (error) {
             // A provider failure stops the run: the next lead would fail the same way and spend the same.
             // No review is written for this lead.

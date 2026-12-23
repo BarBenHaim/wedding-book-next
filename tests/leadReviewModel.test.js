@@ -451,3 +451,27 @@ describe('reviewLead', () => {
         expect(call.mock.calls[0][0].messages[0].content).toContain('ללא טקסט')
     })
 })
+
+describe('a lead who already opened a book', () => {
+    const LINE = 'הליד כבר פתח ספר ברכות אצלנו ועוד לא שילם עליו. אין להציע לו לפתוח ספר.'
+    const user = options => buildReviewInput(lead(), { nowMs: NOW, ...options }).user
+
+    it('is told in the facts, once, and not inside the customer data', () => {
+        const [facts, conversation] = user({ openBook: true }).split('## השיחה')
+        expect(facts.split(LINE)).toHaveLength(2)
+        expect(conversation).not.toContain(LINE)
+    })
+
+    it.each([undefined, false, null, 1, 'yes'])('is not told for anything but a plain yes (%s)', openBook => {
+        expect(user({ openBook })).toBe(user())
+        expect(user()).not.toContain('פתח ספר')
+    })
+
+    it('is handed on by reviewLead, and the input still carries no phone number', async () => {
+        const { call } = await run(GOOD, { openBook: true })
+        const input = JSON.stringify(call.mock.calls[0][0])
+        expect(input).toContain(LINE)
+        expect(input).not.toContain('972500000111')
+        expect(input).not.toContain('0500000111')
+    })
+})
