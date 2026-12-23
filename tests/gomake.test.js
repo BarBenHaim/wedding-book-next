@@ -367,6 +367,16 @@ describe('preview, refresh and resolve', () => {
         expect(out.order.checkedAt).toBeGreaterThan(0)
     })
 
+    it('keeps the supplier\'s own words about the order on the record', async () => {
+        const { handlers, client, store } = makeHandlers()
+        client.getStatus.mockResolvedValueOnce({ orderNumber: 'SO-1', orderStatusCode: 'Open', productionStatus: null, deliveryStatus: null, supplierRaw: '{"itemCounts":{"fail":0}}' })
+        const { order } = await create(handlers)
+        await handlers.refresh({ id: order.id })
+        expect([...store.values()][0].supplierRaw).toBe('{"itemCounts":{"fail":0}}')
+        // it is for reading in the database, not for the screen
+        expect(JSON.stringify((await handlers.list()).orders)).not.toContain('itemCounts')
+    })
+
     it('closes an order that never came back, either way', async () => {
         const first = makeHandlers()
         first.client.createOrder.mockRejectedValueOnce(new GoMakeError('SUPPLIER_DOWN', 502))
@@ -402,6 +412,16 @@ describe('the supplier client', () => {
         expect(fetchImpl.mock.calls[0][0]).toBe('https://api.gomake.net/api/sales-orders/get-status')
         expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({ orderId: ORDER_ID })
         expect(status.orderNumber).toBe('SO-9')
+    })
+
+    it('keeps what the supplier says of the order, as text, and never the secret', async () => {
+        const data = { orderId: ORDER_ID, orderNumber: 'SO-9', itemCounts: { total: 1, calculating: 0, done: 1, fail: 0 }, deliveryAddress: 'Hod HaSharon' }
+        const status = await client(async () => response(200, { success: true, data })).getStatus(ORDER_ID)
+        expect(JSON.parse(status.supplierRaw)).toEqual(data)
+        expect(status.supplierRaw).not.toContain(SECRET)
+        const huge = await client(async () => response(200, { success: true, data: { orderNumber: 'SO-9', note: 'x'.repeat(20000) } })).getStatus(ORDER_ID)
+        expect(huge.supplierRaw.length).toBeLessThanOrEqual(6000)
+        expect(huge.orderNumber).toBe('SO-9')
     })
 
     it('turns each failure into a code and never repeats the secret', async () => {

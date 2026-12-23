@@ -285,6 +285,16 @@ const readJson = async res => {
     }
 }
 
+const RAW_MAX = 6000
+const rawText = value => {
+    try {
+        const text = JSON.stringify(value ?? null)
+        return text.slice(0, RAW_MAX)
+    } catch {
+        return null
+    }
+}
+
 // The supplier's API: the two headers go on every call (the guide's own examples do
 // it this way; the token exchange behind it is the gateway's). The secret is only
 // ever put in a header.
@@ -329,6 +339,9 @@ export function createGoMakeClient({ fetchImpl, clientId, clientSecret, baseUrl 
                 orderStatusCode: data?.orderStatusCode ?? null,
                 productionStatus: data?.productionStatus ?? null,
                 deliveryStatus: data?.deliveryStatus ?? null,
+                // What the supplier says of the order, as it came: the guide does not list the answer's fields,
+                // and this is the only way to see what they hold (files, address, item counts).
+                supplierRaw: rawText(data),
             }
         },
     }
@@ -386,7 +399,7 @@ export function createGoMakeHandlers(deps) {
     return {
         async list() {
             const [orders, events, costs, files] = await Promise.all([deps.listRecords(), deps.listEvents(), readCosts(), deps.fileSummaries?.()])
-            return { configured, orders, events, costs, files: files || {} }
+            return { configured, orders: orders.map(({ supplierRaw, ...rest }) => rest), events, costs, files: files || {} }
         },
 
         // The files kept for an event (no links), or null.
