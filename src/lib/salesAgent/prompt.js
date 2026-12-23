@@ -409,7 +409,8 @@ const TARGET_HE = {
 }
 
 function quoteLast(text) {
-    const t = String(text || '').replace(/\s+/g, ' ').trim()
+    // Hidden before the cut: half a token is still a token.
+    const t = hideManageLinks(String(text || '')).replace(/\s+/g, ' ').trim()
     if (!t) return null
     return t.length > 160 ? `${t.slice(0, 157)}...` : t
 }
