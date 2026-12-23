@@ -78,7 +78,7 @@ import { buildDeterministicSalesReply, decideSalesTurn, enforceSalesReply, first
 import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
 import { isPrintRequest, PRINT_IN_BOOK_REPLY } from '@/lib/onboarding'
 import { hideManageLinks } from '@/lib/manageLinks'
-import { matchBookOfPhone, ownerManageLink } from '@/lib/server/ownerLink'
+import { isForeignBook, matchBookOfPhone, ownerManageLink } from '@/lib/server/ownerLink'
 import { buildOpeningOnlyPlan } from '@/lib/salesAgent/openingOnly'
 import { prepareOpeningRuntime, openingNoteFor } from '@/lib/salesAgent/openingRuntime'
 import { prepareBirthdayRuntime } from '@/lib/salesAgent/birthdayExperiment'
@@ -118,6 +118,8 @@ const PASSED_ON = `העברתי ל${BUSINESS.ownerName || 'צוות'}, נחזו�
 const customerReply = link => (link
     ? `היי! הנה הקישור לניהול הספר שלכם: ${link}\nהוא נכנס בלי סיסמה, אז כדאי לשמור אותו אצלכם. את ההודעה עצמה ${PASSED_ON}`
     : `היי! את ההודעה ${PASSED_ON}`)
+// The owner of a book in another language than Hebrew hears what they heard before there was one link.
+const FOREIGN_CUSTOMER_REPLY = `היי! אם אתם מחפשים את הקישור לספר או את הכניסה לאזור האישי: https://app.weddingtales.co.il/login (כותבים את המייל ומקבלים קישור כניסה). את ההודעה עצמה ${PASSED_ON}`
 // How long the reply waits for the link. Without it the reply goes out as it is.
 const CUSTOMER_LINK_BUDGET_MS = 4_000
 const NO_LINK_WHY = {
@@ -129,13 +131,16 @@ const NO_LINK_WHY = {
     test: 'מצב בדיקה',
 }
 
-/** { link } for the one book of this number, else { why }. Never throws and never waits past its budget. */
+/** { link } for the one book of this number, else { why }, or { foreign: true }. Never throws and never waits past its budget. */
 async function customerLink(phone, lead, deadlineAtMs) {
     const untilMs = Math.min(Date.now() + CUSTOMER_LINK_BUDGET_MS, deadlineAtMs)
     const find = async () => {
-        const { weddingId, why } = await matchBookOfPhone(phone)
+        const { weddingId, why, foreign } = await matchBookOfPhone(phone)
+        const linked = lead.weddingId && String(lead.weddingId) !== weddingId ? String(lead.weddingId) : null
+        // Another language only when each book this may be about is.
+        if (foreign !== false && (linked ? await isForeignBook(linked) : foreign)) return { foreign: true }
         if (!weddingId) return { why }
-        if (lead.weddingId && String(lead.weddingId) !== weddingId) return { why: 'other' }
+        if (linked) return { why: 'other' }
         return { link: await ownerManageLink(weddingId, { by: 'bot', byPhone: true, deadlineAtMs: untilMs }) }
     }
     let timer
@@ -807,15 +812,15 @@ export async function POST(req) {
                 }),
             })
         }
-        const { link, why } = wantsPrint ? {} : testing ? { why: 'test' } : await customerLink(phone, lead, providerDeadlineAtMs)
-        const answer = wantsPrint ? PRINT_IN_BOOK_REPLY : customerReply(link)
+        const { link, why, foreign } = wantsPrint ? {} : testing ? { why: 'test' } : await customerLink(phone, lead, providerDeadlineAtMs)
+        const answer = wantsPrint ? PRINT_IN_BOOK_REPLY : foreign ? FOREIGN_CUSTOMER_REPLY : customerReply(link)
         const reply = {
             ok: true,
             send: [answer],
             sendText: answer,
             handoff: true,
             customer: true,
-            notifyOwner: ownerPing(phone, wantsPrint ? 'בקשה להדפסת ספר מהאתר — קיבלו את הדרך לתשלום, השיחה שלך' : `לקוח קיים כתב — הבוט לא מכר לו, השיחה שלך${link ? '' : `. קישור לניהול הספר לא נשלח: ${NO_LINK_WHY[why] || NO_LINK_WHY.failed}`}`, {
+            notifyOwner: ownerPing(phone, wantsPrint ? 'בקשה להדפסת ספר מהאתר — קיבלו את הדרך לתשלום, השיחה שלך' : `לקוח קיים כתב — הבוט לא מכר לו, השיחה שלך${link || foreign ? '' : `. קישור לניהול הספר לא נשלח: ${NO_LINK_WHY[why] || NO_LINK_WHY.failed}`}`, {
                 name: customer.ownerName || lead.name,
                 stage: lead.stage,
                 lastText: text,

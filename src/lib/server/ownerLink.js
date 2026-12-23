@@ -95,16 +95,26 @@ export async function existingManageLinks({ db = adminDb } = {}) {
     return links
 }
 
-/** { weddingId } when this number is the owner of exactly one book, else { weddingId: null, why }. */
+/**
+ * { weddingId } when this number is the owner of exactly one book, else { weddingId: null, why }.
+ * `foreign`: every book of the number is in another language; undefined when it has none.
+ */
 export async function matchBookOfPhone(rawPhone, { db = adminDb } = {}) {
     const phone = normalizePhone(rawPhone)
     const variants = phoneVariants(phone)
     if (!variants.length) return { weddingId: null, why: 'none' }
     const found = await db.collection('weddings').where('ownerPhone', 'in', variants).get()
     const books = found.docs.filter(doc => doc.data().isDemo !== true && doc.data().createdVia !== 'demo')
-    if (books.length > 1) return { weddingId: null, why: 'several' }
+    const foreign = books.every(doc => !manageLinkFits(doc.data()))
+    if (books.length > 1) return { weddingId: null, why: 'several', foreign }
     if (!books.length || normalizePhone(books[0].data().ownerPhone) !== phone) return { weddingId: null, why: 'none' }
-    return { weddingId: books[0].id }
+    return { weddingId: books[0].id, foreign }
+}
+
+/** Is this book in another language? undefined when there is no such book. */
+export async function isForeignBook(weddingId, { db = adminDb } = {}) {
+    const book = await db.collection('weddings').doc(weddingId).get()
+    return book.exists ? !manageLinkFits(book.data()) : undefined
 }
 
 /** The id of the one book this number owns, or null. */

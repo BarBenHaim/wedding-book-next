@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: null }))
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'NOW', arrayUnion: (...v) => v } }))
 
-import { bookOfPhone, existingManageLinks, matchBookOfPhone, ownerManageLink, revokeManageLinks } from '@/lib/server/ownerLink'
+import { bookOfPhone, existingManageLinks, isForeignBook, matchBookOfPhone, ownerManageLink, revokeManageLinks } from '@/lib/server/ownerLink'
 
 const PHONE = '972500000001'
 const OLD = 'A'.repeat(43)
@@ -184,16 +184,25 @@ describe('whose book it is', () => {
     const find = books => matchBookOfPhone(PHONE, { db: fakeDb(Object.fromEntries(books.map((b, i) => [`weddings/w${i}`, b]))) })
 
     it.each(['0500000001', '050-0000001', '+972500000001', '972500000001'])('finds the one book of %s', async ownerPhone => {
-        expect(await find([book({ ownerPhone }), book({ ownerPhone: '0500000002' })])).toEqual({ weddingId: 'w0' })
+        expect(await find([book({ ownerPhone }), book({ ownerPhone: '0500000002' })])).toEqual({ weddingId: 'w0', foreign: false })
     })
 
     it('does not choose between two books', async () => {
-        expect(await find([book(), book({ ownerPhone: '0500000001' })])).toEqual({ weddingId: null, why: 'several' })
+        expect(await find([book(), book({ ownerPhone: '0500000001' })])).toEqual({ weddingId: null, why: 'several', foreign: false })
     })
 
     it('does not count demo books', async () => {
-        expect(await find([book({ isDemo: true }), book({ createdVia: 'demo' }), book()])).toEqual({ weddingId: 'w2' })
+        expect(await find([book({ isDemo: true }), book({ createdVia: 'demo' }), book()])).toEqual({ weddingId: 'w2', foreign: false })
         expect(await find([book({ isDemo: true })])).toEqual({ weddingId: null, why: 'none' })
+    })
+
+    it('says when every book of the number is in another language', async () => {
+        const en = book({ locale: 'en' })
+        expect(await find([en])).toEqual({ weddingId: 'w0', foreign: true })
+        expect(await find([en, en])).toEqual({ weddingId: null, why: 'several', foreign: true })
+        expect(await find([en, book()])).toEqual({ weddingId: null, why: 'several', foreign: false })
+        const db = fakeDb({ 'weddings/w1': en, 'weddings/w2': book() })
+        expect([await isForeignBook('w1', { db }), await isForeignBook('w2', { db }), await isForeignBook('gone', { db })]).toEqual([true, false, undefined])
     })
 
     it('wants the whole number to be the same, not only one of its spellings', async () => {

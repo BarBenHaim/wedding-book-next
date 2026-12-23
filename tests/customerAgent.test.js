@@ -165,6 +165,38 @@ describe('preparing a draft', () => {
         expect(JSON.stringify(d.tell.mock.calls)).not.toContain('TTT')
     })
 
+    describe('for a book in another language', () => {
+        const english = extra => world({ 'weddings/w1': { celebrantName: 'אורי', eventType: 'bar_mitzvah', weddingDate: '2026-12-10', slug: 'uri', locale: 'en', ...extra } })
+
+        it.each([
+            ['login', {}, 'קיבלתי, נבדוק ונעדכן.\nhttps://app.weddingtales.co.il/login'],
+            ['guest', {}, 'קיבלתי, נבדוק ונעדכן.\nhttps://app.weddingtales.co.il/w/uri'],
+            ['guest', { slug: '' }, ''],
+            ['book', {}, ''],
+        ])('is what it was before the one link: "%s"', async (link, extra, text) => {
+            vi.spyOn(console, 'warn').mockImplementation(() => {})
+            const db = english(extra)
+            const d = deps(db, { ask: vi.fn(async () => answer({ link })) })
+
+            await draftForCustomer({ eventId: 'e1', phone: PHONE }, d)
+
+            expect(drafts(db)[0]).toMatchObject({ status: text ? 'pending' : 'needs_owner', text })
+            expect(d.linkOf).not.toHaveBeenCalled()
+        })
+
+        it('offers Claude the two links it had', async () => {
+            const d = deps(english())
+            await draftForCustomer({ eventId: 'e1', phone: PHONE }, d)
+            const { system, messages } = d.ask.mock.calls[0][0]
+            expect(system).toContain('- בלי כתובות אינטרנט. אם הלקוח צריך קישור, בחר link: "login" (כניסה לאזור האישי) או "guest" (הקישור לאורחים להוספת ברכה), ואם לא, null.')
+            expect(system).not.toContain('"book"')
+            expect(JSON.parse(messages[0].content).books[0]).toEqual({
+                celebrant: 'אורי', eventType: 'bar_mitzvah', date: '2026-12-10', blessings: 2, guestLink: 'https://app.weddingtales.co.il/w/uri',
+                printOrdered: false, shipped: false, delivered: false,
+            })
+        })
+    })
+
     it.each([
         ['the phone owns another book', { bookOf: async () => 'w2' }],
         ['the phone owns no single book', { bookOf: async () => null }],

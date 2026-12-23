@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
     recordInboundOnly: vi.fn(),
     findCustomerByPhone: vi.fn(),
     matchBookOfPhone: vi.fn(),
+    isForeignBook: vi.fn(),
     ownerManageLink: vi.fn(),
     listLeads: vi.fn(),
     recordSpend: vi.fn(),
@@ -107,7 +108,7 @@ vi.mock('@/lib/salesAgent/ownerTest', () => ({
     startOwnerTest: mocks.startOwnerTest, stopOwnerTest: mocks.stopOwnerTest,
 }))
 
-vi.mock('@/lib/server/ownerLink', () => ({ matchBookOfPhone: mocks.matchBookOfPhone, ownerManageLink: mocks.ownerManageLink }))
+vi.mock('@/lib/server/ownerLink', () => ({ matchBookOfPhone: mocks.matchBookOfPhone, ownerManageLink: mocks.ownerManageLink, isForeignBook: mocks.isForeignBook }))
 vi.mock('@/lib/salesAgent/customerInbox', () => ({ scheduleCustomerCapture: mocks.scheduleCustomerCapture }))
 
 vi.mock('@/lib/salesAgent/claudeHealth', () => ({ noteClaudeOutcome: mocks.noteClaudeOutcome, readClaudeHealth: mocks.readClaudeHealth }))
@@ -336,6 +337,7 @@ beforeEach(async () => {
     mocks.cancelDraftsFor.mockResolvedValue(0)
     mocks.findCustomerByPhone.mockResolvedValue(null)
     mocks.matchBookOfPhone.mockResolvedValue({ weddingId: null, why: 'none' })
+    mocks.isForeignBook.mockResolvedValue(false)
     mocks.ownerManageLink.mockResolvedValue(`https://app.weddingtales.co.il/manage/${'T'.repeat(43)}`)
     mocks.isPausedForHuman.mockReturnValue(false)
     mocks.isOwnEcho.mockReturnValue(false)
@@ -3369,6 +3371,29 @@ describe('the link of the book, for an existing customer', () => {
         expect(body.notifyOwner).toContain('קישור לניהול הספר לא נשלח')
         expect(body.notifyOwner).toContain(why)
         expect(mocks.ownerManageLink).toHaveBeenCalledTimes(asked ? 1 : 0)
+    })
+
+    // Exactly what was sent before there was one link (dbbb3f9).
+    const OLD = 'היי! אם אתם מחפשים את הקישור לספר או את הכניסה לאזור האישי: https://app.weddingtales.co.il/login (כותבים את המייל ומקבלים קישור כניסה). את ההודעה עצמה העברתי להצוות, נחזור אליך בקרוב 🙏'
+    const named = weddingId => mocks.getLead.mockResolvedValue({ ...lead, stage: 'closed_won', weddingId })
+
+    it.each([
+        ['the one book of the number', () => mocks.matchBookOfPhone.mockResolvedValue({ weddingId: 'w1', foreign: true })],
+        ['all the books of the number', () => mocks.matchBookOfPhone.mockResolvedValue({ weddingId: null, why: 'several', foreign: true })],
+        ['a book known only from the conversation', () => { mocks.matchBookOfPhone.mockResolvedValue({ weddingId: null, why: 'none' }); named('w9'); mocks.isForeignBook.mockResolvedValue(true) }],
+    ])('says what it always said when %s is in another language', async (_, given) => {
+        given()
+        const { body } = await ask()
+        expect(body.sendText).toBe(OLD)
+        expect(body.notifyOwner).toContain('לקוח קיים כתב — הבוט לא מכר לו, השיחה שלך')
+        expect(body.notifyOwner).not.toContain('לא נשלח')
+        expect(mocks.ownerManageLink).not.toHaveBeenCalled()
+    })
+
+    it('does not speak of another language when only one of two books is', async () => {
+        mocks.matchBookOfPhone.mockResolvedValue({ weddingId: 'w1', foreign: true })
+        named('w9')
+        expect((await ask()).body.sendText).toBe(NO_LINK)
     })
 
     it('does not keep the customer waiting for a database that does not answer', async () => {

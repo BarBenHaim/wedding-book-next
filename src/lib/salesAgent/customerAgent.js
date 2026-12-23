@@ -9,7 +9,7 @@ import { meterAnswer } from './meter'
 import { noteClaudeOutcome } from './claudeHealth'
 import { sendWhatsAppText } from './whatsapp'
 import { buildDraftRequest, ownerDraftMessage, parseDraft } from './customerAgentCore'
-import { hideManageLinks } from '../manageLinks'
+import { hideManageLinks, manageLinkFits } from '../manageLinks'
 import { bookOfPhone, ownerManageLink } from '../server/ownerLink'
 
 export const DRAFTS_COLLECTION = 'customer_drafts'
@@ -97,14 +97,17 @@ async function itemsOf(db, phone) {
 async function bookFacts(db, weddingId) {
     const ref = store(db).collection('weddings').doc(weddingId)
     const w = (await ref.get()).data()
-    if (!w) return null
+    if (!w) return {}
+    const foreign = !manageLinkFits(w)
     const blessings = (await ref.collection('entries').count().get()).data().count
     // No money and no contact details: Claude does not need them.
-    return {
+    const book = {
         celebrant: w.celebrantName || [w.brideName, w.groomName].filter(Boolean).join(' ו') || '',
         eventType: w.eventType || '', date: w.weddingDate || w.eventDate || '', blessings,
+        ...(foreign ? { guestLink: w.slug ? `${APP}/w/${w.slug}` : '' } : {}),
         printOrdered: !!w.printOrderedAt, shipped: !!w.shippedAt, delivered: !!w.deliveredAt,
     }
+    return { book, foreign }
 }
 
 async function saveDraft(db, draft, nowMs) {
@@ -163,17 +166,20 @@ export async function draftForCustomer({ eventId, phone }, {
         draft.summary = 'יש כמה ספרים על המספר הזה. צריך לבחור לאיזה הכוונה.'
     } else {
         try {
-            const book = ids.length ? await bookFacts(db, ids[0]) : null
+            const { book, foreign } = ids.length ? await bookFacts(db, ids[0]) : {}
             const recent = items.filter(item => item.status !== 'done').slice(-HISTORY)
             const answer = await ask(buildDraftRequest({
                 books: book ? [book] : [],
                 messages: recent.map(item => ({ type: item.messageType || 'text', text: item.text || '' })),
+                foreign,
             }))
             noteClaudeOutcome(answer)
             await meter(answer)
-            const parsed = parseDraft(answer.text)
+            const parsed = parseDraft(answer.text, { foreign })
             if (parsed) {
-                const link = parsed.link && parsed.reply ? await linkForDraft(draft, { bookOf, linkOf }) : ''
+                const link = !parsed.link || !parsed.reply ? ''
+                    : !foreign ? await linkForDraft(draft, { bookOf, linkOf })
+                        : parsed.link === 'guest' ? book.guestLink : `${APP}/login`
                 // A reply that counts on a link we do not have is not sent.
                 const missing = parsed.link && !link
                 const text = missing ? '' : link ? `${parsed.reply}\n${link}` : parsed.reply
