@@ -22,6 +22,16 @@ document (public read), in a log or in a model request: `hideManageLinks` strips
 on purpose: `PRINT_IN_BOOK_REPLY` and the /login line in `prompt.js` (a /start book carries no phone).
 The event sign is also at `/manage/<token>/sign`; it shares `components/EventSign` and reads no Firestore.
 
+Second round, same day: every message to the owner about their own book carries it (free start, reminder mails,
+the `eve` and `post_3` follow-ups, the admin's messages, the account mails). Anything that is sent either way uses
+`manageLinkOrNone(id, by)`: '' after an error or four seconds, and then the old links AND the old words go out. It
+MAKES a link, so call it only for a message that is really going to the owner; a preview or a loop over books uses
+`existingManageLinks` with `ownersLink`. A book with a locale other than Hebrew never gets one. Messages the owner
+passes on (`share_14`, `post_1`) keep the guest link. `transfer-owner` revokes the old links before the move.
+The address must not reach outside services: `lib/privateAddress.js` keeps Clarity off `/manage`, `/arrange` and
+`/admin`, and next.config sends `Referrer-Policy: strict-origin` there. From a page where Clarity runs, go to
+`/manage` with a full page load, never `router.push`.
+
 ## 14.12 — the reply to the child's name explains the book, and a small child is not a mitzvah
 
 The owner, in his own words: after the child's name, two ways to collect blessings. 1: a link to share (blessings
