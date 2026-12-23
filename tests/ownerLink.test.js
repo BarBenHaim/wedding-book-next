@@ -104,6 +104,13 @@ describe('the link of a book', () => {
         expect(JSON.stringify(warn.mock.calls)).not.toContain(url.split('/manage/')[1])
     })
 
+    it('is not given for a book in another language, whose owner cannot read the page', async () => {
+        const db = fakeDb({ 'weddings/w1': book({ locale: 'en' }), [`arrange_links/${OLD}`]: { weddingId: 'w1', scope: 'manage', createdAt: at(1) } })
+        await expect(ownerManageLink('w1', { by: 'order', db })).rejects.toThrow('not a Hebrew book')
+        const hebrew = fakeDb({ 'weddings/w1': book({ locale: 'he' }) })
+        expect(await ownerManageLink('w1', { by: 'order', db: hebrew })).toContain('/manage/')
+    })
+
     it('is not made for a book that does not exist, or after the time is up', async () => {
         const db = fakeDb({ 'weddings/w1': book() })
         await expect(ownerManageLink('gone', { by: 'bot', db })).rejects.toThrow()

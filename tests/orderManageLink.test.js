@@ -59,7 +59,7 @@ describe('the e-mails after a purchase', () => {
         expect(mail.html).toContain(`href="${LINK}"`)
         expect(mail.text).toContain(LINK)
         expect(mail.html).not.toMatch(/\/w\/|\/login|\/enter|\/book\/|wa\.me\/\?text/)
-        expect(store.link).toHaveBeenCalledWith('7001', { by: 'order' })
+        expect(store.link).toHaveBeenCalledWith('7001', expect.objectContaining({ by: 'order' }))
         // the event document is readable by anyone
         expect(JSON.stringify(store.docs['weddings/7001'])).not.toContain('TTT')
     })
@@ -72,7 +72,7 @@ describe('the e-mails after a purchase', () => {
         expect((await newOrder()).status).toBe(200)
 
         expect(mailTo('owner@example.test').html).toContain(`href="${LINK}"`)
-        expect(store.link).toHaveBeenCalledWith('w7', { by: 'order' })
+        expect(store.link).toHaveBeenCalledWith('w7', expect.objectContaining({ by: 'order' }))
     })
 
     it('the payment one opens the same link, and goes to the owner of the book and not to whoever paid', async () => {

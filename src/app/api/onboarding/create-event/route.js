@@ -25,6 +25,8 @@ export const runtime = 'nodejs'
 import { NextResponse } from 'next/server'
 import crypto from 'crypto'
 import nodemailer from 'nodemailer'
+import { manageLinkOrNone } from '@/lib/server/manageLinkOrNone'
+import { renderWelcomeEmail } from '@/lib/welcomeEmail'
 import { utmFields } from '@/lib/startMeasure'
 import { adminDb as db, adminAuth, adminStorage } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -35,6 +37,41 @@ import { applyPresetClean } from '@/lib/bookDesignSchema'
 import { startCover } from '@/lib/namedCover'
 
 const MAX_DESIGN_BYTES = 8000
+
+// The e-mail for a book whose one link could not be made: the separate links.
+const oldWelcome = ({ title, links, base }) => ({
+    subject: `ספר הברכות של ${title} מוכן 🎉`,
+    html: `
+<div style="font-family:Arial,'Heebo',sans-serif;direction:rtl;text-align:right;max-width:600px;margin:0 auto;background:#fdf3dd;border-radius:16px;overflow:hidden;">
+  <div style="background:linear-gradient(135deg,#52247f,#2c2473);padding:26px 24px;color:#fff;">
+    <h1 style="margin:0;font-size:21px;">מזל טוב! 🎉</h1>
+    <p style="margin:8px 0 0;opacity:.92;font-size:14px;">ספר הברכות של ${title} נפתח ב-Wedding Tales</p>
+  </div>
+  <div style="padding:24px;">
+    <p style="font-size:14px;line-height:1.8;color:#1d1648;margin:0 0 16px;">
+      שמרו את המייל הזה — אלה הקישורים החשובים שלכם:
+    </p>
+    <div style="background:#fff;border:1px solid rgba(82,36,127,0.2);border-radius:12px;padding:16px;margin-bottom:10px;">
+      <p style="margin:2px 0;font-size:13px;color:#1d1648;"><b>🔗 קישור לאורחים (לשיתוף):</b><br/><a href="${links.guest}" style="color:#52247f;word-break:break-all;">${links.guest}</a></p>
+    </div>
+    <div style="background:#fff;border:1px solid rgba(82,36,127,0.2);border-radius:12px;padding:16px;margin-bottom:10px;">
+      <p style="margin:2px 0;font-size:13px;color:#1d1648;"><b>📖 הספר הדיגיטלי:</b><br/><a href="${links.book}" style="color:#52247f;word-break:break-all;">${links.book}</a></p>
+    </div>
+    <div style="text-align:center;margin:18px 0 4px;">
+      <a href="${links.portal}" style="background:linear-gradient(180deg,#2c2473,#171049);color:#fff;text-decoration:none;padding:13px 26px;border-radius:14px;font-weight:700;font-size:15px;display:inline-block;">
+        לניהול האירוע →
+      </a>
+    </div>
+    <p style="font-size:12.5px;color:#4f4668;text-align:center;margin:14px 0 0;">
+      📲 טיפ: את הברכות הכי כיף לראות נכנסות בזמן אמת — <a href="${base}/app" style="color:#52247f;font-weight:700;">באפליקציה שלנו</a>.
+      ויש שאלה? פשוט השיבו למייל הזה.
+    </p>
+  </div>
+  <div style="background:#fdf3dd;padding:14px 24px;border-top:1px solid rgba(82,36,127,0.2);text-align:center;color:#6d6385;font-size:11px;">
+    באהבה, צוות Wedding Tales — Your moments, forever
+  </div>
+</div>`,
+})
 
 function isPlainObject(v) {
     return v != null && typeof v === 'object' && !Array.isArray(v)
@@ -257,6 +294,9 @@ export async function POST(req) {
             book: `${base}/b/${viewerToken}`,
             portal: `${base}/wedding/${ref.id}/portal`,
         }
+        // The one link of the book. The answer goes to the signed-in owner and the e-mail to their address.
+        const manage = await manageLinkOrNone(ref.id, 'start')
+        if (manage) links.manage = manage
 
         // ── 5. Welcome email — best-effort, never blocks creation ────
         try {
@@ -269,37 +309,9 @@ export async function POST(req) {
                 await transporter.sendMail({
                     from: `"Wedding Tales" <${process.env.MAIL_USER}>`,
                     to: email,
-                    subject: `ספר הברכות של ${title} מוכן 🎉`,
-                    html: `
-<div style="font-family:Arial,'Heebo',sans-serif;direction:rtl;text-align:right;max-width:600px;margin:0 auto;background:#fdf3dd;border-radius:16px;overflow:hidden;">
-  <div style="background:linear-gradient(135deg,#52247f,#2c2473);padding:26px 24px;color:#fff;">
-    <h1 style="margin:0;font-size:21px;">מזל טוב! 🎉</h1>
-    <p style="margin:8px 0 0;opacity:.92;font-size:14px;">ספר הברכות של ${title} נפתח ב-Wedding Tales</p>
-  </div>
-  <div style="padding:24px;">
-    <p style="font-size:14px;line-height:1.8;color:#1d1648;margin:0 0 16px;">
-      שמרו את המייל הזה — אלה הקישורים החשובים שלכם:
-    </p>
-    <div style="background:#fff;border:1px solid rgba(82,36,127,0.2);border-radius:12px;padding:16px;margin-bottom:10px;">
-      <p style="margin:2px 0;font-size:13px;color:#1d1648;"><b>🔗 קישור לאורחים (לשיתוף):</b><br/><a href="${links.guest}" style="color:#52247f;word-break:break-all;">${links.guest}</a></p>
-    </div>
-    <div style="background:#fff;border:1px solid rgba(82,36,127,0.2);border-radius:12px;padding:16px;margin-bottom:10px;">
-      <p style="margin:2px 0;font-size:13px;color:#1d1648;"><b>📖 הספר הדיגיטלי:</b><br/><a href="${links.book}" style="color:#52247f;word-break:break-all;">${links.book}</a></p>
-    </div>
-    <div style="text-align:center;margin:18px 0 4px;">
-      <a href="${links.portal}" style="background:linear-gradient(180deg,#2c2473,#171049);color:#fff;text-decoration:none;padding:13px 26px;border-radius:14px;font-weight:700;font-size:15px;display:inline-block;">
-        לניהול האירוע →
-      </a>
-    </div>
-    <p style="font-size:12.5px;color:#4f4668;text-align:center;margin:14px 0 0;">
-      📲 טיפ: את הברכות הכי כיף לראות נכנסות בזמן אמת — <a href="${base}/app" style="color:#52247f;font-weight:700;">באפליקציה שלנו</a>.
-      ויש שאלה? פשוט השיבו למייל הזה.
-    </p>
-  </div>
-  <div style="background:#fdf3dd;padding:14px 24px;border-top:1px solid rgba(82,36,127,0.2);text-align:center;color:#6d6385;font-size:11px;">
-    באהבה, צוות Wedding Tales — Your moments, forever
-  </div>
-</div>`,
+                    ...(manage
+                        ? renderWelcomeEmail({ free: true, bookTitle: title, manageUrl: manage, appUrl: `${base}/app` })
+                        : oldWelcome({ title, links, base })),
                 })
             }
         } catch (mailErr) {

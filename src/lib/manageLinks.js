@@ -51,6 +51,9 @@ export function canManage(data) {
     return linkScope(data) === MANAGE_SCOPE
 }
 
+// The pages behind the link are in Hebrew only, so a book in another language keeps its other links.
+export const manageLinkFits = wedding => !wedding?.locale || wedding.locale === 'he'
+
 export function manageLinkUrl(origin, token) {
     const base = String(origin || '').replace(/\/$/, '')
     return `${base}/manage/${token}`

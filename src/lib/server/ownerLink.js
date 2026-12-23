@@ -7,7 +7,7 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { ARRANGE_LINKS_COLLECTION, isArrangeLinkActive, isArrangeTokenShape, newArrangeToken } from '@/lib/arrangeLinks'
-import { MANAGE_SCOPE, canManage, manageLinkUrl } from '@/lib/manageLinks'
+import { MANAGE_SCOPE, canManage, manageLinkFits, manageLinkUrl } from '@/lib/manageLinks'
 import { normalizePhone } from '@/lib/salesAgent/agent'
 import { phoneVariants } from '@/lib/salesAgent/customerInboxCore'
 import { ensureViewToken } from './viewToken'
@@ -16,7 +16,8 @@ const createdMs = link => link.createdAt?.toMillis?.() ?? 0
 
 /**
  * The address of the book's newest active manage link (the one the admin's window shows). One is made only
- * when there is none. `by` says who asked: 'bot' or 'order'. Nothing is made after `deadlineAtMs`, when
+ * when there is none. `by` says who asked: 'bot', 'order', 'start' and so on. A book in another language
+ * than Hebrew has none (manageLinkFits). Nothing is made after `deadlineAtMs`, when
  * nobody is waiting for the answer any more. Throws when the link cannot be read or made.
  */
 export async function ownerManageLink(weddingId, { by, deadlineAtMs = Infinity, db = adminDb } = {}) {
@@ -26,6 +27,7 @@ export async function ownerManageLink(weddingId, { by, deadlineAtMs = Infinity, 
     const { token, wedding } = await db.runTransaction(async tx => {
         const book = await tx.get(weddingRef)
         if (!book.exists) throw new Error('book not found')
+        if (!manageLinkFits(book.data())) throw Object.assign(new Error('not a Hebrew book'), { code: 'NOT_HEBREW' })
         const found = await tx.get(links.where('weddingId', '==', weddingId))
         const [newest] = found.docs
             .map(doc => ({ ...doc.data(), token: doc.id }))

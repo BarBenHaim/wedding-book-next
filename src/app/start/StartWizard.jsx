@@ -692,7 +692,8 @@ export default function StartWizard() {
                             inApp={inApp}
                             onApp={notifyApp}
                             onShare={() => logEvent(created.weddingId, 'link_shared')}
-                            onManage={() => router.push(`/wedding/${created.weddingId}/portal`)}
+                            // A full page load: this page has Clarity and the pixel, and the one link is a key.
+                            onManage={() => (created.links?.manage ? window.location.assign(created.links.manage) : router.push(`/wedding/${created.weddingId}/portal`))}
                             copied={copied === 'guest'}
                             onCopy={() => copy('guest', created.links?.guest)}
                             payHref={PAY_LINK_BASIS || printRequestLink(doneTitle)}

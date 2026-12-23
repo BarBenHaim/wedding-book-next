@@ -1,4 +1,5 @@
-// src/lib/welcomeEmail.js — pure: the first e-mail after a paid order. No Firebase, no Next, no mailer.
+// src/lib/welcomeEmail.js — pure: the first e-mail after a paid order, and after a book opened free (`free`).
+// No Firebase, no Next, no mailer.
 //
 // It goes to the owner of the book and carries one link, the book's management page
 // (/manage/<token>): sending it to guests, the sign and the rest are inside. When that
@@ -59,6 +60,7 @@ function stepCard({ n, title, text, thumb, action, extra }) {
 const IN_THE_LINK = ['שליחה לאורחים בוואטסאפ', 'שלט "ברכו את" להדפסה', 'צפייה בספר', 'שינוי כריכה', 'תיקון ברכות ותמונות']
 const ONE_LINK = 'הכול נמצא בקישור אחד: שולחים ממנו לאורחים, והם כותבים ברכה ומוסיפים תמונה.'
 const KEEP_IT = 'הקישור נכנס בלי סיסמה. מי שמקבל אותו יכול לערוך את הספר, אז לא להעביר אותו לאורחים.'
+const APP_TIP = 'טיפ: את הברכות הכי כיף לראות נכנסות בזמן אמת'
 
 const oneLinkCard = () => `
   <tr><td style="padding:0 20px 14px;">
@@ -85,6 +87,8 @@ export function renderWelcomeEmail({
     viewerUrl,
     manageUrl,
     deposit,
+    free = false,
+    appUrl,
 }) {
     const assets = `${String(assetBase || baseUrl || '').replace(/\/+$/, '')}/email`
     const title = bookTitle ? `ספר הברכות של ${bookTitle}` : 'ספר הברכות שלכם'
@@ -157,7 +161,7 @@ export function renderWelcomeEmail({
   <tr><td style="padding:0 20px 16px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${INK}" style="background:${INK};border-radius:24px;overflow:hidden;">
       <tr><td align="center" style="padding:34px 24px 10px;">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#1F8F58" style="background:#1F8F58;border-radius:999px;padding:6px 14px;font:700 13px/1 ${FONT};color:#FFFFFF;">&#10003;&nbsp; ההזמנה התקבלה</td></tr></table>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#1F8F58" style="background:#1F8F58;border-radius:999px;padding:6px 14px;font:700 13px/1 ${FONT};color:#FFFFFF;">${free ? 'מזל טוב!' : '&#10003;&nbsp; ההזמנה התקבלה'}</td></tr></table>
       </td></tr>
       <tr><td align="center" style="padding:10px 26px 0;font:800 31px/1.2 ${FONT};color:#FFFFFF;">${escapeHtml(title)}<br>נפתח</td></tr>
       ${hero}
@@ -168,6 +172,7 @@ export function renderWelcomeEmail({
 
   ${manageUrl ? oneLinkCard() : cards}
 
+  ${appUrl ? `<tr><td align="center" style="padding:2px 24px 8px;font:400 15px/1.7 ${FONT};color:${MUTED};">${APP_TIP} <a href="${appUrl}" style="color:${INK};font-weight:700;">באפליקציה שלנו</a>.</td></tr>` : ''}
   <tr><td align="center" style="padding:6px 24px 8px;font:400 15px/1.7 ${FONT};color:${MUTED};">משהו לא ברור? עונים למייל הזה, או <a href="${SUPPORT_WHATSAPP}" style="color:${INK};font-weight:700;">כותבים לנו בוואטסאפ</a>.</td></tr>
   <tr><td align="center" style="padding:4px 24px 0;font:400 12px/1.5 ${FONT};color:#857a9c;">Wedding Tales · ספרי ברכות מהאירוע</td></tr>
 
@@ -190,6 +195,7 @@ export function renderWelcomeEmail({
         '',
         KEEP_IT,
         '',
+        ...(appUrl ? [`${APP_TIP} באפליקציה שלנו: ${appUrl}`, ''] : []),
         `משהו לא ברור? עונים למייל הזה או כותבים בוואטסאפ: ${SUPPORT_WHATSAPP}`,
     ] : [
         `${name ? `${name}, ` : ''}${title} נפתח.`,
