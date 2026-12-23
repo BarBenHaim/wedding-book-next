@@ -178,14 +178,15 @@ export function messageCopy(kind, c) {
     }
 }
 
-/** { subject, html, text } for a message kind. `links` = { share, sign, portal, balance }. */
+/** { subject, html, text } for a message kind. `links` = { share, sign, portal, balance, manage };
+ * with `manage`, the one link of the book, `sign` and `portal` are already addresses under it. */
 export function renderLifecycleEmail(kind, ctx, links) {
     const copy = messageCopy(kind, ctx)
     if (!copy) return null
     const label = {
         share: 'שליחה לאורחים בוואטסאפ',
         sign: 'פתיחת השלט להדפסה',
-        portal: 'כניסה לאזור האישי',
+        portal: links.manage ? 'לניהול הספר' : 'כניסה לאזור האישי',
         balance: 'לאישור ולתשלום היתרה',
     }
     const buttons = [copy.primary && btn(links[copy.primary], label[copy.primary], true), copy.secondary && btn(links[copy.secondary], label[copy.secondary], false)]

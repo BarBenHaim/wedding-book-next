@@ -19,7 +19,8 @@ import nodemailer from 'nodemailer'
 import { adminDb as db } from '@/lib/firebaseAdmin'
 import { Timestamp } from 'firebase-admin/firestore'
 import { journeyOf } from '@/lib/journeyStage'
-import { nextMessage, renderLifecycleEmail, bookTitleOf, digestLines, dailySummary, israelDate, daysBetween, LIFECYCLE_START_MS } from '@/lib/lifecycle'
+import { manageLinkOrNone } from '@/lib/server/manageLinkOrNone'
+import { messageCopy, nextMessage, renderLifecycleEmail, bookTitleOf, digestLines, dailySummary, israelDate, daysBetween, LIFECYCLE_START_MS } from '@/lib/lifecycle'
 import { enterSecret, signEnterToken, enterUrl } from '@/lib/enterLink'
 import { eventSignUrl } from '@/lib/eventLinks'
 import { balanceCheckoutUrl } from '@/lib/printPayment'
@@ -35,15 +36,20 @@ function authorized(req) {
     return (req.headers.get('authorization') || '') === `Bearer ${secret}`
 }
 
-function linksFor(id, w, baseUrl) {
+// Asked only for a mail that goes out now, because it may make the one link of the book. A mail that
+// opens nothing of the owner's needs none.
+async function linksFor(id, w, baseUrl, kind) {
+    const copy = messageCopy(kind, {})
+    const manage = [copy?.primary, copy?.secondary].some(key => key === 'sign' || key === 'portal') ? await manageLinkOrNone(id, 'reminder') : ''
     const guest = `${baseUrl}/w/${w.slug || ''}`
     const title = bookTitleOf(w)
     const text = `${title ? `ספר הברכות של ${title}` : 'ספר הברכות שלנו'}: נשמח שתכתבו ברכה ותוסיפו תמונה, לוקח שתי דקות מהטלפון 💛\n${guest}`
     const token = signEnterToken(w.ownerId, { secret: enterSecret() })
     return {
         share: `https://wa.me/?text=${encodeURIComponent(text)}`,
-        sign: eventSignUrl(baseUrl, id),
-        portal: token ? enterUrl(baseUrl, token) : `${baseUrl}/wedding/${id}/portal`,
+        manage,
+        sign: manage ? `${manage}/sign` : eventSignUrl(baseUrl, id),
+        portal: manage || (token ? enterUrl(baseUrl, token) : `${baseUrl}/wedding/${id}/portal`),
         balance: balanceCheckoutUrl(id),
     }
 }
@@ -129,7 +135,7 @@ export async function GET(req) {
                 const mail = renderLifecycleEmail(
                     due.kind,
                     { title: bookTitleOf(w), entries, balanceDue: Number(w.balanceDue) || null },
-                    linksFor(doc.id, w, baseUrl),
+                    await linksFor(doc.id, w, baseUrl, due.kind),
                 )
                 await transporter.sendMail({
                     from: `"Wedding Tales" <${process.env.MAIL_USER}>`,
