@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEMO } from '@/lib/salesAgent/catalog'
+import { MITZVAH_OFFER } from '@/lib/salesAgent/mitzvahTrack'
 import { INBOUND_HEARTBEAT_BUDGET_MS } from '@/lib/salesAgent/circuitBreaker'
 // 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
 process.env.WT_FREE_BOOK = 'on'
@@ -143,7 +145,7 @@ vi.mock('@/lib/salesAgent/leads', () => ({
 vi.mock('@/lib/salesAgent/pricing', () => ({ costOfClaudeUsage: mocks.costOfClaudeUsage }))
 vi.mock('@/lib/salesAgent/attribution', () => ({ resolveSource: mocks.resolveSource }))
 vi.mock('@/lib/salesAgent/catalog', async importOriginal => ({ ...(await importOriginal()), BUSINESS: { brand: 'Test Brand', ownerName: 'הצוות' }, MEDIA: {} }))
-vi.mock('@/lib/salesAgent/mediaLibrary', () => ({ mergeMedia: mocks.mergeMedia, performanceNote: mocks.performanceNote }))
+vi.mock('@/lib/salesAgent/mediaLibrary', async importOriginal => ({ ...(await importOriginal()), mergeMedia: mocks.mergeMedia, performanceNote: mocks.performanceNote }))
 vi.mock('@/lib/salesAgent/selling', async importOriginal => ({ ...(await importOriginal()), priceDodged: mocks.priceDodged, priceFallbackMessage: mocks.priceFallbackMessage }))
 vi.mock('@/lib/salesAgent/mediaGuard', () => ({ mediaGuard: mocks.mediaGuard }))
 vi.mock('@/lib/salesAgent/experiments', () => ({
@@ -984,6 +986,57 @@ describe('conversation-learned decision contract', () => {
         expect(result.body.openingMedia1Url).toMatch(/\/first-reply\/[a-z_]+\.jpg$/)
         expect(result.body.openingMedia1Caption).toContain('ככה זה נראה')
         expect(mocks.completeSuccessfulExchange.mock.calls[0][0].exchange.parsed.image).toMatch(/^first_card_/)
+    })
+
+    // 23.12.2026, the owner: the bar mitzvah opening goes out as words, and after them the photos of real books.
+    const bookPhotos = [1, 2, 3].map(n => ({ key: `first_card_photo_${n}`, url: `https://files.test/book-${n}.jpg`, kind: 'image' }))
+    const mitzvahOpening = 'היי, מזל טוב! 🤍\nלדפדף בספר לדוגמה:\nhttps://app.weddingtales.co.il/w/noam-demo'
+    const prepareMitzvahOpening = photos => {
+        prepareDecisionPath()
+        mocks.listMedia.mockResolvedValue(photos)
+        mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'new', offer: MITZVAH_OFFER })
+        mocks.enforceSalesReply.mockImplementation(({ parsed }) => ({
+            ...parsed, messages: [mitzvahOpening.replace('https://app.weddingtales.co.il/w/noam-demo', DEMO.link)], stage: 'engaged',
+        }))
+    }
+
+    it('sends the bar mitzvah opening as words and then the three book photos', async () => {
+        prepareMitzvahOpening(bookPhotos)
+
+        const result = await post(inbound({ text: 'ספר ברכות לבר מצווה' }))
+
+        expect(result.status).toBe(200)
+        expect(result.body.sendText).toContain('מזל טוב')
+        expect(result.body.sendText).toContain(DEMO.link)
+        expect(result.body).toMatchObject({
+            openingMediaCount: 3,
+            openingMedia1Url: 'https://files.test/book-1.jpg',
+            openingMedia2Url: 'https://files.test/book-2.jpg',
+            openingMedia3Url: 'https://files.test/book-3.jpg',
+            openingMedia1Caption: '',
+        })
+        expect(result.body.openingSequenceParts.map(part => part.kind)).toEqual(['text', 'image', 'image', 'image'])
+        const { exchange } = mocks.completeSuccessfulExchange.mock.calls[0][0]
+        expect(exchange.parsed.image).toBe('first_card_photo_1')
+    })
+
+    // As with the single picture (10.12): the ad button pressed again brings the opening as it was.
+    it('sends the book photos again with a repeated opening', async () => {
+        prepareMitzvahOpening(bookPhotos)
+        mocks.getLead.mockResolvedValue({ ...lead, offer: MITZVAH_OFFER, turns: [{ role: 'user', text: 'היי', at: 1 }], imagesSent: ['first_card_photo_1'] })
+
+        const result = await post(inbound({ text: 'שלום! אפשר לקבל מידע נוסף על זה?' }))
+
+        expect(result.body).toMatchObject({ openingMediaCount: 3 })
+    })
+
+    it('keeps the one captioned picture while no book photos were uploaded', async () => {
+        prepareMitzvahOpening([])
+
+        const result = await post(inbound({ text: 'ספר ברכות לבר מצווה' }))
+
+        expect(result.body).toMatchObject({ sendText: '', openingMediaCount: 1 })
+        expect(result.body.openingMedia1Url).toMatch(/first-reply\/bar_mitzvah_noam\.jpg$/)
     })
 
     // Live settings add a catalogue picture to a first price or «how» question. Seen with them

@@ -238,8 +238,12 @@ export function buildOrder(input, { clientCode = '', purchaseNumber, test = fals
             quantity,
             internalPagesNumber: pages,
             ...(width !== null && height !== null ? { width, height } : {}),
-            coverPdfUrl,
-            internalPagesPdfUrl,
+            // The files go the way the guide's own example sends them: both in fileUrls (cover, then pages),
+            // the two single-file fields null. Set as well they would be two copies of the same files, and the
+            // supplier opened an order with no files when only those two fields carried them.
+            fileUrls: [coverPdfUrl, internalPagesPdfUrl],
+            coverPdfUrl: null,
+            internalPagesPdfUrl: null,
             isForTesting: test === true,
         }],
     }

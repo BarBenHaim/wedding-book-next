@@ -53,6 +53,8 @@ import { costOfClaudeUsage } from '@/lib/salesAgent/pricing'
 import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/lib/salesAgent/inbound'
 import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
+import * as mz from '@/lib/salesAgent/mitzvah'
+import { openingPhotoParts } from '@/lib/salesAgent/openingPhotos'
 import { chosenWay, firstMessageKind, isMitzvahLead, nameReceived, offerForNewLead, statesOtherAge, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
@@ -1650,13 +1652,18 @@ export async function POST(req) {
         parsed.messages = [card.text]
         parsed.image = card.key
     }
+    // 23.12.2026, the owner: the bar/bat mitzvah opening goes out as words, and after them the
+    // photos of real books. With none uploaded it stays one picture with the words under it.
+    const openingPhotos = card && isMitzvahLead(lead, text) && card.text.startsWith(mz.HELLO)
+        ? openingPhotoParts(custom, eventId)
+        : []
     const openingPlan = allowOpeningEvidence && !card && !isMitzvahLead(lead, text)
         ? buildOpeningPlan({
             lead: { ...lead, eventType: parsed.eventType || lead.eventType, eventDate: parsed.eventDate || lead.eventDate },
             decision: turnDecision, settings, library, stats, eventId,
         })
         : { eligible: false, qualificationTarget: null, closingText: '', mediaParts: [] }
-    const openingMediaParts = openingPlan.eligible ? openingPlan.mediaParts : []
+    const openingMediaParts = openingPhotos.length ? openingPhotos : openingPlan.eligible ? openingPlan.mediaParts : []
     if (openingMediaParts.length) {
         parsed.image = openingMediaParts[0].key
         parsed.openingMediaKeys = openingMediaParts.map(part => part.key)
@@ -1664,9 +1671,11 @@ export async function POST(req) {
 
     // Resolved AFTER both guards and the deterministic opening sequence,
     // or the selected asset could never reach the existing Make branch.
-    const media = card
-        ? { url: card.url, caption: card.text, kind: 'image' }
-        : parsed.image ? library[parsed.image] || null : null
+    const media = openingPhotos.length
+        ? openingPhotos[0]
+        : card
+            ? { url: card.url, caption: card.text, kind: 'image' }
+            : parsed.image ? library[parsed.image] || null : null
     if (!media) parsed.image = null
 
     const followUpAt = resolveFollowUp({
@@ -1717,8 +1726,8 @@ export async function POST(req) {
     }
 
     // Empty with a card, or Make's text module would send the words a second time.
-    const directAnswer = card ? '' : parsed.messages.join('\n\n')
-    const openingSequenceParts = openingPlan.eligible && directAnswer
+    const directAnswer = card && !openingPhotos.length ? '' : parsed.messages.join('\n\n')
+    const openingSequenceParts = openingMediaParts.length && directAnswer
         ? [
             {
                 partId: createHash('sha256').update(`opening:${eventId}:answer`).digest('hex').slice(0, 32),
