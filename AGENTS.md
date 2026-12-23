@@ -11,6 +11,14 @@ the ones that touch what you are about to change.
 
 ---
 
+## 23.12 — the opening names the two ways, and the open-book picture is gone
+
+The owner picked the third of three wordings for the bar/bat mitzvah opening: before the event (collect ahead,
+leaf through at the party) or after it, with the «ברכו את» stands. It replaces the 13.12 wording, and `howItGoes`
+(14.12, below) is gone: a short answer to «מתי תרצו את הספר» is read by `chosenWay` in `mitzvah.js`, only when the
+last message asked. The opening promises a sample cover and stand; no process makes sample covers yet.
+`book_open_spread` is no longer a picture, on the owner's word. A saved opening variant naming it still loads.
+
 ## 14.12 — the reply to the child's name explains the book, and a small child is not a mitzvah
 
 The owner, in his own words: after the child's name, two ways to collect blessings. 1: a link to share (blessings
