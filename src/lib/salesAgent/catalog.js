@@ -238,11 +238,7 @@ export const MEDIA = {
         caption: 'כריכה אמיתית שהפקנו, עם השם והתמונה של החוגג',
         when: 'כששואלים אם הספר מותאם אישית, איך נראית הכריכה, או רוצים לראות שזה באמת שלהם',
     },
-    book_open_spread: {
-        url: `${ORIGIN}/imgs/portfolio/shared/book-open-spread.jpg`,
-        caption: 'ספר פתוח: כל ברכה עם התמונה של מי שכתב אותה',
-        when: 'כששואלים איך נראה הספר המוכן מבפנים, או מתלבטים אם הספר המודפס שווה את זה',
-    },
+    // 23.12.2026, the owner: the open-book picture is not sent any more.
 
     book_bar_mitzvah: {
         url: `${ORIGIN}/imgs/portfolio/bar-mitzvah/cover.jpg`,

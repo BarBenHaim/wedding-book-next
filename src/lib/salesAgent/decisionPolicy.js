@@ -1274,12 +1274,12 @@ function pickUnseen(keys, lead) {
     return keys.find(k => !seen.has(k)) || null
 }
 const EVENT_IMAGES = Object.freeze({
-    bar_mitzvah: ['book_bar_mitzvah', 'pages_bar_mitzvah', 'cover_personalised', 'book_open_spread'],
-    bat_mitzvah: ['book_bar_mitzvah', 'pages_bar_mitzvah', 'cover_personalised', 'book_open_spread'],
-    wedding: ['book_wedding', 'pages_wedding', 'book_open_spread', 'cover_personalised'],
-    birthday: ['book_birthday', 'pages_birthday', 'book_open_spread', 'cover_personalised'],
-    brit: ['cover_personalised', 'book_open_spread'],
-    other: ['cover_personalised', 'book_open_spread'],
+    bar_mitzvah: ['book_bar_mitzvah', 'pages_bar_mitzvah', 'cover_personalised'],
+    bat_mitzvah: ['book_bar_mitzvah', 'pages_bar_mitzvah', 'cover_personalised'],
+    wedding: ['book_wedding', 'pages_wedding', 'cover_personalised'],
+    birthday: ['book_birthday', 'pages_birthday', 'cover_personalised'],
+    brit: ['cover_personalised'],
+    other: ['cover_personalised'],
 })
 export function pickEventImage(eventType, lead) {
     return pickUnseen(EVENT_IMAGES[eventType] || EVENT_IMAGES.other, lead)
@@ -1301,7 +1301,7 @@ export function resolveOfferToSend(message, { lead = {}, hasImage = false } = {}
     if (/דמו/.test(what)) return { message: stripped || m, image: null, append: null }
     if (hasImage) return { message: stripped || m, image: null, append: null }
     const shown = new Set([...(lead?.imagesSent || []), ...(lead?.mediaSent || []), ...(lead?.mediaRequested || [])])
-    const pick = ['book_open_spread', 'cover_personalised', 'upload_screen'].find(k => !shown.has(k)) || null
+    const pick = ['cover_personalised', 'upload_screen'].find(k => !shown.has(k)) || null
     return { message: stripped || m, image: pick, append: pick ? null : null }
 }
 
@@ -1666,7 +1666,7 @@ function enforceReply({ parsed = {}, decision, lead = {}, incomingText = '' } = 
         // The page goes with the first price objection only; the
         // concession and the plain price stand on their own.
         const firstPriceObjection = isPriceObjection(incomingText) && !(lead?.objectionCount > 0) && !concessionOffered(lead)
-        result.image = firstPriceObjection ? pickUnseen(['book_open_spread', ...(EVENT_IMAGES[result.eventType || lead.eventType] || []).filter(k => /^pages_/.test(k)), 'cover_personalised'], lead) : null
+        result.image = firstPriceObjection ? pickUnseen([...(EVENT_IMAGES[result.eventType || lead.eventType] || []).filter(k => /^pages_/.test(k)), 'cover_personalised'], lead) : null
         result.stage = 'objection'
         result.objectionRaised = true
         result.handoff = false
