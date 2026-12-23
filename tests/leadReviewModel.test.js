@@ -8,6 +8,7 @@ vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () =
 
 import { OPT_OUT_LINE } from '@/lib/salesAgent/leadReviewChecks'
 import { buildReviewInput, parseReview, reviewLead } from '@/lib/salesAgent/leadReviewModel'
+import { buildStoredReview } from '@/lib/salesAgent/leadReviewRun'
 
 const NOW = Date.parse('2026-12-22T09:00:00Z') // Tuesday, 11:00 in Israel
 const HOUR = 3600 * 1000
@@ -254,6 +255,46 @@ describe('parseReview', () => {
         expect(review.standing).toBe('')
         expect(review.matters).toBe('')
         expect(review.blocker).toBe('')
+    })
+})
+
+describe('a date on a send that cannot be used', () => {
+    const DAY = 24 * HOUR
+    const raw = whenMs => JSON.stringify({ ...GOOD, whenMs })
+
+    it.each([
+        ['a date as text', raw('2027-01-05')],
+        ['a number as text', raw(String(NOW + 2 * DAY))],
+        ['the word NaN', raw('NaN')],
+        ['an empty text', raw('')],
+        ['seconds instead of milliseconds', raw(Math.floor((NOW + 2 * DAY) / 1000))],
+        ['a time that has passed', raw(NOW - HOUR)],
+        ['this very moment', raw(NOW)],
+        ['zero', raw(0)],
+        ['true', raw(true)],
+        ['false', raw(false)],
+        ['an object', raw({ ms: NOW + DAY })],
+        ['a list', raw([NOW + DAY])],
+        ['a number too large to hold', raw(null).replace('"whenMs":null', '"whenMs":1e999')],
+    ])('is a wait and never the next slot: %s', (_name, text) => {
+        expect(parseReview(text, { nowMs: NOW })).toEqual({ ...GOOD, decision: 'wait', whenMs: null, message: '', blockedMessage: GOOD.message })
+    })
+
+    it('cannot tell a future number from seconds without the time now, so it waits', () => {
+        expect(parseReview(raw(NOW + 2 * DAY))).toMatchObject({ decision: 'wait', message: '' })
+    })
+
+    it('still sends with null, with no key at all, and with a real date ahead', () => {
+        const { whenMs, ...without } = GOOD
+        expect(parseReview(raw(null), { nowMs: NOW })).toEqual(GOOD)
+        expect(parseReview(JSON.stringify(without), { nowMs: NOW })).toEqual(GOOD)
+        expect(parseReview(raw(NOW + 2 * DAY), { nowMs: NOW })).toEqual({ ...GOOD, whenMs: NOW + 2 * DAY })
+    })
+
+    it('leaves no plan behind: the draft is stored only in quarantine', async () => {
+        const { review } = await run({ ...GOOD, whenMs: '2027-01-05' })
+        const stored = buildStoredReview({ review, lead: lead(), basedOnInboundMs: NOW - 5 * HOUR, nowMs: NOW, runId: 'r' })
+        expect(stored).toMatchObject({ decision: 'wait', status: 'none', message: '', blockedMessage: GOOD.message, whenMs: NOW + 3 * DAY })
     })
 })
 

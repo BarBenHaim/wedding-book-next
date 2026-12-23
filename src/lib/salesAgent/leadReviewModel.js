@@ -219,17 +219,22 @@ export function parseReview(raw, { nowMs } = {}) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return null
     if (typeof data.decision !== 'string' || !DECISIONS.includes(data.decision)) return null
 
-    const future = typeof data.whenMs === 'number' && Number.isFinite(data.whenMs)
-        && (nowMs == null || data.whenMs > nowMs)
+    const future = Number.isFinite(data.whenMs) && (nowMs == null || data.whenMs > nowMs)
+    // Only null, or no key at all, means "the next slot". A date that is there and cannot be used (text, seconds,
+    // a moment that has passed) is a message meant for another day: it waits and is never sent early. Without the
+    // time now, seconds cannot be told from milliseconds, so no date can be used.
+    const unusable = data.decision === 'send' && data.whenMs != null && !(future && nowMs != null)
+    const draft = field(data.message, MAX_MESSAGE_CHARS)
     return {
         standing: field(data.standing),
         matters: field(data.matters),
         blocker: field(data.blocker),
-        decision: data.decision,
-        whenMs: future ? data.whenMs : null,
+        decision: unusable ? 'wait' : data.decision,
+        whenMs: future && !unusable ? data.whenMs : null,
         why: field(data.why),
-        message: data.decision === 'send' ? field(data.message, MAX_MESSAGE_CHARS) : '',
+        message: data.decision === 'send' && !unusable ? draft : '',
         ownerQuestion: field(data.ownerQuestion),
+        ...(unusable && draft ? { blockedMessage: draft } : {}),
     }
 }
 
