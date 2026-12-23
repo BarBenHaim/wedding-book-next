@@ -37,6 +37,8 @@ describe('a text that carries the link', () => {
 
     it('loses it, and only it', () => {
         expect(hideManageLinks(`הנה: ${url}/photos?x=1\nתודה`)).toBe('הנה: [קישור לניהול הספר]\nתודה')
+        // the blessings page opens /arrange with the same token
+        expect(hideManageLinks(`כאן ${url.replace('/manage/', '/arrange/')}?from=manage תודה`)).toBe('כאן [קישור לניהול הספר] תודה')
         expect(hideManageLinks('כתבו https://app.weddingtales.co.il/login')).toBe('כתבו https://app.weddingtales.co.il/login')
         expect(hideManageLinks(undefined)).toBe('')
     })
