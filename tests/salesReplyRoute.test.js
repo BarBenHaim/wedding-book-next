@@ -2987,7 +2987,7 @@ describe('the bar mitzvah track, as sent', () => {
         expect(result.body.sendImage).toBe('https://app.weddingtales.co.il/first-reply/bar_mitzvah_noam.jpg')
         expect(caption).toContain('https://app.weddingtales.co.il/demo')
         // 13.12: one easy question, the son's name, and it closes the message.
-        expect(caption.endsWith('\n\nאיך קוראים לבן? שלחו שם, ונעצב לו שלט "ברכו את" לדוגמה, בלי עלות.')).toBe(true)
+        expect(caption.endsWith('\n\nאיך קוראים לבן? שלחו שם, ונכין לכם כריכה ומעמד "ברכו את" לדוגמה, בלי עלות.')).toBe(true)
         expect(caption).not.toMatch(/מתי האירוע|תמונה של/)
         expect(caption).not.toMatch(/₪|690|990|\/start/)
         expect(result.body.sendText).toBe('')
@@ -3045,7 +3045,7 @@ describe('the bar mitzvah track, as sent', () => {
 
         const result = await post(inbound({ text: 'מעניין אותי ספר ברכות לבת מצווה' }))
 
-        expect(result.body.sendImageCaption).toContain('איך קוראים לבת? שלחו שם, ונעצב לה שלט "ברכו את" לדוגמה, בלי עלות.')
+        expect(result.body.sendImageCaption).toContain('איך קוראים לבת? שלחו שם, ונכין לכם כריכה ומעמד "ברכו את" לדוגמה, בלי עלות.')
     })
 
     it('without a sample to offer, the date stays the closing question', async () => {
@@ -3144,10 +3144,10 @@ describe('the bar mitzvah track, as sent', () => {
             malformed: false, messages: [words], stage: 'engaged', handoff: false, image: null,
             eventType: null, callbackPromised: null, followUpAt: null, celebrantName: name,
         })
-        // 14.12, the owner's words: the reply to the name gives the two ways to collect blessings.
-        const TWO_WAYS = (name) => `אפשרות 1: מקבלים קישור לשיתוף, ואליו כולם מעלים ברכות ותמונות לספר. בנוסף יש אזור אישי, שבו מנהלים את הברכות ובוחרים את עיצוב הספר. אחרי זה הספר מודפס ומגיע בזמן לאירוע 📖\nאפשרות 2: מברכים באירוע עצמו, במעמדי "ברכו את ${name}" שמוצבים באירוע, וכותבים עליהם את הברכות במקום.\nאפשר לבחור אחת מהן, או לשלב את שתיהן.`
+        // 14.12 the reply to the name spelled out the two ways; since 23.12 the opening does, so it only
+        // asks which suits them.
         const LINK_ONLY = 'מקבלים קישור לשיתוף, ואליו כולם מעלים ברכות ותמונות לספר. בנוסף יש אזור אישי, שבו מנהלים את הברכות ובוחרים את עיצוב הספר. אחרי זה הספר מודפס ומגיע עד הבית 📖'
-        const answer = `איזה כיף 🙂 נעצב לכם דוגמה של שלט "ברכו את איתמר" ונשלח אותה לכאן.\n\n${TWO_WAYS('איתמר')}\n\nמתי האירוע?`
+        const answer = 'איזה כיף 🙂 נכין לכם כריכה ומעמד "ברכו את איתמר" לדוגמה ונשלח לכאן.\n\nמה מתאים לכם יותר: הספר כבר באירוע, או אחריו, עם המעמדים?\n\nמתי האירוע?'
 
         it('opens the request, tells the owner and answers in fixed words', async () => {
             await real(waiting)
@@ -3157,7 +3157,7 @@ describe('the bar mitzvah track, as sent', () => {
             const result = await post(inbound({ text: 'איתמר' }))
 
             expect(mocks.requestNameSample).toHaveBeenCalledWith(expect.objectContaining({ phone: 'test-phone-token', childName: 'איתמר' }))
-            expect(mocks.notifyOwnerOfPhoto).toHaveBeenCalledWith(expect.stringMatching(/שם לדוגמת שלט[\s\S]*איתמר/))
+            expect(mocks.notifyOwnerOfPhoto).toHaveBeenCalledWith(expect.stringMatching(/שם לדוגמה של כריכה ושלט[\s\S]*איתמר/))
             expect(result.body.send).toEqual([answer])
             expect(result.body.handoff).toBe(false)
         })

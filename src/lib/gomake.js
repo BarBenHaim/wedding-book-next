@@ -157,6 +157,8 @@ export const statusWord = value => (value ? STATUS_WORDS[value] || String(value)
 // One order per event: the number the supplier sees and the key of its one line.
 export const purchaseNumberFor = (weddingId, round = 1) => `WT-${weddingId}${round > 1 ? `-${round}` : ''}`
 export const itemKeyFor = purchaseNumber => `BOOK-${purchaseNumber}`
+// A test order has numbers of its own, so it never uses up the real order of the event.
+export const testPurchaseNumberFor = (weddingId, round = 1) => `WT-${weddingId}-TEST${round > 1 ? round : ''}`
 
 const text = (value, max) => String(value ?? '').trim().slice(0, max)
 const numberOrNull = value => {
@@ -177,7 +179,8 @@ const isHttps = value => {
 // meant to be sent when it is empty. One book type and one line per order: the
 // design variants (`workTypes`) are not used, because the guide does not say which
 // file belongs to which variant.
-export function buildOrder(input, { clientCode = '', purchaseNumber } = {}) {
+// `test` is the handler's own flag (never the form's): the supplier is told not to download the files.
+export function buildOrder(input, { clientCode = '', purchaseNumber, test = false } = {}) {
     const problems = []
     const bad = (field, message) => problems.push({ field, message })
 
@@ -237,7 +240,7 @@ export function buildOrder(input, { clientCode = '', purchaseNumber } = {}) {
             ...(width !== null && height !== null ? { width, height } : {}),
             coverPdfUrl,
             internalPagesPdfUrl,
-            isForTesting: false,
+            isForTesting: test === true,
         }],
     }
     return { payload, problems }
@@ -245,7 +248,7 @@ export function buildOrder(input, { clientCode = '', purchaseNumber } = {}) {
 
 // What a record keeps of an order: enough to find it and read its state, never the
 // address, phone or file links (the supplier has those).
-export function recordFromOrder({ id, payload, input, by, now, orderId = null }) {
+export function recordFromOrder({ id, payload, input, by, now, orderId = null, test = false }) {
     const item = payload.items[0]
     return {
         id,
@@ -256,6 +259,7 @@ export function recordFromOrder({ id, payload, input, by, now, orderId = null })
         quantity: item.quantity,
         pages: item.internalPagesNumber,
         city: payload.addressCity,
+        ...(test ? { test: true } : {}),
         status: orderId ? 'created' : 'sending',
         orderId,
         orderNumber: null,
@@ -367,9 +371,12 @@ export function createGoMakeHandlers(deps) {
         interior: { bytes: files.interior.bytes, downloads: files.interior.downloads, lastDownloadAt: files.interior.lastDownloadAt || null },
     } : null)
 
-    async function numberFor(weddingId) {
-        const records = (await deps.listRecords()).filter(r => r.weddingId === weddingId)
-        return { records, round: records.length + 1 }
+    // A test order and a real one are counted apart: the records, the round and the number are
+    // those of the same kind only.
+    async function numberFor(weddingId, test = false) {
+        const records = (await deps.listRecords()).filter(r => r.weddingId === weddingId && Boolean(r.test) === test)
+        const round = records.length + 1
+        return { records, round, purchaseNumber: test ? testPurchaseNumberFor(weddingId, round) : purchaseNumberFor(weddingId, round) }
     }
 
     return {
@@ -408,12 +415,13 @@ export function createGoMakeHandlers(deps) {
         async preview(input) {
             const weddingId = String(input?.weddingId || '')
             if (!EVENT_ID.test(weddingId)) throw new GoMakeError('BAD_EVENT', 400)
-            const { records, round } = await numberFor(weddingId)
-            const purchaseNumber = purchaseNumberFor(weddingId, round)
+            const test = input?.test === true
+            const { records, purchaseNumber } = await numberFor(weddingId, test)
             const kept = await withFiles(input)
-            const { payload, problems } = buildOrder(kept.input, { clientCode: deps.clientCode, purchaseNumber })
+            const { payload, problems } = buildOrder(kept.input, { clientCode: deps.clientCode, purchaseNumber, test })
             return {
                 purchaseNumber,
+                test,
                 payload: redact(payload),
                 problems,
                 files: shapeFiles(kept.files),
@@ -430,23 +438,24 @@ export function createGoMakeHandlers(deps) {
             if (!configured) throw new GoMakeError('NOT_CONFIGURED', 503)
             const weddingId = String(input?.weddingId || '')
             if (!EVENT_ID.test(weddingId)) throw new GoMakeError('BAD_EVENT', 400)
-            const { records, round } = await numberFor(weddingId)
-            const purchaseNumber = purchaseNumberFor(weddingId, round)
+            const test = input?.test === true
+            const { records, purchaseNumber } = await numberFor(weddingId, test)
             if (input?.confirm !== purchaseNumber) throw new GoMakeError('NOT_CONFIRMED', 400)
             if (records.some(r => r.status === 'sending')) throw new GoMakeError('UNRESOLVED', 409)
-            if (records.some(r => r.status === 'created') && input?.again !== true) throw new GoMakeError('ALREADY_ORDERED', 409)
+            // A second test needs no extra yes: it costs nothing and prints nothing.
+            if (!test && records.some(r => r.status === 'created') && input?.again !== true) throw new GoMakeError('ALREADY_ORDERED', 409)
 
             const kept = await withFiles(input)
             if (kept.files && kept.files.msLeft < MIN_LINK_MS) throw new GoMakeError('FILES_EXPIRING', 409)
             input = kept.input
-            const { payload, problems } = buildOrder(input, { clientCode: deps.clientCode, purchaseNumber })
+            const { payload, problems } = buildOrder(input, { clientCode: deps.clientCode, purchaseNumber, test })
             if (problems.length) {
                 const err = new GoMakeError('INVALID', 400)
                 err.problems = problems
                 throw err
             }
             const id = deps.randomId()
-            const record = recordFromOrder({ id, payload, input, by, now: deps.now() })
+            const record = recordFromOrder({ id, payload, input, by, now: deps.now(), test })
             await deps.saveRecord(id, record)
             try {
                 const orderId = await deps.client.createOrder(payload)

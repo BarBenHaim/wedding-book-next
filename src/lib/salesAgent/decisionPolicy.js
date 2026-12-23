@@ -8,6 +8,7 @@ import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
 import { isCustomerDeferral, customerWillReturn, applyCustomerTiming } from './journeyMemory'
 import * as mz from './mitzvah'
+import { mitzvahKind } from './designSamplesCore'
 
 // One bubble, two sentences, and a hard ceiling the model cannot talk
 // past. 24.9, Lord: "הוא מספים, כותב ישר המון טקסט, יורה מידע". 420 chars
@@ -1115,14 +1116,21 @@ const readyToPay = turn => ['payment_intent', 'print_own_book'].includes(turn.de
 
 function mitzvahOpening({ parsed, lead, incomingText }) {
     const size = /גודל|מידות/.test(normalizedText(incomingText)) ? 'הספר בגודל 22x22 ס״מ.' : ''
+    const price_ = mentionsPrice(incomingText) ? `הספר עולה ${mz.PRICE_LINE}` : ''
+    const date = dateIsKnown({ parsed, lead, incomingText }) ? '' : mz.DATE_LINE
+    // Not of mitzvah age: the stands are a paid extra for them, so they are not named.
+    if (mz.statesOtherAge(incomingText)) {
+        return ['היי, מזל טוב! 🎉', mz.PRODUCT_LINE, price_, size, mz.DEMO_LINE, date].filter(Boolean).join('\n')
+    }
+    const event = soldFor({ parsed, lead, incomingText })
+    const kind = mitzvahKind([incomingText]) || (event === 'bat_mitzvah' ? 'bat' : event === 'bar_mitzvah' ? 'bar' : 'both')
     return [
-        mz.HELLO,
-        mz.PRODUCT_LINE,
-        mentionsPrice(incomingText) ? `הספר עולה ${mz.PRICE_LINE}` : '',
-        size,
+        [mz.HELLO, mz.introLine(kind)].join('\n'),
+        [price_, size].filter(Boolean).join('\n'),
+        mz.TWO_WAYS,
         mz.DEMO_LINE,
-        dateIsKnown({ parsed, lead, incomingText }) ? '' : mz.DATE_LINE,
-    ].filter(Boolean).join('\n')
+        date,
+    ].filter(Boolean).join('\n\n')
 }
 
 // The mitzvah track's own words. Null where the words both tracks share already fit (a goodbye, a
@@ -1266,12 +1274,12 @@ function pickUnseen(keys, lead) {
     return keys.find(k => !seen.has(k)) || null
 }
 const EVENT_IMAGES = Object.freeze({
-    bar_mitzvah: ['book_bar_mitzvah', 'pages_bar_mitzvah', 'cover_personalised', 'book_open_spread'],
-    bat_mitzvah: ['book_bar_mitzvah', 'pages_bar_mitzvah', 'cover_personalised', 'book_open_spread'],
-    wedding: ['book_wedding', 'pages_wedding', 'book_open_spread', 'cover_personalised'],
-    birthday: ['book_birthday', 'pages_birthday', 'book_open_spread', 'cover_personalised'],
-    brit: ['cover_personalised', 'book_open_spread'],
-    other: ['cover_personalised', 'book_open_spread'],
+    bar_mitzvah: ['book_bar_mitzvah', 'pages_bar_mitzvah', 'cover_personalised'],
+    bat_mitzvah: ['book_bar_mitzvah', 'pages_bar_mitzvah', 'cover_personalised'],
+    wedding: ['book_wedding', 'pages_wedding', 'cover_personalised'],
+    birthday: ['book_birthday', 'pages_birthday', 'cover_personalised'],
+    brit: ['cover_personalised'],
+    other: ['cover_personalised'],
 })
 export function pickEventImage(eventType, lead) {
     return pickUnseen(EVENT_IMAGES[eventType] || EVENT_IMAGES.other, lead)
@@ -1293,7 +1301,7 @@ export function resolveOfferToSend(message, { lead = {}, hasImage = false } = {}
     if (/דמו/.test(what)) return { message: stripped || m, image: null, append: null }
     if (hasImage) return { message: stripped || m, image: null, append: null }
     const shown = new Set([...(lead?.imagesSent || []), ...(lead?.mediaSent || []), ...(lead?.mediaRequested || [])])
-    const pick = ['book_open_spread', 'cover_personalised', 'upload_screen'].find(k => !shown.has(k)) || null
+    const pick = ['cover_personalised', 'upload_screen'].find(k => !shown.has(k)) || null
     return { message: stripped || m, image: pick, append: pick ? null : null }
 }
 
@@ -1422,8 +1430,28 @@ function clipMessage(message, maxChars, fallback) {
  */
 // The last look on the mitzvah track, at what is about to be sent, whatever wrote it: a standard
 // line (690, the free link, a deposit, the shop) goes to the owner instead of to the lead.
+// A short answer to "when do you want the book in your hands" is acknowledged once, then the name or the date.
+function choiceAnswer(result, { lead = {}, incomingText = '' }) {
+    const way = mz.chosenWay(incomingText)
+    if (!way || result.noReply || !mz.isMitzvahLead(lead, incomingText)) return result
+    // Only as an answer to the message that asked: the same short words answer other questions too.
+    if (!mz.CHOICE_ASKED.test(assistantTexts(lead).at(-1) || '')) return result
+    if (lead.eventType && !/mitzvah/.test(lead.eventType)) return result
+    const text = mz.chosenReply(way, {
+        eventType: lead.eventType,
+        needName: lead.designSample?.status === 'offered',
+        askDate: !dateIsKnown({ parsed: result, lead, incomingText }) && !asked(lead, DATE_ASK),
+        // Printing and delivery take up to 14 working days: an event inside three weeks is not promised.
+        tooClose: !!lead.eventDate && Date.parse(lead.eventDate) - Date.now() < 21 * 86_400_000,
+    })
+    return {
+        ...result, messages: [text], handoff: false, handoffReason: null, image: null, openingMediaKeys: [],
+        stage: ['offer_sent', 'objection', 'commit_later'].includes(lead.stage) ? lead.stage : 'engaged',
+    }
+}
+
 export function enforceSalesReply(args = {}) {
-    const result = enforceReply(args)
+    const result = choiceAnswer(enforceReply(args), args)
     const { lead = {}, incomingText = '' } = args
     if (!mz.isMitzvahLead(lead, incomingText) || !mz.NOT_THIS_TRACK.test((result.messages || []).join('\n'))) return result
     return { ...result, messages: [mz.ASK_TEAM], handoff: true, handoffReason: mz.GUARD_REASON, stage: 'handoff', image: null, openingMediaKeys: [] }
@@ -1638,7 +1666,7 @@ function enforceReply({ parsed = {}, decision, lead = {}, incomingText = '' } = 
         // The page goes with the first price objection only; the
         // concession and the plain price stand on their own.
         const firstPriceObjection = isPriceObjection(incomingText) && !(lead?.objectionCount > 0) && !concessionOffered(lead)
-        result.image = firstPriceObjection ? pickUnseen(['book_open_spread', ...(EVENT_IMAGES[result.eventType || lead.eventType] || []).filter(k => /^pages_/.test(k)), 'cover_personalised'], lead) : null
+        result.image = firstPriceObjection ? pickUnseen([...(EVENT_IMAGES[result.eventType || lead.eventType] || []).filter(k => /^pages_/.test(k)), 'cover_personalised'], lead) : null
         result.stage = 'objection'
         result.objectionRaised = true
         result.handoff = false

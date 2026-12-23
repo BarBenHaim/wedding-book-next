@@ -30,7 +30,7 @@ describe('opening experiment contract', () => {
         expect(DEFAULT_OPENING_EXPERIMENT.variants.map(variant => variant.id)).toEqual(['A', 'B', 'C'])
         expect(DEFAULT_OPENING_EXPERIMENT.variants.map(variant => variant.blocks.map(block => block.type))).toEqual([
             ['text', 'ask_photo', 'generate_design', 'wait_owner_approval', 'send_approved_design', 'stop'],
-            ['text', 'media', 'media', 'ask_event', 'stop'],
+            ['text', 'media', 'ask_event', 'stop'],
             ['ask_event', 'text', 'ask_photo', 'generate_design', 'wait_owner_approval', 'send_approved_design', 'stop'],
         ])
         expect(JSON.stringify(DEFAULT_OPENING_EXPERIMENT)).not.toMatch(/phone call|שיחת טלפון|נדבר בטלפון|מתי נוח לדבר/i)
@@ -40,14 +40,14 @@ describe('opening experiment contract', () => {
         const input = structuredClone(DEFAULT_OPENING_EXPERIMENT)
         input.enabled = true
         input.variants[1].weight = 55
-        input.variants[1].blocks.splice(3, 0, { id: 'b-voice', type: 'media', mediaKey: 'owner_voice' })
+        input.variants[1].blocks.splice(2, 0, { id: 'b-voice', type: 'media', mediaKey: 'owner_voice' })
 
         const normalized = normalizeOpeningExperiment(input, { registeredMedia: media })
 
         expect(normalized.enabled).toBe(true)
         expect(normalized.variants[1]).toMatchObject({ id: 'B', weight: 55 })
-        expect(normalized.variants[1].blocks[3]).toEqual({ id: 'b-voice', type: 'media', mediaKey: 'owner_voice' })
-        expect(input.variants[1].blocks).toHaveLength(6)
+        expect(normalized.variants[1].blocks[2]).toEqual({ id: 'b-voice', type: 'media', mediaKey: 'owner_voice' })
+        expect(input.variants[1].blocks).toHaveLength(5)
         expect(normalized).not.toBe(input)
     })
 

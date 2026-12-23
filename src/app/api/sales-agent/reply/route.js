@@ -53,7 +53,7 @@ import { costOfClaudeUsage } from '@/lib/salesAgent/pricing'
 import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/lib/salesAgent/inbound'
 import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
-import { firstMessageKind, isMitzvahLead, nameReceived, offerForNewLead, statesOtherAge, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
+import { chosenWay, firstMessageKind, isMitzvahLead, nameReceived, offerForNewLead, statesOtherAge, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
 import { eventTypeOf } from '@/lib/salesAgent/eventType'
@@ -1619,7 +1619,8 @@ export async function POST(req) {
         if (queued && !parsed.handoff && !text.includes('?') && ['general', 'event_answer'].includes(turnDecision.intent)) {
             const askDate = !(parsed.eventDate || lead.eventDate)
                 && !(lead.turns || []).some(turn => String(turn.text || '').includes('מתי האירוע'))
-            parsed.messages = [nameReceived(childName, askDate, otherAge)]
+            const chosen = (lead.turns || []).some(turn => turn.role === 'user' && chosenWay(turn.text))
+            parsed.messages = [nameReceived(childName, askDate, otherAge, chosen)]
             parsed.image = null
         }
     }
@@ -1873,7 +1874,7 @@ async function runDraftCommand({ decision, number }) {
 // A lead sent the picture for a sample. It is drawn on Lord's computer.
 function samplePing(phone, name, childName = '') {
     return [
-        childName ? '🎨 שם לדוגמת שלט' : '🎨 תמונה לדוגמת שלט',
+        childName ? '🎨 שם לדוגמה של כריכה ושלט' : '🎨 תמונה לדוגמת שלט',
         `טלפון: ${phone}`,
         name ? `שם: ${name}` : null,
         childName ? `לשלט: ${childName}` : null,

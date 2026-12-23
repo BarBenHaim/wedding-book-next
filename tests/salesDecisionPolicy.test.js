@@ -491,9 +491,9 @@ describe('what the 21-22.9 transcripts taught the enforcer', () => {
 
     it('sends the thing instead of asking whether to send it', () => {
         const spread = resolveOfferToSend('ספר דיגיטלי 590 שח, ספר מודפס 690 שח. רוצה שאשלח לך דוגמה של הספר המודפס?', { lead: {} })
-        expect(spread).toEqual({ message: 'ספר דיגיטלי 590 שח, ספר מודפס 690 שח.', image: 'book_open_spread', append: null })
-        // Already showed the spread: the next unseen picture.
-        expect(resolveOfferToSend('רוצה שאשלח לך תמונה?', { lead: { imagesSent: ['book_open_spread'] } }).image).toBe('cover_personalised')
+        expect(spread).toEqual({ message: 'ספר דיגיטלי 590 שח, ספר מודפס 690 שח.', image: 'cover_personalised', append: null })
+        // Already showed the cover: the next unseen picture.
+        expect(resolveOfferToSend('רוצה שאשלח לך תמונה?', { lead: { imagesSent: ['cover_personalised'] } }).image).toBe('upload_screen')
         // An image is already attached: just drop the question.
         expect(resolveOfferToSend('יפה. רוצה שאשלח לך דוגמה?', { lead: {}, hasImage: true })).toMatchObject({ message: 'יפה.', image: null })
         // The demo offer is dropped and nothing replaces it (24.9: the demo
@@ -509,7 +509,7 @@ describe('what the 21-22.9 transcripts taught the enforcer', () => {
             decision: decisionFor(incomingText), lead: {}, incomingText,
         })
         expect(result.messages[0]).not.toContain('רוצה שאשלח')
-        expect(result.image).toBe('book_open_spread')
+        expect(result.image).toBe('cover_personalised')
     })
 })
 
@@ -589,14 +589,15 @@ describe('the funnel mechanism', () => {
     it('answers "יקר" with the free start and a real page, and only then the one concession', () => {
         const first = turn('זה יקר לי', { isNew: false, eventType: 'bar_mitzvah', stage: 'offer_sent' })
         expect(first.decision.nextBestAction).toBe('handle_objection')
-        expect(first.result.image).toBe('book_open_spread')
+        // 23.12: the owner stopped the open-book picture; the event's own pages take its place.
+        expect(first.result.image).toBe('pages_bar_mitzvah')
         // The first door (8.12.2026): nothing is paid now, the free book first.
         expect(first.result.messages[0]).toMatch(/פותחים את הספר בחינם.*ומשלמים רק/)
         expect(first.result.messages[0]).toContain('«')
         expect(first.result.messages[0]).not.toContain('במתנה')
         expect(first.result).toMatchObject({ stage: 'objection', objectionRaised: true })
 
-        const second = turn('עדיין יקר', { isNew: false, eventType: 'bar_mitzvah', stage: 'objection', objectionCount: 1, imagesSent: ['book_open_spread'] })
+        const second = turn('עדיין יקר', { isNew: false, eventType: 'bar_mitzvah', stage: 'objection', objectionCount: 1, imagesSent: ['pages_bar_mitzvah'] })
         expect(second.result.image).toBeNull()
         expect(second.result.messages[0]).toContain('במתנה')
         expect(second.result.messages[0]).toMatch(/עד \d+ ב/)

@@ -80,11 +80,11 @@ export function pickMediaFor({ incomingText = '', eventType = null, seen = [], l
 
     const candidates = []
     if (hasAny(incomingText, HOW_IT_WORKS)) candidates.push('upload_screen')
-    if (hasAny(incomingText, INSIDE)) candidates.push(pagesByEvent, 'book_open_spread')
+    if (hasAny(incomingText, INSIDE)) candidates.push(pagesByEvent)
     if (hasAny(incomingText, COVER)) candidates.push(bookByEvent, 'cover_personalised')
     // The general fallback: the finished product, then the personalised
     // cover, then how it works. Something real beats nothing every time.
-    candidates.push(bookByEvent, 'book_open_spread', 'cover_personalised', pagesByEvent, 'upload_screen')
+    candidates.push(bookByEvent, 'cover_personalised', pagesByEvent, 'upload_screen')
 
     const seenSet = new Set(Array.isArray(seen) ? seen : [])
     for (const key of candidates) {

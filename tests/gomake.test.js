@@ -298,6 +298,52 @@ describe('create', () => {
     })
 })
 
+describe('a test order', () => {
+    const TEST = 'WT-abcDEF123456-TEST'
+
+    it('is the only order that says isForTesting, and a plain order never does', () => {
+        expect(buildOrder(valid(), { clientCode: '90001' }).payload.items[0].isForTesting).toBe(false)
+        expect(buildOrder(valid(), { clientCode: '90001', test: true }).payload.items[0].isForTesting).toBe(true)
+        expect(buildOrder(valid({ test: true }), { clientCode: '90001' }).payload.items[0].isForTesting).toBe(false) // only the handler's own flag counts
+    })
+
+    it('has its own number, is sent as a test and is kept as one', async () => {
+        const { handlers, store, client } = makeHandlers()
+        const out = await create(handlers, { test: true, confirm: TEST })
+        expect(out.order).toMatchObject({ status: 'created', purchaseNumber: TEST, test: true })
+        expect(client.createOrder.mock.calls[0][0]).toMatchObject({ purchaseNumber: TEST })
+        expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({ isForTesting: true, key: itemKeyFor(TEST) })
+        expect([...store.values()][0].test).toBe(true)
+    })
+
+    it('needs its own number to confirm, not the real one', async () => {
+        const { handlers, client } = makeHandlers()
+        await expect(create(handlers, { test: true })).rejects.toMatchObject({ code: 'NOT_CONFIRMED' })
+        expect(client.createOrder).not.toHaveBeenCalled()
+    })
+
+    it('does not use up the real order of the event, and the real one does not block a test', async () => {
+        const { handlers, client } = makeHandlers()
+        await create(handlers, { test: true, confirm: TEST })
+        const real = await create(handlers) // still round one, no ALREADY_ORDERED
+        expect(real.order).toMatchObject({ purchaseNumber: 'WT-abcDEF123456', status: 'created' })
+        expect(real.order.test).toBeFalsy()
+        expect(client.createOrder.mock.calls[1][0].items[0].isForTesting).toBe(false)
+        const again = await create(handlers, { test: true, confirm: 'WT-abcDEF123456-TEST2' })
+        expect(again.order.purchaseNumber).toBe('WT-abcDEF123456-TEST2')
+        expect(client.createOrder).toHaveBeenCalledTimes(3)
+    })
+
+    it('previews under the test number and shows nothing but the test ones as previous', async () => {
+        const { handlers } = makeHandlers()
+        await create(handlers) // a real one first
+        const out = await handlers.preview({ ...valid(), test: true })
+        expect(out.purchaseNumber).toBe(TEST)
+        expect(out.payload.items[0].isForTesting).toBe(true)
+        expect(out.previous).toEqual([])
+    })
+})
+
 describe('preview, refresh and resolve', () => {
     it('previews without saving or sending anything', async () => {
         const { handlers, store, client } = makeHandlers()

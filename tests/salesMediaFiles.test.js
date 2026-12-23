@@ -45,14 +45,15 @@ describe('every asset says when to use it', () => {
         }
     })
 
-    it('carries the three that answer the hesitations people actually voice', () => {
-        for (const key of ['upload_screen', 'cover_personalised', 'book_open_spread']) {
+    it('carries the two that answer the hesitations people actually voice', () => {
+        // The third, the open book, was stopped by the owner on 23.12.2026.
+        for (const key of ['upload_screen', 'cover_personalised']) {
             expect(MEDIA[key], key).toBeTruthy()
         }
     })
 
-    it('lists those three first, because order is weight', () => {
-        expect(Object.keys(MEDIA).slice(0, 3))
-            .toEqual(['upload_screen', 'cover_personalised', 'book_open_spread'])
+    it('lists those two first, because order is weight', () => {
+        expect(Object.keys(MEDIA).slice(0, 2))
+            .toEqual(['upload_screen', 'cover_personalised'])
     })
 })

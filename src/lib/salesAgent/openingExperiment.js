@@ -11,6 +11,8 @@ const BLOCK_TYPES = new Set([
     'text', 'media', 'ask_event', 'ask_photo', 'generate_design',
     'wait_owner_approval', 'send_approved_design', 'stop',
 ])
+// 'book_open_spread' is no longer a picture (23.12). It stays accepted here so a saved variant that
+// names it can still be read; with no picture behind the name, nothing is sent.
 const BUILT_IN_MEDIA = new Set(['cover_personalised', 'book_open_spread'])
 
 export const isOpeningVariantId = value => {
@@ -48,7 +50,6 @@ export const DEFAULT_OPENING_EXPERIMENT = Object.freeze({
             blocks: Object.freeze([
                 { id: 'b-explain', type: 'text', text: B_EXPLANATION },
                 { id: 'b-cover', type: 'media', mediaKey: 'cover_personalised' },
-                { id: 'b-spread', type: 'media', mediaKey: 'book_open_spread' },
                 { id: 'b-event', type: 'ask_event', text: EVENT_QUESTION },
                 { id: 'b-stop', type: 'stop' },
             ]),

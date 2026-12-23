@@ -81,6 +81,8 @@ export default function OrdersScreen({ api = adminApi }) {
     const [form, setForm] = useState(EMPTY)
     const [review, setReview] = useState(null)
     const [typed, setTyped] = useState('')
+    // A test order: the supplier is told not to download the files, and it does not count as the book's order.
+    const [isTest, setIsTest] = useState(false)
     const [orderIds, setOrderIds] = useState({})
     const [costDraft, setCostDraft] = useState(null)
     const [files, setFiles] = useState(null)
@@ -118,7 +120,7 @@ export default function OrdersScreen({ api = adminApi }) {
         for (const order of orders) mineBy.set(order.weddingId, [...(mineBy.get(order.weddingId) || []), order])
         return events.map(ev => {
             const mine = mineBy.get(ev.id) || []
-            const latest = mine.find(o => o.status === 'created' || o.status === 'sending')
+            const latest = mine.find(o => !o.test && (o.status === 'created' || o.status === 'sending'))
             const prepared = data?.files?.[ev.id] || null
             const bookType = prepared?.bookType || 'hard'
             const pages = prepared?.pages ?? estimateBookPages(ev.blessings)
@@ -224,18 +226,18 @@ export default function OrdersScreen({ api = adminApi }) {
     }, [api])
 
     const check = async () => {
-        const body = { action: 'preview', ...form, title: eventTitle(form.weddingId) }
+        const body = { action: 'preview', ...form, test: isTest, title: eventTitle(form.weddingId) }
         // The preview of an unfilled form is still useful: it lists what is missing.
         const out = await call('check', body)
         if (out) { setReview(out); setTyped('') }
     }
 
     const send = async () => {
-        const out = await call('send', { action: 'create', ...form, title: eventTitle(form.weddingId), confirm: typed, again: orders.some(o => o.weddingId === form.weddingId && o.status === 'created') })
+        const out = await call('send', { action: 'create', ...form, title: eventTitle(form.weddingId), test: isTest, confirm: typed, again: orders.some(o => !o.test && o.weddingId === form.weddingId && o.status === 'created') })
         if (!out) return
         setReview(null)
         setTyped('')
-        setDone(`ההזמנה ${out.order.purchaseNumber} נשלחה לספק.`)
+        setDone(out.order.test ? `הזמנת הבדיקה ${out.order.purchaseNumber} נשלחה לספק, בלי קבצים.` : `ההזמנה ${out.order.purchaseNumber} נשלחה לספק.`)
         await load()
     }
 
@@ -290,10 +292,11 @@ export default function OrdersScreen({ api = adminApi }) {
         if (out) await load()
     }
 
+    const realOrders = orders.filter(o => !o.test)
     const totals = {
-        all: orders.filter(o => o.status === 'created').length,
-        making: orders.filter(o => o.status === 'created' && o.productionStatus && o.productionStatus !== 'Done').length,
-        delivered: orders.filter(o => o.deliveryStatus === 'Delivered').length,
+        all: realOrders.filter(o => o.status === 'created').length,
+        making: realOrders.filter(o => o.status === 'created' && o.productionStatus && o.productionStatus !== 'Done').length,
+        delivered: realOrders.filter(o => o.deliveryStatus === 'Delivered').length,
         stuck: orders.filter(o => o.status === 'sending').length,
     }
     const problems = review?.problems || []
@@ -333,7 +336,7 @@ export default function OrdersScreen({ api = adminApi }) {
                         {list.map(order => (
                             <tr key={order.id} data-tone={order.status === 'sending' ? 'soon' : order.status === 'failed' ? 'bad' : undefined}>
                                 <td>{order.title || order.weddingId}<small>{when(order.createdAt)}</small></td>
-                                <td>{order.purchaseNumber}<small className={p.id}>{order.orderNumber ? `ספק: ${order.orderNumber}` : order.orderId || ''}</small></td>
+                                <td>{order.purchaseNumber}{order.test && <span className={p.pill} data-tone='none'>בדיקה</span>}<small className={p.id}>{order.orderNumber ? `ספק: ${order.orderNumber}` : order.orderId || ''}</small></td>
                                 <td>{BOOK_TYPES.find(t => t.id === order.bookType)?.label || order.bookType}<small>{order.quantity} עותקים · {order.pages} עמודים · {order.city}</small></td>
                                 <td>
                                     {order.status === 'created' && (
@@ -656,6 +659,10 @@ export default function OrdersScreen({ api = adminApi }) {
                                     </Field>
                                 </div>
 
+                                <label className={p.note} style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+                                    <input type='checkbox' checked={isTest} onChange={event => { setIsTest(event.target.checked); setReview(null); setTyped('') }} />
+                                    <span>הזמנת בדיקה: ההזמנה נוצרת אצל הספק בלי שהוא מוריד את הקבצים, ולא נחשבת כהזמנה של הספר</span>
+                                </label>
                                 <div className={p.actions}>
                                     <button type='button' className={p.button} data-primary onClick={check} disabled={Boolean(busy)}>
                                         {busy === 'check' ? 'בודק…' : 'בדיקה לפני שליחה'}
@@ -680,11 +687,11 @@ export default function OrdersScreen({ api = adminApi }) {
                                         <pre className={p.json}>{JSON.stringify(review.payload, null, 2)}</pre>
                                         {!blocked && (
                                             <div className={p.confirm}>
-                                                <p>זו הזמנה אמיתית אצל הספק ואי אפשר לבטל אותה מכאן. כדי לשלוח, מקלידים את מספר ההזמנה: <code>{review.purchaseNumber}</code></p>
+                                                <p>{review.test ? 'זו הזמנת בדיקה: היא תיווצר אצל הספק בלי קבצים, ואי אפשר לבטל אותה מכאן. כדאי להודיע להם שזו בדיקה.' : 'זו הזמנה אמיתית אצל הספק ואי אפשר לבטל אותה מכאן.'} כדי לשלוח, מקלידים את מספר ההזמנה: <code>{review.purchaseNumber}</code></p>
                                                 <input dir='ltr' value={typed} onChange={event => setTyped(event.target.value)} aria-label='מספר ההזמנה לאישור' style={{ minHeight: 42, padding: '0 12px', fontSize: 16, borderRadius: 11, border: '1px solid #c9ab76' }} />
                                                 <div className={p.actions}>
                                                     <button type='button' className={p.button} data-danger onClick={send} disabled={Boolean(busy) || typed.trim() !== review.purchaseNumber || !data?.configured || Boolean(review.files?.expiring)}>
-                                                        {busy === 'send' ? 'שולח…' : 'שלח לדפוס'}
+                                                        {busy === 'send' ? 'שולח…' : review.test ? 'שלח הזמנת בדיקה' : 'שלח לדפוס'}
                                                     </button>
                                                 </div>
                                             </div>

@@ -14,6 +14,8 @@ export function mitzvahKind(texts) {
     for (const raw of texts || []) {
         const text = String(raw || '')
         for (const match of text.matchAll(MITZVAH)) found.add(match[1] === 'בר' ? 'bar' : 'bat')
+        // «בר/בת מצווה» names neither: the pattern above sees only the second word.
+        if (/(?<![א-ת])ל?בר\s*(?:\/|או\s)\s*בת[\s\-־]*ה?מצוו?ה/.test(text)) found.add('bar').add('bat')
         if (/\bbar\s*mitzva/i.test(text)) found.add('bar')
         if (/\bbat\s*mitzva/i.test(text)) found.add('bat')
     }
@@ -49,7 +51,7 @@ export function samplePhotoAck(kind, { disclose = false } = {}) {
 const NAME = /^[א-ת]([א-ת׳״'\- ]*[א-ת׳'])?$/
 const NOT_A_NAME = new Set(('תודה כן לא היי הי שלום מעניין אוקיי אוקי בסדר אולי סבבה יקר מעולה אחלה סגור יופי מגניב וואו '
     + 'נשמח אשמח טוב נחמד ברור בטח רגע בהמשך עדיין עוד תמונה שלט ספר מצווה מחיר כמה מה איך מתי למה איפה תאריך '
-    + 'שם ילד ילדה אין יש נחשוב חושבים נדבר מחר היום').split(' '))
+    + 'שם ילד ילדה אין יש נחשוב חושבים נדבר מחר היום לפני אחרי באירוע בחגיגה כבר גם שניהם שתיהן מעמדים').split(' '))
 
 // The name the model read (`celebrantName`), only when it stands in the lead's own words. Every offer
 // made to a lead on the track asked for the name, the older photo wording too.

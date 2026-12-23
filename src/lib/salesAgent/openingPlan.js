@@ -1,7 +1,7 @@
 import { createHash } from 'crypto'
 import { DEMO } from './catalog'
 
-export const DEFAULT_OPENING_MEDIA = Object.freeze(['cover_personalised', 'book_open_spread'])
+export const DEFAULT_OPENING_MEDIA = Object.freeze(['cover_personalised'])
 export const OPENING_MIN_SAMPLE = 30
 
 const TERMINAL_STAGES = new Set(['closed_won', 'closed_lost', 'handoff'])
@@ -42,7 +42,7 @@ function performanceScore(stat = {}) {
 }
 
 // A picture of one kind of event never opens a chat about another, or about
-// an event the lead has not named yet. The three general ones show a bar
+// an event the lead has not named yet. The general ones show a bar
 // mitzvah book.
 const EVENT_PICTURE = /^(?:book|pages)_(bar_mitzvah|wedding|birthday)$/
 const BAR_PICTURES = new Set(['cover_personalised', 'book_open_spread', 'upload_screen'])
