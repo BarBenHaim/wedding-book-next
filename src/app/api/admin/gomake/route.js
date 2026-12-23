@@ -3,7 +3,7 @@
 //   { action: 'list' }                       -> { configured, orders, events }
 //   { action: 'files', weddingId }           -> { files }   (the cover and pages PDFs the print window kept, no links)
 //   { action: 'preview', ...order }          -> { purchaseNumber, payload, problems, previous, files }   (sends nothing)
-//   { action: 'create', confirm, ...order }  -> { order }                                         (a real order at the supplier)
+//   { action: 'create', confirm, test?, ...order } -> { order }                                       (a real order at the supplier; test: true sends isForTesting, no files)
 //   { action: 'refresh', id }                -> { order }                                         (asks the supplier for the status)
 //   { action: 'resolve', id, orderId? }      -> { order }                                         (closes an order that never came back)
 //   { action: 'saveCosts', costs }           -> { costs }                                         (our print cost per copy, typed by hand)
