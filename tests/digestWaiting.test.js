@@ -267,7 +267,7 @@ describe('weeklySummary', () => {
 describe('the schedule', () => {
     const config = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'vercel.json'), 'utf8'))
 
-    it('runs the digest once a day at 06:30 UTC, next to every cron that was already there', () => {
+    it('does not schedule the digest: nothing new sends by itself, and only the reviewer (which sends nothing) is added', () => {
         expect(config.crons).toEqual([
             { path: '/api/cron/email', schedule: '0 8 * * *' },
             { path: '/api/cron/lifecycle', schedule: '0 7 * * *' },
@@ -276,7 +276,6 @@ describe('the schedule', () => {
             { path: '/api/sales-agent/followups', schedule: '30 7 * * *' },
             { path: '/api/sales-agent/followups', schedule: '30 15 * * *' },
             { path: '/api/sales-agent/lead-review', schedule: '10 5-19 * * *' },
-            { path: '/api/sales-agent/digest', schedule: '30 6 * * *' },
         ])
     })
 })

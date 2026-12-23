@@ -202,6 +202,13 @@ describe('the planned lead messages', () => {
         expect(mocks.runLeadNudges).not.toHaveBeenCalled()
         expect(result.body).toMatchObject({ nudge: { status: 'replaced' }, leadReview: { mode: 'send', sent: 1 } })
     })
+    it('stay unsent in send mode with no start date, and the old follow-up does not come back', async () => {
+        mocks.readReviewMode.mockResolvedValue('send')
+        mocks.releaseDue.mockResolvedValue({ status: 'no-start-date', sent: 0, failed: 0, held: 0, needsApproval: 0 })
+        const result = await runCron()
+        expect(mocks.runLeadNudges).not.toHaveBeenCalled()
+        expect(result.body).toMatchObject({ nudge: { status: 'replaced' }, leadReview: { mode: 'send', status: 'no-start-date', sent: 0 } })
+    })
     it('are not sent by a dry look, which does not fall back to the old follow-up either', async () => {
         mocks.readReviewMode.mockResolvedValue('send')
         const result = await runCron('?dry=1')

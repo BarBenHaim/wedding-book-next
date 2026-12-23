@@ -2,14 +2,17 @@
 // and senders, together. Only the database and the network are replaced, so nothing can leave.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ docs: new Map(), listMedia: vi.fn(), readSalesSettings: vi.fn() }))
+const mocks = vi.hoisted(() => ({ docs: new Map(), unreadable: new Set(), listMedia: vi.fn(), readSalesSettings: vi.fn() }))
 
 vi.mock('@/lib/firebaseAdmin', () => {
     const snap = path => ({ id: path.split('/')[1], exists: mocks.docs.has(path), data: () => mocks.docs.get(path) })
     // Dotted paths are kept as they are written: this file only asks what was sent.
     const ref = path => ({
         path,
-        get: async () => snap(path),
+        get: async () => {
+            if (mocks.unreadable.has(path)) throw new Error('unavailable')
+            return snap(path)
+        },
         set: async value => { mocks.docs.set(path, value) },
         update: async patch => { mocks.docs.set(path, { ...mocks.docs.get(path), ...patch }) },
     })
@@ -53,6 +56,7 @@ beforeEach(() => {
     for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value)
     templateStatus = 'APPROVED'
     mocks.docs.clear()
+    mocks.unreadable.clear()
     mocks.docs.set('admin_settings/leadReview', { mode: 'send', sinceMs: Date.parse('2026-12-22T00:00:00Z'), templateTested: true })
     mocks.listMedia.mockResolvedValue([])
     mocks.readSalesSettings.mockResolvedValue({ enabled: true })
@@ -111,6 +115,50 @@ describe('the release as production runs it', () => {
         mocks.docs.set('sales_leads/972501110001', lead(5))
         arrange()
         expect(await releaseDue({ nowMs: now })).toMatchObject({ sent: 0 })
+        expect(fetch).not.toHaveBeenCalled()
+    })
+})
+
+describe('nothing leaves because the code was uploaded', () => {
+    const SETTINGS = 'admin_settings/leadReview'
+    const START = Date.parse('2026-12-22T00:00:00Z')
+    // One plan of each kind the release would send: by text, by template, and one the owner approved.
+    const ready = () => {
+        mocks.docs.set('sales_leads/972501110001', lead(5))
+        mocks.docs.set('sales_leads/972501110002', lead(30))
+        const approved = lead(5)
+        mocks.docs.set('sales_leads/972501110003', { ...approved, review: { ...approved.review, status: 'approved', approvedAtMs: now - H } })
+    }
+
+    it('would send all three with the switch on, so the cases below prove something', async () => {
+        ready()
+        expect(await releaseDue({ nowMs: now })).toMatchObject({ sent: 3 })
+    })
+
+    it.each([
+        ['the mode is off', { mode: 'off', sinceMs: START, templateTested: true }],
+        ['the mode is shadow', { mode: 'shadow', sinceMs: START, templateTested: true }],
+        ['there is no settings document', null],
+        ['the settings document is empty', {}],
+        ['the mode is send and there is no start', { mode: 'send', templateTested: true }],
+        ['the mode is send and the start is null', { mode: 'send', sinceMs: null, templateTested: true }],
+        ['the mode is send and the start is in seconds', { mode: 'send', sinceMs: START / 1000, templateTested: true }],
+    ])('sends nothing, asks the network nothing and touches no lead when %s', async (_name, settings) => {
+        ready()
+        if (settings) mocks.docs.set(SETTINGS, settings)
+        else mocks.docs.delete(SETTINGS)
+        const leads = () => [...mocks.docs].filter(([path]) => path.startsWith('sales_leads/'))
+        const before = structuredClone(leads())
+        expect(await releaseDue({ nowMs: now })).toMatchObject({ sent: 0, failed: 0 })
+        expect(fetch).not.toHaveBeenCalled()
+        expect(leads()).toEqual(before)
+    })
+
+    it('sends nothing when the settings cannot be read', async () => {
+        ready()
+        mocks.unreadable.add(SETTINGS)
+        await expect(releaseDue({ nowMs: now })).rejects.toThrow('unavailable')
+        await expect(readReviewMode()).rejects.toThrow('unavailable')
         expect(fetch).not.toHaveBeenCalled()
     })
 })
