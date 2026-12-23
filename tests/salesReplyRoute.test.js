@@ -3333,7 +3333,7 @@ describe('the link of the book, for an existing customer', () => {
         expect(body.sendText).toBe(`היי! הנה הקישור לניהול הספר שלכם: https://app.weddingtales.co.il/manage/${TOKEN}\nהוא נכנס בלי סיסמה, אז כדאי לשמור אותו אצלכם. את ההודעה עצמה העברתי להצוות, נחזור אליך בקרוב 🙏`)
         expect(body).toMatchObject({ customer: true, handoff: true, shouldSend: true })
         expect(mocks.matchBookOfPhone).toHaveBeenCalledWith('test-phone-token')
-        expect(mocks.ownerManageLink).toHaveBeenCalledWith('w1', expect.objectContaining({ by: 'bot' }))
+        expect(mocks.ownerManageLink).toHaveBeenCalledWith('w1', expect.objectContaining({ by: 'bot', byPhone: true }))
     })
 
     it('keeps the link out of the event record, the owner ping and the log', async () => {
@@ -3356,6 +3356,7 @@ describe('the link of the book, for an existing customer', () => {
         ['several books', () => mocks.matchBookOfPhone.mockResolvedValue({ weddingId: null, why: 'several' }), 'יש כמה ספרים על המספר הזה', false],
         ['a lead record that names another book', () => mocks.getLead.mockResolvedValue({ ...lead, stage: 'closed_won', weddingId: 'w9' }), 'בשיחה רשום ספר אחר', false],
         ['a failed search', () => mocks.matchBookOfPhone.mockRejectedValue(new Error('down')), 'תקלה', false],
+        ['a book that changed owner', () => mocks.ownerManageLink.mockRejectedValue(Object.assign(new Error('x'), { code: 'PHONE_UNCONFIRMED' })), 'הספר עבר לבעלים אחרים', true],
         ['a link that could not be made', () => mocks.ownerManageLink.mockRejectedValue(new Error('down')), 'תקלה', true],
     ])('sends no link with %s, and tells the owner why', async (_, given, why, asked) => {
         vi.spyOn(console, 'warn').mockImplementation(() => {})

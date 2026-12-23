@@ -128,7 +128,7 @@ const askClaude = ({ system, messages }) => callAnthropic({
 async function linkForDraft(draft, { bookOf, linkOf }) {
     try {
         if (!draft.weddingId || await bookOf(draft.phone) !== draft.weddingId) return ''
-        return await linkOf(draft.weddingId, { by: 'bot' })
+        return await linkOf(draft.weddingId, { by: 'bot', byPhone: true })
     } catch (error) {
         console.warn('[customer-agent] link not read', error?.code || 'UNKNOWN')
         return ''

@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { adminAuth, adminDb } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
 import { isSuperAdmin } from '@/lib/superAdmin'
+import { ownerPhoneUnconfirmed } from '@/lib/manageLinks'
 import { COL, resolveWeddings, renderForWedding, renderPlainForWedding, sendToWedding, sendCampaign, sendTest, manageLinkForSend, waLinkFor, normalizePhone, DEFAULT_TEMPLATES, DEFAULT_AUTOMATIONS, waRecipients as buildWaRecipients } from '@/lib/emailEngine'
 import { quickTemplate, noteLine } from '@/lib/customerMessages'
 
@@ -270,8 +271,8 @@ export async function POST(req) {
                 if (op === 'quickSend' && !to) return NextResponse.json({ error: 'לאירוע אין כתובת מייל' }, { status: 400 })
                 const phone = (wedding.ownerPhone || wedding.phone || '').toString().trim()
                 // One preview goes out both ways, WhatsApp and mail, so the one link is decided once for both. It
-                // needs no password: a number that is not the owner's on the book gets the words without it.
-                const toOwner = wedding.ownerPhone ? true : !phone && Boolean(to)
+                // needs no password: a number that is not the owner's on the book, or was the owner's before this one, gets the words without it.
+                const toOwner = wedding.ownerPhone ? !ownerPhoneUnconfirmed(wedding) : !phone && Boolean(to)
                 const manage = toOwner ? await manageLinkForSend(tpl, wedding) : ''
                 if (op === 'quickSend') {
                     const r = await sendToWedding({ template: tpl, wedding, source: { kind: 'quick', message: body.kind, by: auth.email }, extra, manage })
@@ -293,7 +294,9 @@ export async function POST(req) {
             }
             case 'setPhone': {
                 if (!body.weddingId) return NextResponse.json({ error: 'Missing weddingId' }, { status: 400 })
-                await adminDb.collection('weddings').doc(body.weddingId).set({ ownerPhone: (body.phone || '').toString().trim() }, { merge: true })
+                const ownerPhone = (body.phone || '').toString().trim()
+                await adminDb.collection('weddings').doc(body.weddingId)
+                    .set({ ownerPhone, ...(ownerPhone ? { ownerPhoneUnconfirmed: false } : {}) }, { merge: true })
                 return NextResponse.json({ ok: true })
             }
             default:

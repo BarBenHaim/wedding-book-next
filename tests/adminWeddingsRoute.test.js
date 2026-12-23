@@ -68,6 +68,38 @@ describe('admin wedding payment reconciliation', () => {
         })
     })
 
+    describe('the phone of a book that changed owner', () => {
+        const save = async patch => (await PATCH(request({ weddingId: 'wed-test-one', patch }))).json()
+        const mark = () => harness.weddings.get('wed-test-one').ownerPhoneUnconfirmed
+        beforeEach(() => { harness.weddings.set('wed-test-one', { ownerPhone: '050-0000001', ownerPhoneUnconfirmed: true, eventType: 'bar_mitzvah' }) })
+
+        it('is confirmed when another one is saved, and the answer says so', async () => {
+            expect(await save({ ownerPhone: '0500000002' })).toMatchObject({ success: true, ownerPhoneUnconfirmed: false })
+            expect(mark()).toBe(false)
+        })
+
+        it('is confirmed when the same one is saved on purpose', async () => {
+            await save({ ownerPhone: '0500000001', ownerPhoneConfirmed: true })
+            expect(mark()).toBe(false)
+            expect(harness.weddings.get('wed-test-one')).not.toHaveProperty('ownerPhoneConfirmed')
+        })
+
+        it.each([
+            ['another field', { adminNotes: 'x' }],
+            ['the same number along with another field', { ownerPhone: '0500000001', adminNotes: 'x' }],
+            ['no number', { ownerPhone: '', ownerPhoneConfirmed: true }],
+        ])('is not confirmed by saving %s', async (_, patch) => {
+            expect(await save(patch)).not.toHaveProperty('ownerPhoneUnconfirmed')
+            expect(mark()).toBe(true)
+        })
+
+        it('leaves an ordinary book without a mark', async () => {
+            harness.weddings.set('wed-test-one', { ownerPhone: '0500000001' })
+            await save({ ownerPhone: '0500000002' })
+            expect(harness.weddings.get('wed-test-one')).not.toHaveProperty('ownerPhoneUnconfirmed')
+        })
+    })
+
     it('keeps the saved edit when reconciliation is temporarily unavailable', async () => {
         harness.reconcileWeddingSale.mockRejectedValueOnce(new Error('private provider body'))
         const response = await PATCH(request({ weddingId: 'wed-test-one', patch: { amountPaid: 1090 } }))

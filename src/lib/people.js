@@ -8,6 +8,7 @@ import { daysBetween } from './lifecycle'
 import { eventDay } from './journeyStage'
 import { boardRow } from './customerBoard'
 import { mobileOf, ownersLink, renderFollowup } from './customerFollowups'
+import { ownerPhoneUnconfirmed } from './manageLinks'
 import { deriveLead } from './salesAgent/leadsView'
 import { normalizePhone } from './salesAgent/agent'
 import { isTestPhone } from './salesAgent/leadsCore'
@@ -171,7 +172,7 @@ function bookPerson({ w, facts }, board, entry, extra, context) {
 
     return finish({
         key: `b:${w.id}`, kind: 'book', name: board.title, ownerName: board.ownerName, what: EVENT[board.eventType] || '',
-        day: board.day, toEvent: board.toEvent, stage, resting, phone, weddingId: w.id, leadPhone: entry?.phone || null,
+        day: board.day, toEvent: board.toEvent, stage, resting, phone, phoneUnconfirmed: ownerPhoneUnconfirmed(w), weddingId: w.id, leadPhone: entry?.phone || null,
         entries: board.entries, amount: board.amount, note: board.note, marks: board.marks, muted: board.muted,
         deferredUntil: deferred ? w.boardDeferUntil : null, lead: entry?.info || null,
         ...waitingIds(extra), lastAt: entry?.info.lastInboundMs || null,

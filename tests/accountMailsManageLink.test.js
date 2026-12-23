@@ -54,6 +54,16 @@ describe('a change of owner', () => {
         quiet(answer)
     })
 
+    it('keeps the phone, and marks it as not confirmed for the new owner', async () => {
+        store.book.ownerPhone = '0500000001'
+        for (const revoke of [async () => 1, async () => { throw new Error('down') }]) {
+            store.revoke.mockImplementation(revoke)
+            delete store.book.ownerPhoneUnconfirmed
+            await move({ notify: false })
+            expect(store.book).toMatchObject({ ownerPhone: '0500000001', ownerPhoneUnconfirmed: true })
+        }
+    })
+
     it('gives the new owner no link when the old ones could not be ended, and says so', async () => {
         store.revoke.mockRejectedValue(new Error('down'))
         const answer = await move()

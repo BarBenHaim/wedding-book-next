@@ -95,6 +95,13 @@ describe('runCustomerFollowups', () => {
             expect(deps.send.mock.calls[0][2][2]).toBe('https://app.example/wedding/a/portal?view=poster')
         })
 
+        it('does not go to the number of the owner before a change of owner', async () => {
+            const deps = withLink([eve({ ownerPhoneUnconfirmed: true })])
+            await run(deps)
+            expect(deps.manageLink).not.toHaveBeenCalled()
+            expect(deps.send.mock.calls[0][2][2]).toBe('https://app.example/wedding/a/portal?view=poster')
+        })
+
         it('is replaced by the link of today when it could not be made', async () => {
             const deps = withLink([eve()], { manageLink: vi.fn(async () => '') })
             expect(await run(deps)).toMatchObject({ sent: 1, failed: 0 })

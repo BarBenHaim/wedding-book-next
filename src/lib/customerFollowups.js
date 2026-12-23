@@ -8,7 +8,7 @@
 import { daysBetween } from './lifecycle'
 import { eventDay } from './journeyStage'
 import { eventSignUrl } from './eventLinks'
-import { manageLinkFits } from './manageLinks'
+import { manageLinkFits, ownerPhoneUnconfirmed } from './manageLinks'
 
 export const FOLLOWUPS = [
     { key: 'share_14', template: 'wt_share_14', label: 'שבועיים לפני: קישור לאורחים' },
@@ -124,7 +124,7 @@ export const FOLLOWUP_TEXTS = {
 
 // The link of this book out of the ones there are, or ''. It needs no password, so it goes only to the number
 // written on the book: a number known from a conversation alone gets the pages that ask for a sign-in.
-export const ownersLink = (w, links) => (manageLinkFits(w) && mobileOf(w?.ownerPhone) && links?.get(String(w.id))) || ''
+export const ownersLink = (w, links) => (manageLinkFits(w) && !ownerPhoneUnconfirmed(w) && mobileOf(w?.ownerPhone) && links?.get(String(w.id))) || ''
 
 export function renderFollowup(key, w, baseUrl, manage) {
     const filled = templateFor(key, w, baseUrl, manage)

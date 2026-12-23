@@ -75,6 +75,7 @@ describe('the preview of a quick message', () => {
         ['with only the old phone field', { ownerPhone: '', phone: '0500000002' }, false],
         ['with no number', { ownerPhone: '' }, true],
         ['in another language', { locale: 'en' }, true],
+        ['with the number of the owner before this one', { ownerPhoneUnconfirmed: true }, false],
     ])('is what is mailed, for a book %s', async (_, extra, asked) => {
         store.books.w1 = book(extra)
         if (extra.locale) store.link.mockRejectedValue(new Error('not a Hebrew book'))
@@ -86,6 +87,17 @@ describe('the preview of a quick message', () => {
         }
         expect(store.mails).toHaveLength(3)
         if (!asked) expect(store.link).not.toHaveBeenCalled()
+    })
+})
+
+describe('a book that changed owner', () => {
+    it('gives no link to its number until a phone is saved', async () => {
+        store.books.w1 = book({ ownerPhoneUnconfirmed: true })
+        const { text, waLink } = await op({ op: 'quickPreview', weddingId: 'w1', kind: 'details' })
+        expect(text + waLink).not.toContain('manage')
+        await op({ op: 'setPhone', weddingId: 'w1', phone: ' ' })
+        await op({ op: 'setPhone', weddingId: 'w1', phone: '0500000009' })
+        expect(store.writes).toEqual([{ ownerPhone: '' }, { ownerPhone: '0500000009', ownerPhoneUnconfirmed: false }])
     })
 })
 

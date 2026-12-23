@@ -7,9 +7,19 @@ import { adminDb, adminAuth } from '@/lib/firebaseAdmin'
 import { normalizeEventType, normalizeThemeColor } from '@/lib/eventTypes'
 import { normalizeLocale } from '@/i18n/locales'
 import { isSuperAdmin } from '@/lib/superAdmin'
+import { ownerPhoneUnconfirmed } from '@/lib/manageLinks'
 import { FieldValue } from 'firebase-admin/firestore'
 import { closeLeadOnPurchase } from '@/lib/salesAgent/leads'
 import { reconcileWeddingSale } from '@/lib/salesAgent/weddingSalesReconciliation'
+
+// One form of a phone, whatever way it was typed.
+const phoneKey = raw => {
+    let n = String(raw ?? '').replace(/[^\d+]/g, '')
+    if (n.startsWith('+')) n = n.slice(1)
+    if (n.startsWith('00')) n = n.slice(2)
+    if (n.startsWith('0')) n = '972' + n.slice(1)
+    return n
+}
 
 // ─── Auth helper ─────────────────────────────────────────────────────────────
 async function verifySuperAdmin(req) {
@@ -111,6 +121,7 @@ export async function GET(req) {
                     printOrder: data.printOrder ?? null,
                     productionStatus: data.productionStatus ?? 'new',
                     ownerPhone: data.ownerPhone ?? null,
+                    ownerPhoneUnconfirmed: ownerPhoneUnconfirmed(data),
                     amountPaid,
                     currency,
                     // Event-type + theme fields (may be absent on legacy docs → normalized on read)
@@ -312,11 +323,7 @@ export async function PATCH(req) {
                 clean[key] = t || null
                 // Indexed twin for the /portal phone-login lookup — lets the
                 // route use a real Firestore query instead of a full scan.
-                let n = t.replace(/[^\d+]/g, '')
-                if (n.startsWith('+')) n = n.slice(1)
-                if (n.startsWith('00')) n = n.slice(2)
-                if (n.startsWith('0')) n = '972' + n.slice(1)
-                clean.phoneNormalized = n || null
+                clean.phoneNormalized = phoneKey(t) || null
                 continue
             }
 
@@ -453,6 +460,11 @@ export async function PATCH(req) {
         }
 
         const updatedFields = Object.keys(clean)
+        // After a change of owner, another number is the new owner's. The same one is only when the admin says
+        // so: the event editor may send it along with any other field.
+        const confirmed = Boolean(clean.phoneNormalized) && ownerPhoneUnconfirmed(snap.data())
+            && (patch.ownerPhoneConfirmed === true || clean.phoneNormalized !== phoneKey(snap.data().ownerPhone))
+        if (confirmed) clean.ownerPhoneUnconfirmed = false
         await ref.set({ ...clean, updatedAt: FieldValue.serverTimestamp() }, { merge: true })
 
         // A design change says nothing about a payment, and the viewer sends one
@@ -469,7 +481,7 @@ export async function PATCH(req) {
         }
 
         console.log('[admin/weddings] WEDDING_UPDATED', updatedFields.join(','))
-        return NextResponse.json({ success: true, updated: updatedFields, reconciliation })
+        return NextResponse.json({ success: true, updated: updatedFields, reconciliation, ...(confirmed ? { ownerPhoneUnconfirmed: false } : {}) })
     } catch (err) {
         console.error('[admin/weddings] PATCH error:', err)
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })

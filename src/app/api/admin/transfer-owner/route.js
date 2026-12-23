@@ -87,6 +87,8 @@ export async function POST(req) {
                 ownerId: user.uid,
                 ownerEmail: email,
                 ownerChangedAt: FieldValue.serverTimestamp(),
+                // The phone is still the old owner's: no link goes by it (lib/manageLinks.js).
+                ownerPhoneUnconfirmed: true,
                 previousOwners: FieldValue.arrayUnion(
                     previousOwnerRecord({ ownerId: w.ownerId, ownerEmail: w.ownerEmail || w.email }, new Date().toISOString(), admin.email),
                 ),

@@ -212,7 +212,7 @@ export default function PersonWindow({ row, drafts, samples, busy, error, act, a
                 {row.weddingId && (
                     <div className={w.card}>
                         <h3>הקישור של הלקוח</h3>
-                        <BookLink weddingId={row.weddingId} ownerName={row.ownerName} phone={row.phone} />
+                        <BookLink weddingId={row.weddingId} ownerName={row.ownerName} phone={row.phone} phoneUnconfirmed={row.phoneUnconfirmed} />
                     </div>
                 )}
                 {row.weddingId && <Book row={row} busy={busy} act={act} />}

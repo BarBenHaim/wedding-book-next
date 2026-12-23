@@ -5,11 +5,11 @@ import { ownerManageLink } from './ownerLink'
 
 const WAIT_MS = 4_000
 
-export async function manageLinkOrNone(weddingId, by) {
+export async function manageLinkOrNone(weddingId, by, options) {
     let timer
     try {
         return await Promise.race([
-            ownerManageLink(weddingId, { by, deadlineAtMs: Date.now() + WAIT_MS }),
+            ownerManageLink(weddingId, { ...options, by, deadlineAtMs: Date.now() + WAIT_MS }),
             new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'TIMEOUT' })), WAIT_MS) }),
         ])
     } catch (error) {

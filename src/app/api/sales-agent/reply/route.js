@@ -124,6 +124,7 @@ const NO_LINK_WHY = {
     none: 'אין ספר על המספר הזה',
     several: 'יש כמה ספרים על המספר הזה',
     other: 'בשיחה רשום ספר אחר',
+    unconfirmed: 'הספר עבר לבעלים אחרים והטלפון עוד לא אושר',
     failed: 'תקלה בקריאת הקישור',
     test: 'מצב בדיקה',
 }
@@ -135,7 +136,7 @@ async function customerLink(phone, lead, deadlineAtMs) {
         const { weddingId, why } = await matchBookOfPhone(phone)
         if (!weddingId) return { why }
         if (lead.weddingId && String(lead.weddingId) !== weddingId) return { why: 'other' }
-        return { link: await ownerManageLink(weddingId, { by: 'bot', deadlineAtMs: untilMs }) }
+        return { link: await ownerManageLink(weddingId, { by: 'bot', byPhone: true, deadlineAtMs: untilMs }) }
     }
     let timer
     const tooLate = new Promise(resolve => {
@@ -144,6 +145,7 @@ async function customerLink(phone, lead, deadlineAtMs) {
     try {
         return await Promise.race([find(), tooLate])
     } catch (error) {
+        if (error?.code === 'PHONE_UNCONFIRMED') return { why: 'unconfirmed' }
         console.warn('[sales-agent] customer link failed', error?.code || 'UNKNOWN')
         return { why: 'failed' }
     } finally {

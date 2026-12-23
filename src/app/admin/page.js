@@ -31,6 +31,7 @@ import { QR_PRESETS, DENSITY_OPTIONS, SHAPE_OPTIONS, DEFAULT_QR_STYLE, normalize
 import { Hero, Page, Panel, Plaque, Sheet } from './ui/kit'
 import k from './ui/kit.module.css'
 import BookLink from './ui/BookLink'
+import { PHONE_UNCONFIRMED_NOTE } from '@/lib/manageLinks'
 import v from './events.module.css'
 
 // ─── Data Fetching ────────────────────────────────────────────────────────────
@@ -568,10 +569,16 @@ function EventTypeEditor({ wedding, onSave }) {
 
     const [draft, setDraft] = useState(() => buildDraft(wedding))
     const [saving, setSaving] = useState(false)
+    // The phone is sent only when somebody typed in it or confirmed it, so that a save of something else can
+    // never put an old number back on the book, or confirm one after a change of owner.
+    const [phoneEdited, setPhoneEdited] = useState(false)
+    const [phoneConfirmed, setPhoneConfirmed] = useState(false)
 
     // Reset draft whenever the panel swaps to a different wedding.
     useEffect(() => {
         setDraft(buildDraft(wedding))
+        setPhoneEdited(false)
+        setPhoneConfirmed(false)
     }, [wedding.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const set = (k, v) => setDraft(prev => ({ ...prev, [k]: v }))
@@ -628,7 +635,8 @@ function EventTypeEditor({ wedding, onSave }) {
         // Super-admin private notes.
         patch.adminNotes = draft.adminNotes
         patch.ownerName = draft.ownerName
-        patch.ownerPhone = draft.ownerPhone
+        if (phoneEdited || phoneConfirmed) patch.ownerPhone = draft.ownerPhone
+        if (phoneConfirmed) patch.ownerPhoneConfirmed = true
         // ownerEmail is NOT sent from here: it moves only together with
         // the login (ownerId), through OwnerTransferPanel. A stale draft
         // saved after a transfer would otherwise put the old address back.
@@ -644,7 +652,10 @@ function EventTypeEditor({ wedding, onSave }) {
         if (saving) return
         setSaving(true)
         try {
-            await onSave(wedding.id, buildPatch())
+            if (await onSave(wedding.id, buildPatch())) {
+                setPhoneEdited(false)
+                setPhoneConfirmed(false)
+            }
         } finally {
             setSaving(false)
         }
@@ -742,10 +753,21 @@ function EventTypeEditor({ wedding, onSave }) {
                     type='tel'
                     dir='ltr'
                     value={draft.ownerPhone}
-                    onChange={e => set('ownerPhone', e.target.value)}
+                    onChange={e => { setPhoneEdited(true); set('ownerPhone', e.target.value) }}
                     placeholder='0521234567'
                     className='w-full px-3 py-2.5 rounded-xl border border-[#ead9b3] text-sm text-[#3d3225] outline-none focus:border-[#AA8840] focus:ring-2 focus:ring-[#AA8840]/10 transition-all bg-white'
                 />
+                {wedding.ownerPhoneUnconfirmed && (
+                    <>
+                        <p className='text-[11px] text-amber-700 mt-1'>{PHONE_UNCONFIRMED_NOTE}</p>
+                        {draft.ownerPhone && (
+                            <label className='flex items-center gap-2 mt-1 text-[12px] text-[#5c4a2f] cursor-pointer select-none'>
+                                <input type='checkbox' checked={phoneConfirmed} onChange={e => setPhoneConfirmed(e.target.checked)} className='accent-[#AA8840]' />
+                                זה הטלפון של הבעלים הנוכחיים
+                            </label>
+                        )}
+                    </>
+                )}
             </div>
             <div className='mb-3'>
                 <label className='text-xs font-semibold text-[#7a6a52] mb-1 block'>אימייל הלקוח</label>
@@ -1776,7 +1798,7 @@ function ArrangeLinkPanel({ wedding, scope = 'arrange' }) {
         }).catch(() => {})
     }
 
-    const waHref = fresh && phone && phone.length >= 9
+    const waHref = fresh && phone && phone.length >= 9 && !wedding.ownerPhoneUnconfirmed
         ? `https://wa.me/${phone}?text=${encodeURIComponent(fresh.message)}`
         : null
 
@@ -1839,7 +1861,9 @@ function ArrangeLinkPanel({ wedding, scope = 'arrange' }) {
                                 שלח בוואטסאפ ל{(wedding.ownerName || '').trim().split(/\s+/)[0] || 'בעלים'}
                             </a>
                         ) : (
-                            <span className='text-[11px] text-[#7a6a52] self-center'>אין טלפון בעלים — העתק את ההודעה ושלח ידנית.</span>
+                            <span className='text-[11px] text-[#7a6a52] self-center'>
+                                {wedding.ownerPhoneUnconfirmed ? PHONE_UNCONFIRMED_NOTE : 'אין טלפון בעלים — העתק את ההודעה ושלח ידנית.'}
+                            </span>
                         )}
                         <button
                             onClick={() => copy(fresh.message, 'msg')}
@@ -2245,7 +2269,7 @@ function OwnerTransferPanel({ wedding, onOwnerChanged }) {
             setResult(r)
             setPhase('done')
             setEmail('')
-            onOwnerChanged?.(wedding.id, { ownerEmail: r.ownerEmail, ownerId: r.ownerId })
+            onOwnerChanged?.(wedding.id, { ownerEmail: r.ownerEmail, ownerId: r.ownerId, ownerPhoneUnconfirmed: true })
         } catch (err) {
             setError(err?.message || 'ההעברה נכשלה')
             setPhase('error')
@@ -2261,6 +2285,11 @@ function OwnerTransferPanel({ wedding, onOwnerChanged }) {
                 <div dir='ltr' className='text-sm font-bold text-[#3d3225] truncate text-right'>{current || 'אין מייל'}</div>
                 {!wedding.ownerId && <div className='text-[11px] text-amber-700 mt-0.5'>אין חשבון מחובר — אף אחד לא יכול להיכנס לאירוע הזה</div>}
             </div>
+            {(phase === 'confirm' || wedding.ownerPhoneUnconfirmed) && (
+                <p role='status' className='mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-[12.5px] text-[#5c4a2f] leading-relaxed'>
+                    {PHONE_UNCONFIRMED_NOTE}
+                </p>
+            )}
 
             <label className='text-xs font-semibold text-[#7a6a52] mb-1 block'>להעביר למייל אחר</label>
             <input
@@ -2474,7 +2503,7 @@ function WeddingDetailPanel({ wedding, onClose, onDelete, onResetPassword, onChe
                 What the owner is sent: cover, guest sharing, the book and the blessings. */}
             <div className='px-6 py-5 border-b border-[#f0e8d4]'>
                 <p className='text-[11px] text-[#7a6a52] uppercase tracking-widest font-semibold mb-1'>הקישור של הלקוח</p>
-                <BookLink key={wedding.id} weddingId={wedding.id} ownerName={wedding.ownerName} phone={normalizePhoneIntl(wedding.ownerPhone)} />
+                <BookLink key={wedding.id} weddingId={wedding.id} ownerName={wedding.ownerName} phone={normalizePhoneIntl(wedding.ownerPhone)} phoneUnconfirmed={wedding.ownerPhoneUnconfirmed} />
             </div>
 
             {/* The separate links from before it. They keep working. */}
@@ -3013,7 +3042,7 @@ function AdminDashboardContent() {
     async function handleSaveEdit(weddingId, patch) {
         setActionLoading(true)
         try {
-            const { updated } = await updateWedding(weddingId, patch)
+            const { updated, ownerPhoneUnconfirmed } = await updateWedding(weddingId, patch)
             // `updated` is the list of field NAMES the server actually wrote —
             // the route drops anything outside its allow-list, so it is not
             // simply `patch`. Spreading the array itself would merge
@@ -3026,13 +3055,17 @@ function AdminDashboardContent() {
             const savedValues = Object.fromEntries(
                 savedFields.filter(k => k in patch).map(k => [k, patch[k]]),
             )
+            // A phone saved after a change of owner is confirmed by the server, not by the patch.
+            if (ownerPhoneUnconfirmed === false) savedValues.ownerPhoneUnconfirmed = false
             // Merge the update into local state so the UI reflects it immediately
             // without a full refetch.
             setWeddings(prev => prev.map(w => (w.id === weddingId ? { ...w, ...savedValues } : w)))
             setSelectedWedding(prev => (prev && prev.id === weddingId ? { ...prev, ...savedValues } : prev))
             setToast({ message: 'הפרטים נשמרו בהצלחה', type: 'success' })
+            return true
         } catch (err) {
             setToast({ message: `שגיאה בשמירה: ${err.message}`, type: 'error' })
+            return false
         } finally {
             setActionLoading(false)
         }

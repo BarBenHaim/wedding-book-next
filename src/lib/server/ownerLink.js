@@ -7,7 +7,7 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { ARRANGE_LINKS_COLLECTION, isArrangeLinkActive, isArrangeTokenShape, newArrangeToken } from '@/lib/arrangeLinks'
-import { MANAGE_SCOPE, canManage, manageLinkFits, manageLinkUrl } from '@/lib/manageLinks'
+import { MANAGE_SCOPE, canManage, manageLinkFits, manageLinkUrl, ownerPhoneUnconfirmed } from '@/lib/manageLinks'
 import { normalizePhone } from '@/lib/salesAgent/agent'
 import { phoneVariants } from '@/lib/salesAgent/customerInboxCore'
 import { ensureViewToken } from './viewToken'
@@ -24,9 +24,10 @@ const usable = docs => docs
  * The address of the book's newest active manage link (the one the admin's window shows). One is made only
  * when there is none. `by` says who asked: 'bot', 'order', 'start' and so on. A book in another language
  * than Hebrew has none (manageLinkFits). Nothing is made after `deadlineAtMs`, when
- * nobody is waiting for the answer any more. Throws when the link cannot be read or made.
+ * nobody is waiting for the answer any more. `byPhone` for whatever sends it to the number on the book: after
+ * a change of owner there is none until a phone is saved. Throws when the link cannot be read or made.
  */
-export async function ownerManageLink(weddingId, { by, deadlineAtMs = Infinity, db = adminDb } = {}) {
+export async function ownerManageLink(weddingId, { by, byPhone = false, deadlineAtMs = Infinity, db = adminDb } = {}) {
     const weddingRef = db.collection('weddings').doc(weddingId)
     const links = db.collection(ARRANGE_LINKS_COLLECTION)
     // Reading and stamping the book makes two messages at once take turns, so only one of them makes a link.
@@ -34,6 +35,7 @@ export async function ownerManageLink(weddingId, { by, deadlineAtMs = Infinity, 
         const book = await tx.get(weddingRef)
         if (!book.exists) throw new Error('book not found')
         if (!manageLinkFits(book.data())) throw Object.assign(new Error('not a Hebrew book'), { code: 'NOT_HEBREW' })
+        if (byPhone && ownerPhoneUnconfirmed(book.data())) throw Object.assign(new Error('phone of another owner'), { code: 'PHONE_UNCONFIRMED' })
         const found = await tx.get(links.where('weddingId', '==', weddingId))
         const [newest] = usable(found.docs)
         if (newest) return { token: newest.token, wedding: book.data() }
@@ -60,17 +62,20 @@ export async function ownerManageLink(weddingId, { by, deadlineAtMs = Infinity, 
 }
 
 /**
- * Ends every active manage link of the book, for a change of owner. Returns how many. Throws when it could
+ * Ends every active manage link of the book, for a change of owner, and marks its phone as not confirmed in
+ * the same step, so nothing makes the old owner a new one in between. Returns how many. Throws when it could
  * not: then an old link still opens the book, and ownerManageLink would hand out that same one.
  */
 export async function revokeManageLinks(weddingId, { by, db = adminDb } = {}) {
     return db.runTransaction(async tx => {
         // Read so that it takes turns with a link being made for the same book.
-        await tx.get(db.collection('weddings').doc(weddingId))
+        const weddingRef = db.collection('weddings').doc(weddingId)
+        await tx.get(weddingRef)
         const links = db.collection(ARRANGE_LINKS_COLLECTION)
         const found = await tx.get(links.where('weddingId', '==', weddingId))
         const active = found.docs.filter(doc => isArrangeLinkActive(doc.data()) && canManage(doc.data()))
         for (const doc of active) tx.update(links.doc(doc.id), { revokedAt: FieldValue.serverTimestamp(), revokedBy: by || null })
+        tx.update(weddingRef, { ownerPhoneUnconfirmed: true })
         return active.length
     })
 }

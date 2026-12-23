@@ -157,7 +157,7 @@ describe('preparing a draft', () => {
 
         expect(drafts(db)[0]).toMatchObject({ status: 'pending', text: `קיבלתי, נבדוק ונעדכן.\n${URL}` })
         expect(d.bookOf).toHaveBeenCalledWith(PHONE)
-        expect(d.linkOf).toHaveBeenCalledWith('w1', { by: 'bot' })
+        expect(d.linkOf).toHaveBeenCalledWith('w1', { by: 'bot', byPhone: true })
         // the guest page is not handed to Claude either
         expect(JSON.stringify(d.ask.mock.calls)).not.toMatch(/guestLink|\/w\/uri|\/manage\//)
         // Lord reads the draft in his own chat or mail: the link is not for there

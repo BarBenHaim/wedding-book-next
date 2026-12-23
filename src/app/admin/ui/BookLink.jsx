@@ -5,12 +5,13 @@
 
 import { useEffect, useState } from 'react'
 import { BookImage, Copy, MessageCircle } from 'lucide-react'
-import { MANAGE_SCOPE, manageLinkMessage } from '@/lib/manageLinks'
+import { MANAGE_SCOPE, PHONE_UNCONFIRMED_NOTE, manageLinkMessage } from '@/lib/manageLinks'
 import { adminApi } from './api'
 import k from './kit.module.css'
 import w from './windows.module.css'
 
-export default function BookLink({ weddingId, ownerName, phone }) {
+// `phoneUnconfirmed`: the book changed owner and the number is still the old one's, so nothing is sent to it.
+export default function BookLink({ weddingId, ownerName, phone, phoneUnconfirmed = false }) {
     const [link, setLink] = useState(undefined) // undefined = not read yet, null = none, else the address
     const [busy, setBusy] = useState(false)
     const [note, setNote] = useState('')
@@ -63,7 +64,7 @@ export default function BookLink({ weddingId, ownerName, phone }) {
     return (
         <div>
             <div className={w.actions}>
-                {go(send, k.button, <><MessageCircle size={19} aria-hidden='true' />לשלוח לו את הקישור</>)}
+                {!phoneUnconfirmed && go(send, k.button, <><MessageCircle size={19} aria-hidden='true' />לשלוח לו את הקישור</>)}
                 {go(url => `${url}?cover=1`, k.quiet, <><BookImage size={17} aria-hidden='true' />כריכה</>)}
                 {link && (
                     <button type='button' className={k.quiet} onClick={copy}>
@@ -76,6 +77,7 @@ export default function BookLink({ weddingId, ownerName, phone }) {
                     </span>
                 )}
             </div>
+            {phoneUnconfirmed && <p>{PHONE_UNCONFIRMED_NOTE}</p>}
         </div>
     )
 }

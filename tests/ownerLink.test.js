@@ -139,6 +139,23 @@ describe('ending the links of a book', () => {
         for (const token of [OLD, NEW]) expect(next).not.toContain(token)
     })
 
+    it('marks the phone in the same step: it is the old owner\'s until one is saved', async () => {
+        const db = seed()
+        await revokeManageLinks('w1', { by: 'admin@example.test', db })
+        expect(db.rows.get('weddings/w1')).toEqual({ ...book(), ownerPhoneUnconfirmed: true })
+        await expect(ownerManageLink('w1', { by: 'bot', byPhone: true, db })).rejects.toMatchObject({ code: 'PHONE_UNCONFIRMED' })
+        expect(links(db).filter(link => link.weddingId === 'w1' && !link.revokedAt)).toEqual([])
+        // the new owner's mail
+        expect(await ownerManageLink('w1', { by: 'transfer', db })).toContain('/manage/')
+    })
+
+    it('counts a change of owner from before there was a mark, until a phone is saved', async () => {
+        const ask = extra => ownerManageLink('w1', { by: 'bot', byPhone: true, db: fakeDb({ 'weddings/w1': book(extra) }) })
+        await expect(ask({ ownerChangedAt: at(1) })).rejects.toMatchObject({ code: 'PHONE_UNCONFIRMED' })
+        expect(await ask({ ownerChangedAt: at(1), ownerPhoneUnconfirmed: false })).toContain('/manage/')
+        expect(await ask()).toContain('/manage/')
+    })
+
     it('throws when it did not work', async () => {
         await expect(revokeManageLinks('w1', { by: 'x', db: { collection: seed().collection, runTransaction: async () => { throw new Error('down') } } })).rejects.toThrow()
     })

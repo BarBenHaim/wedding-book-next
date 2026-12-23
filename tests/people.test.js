@@ -30,6 +30,14 @@ describe('the words of a message he sends himself', () => {
         expect(row(new Map()).next.text).toContain('/wedding/w1/portal')
         expect(row().next.text).toContain('/wedding/w1/portal')
     })
+
+    it('do not carry it after a change of owner, and the row says so', () => {
+        const links = new Map([['w1', 'https://x.test/manage/secret']])
+        const moved = only({ books: [book('2026-12-10', { ownerPhoneUnconfirmed: true })], manageLinks: links, enabledDay: null })
+        expect(moved.next.text).toContain('/wedding/w1/portal')
+        expect(moved.phoneUnconfirmed).toBe(true)
+        expect(row(links).phoneUnconfirmed).toBe(false)
+    })
 })
 
 describe('one person, one row', () => {

@@ -54,6 +54,13 @@ export function canManage(data) {
 // The pages behind the link are in Hebrew only, so a book in another language keeps its other links.
 export const manageLinkFits = wedding => !wedding?.locale || wedding.locale === 'he'
 
+// After a change of owner the phone on the book is still the number of the owner before. It stays there, because
+// it says this number is a customer, but no link goes by it until a phone is saved in the admin: the mark is
+// then `false`. A book that changed owner before there was a mark counts as marked.
+export const ownerPhoneUnconfirmed = wedding => Boolean(wedding?.ownerPhoneUnconfirmed ?? wedding?.ownerChangedAt)
+// Said wherever the admin would send the link.
+export const PHONE_UNCONFIRMED_NOTE = 'קישור לניהול הספר לא יישלח בוואטסאפ עד שיישמר טלפון של הבעלים.'
+
 export function manageLinkUrl(origin, token) {
     const base = String(origin || '').replace(/\/$/, '')
     return `${base}/manage/${token}`

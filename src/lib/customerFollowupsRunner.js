@@ -7,6 +7,7 @@ import { sendWhatsAppTemplate } from '@/lib/salesAgent/whatsapp'
 import { recordDeliveryEvent } from '@/lib/salesAgent/leads'
 import { createOutboundId } from '@/lib/salesAgent/delivery'
 import { ACCOUNT_REFUSALS, OWNER_ONLY, dueFollowup, mobileOf, templateFor } from '@/lib/customerFollowups'
+import { ownerPhoneUnconfirmed } from '@/lib/manageLinks'
 import { manageLinkOrNone } from '@/lib/server/manageLinkOrNone'
 import { FOLLOWUPS_COLLECTION, loadCustomerBooks, readFollowupSettings } from '@/lib/customerData'
 
@@ -29,7 +30,7 @@ const firebaseDeps = {
     async release(weddingId, key) {
         await adminDb.collection('weddings').doc(weddingId).update({ [`lifecycleSent.${key}`]: FieldValue.delete() })
     },
-    manageLink: weddingId => manageLinkOrNone(weddingId, 'followup'),
+    manageLink: weddingId => manageLinkOrNone(weddingId, 'followup', { byPhone: true }),
     send: (phone, template, params) => sendWhatsAppTemplate(phone, template, params),
     async record({ weddingId, key, status, providerMessageId, errorCode }) {
         const outboundId = createOutboundId({ scope: 'followup', subject: `${weddingId}:${key}`, attempt: 0, part: 'text' })
@@ -67,7 +68,7 @@ export async function runCustomerFollowups({ today, baseUrl, dry = false, deps =
 
         // The one link is made only now, when the message is about to go, and only for the number written
         // on the book: the other number is one we know from a conversation.
-        if (OWNER_ONLY.has(due.key) && phone === mobileOf(w.ownerPhone)) {
+        if (OWNER_ONLY.has(due.key) && phone === mobileOf(w.ownerPhone) && !ownerPhoneUnconfirmed(w)) {
             const link = await deps.manageLink?.(w.id)
             if (link) template = templateFor(due.key, w, baseUrl, link)
         }
