@@ -63,14 +63,47 @@ import { isDemoEvidenceContent } from '@/lib/salesAgent/followupEvidence'
 import { readSalesSettings } from '@/lib/salesAgent/settingsStore'
 import { planFollowUp, readFollowUpOffer, buildFollowUpMessages } from '@/lib/salesAgent/followupStrategy'
 import { runLeadNudges } from '@/lib/salesAgent/leadNudge'
+import { readReviewMode, releaseDue } from '@/lib/salesAgent/leadReviewSend'
 import { hasMixedScript, repeatsKnownSalesQuestion } from '@/lib/salesAgent/decisionPolicy'
 
 // The follow-up ladder below stays disabled until it is separately reviewed
 // and explicitly authorized. What was authorized on 30.11.2026 is one message
 // to a quiet new lead (lib/salesAgent/leadNudge.js, its own switch). It runs
-// only while the ladder is off, so no lead can hear from both.
+// only while the ladder is off, so no lead can hear from both. The planned lead
+// messages (lib/salesAgent/leadReviewSend.js, mode `send`) take its place.
 function proactiveFollowUpsEnabled() {
     return process.env.SALES_PROACTIVE_FOLLOWUPS_APPROVED === 'true'
+}
+
+// Exactly one of the two senders runs: the planned lead messages in mode `send`,
+// the fixed follow-up in every other mode. When the mode cannot be read neither
+// does, because the wrong guess would write to a lead twice.
+async function sendProactive({ dry }) {
+    const none = { sent: 0, failed: 0, held: 0, needsApproval: 0 }
+    let mode
+    try {
+        mode = await readReviewMode()
+    } catch {
+        console.error('[sales-agent/followups] lead review mode unreadable')
+        return { nudge: { status: 'skipped' }, leadReview: { mode: 'unreadable', status: 'failed' } }
+    }
+    if (mode === 'send') {
+        const nudge = { status: 'replaced' }
+        if (dry) return { nudge, leadReview: { mode, status: 'dry', ...none } }
+        try {
+            return { nudge, leadReview: { mode, ...await releaseDue() } }
+        } catch {
+            console.error('[sales-agent/followups] lead review release failed')
+            return { nudge, leadReview: { mode, status: 'failed' } }
+        }
+    }
+    const leadReview = { mode, ...none }
+    try {
+        return { nudge: await runLeadNudges({ dry }), leadReview }
+    } catch {
+        console.error('[sales-agent/followups] lead nudge failed')
+        return { nudge: { status: 'failed' }, leadReview }
+    }
 }
 
 function unsentVideo(library, lead, strategy) {
@@ -155,13 +188,7 @@ export async function GET(req) {
 
     const today = todayISO()
     if (!proactiveFollowUpsEnabled()) {
-        let nudge
-        try {
-            nudge = await runLeadNudges({ dry: new URL(req.url).searchParams.get('dry') === '1' })
-        } catch {
-            console.error('[sales-agent/followups] lead nudge failed')
-            nudge = { status: 'failed' }
-        }
+        const { nudge, leadReview } = await sendProactive({ dry: new URL(req.url).searchParams.get('dry') === '1' })
         return NextResponse.json({
             ok: true,
             skipped: 'proactive-followups-disabled',
@@ -170,6 +197,7 @@ export async function GET(req) {
             count: 0,
             items: [],
             nudge,
+            leadReview,
         })
     }
     let settings

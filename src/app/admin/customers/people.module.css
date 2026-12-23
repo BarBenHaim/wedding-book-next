@@ -10,6 +10,17 @@
 .step[data-overdue='true'] { color: #96193f; }
 .step small { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
 :global(.wt-admin) .main { width: 150px; }
+/* the review of a lead, in the person window */
+.state { display: inline-block; padding: 3px 13px; font-size: 15.5px; font-weight: 900; color: var(--ink); border: 1px solid var(--line-2); border-radius: 99px; background: rgba(255, 251, 242, .8); }
+.state[data-state='today'] { color: #fff; border-color: transparent; background: linear-gradient(180deg, #d19a35, #8a5e14); }
+.state[data-state='waiting'] { color: #fff; border-color: transparent; background: linear-gradient(180deg, #46331c, #241708); }
+.state[data-state='closed'] { color: var(--ink-soft); background: #ece4d4; }
+.state[data-held] { border-color: #8a5e14; }
+.reviewNote { padding: 6px 11px; border-right: 3px solid #96193f; border-radius: 8px; background: rgba(150, 25, 63, .07); }
+.planned { white-space: pre-wrap; overflow-wrap: anywhere; }
+.warning { padding: 8px 12px; border-right: 3px solid var(--gold); border-radius: 8px; background: rgba(209, 154, 53, .13); font-weight: 700; }
+.answer { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.answer h4 { font-size: 16px; font-weight: 900; }
 .moreRow { display: flex; justify-content: center; margin-top: 10px; }
 
 /* No `display` on the list itself: a utility hides it on wide screens. */

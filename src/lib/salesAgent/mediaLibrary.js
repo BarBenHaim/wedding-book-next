@@ -34,6 +34,11 @@
 // Neither is proof. Twelve sends is not a result, and the scoring below
 // says so out loud rather than ranking noise with a confident number.
 
+// Uploads under this key are the photos that follow the opening (openingPhotos.js).
+// The prefix starts with `first_card_`, so a lead who got them counts as having had
+// the first picture.
+export const OPENING_PHOTO_PREFIX = 'first_card_photo_'
+
 // WhatsApp's own limits, which are what actually decide whether a send
 // succeeds. Getting these wrong means an upload that looks fine in the
 // admin and fails silently at the API - the worst possible place to
@@ -118,6 +123,8 @@ export function mergeMedia(catalogMedia = {}, custom = []) {
     }
     for (const item of Array.isArray(custom) ? custom : []) {
         if (!item?.key || !item?.url || item.disabled) continue
+        // The photos that follow the opening are never picked for any other reply.
+        if (item.key.startsWith(OPENING_PHOTO_PREFIX)) continue
         out[item.key] = {
             url: item.url,
             caption: item.caption || '',

@@ -184,6 +184,56 @@ export function sendWhatsAppTemplate(to, templateName, parameters = [], options 
     })
 }
 
+// Meta's rules for a template parameter: no line break, no tab, at most four spaces in a row.
+const TEMPLATE_LINE_BREAKS = /[\n\r\t]| {5,}/
+
+/**
+ * One whole message as the single variable of `wt_followup`, for the time outside the 24-hour window.
+ * Refused, unsent, when the active template is any other: the default one's variable is the customer's
+ * NAME, and a message put there would read as nonsense.
+ */
+export function sendFollowupTemplate(phone, line) {
+    if (activeFollowupTemplate() !== FOLLOWUP_TEMPLATE) return Promise.reject(graphError('TEMPLATE_NOT_CONFIGURED'))
+    if (typeof line !== 'string' || !line.trim() || TEMPLATE_LINE_BREAKS.test(line)) {
+        return Promise.reject(graphError('TEMPLATE_LINE_INVALID'))
+    }
+    return sendWhatsAppTemplate(phone, FOLLOWUP_TEMPLATE, [line])
+}
+
+// The same version whatsappTemplateBootstrap.js asks. That handler CREATES a missing template; this
+// reader only looks.
+const TEMPLATE_GRAPH = 'https://graph.facebook.com/v25.0'
+const TEMPLATE_READ_TIMEOUT_MS = 7_500
+const READABLE_STATUSES = new Set(['APPROVED', 'PENDING', 'REJECTED'])
+
+/**
+ * Where Meta stands on a template: 'APPROVED' | 'PENDING' | 'REJECTED' | 'MISSING' | 'UNKNOWN'.
+ * One GET, never a write, never throws. Anything that is not a clear answer is 'UNKNOWN'.
+ */
+export async function readTemplateStatus(name, { fetchFn = (...args) => fetch(...args) } = {}) {
+    try {
+        const token = String(process.env.WHATSAPP_TOKEN || '').trim()
+        const wabaId = String(process.env.WHATSAPP_WABA_ID || '').trim()
+        if (!name || !token || !wabaId) return 'UNKNOWN'
+        const query = new URLSearchParams({ fields: 'name,status,language', name, limit: '100' })
+        const res = await fetchFn(`${TEMPLATE_GRAPH}/${encodeURIComponent(wabaId)}/message_templates?${query}`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(TEMPLATE_READ_TIMEOUT_MS),
+        })
+        if (!res.ok) return 'UNKNOWN'
+        const body = await res.json()
+        if (!Array.isArray(body?.data)) return 'UNKNOWN'
+        // Meta's name filter also returns names that only contain this one.
+        const match = body.data.find(item => item?.name === name && item?.language === 'he')
+        if (!match) return body.paging?.next ? 'UNKNOWN' : 'MISSING'
+        const status = String(match.status || '').toUpperCase()
+        return READABLE_STATUSES.has(status) ? status : 'UNKNOWN'
+    } catch {
+        return 'UNKNOWN'
+    }
+}
+
 const whatsapp = {
     FOLLOWUP_TEMPLATE,
     DAILY_DIGEST_TEMPLATE,
@@ -193,6 +243,8 @@ const whatsapp = {
     sendWhatsAppImage,
     sendWhatsAppVideo,
     sendWhatsAppTemplate,
+    sendFollowupTemplate,
+    readTemplateStatus,
 }
 
 export default whatsapp

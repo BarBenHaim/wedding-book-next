@@ -220,6 +220,7 @@ export function buildOrder(input, { clientCode = '', purchaseNumber, test = fals
 
     const number = purchaseNumber || purchaseNumberFor(String(input?.weddingId || ''))
     const title = text(input?.title, 80)
+    const workName = title ? `ספר ברכות — ${title}` : 'ספר ברכות'
     const payload = {
         clientCode: String(clientCode || ''),
         clientName: GOMAKE_CLIENT_NAME,
@@ -228,18 +229,27 @@ export function buildOrder(input, { clientCode = '', purchaseNumber, test = fals
         addressCity: city,
         addressStreet: street,
         addressHomeNumber: homeNumber,
+        // The guide shows orderContacts only as an empty list, so its fields are a guess; who receives the book
+        // also goes in the notes of the address, which the example fills with text.
+        addressNotes: text(`איש קשר לקבלת הספר: ${contactName} ${contactPhone}`, 200),
         orderContacts: contactName
             ? [{ contactName, contactPhone, ...(contactMail ? { contactMail } : {}) }]
             : [],
         items: [{
             key: itemKeyFor(number),
             productId: GOMAKE_PRODUCTS[input?.bookType] || '',
-            workName: title ? `ספר ברכות — ${title}` : 'ספר ברכות',
+            workName,
             quantity,
             internalPagesNumber: pages,
             ...(width !== null && height !== null ? { width, height } : {}),
-            coverPdfUrl,
-            internalPagesPdfUrl,
+            // The files go the way the guide's own example sends them: both in fileUrls (cover, then pages),
+            // the two single-file fields null. Set as well they would be two copies of the same files, and the
+            // supplier opened an order with no files when only those two fields carried them.
+            fileUrls: [coverPdfUrl, internalPagesPdfUrl],
+            // One graphic version of the book, as in the example (quantities add up to the item's).
+            workTypes: [{ name: workName, quantity }],
+            coverPdfUrl: null,
+            internalPagesPdfUrl: null,
             isForTesting: test === true,
         }],
     }
@@ -276,6 +286,16 @@ export function recordFromOrder({ id, payload, input, by, now, orderId = null, t
 const readJson = async res => {
     try {
         return await res.json()
+    } catch {
+        return null
+    }
+}
+
+const RAW_MAX = 6000
+const rawText = value => {
+    try {
+        const text = JSON.stringify(value ?? null)
+        return text.slice(0, RAW_MAX)
     } catch {
         return null
     }
@@ -325,6 +345,9 @@ export function createGoMakeClient({ fetchImpl, clientId, clientSecret, baseUrl 
                 orderStatusCode: data?.orderStatusCode ?? null,
                 productionStatus: data?.productionStatus ?? null,
                 deliveryStatus: data?.deliveryStatus ?? null,
+                // What the supplier says of the order, as it came: the guide does not list the answer's fields,
+                // and this is the only way to see what they hold (files, address, item counts).
+                supplierRaw: rawText(data),
             }
         },
     }
@@ -382,7 +405,7 @@ export function createGoMakeHandlers(deps) {
     return {
         async list() {
             const [orders, events, costs, files] = await Promise.all([deps.listRecords(), deps.listEvents(), readCosts(), deps.fileSummaries?.()])
-            return { configured, orders, events, costs, files: files || {} }
+            return { configured, orders: orders.map(({ supplierRaw, ...rest }) => rest), events, costs, files: files || {} }
         },
 
         // The files kept for an event (no links), or null.

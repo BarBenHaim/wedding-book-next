@@ -37,8 +37,23 @@ describe('buildOrder', () => {
         expect(item).toMatchObject({ quantity: 2, internalPagesNumber: 40, isForTesting: false })
         // one line, no design variants: the guide does not say which file belongs to which
         expect(payload.items).toHaveLength(1)
-        expect(item).not.toHaveProperty('workTypes')
-        expect(item).not.toHaveProperty('fileUrls')
+        // the files go the way the guide's own example sends them: both in fileUrls, cover first, and the
+        // two single-file fields left null (set too, they would be two copies of the same files)
+        expect(item.fileUrls).toEqual(['https://files.example.org/cover.pdf', 'https://files.example.org/interior.pdf'])
+        expect(item.coverPdfUrl).toBeNull()
+        expect(item.internalPagesPdfUrl).toBeNull()
+    })
+
+    it('follows the guide\'s full example: one work type for the item, and the delivery contact also in the address notes', () => {
+        const { payload } = buildOrder(valid({ quantity: 2, title: 'דנה ויובל', contactName: 'דנה', contactPhone: '0500000000' }), { clientCode: '90001' })
+        const [item] = payload.items
+        // the example lists workTypes beside fileUrls, quantities adding up to the item's
+        expect(item.workTypes).toEqual([{ name: item.workName, quantity: 2 }])
+        expect(item.workTypes.reduce((sum, w) => sum + w.quantity, 0)).toBe(item.quantity)
+        // the guide shows orderContacts only as an empty list, so who receives the book also goes where the example has text
+        expect(payload.addressNotes).toContain('דנה')
+        expect(payload.addressNotes).toContain('0500000000')
+        expect(payload.orderContacts).toHaveLength(1)
     })
 
     it('maps soft and flat to their own codes', () => {
@@ -363,6 +378,16 @@ describe('preview, refresh and resolve', () => {
         expect(out.order.checkedAt).toBeGreaterThan(0)
     })
 
+    it('keeps the supplier\'s own words about the order on the record', async () => {
+        const { handlers, client, store } = makeHandlers()
+        client.getStatus.mockResolvedValueOnce({ orderNumber: 'SO-1', orderStatusCode: 'Open', productionStatus: null, deliveryStatus: null, supplierRaw: '{"itemCounts":{"fail":0}}' })
+        const { order } = await create(handlers)
+        await handlers.refresh({ id: order.id })
+        expect([...store.values()][0].supplierRaw).toBe('{"itemCounts":{"fail":0}}')
+        // it is for reading in the database, not for the screen
+        expect(JSON.stringify((await handlers.list()).orders)).not.toContain('itemCounts')
+    })
+
     it('closes an order that never came back, either way', async () => {
         const first = makeHandlers()
         first.client.createOrder.mockRejectedValueOnce(new GoMakeError('SUPPLIER_DOWN', 502))
@@ -398,6 +423,16 @@ describe('the supplier client', () => {
         expect(fetchImpl.mock.calls[0][0]).toBe('https://api.gomake.net/api/sales-orders/get-status')
         expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({ orderId: ORDER_ID })
         expect(status.orderNumber).toBe('SO-9')
+    })
+
+    it('keeps what the supplier says of the order, as text, and never the secret', async () => {
+        const data = { orderId: ORDER_ID, orderNumber: 'SO-9', itemCounts: { total: 1, calculating: 0, done: 1, fail: 0 }, deliveryAddress: 'Hod HaSharon' }
+        const status = await client(async () => response(200, { success: true, data })).getStatus(ORDER_ID)
+        expect(JSON.parse(status.supplierRaw)).toEqual(data)
+        expect(status.supplierRaw).not.toContain(SECRET)
+        const huge = await client(async () => response(200, { success: true, data: { orderNumber: 'SO-9', note: 'x'.repeat(20000) } })).getStatus(ORDER_ID)
+        expect(huge.supplierRaw.length).toBeLessThanOrEqual(6000)
+        expect(huge.orderNumber).toBe('SO-9')
     })
 
     it('turns each failure into a code and never repeats the secret', async () => {
@@ -466,8 +501,7 @@ describe('an event with files kept by the print window', () => {
         const { payload, problems } = await handlers.preview(valid({ bookType: 'hard', pages: 40, coverPdfUrl: '', internalPagesPdfUrl: '' }))
         expect(problems).toEqual([])
         expect(payload.items[0]).toMatchObject({
-            coverPdfUrl: 'https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1',
-            internalPagesPdfUrl: 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2',
+            fileUrls: ['https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1', 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2'],
             internalPagesNumber: 36,
             productId: GOMAKE_PRODUCTS.flat,
         })
@@ -477,7 +511,7 @@ describe('an event with files kept by the print window', () => {
         const { handlers, client, store } = withFiles()
         await create(handlers, { coverPdfUrl: 'https://elsewhere.example/c.pdf', pages: 40, bookType: 'hard' })
         expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({
-            coverPdfUrl: 'https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1',
+            fileUrls: ['https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1', 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2'],
             internalPagesNumber: 36,
             productId: GOMAKE_PRODUCTS.flat,
         })
@@ -514,7 +548,7 @@ describe('an event with files kept by the print window', () => {
     it('keeps typed links working for an event with no files', async () => {
         const { handlers, client } = makeHandlers({ orderFiles: async () => null })
         await create(handlers)
-        expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({ coverPdfUrl: 'https://files.example.org/cover.pdf', internalPagesNumber: 40 })
+        expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({ fileUrls: ['https://files.example.org/cover.pdf', 'https://files.example.org/interior.pdf'], internalPagesNumber: 40 })
     })
 })
 

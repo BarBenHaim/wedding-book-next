@@ -13,6 +13,7 @@ import Window, { Notice } from '../ui/Window'
 import k from '../ui/kit.module.css'
 import w from '../ui/windows.module.css'
 import { Request } from './CustomerRequests'
+import ReviewPanel from './ReviewPanel'
 import { MARK_LABEL, markQuestion, shortDate, waLink } from './personParts'
 import p from './people.module.css'
 
@@ -185,7 +186,7 @@ function Conversation({ row, busy, act, api }) {
             <div className={w.actions}>
                 {lead.paused
                     ? <button type='button' className={k.quiet} disabled={busy} onClick={() => control('resume', 'להחזיר את הבוט לשיחה הזאת?')}>החזר את הבוט</button>
-                    : <button type='button' className={k.quiet} disabled={busy} onClick={() => control('pause', 'לקחת את השיחה אליך? הבוט יפסיק לענות בה.')}>אני מטפל, השתק בוט</button>}
+                    : <button type='button' className={k.quiet} disabled={busy} onClick={() => control('pause', 'להשתיק את הבוט בשיחה הזאת ל-48 שעות? אחרי 48 שעות הוא חוזר לענות. כדי להחזיק את הליד עד שתשחרר, צריך את הכפתור "אני מטפל" בכרטיס הסקירה.')}>השתק את הבוט (48 שעות)</button>}
                 {open && lead.followUpAt && <button type='button' className={k.quiet} disabled={busy} onClick={() => patch({ followUpAt: null }, 'להפסיק את הודעות המעקב לליד הזה?')}>הפסק מעקב</button>}
                 {open && row.kind === 'lead' && <button type='button' className={k.quiet} disabled={busy} onClick={() => patch({ stage: 'closed_lost' }, `לסמן ש${row.name} לא רלוונטי? השיחה תעבור ל"הסתיימו".`)}>לא רלוונטי</button>}
             </div>
@@ -207,6 +208,7 @@ export default function PersonWindow({ row, drafts, samples, busy, error, act, a
                 {signs.map(sample => <Sample key={sample.id} sample={sample} busy={busy} act={act} />)}
                 <Waiting row={row} drafts={mine} busy={busy} act={act} />
                 <NextStep row={row} busy={busy} act={act} />
+                {row.review && <ReviewPanel row={row} busy={busy} act={act} api={api} />}
                 {row.weddingId && (
                     <div className={w.card}>
                         <h3>הקישור של הלקוח</h3>

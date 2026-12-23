@@ -1493,12 +1493,15 @@ export async function deleteLeads(phones = []) {
 // `turns` is stripped here rather than in the route: 24 turns × 2000
 // chars per lead is megabytes over the wire for a list nobody reads in
 // full. The transcript is fetched one lead at a time by getLead().
-export async function listLeads({ limit = 500 } = {}) {
+// `withTurns` keeps the conversation on each lead, for a caller whose rules read the lead's own words
+// (the digest's owner-waiting block). Everyone else gets the light shape: a count, no text.
+export async function listLeads({ limit = 500, withTurns = false } = {}) {
     const snap = await adminDb.collection(COLLECTION).limit(limit).get()
     return snap.docs.map(doc => {
         const { turns, ...rest } = doc.data() || {}
         return {
             ...rest,
+            ...(withTurns && Array.isArray(turns) ? { turns } : {}),
             phone: doc.id,
             turnCount: Array.isArray(turns) ? turns.length : 0,
         }
@@ -1675,7 +1678,7 @@ const usageRef = id => adminDb.collection(USAGE_COLLECTION).doc(id)
  * conversation, and a failed write here must not cost somebody an answer
  * — the money is the cheaper of the two things to lose.
  */
-export async function recordSpend({ provider, model, usd, usage, images = 0, todayISO }) {
+export async function recordSpend({ provider, model, usd, usage, images = 0, todayISO, purpose }) {
     try {
         const day = todayISO || isoInIsrael()
         const u = usage || {}
@@ -1696,6 +1699,9 @@ export async function recordSpend({ provider, model, usd, usage, images = 0, tod
             // Written every time on purpose: if the model is swapped, the
             // most recent id is the one whose rates the number reflects.
             lastModel: String(model || ''),
+            // The lead reviews' own share of the day, so their daily cap is not eaten by the bot's replies.
+            // `usd` above still counts every call, this one included.
+            ...(purpose === 'leadReview' ? { leadReviewUsd: inc(Number(usd) || 0) } : {}),
         }
         await Promise.all([
             usageRef(day).set({ date: day, ...patch }, { merge: true }),

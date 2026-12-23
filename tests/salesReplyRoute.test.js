@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEMO } from '@/lib/salesAgent/catalog'
+import { MITZVAH_OFFER } from '@/lib/salesAgent/mitzvahTrack'
 import { INBOUND_HEARTBEAT_BUDGET_MS } from '@/lib/salesAgent/circuitBreaker'
 // 22.12.2026: the free book is switched off in production (catalog.startsFree). This file covers it switched on.
 process.env.WT_FREE_BOOK = 'on'
 
 const mocks = vi.hoisted(() => ({
+    cancelPlanOnInbound: vi.fn(),
+    recordOptOutOnInbound: vi.fn(),
     buildSystemPrompt: vi.fn(),
     addDaysISO: vi.fn(() => '2026-08-17'),
     callClaude: vi.fn(),
@@ -92,6 +96,9 @@ const mocks = vi.hoisted(() => ({
     stopOwnerTest: vi.fn(),
 }))
 
+// Only the digest command reads the books through it.
+vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {}, adminAuth: {} }))
+vi.mock('@/lib/salesAgent/leadReviewPlan', () => ({ cancelPlanOnInbound: mocks.cancelPlanOnInbound, recordOptOutOnInbound: mocks.recordOptOutOnInbound }))
 vi.mock('@/lib/customerData', () => ({ optOutCustomer: mocks.optOutCustomer }))
 
 vi.mock('@/lib/salesAgent/leadNudge', () => ({ sendNudgePreview: mocks.sendNudgePreview, readNudgeSwitch: mocks.readNudgeSwitch }))
@@ -141,7 +148,7 @@ vi.mock('@/lib/salesAgent/leads', () => ({
 vi.mock('@/lib/salesAgent/pricing', () => ({ costOfClaudeUsage: mocks.costOfClaudeUsage }))
 vi.mock('@/lib/salesAgent/attribution', () => ({ resolveSource: mocks.resolveSource }))
 vi.mock('@/lib/salesAgent/catalog', async importOriginal => ({ ...(await importOriginal()), BUSINESS: { brand: 'Test Brand', ownerName: 'הצוות' }, MEDIA: {} }))
-vi.mock('@/lib/salesAgent/mediaLibrary', () => ({ mergeMedia: mocks.mergeMedia, performanceNote: mocks.performanceNote }))
+vi.mock('@/lib/salesAgent/mediaLibrary', async importOriginal => ({ ...(await importOriginal()), mergeMedia: mocks.mergeMedia, performanceNote: mocks.performanceNote }))
 vi.mock('@/lib/salesAgent/selling', async importOriginal => ({ ...(await importOriginal()), priceDodged: mocks.priceDodged, priceFallbackMessage: mocks.priceFallbackMessage }))
 vi.mock('@/lib/salesAgent/mediaGuard', () => ({ mediaGuard: mocks.mediaGuard }))
 vi.mock('@/lib/salesAgent/experiments', () => ({
@@ -305,6 +312,8 @@ beforeEach(async () => {
     mocks.resolveOrEnrollModelAssignment.mockResolvedValue({ action: 'existing', assignment: null })
     mocks.recordMediaSent.mockResolvedValue(undefined)
     mocks.getLead.mockResolvedValue(lead)
+    mocks.cancelPlanOnInbound.mockResolvedValue(false)
+    mocks.recordOptOutOnInbound.mockResolvedValue(false)
     mocks.readSalesSettings.mockResolvedValue({
         revision: 1, enabled: true, mode: 'full_sales', provider: 'anthropic', model: 'claude-haiku-4-5',
         fallbackModel: 'claude-haiku-4-5', businessInstructions: 'תשאל שאלה אחת',
@@ -985,6 +994,57 @@ describe('conversation-learned decision contract', () => {
         expect(mocks.completeSuccessfulExchange.mock.calls[0][0].exchange.parsed.image).toMatch(/^first_card_/)
     })
 
+    // 23.12.2026, the owner: the bar mitzvah opening goes out as words, and after them the photos of real books.
+    const bookPhotos = [1, 2, 3].map(n => ({ key: `first_card_photo_${n}`, url: `https://files.test/book-${n}.jpg`, kind: 'image' }))
+    const mitzvahOpening = 'היי, מזל טוב! 🤍\nלדפדף בספר לדוגמה:\nhttps://app.weddingtales.co.il/w/noam-demo'
+    const prepareMitzvahOpening = photos => {
+        prepareDecisionPath()
+        mocks.listMedia.mockResolvedValue(photos)
+        mocks.getLead.mockResolvedValue({ ...lead, isNew: true, stage: 'new', offer: MITZVAH_OFFER })
+        mocks.enforceSalesReply.mockImplementation(({ parsed }) => ({
+            ...parsed, messages: [mitzvahOpening.replace('https://app.weddingtales.co.il/w/noam-demo', DEMO.link)], stage: 'engaged',
+        }))
+    }
+
+    it('sends the bar mitzvah opening as words and then the three book photos', async () => {
+        prepareMitzvahOpening(bookPhotos)
+
+        const result = await post(inbound({ text: 'ספר ברכות לבר מצווה' }))
+
+        expect(result.status).toBe(200)
+        expect(result.body.sendText).toContain('מזל טוב')
+        expect(result.body.sendText).toContain(DEMO.link)
+        expect(result.body).toMatchObject({
+            openingMediaCount: 3,
+            openingMedia1Url: 'https://files.test/book-1.jpg',
+            openingMedia2Url: 'https://files.test/book-2.jpg',
+            openingMedia3Url: 'https://files.test/book-3.jpg',
+            openingMedia1Caption: '',
+        })
+        expect(result.body.openingSequenceParts.map(part => part.kind)).toEqual(['text', 'image', 'image', 'image'])
+        const { exchange } = mocks.completeSuccessfulExchange.mock.calls[0][0]
+        expect(exchange.parsed.image).toBe('first_card_photo_1')
+    })
+
+    // As with the single picture (10.12): the ad button pressed again brings the opening as it was.
+    it('sends the book photos again with a repeated opening', async () => {
+        prepareMitzvahOpening(bookPhotos)
+        mocks.getLead.mockResolvedValue({ ...lead, offer: MITZVAH_OFFER, turns: [{ role: 'user', text: 'היי', at: 1 }], imagesSent: ['first_card_photo_1'] })
+
+        const result = await post(inbound({ text: 'שלום! אפשר לקבל מידע נוסף על זה?' }))
+
+        expect(result.body).toMatchObject({ openingMediaCount: 3 })
+    })
+
+    it('keeps the one captioned picture while no book photos were uploaded', async () => {
+        prepareMitzvahOpening([])
+
+        const result = await post(inbound({ text: 'ספר ברכות לבר מצווה' }))
+
+        expect(result.body).toMatchObject({ sendText: '', openingMediaCount: 1 })
+        expect(result.body.openingMedia1Url).toMatch(/first-reply\/bar_mitzvah_noam\.jpg$/)
+    })
+
     // Live settings add a catalogue picture to a first price or «how» question. Seen with them
     // 8.12: the new first reply must take that place, not stand beside it or lose to it.
     it('goes out instead of the opening picture, not next to it', async () => {
@@ -1446,7 +1506,6 @@ describe('inbound event duplicate fencing', () => {
             }),
         }))
         expect(mocks.sendInboundSequenceDirect).not.toHaveBeenCalled()
-        expect(mocks.getLead).not.toHaveBeenCalled()
         expect(mocks.listMedia).not.toHaveBeenCalled()
         expect(mocks.prepareBirthdayRuntime).not.toHaveBeenCalled()
         expect(mocks.callClaude).not.toHaveBeenCalled()
@@ -3340,5 +3399,111 @@ describe('the link of the book, for an existing customer', () => {
 
         expect(body.sendText).toContain('/login')
         expect(mocks.ownerManageLink).not.toHaveBeenCalled()
+    })
+})
+
+describe('a planned review message', () => {
+    beforeEach(prepareDecisionPath)
+
+    it('is cancelled when the lead writes, with the lead the route read', async () => {
+        const result = await post(inbound({ text: 'יש לי שאלה' }))
+        expect(result.status).toBe(200)
+        expect(mocks.cancelPlanOnInbound).toHaveBeenCalledTimes(1)
+        expect(mocks.cancelPlanOnInbound).toHaveBeenCalledWith('test-phone-token', lead)
+    })
+    // Someone who opened a free book is found by phone and leaves through the existing-customer door.
+    it('is cancelled before the route takes the existing-customer way out', async () => {
+        const { cancelPlanOnInbound } = await vi.importActual('@/lib/salesAgent/leadReviewPlan')
+        const stored = { ...lead, isNew: false, review: { status: 'approved', message: 'טיוטה', basedOnInboundMs: 1 } }
+        const updates = []
+        const db = {
+            collection: () => ({ doc: id => ({ id }) }),
+            runTransaction: work => work({ get: async () => ({ exists: true, data: () => stored }), update: (ref, patch) => updates.push({ id: ref.id, patch }) }),
+        }
+        const order = []
+        mocks.cancelPlanOnInbound.mockImplementationOnce(async (phone, read) => {
+            const done = await cancelPlanOnInbound(phone, read, { db, nowMs: 1000 })
+            order.push('cancelled')
+            return done
+        })
+        mocks.setHuman.mockImplementationOnce(async () => { order.push('human') })
+        mocks.getLead.mockResolvedValue(stored)
+        mocks.findCustomerByPhone.mockResolvedValue({ weddingId: 'open-book', ownerName: null })
+
+        const result = await post(inbound({ text: 'איך מוסיפים ברכה?' }))
+
+        expect(result.body).toMatchObject({ customer: true, handoff: true })
+        expect(order).toEqual(['cancelled', 'human'])
+        expect(updates).toEqual([{ id: 'test-phone-token', patch: { 'review.status': 'cancelled', 'review.cancelledBy': 'inbound', 'review.cancelledAtMs': 1000, 'review.whenMs': null } }])
+    })
+    it('does not cost the lead an answer when the cancel fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        const before = await post(inbound({ text: 'יש לי שאלה' }))
+        mocks.cancelPlanOnInbound.mockRejectedValue(new Error('down'))
+        const after = await post(inbound({ text: 'יש לי שאלה' }))
+        expect(after).toEqual(before)
+    })
+    it('waits a second and a half for a cancel that hangs, and then answers', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const before = await post(inbound({ text: 'יש לי שאלה' }))
+        mocks.cancelPlanOnInbound.mockReturnValue(new Promise(() => {}))
+        const startedAt = Date.now()
+        const after = await post(inbound({ text: 'יש לי שאלה' }))
+        expect(after).toEqual(before)
+        expect(Date.now() - startedAt).toBeGreaterThanOrEqual(1400)
+        expect(Date.now() - startedAt).toBeLessThan(3500)
+        expect(mocks.recordOptOutOnInbound).toHaveBeenCalledTimes(2)
+    })
+    it('hands every message of the lead to the refusal record, even when the cancel fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        mocks.cancelPlanOnInbound.mockRejectedValue(new Error('down'))
+        await post(inbound({ text: 'לא רלוונטי, תודה' }))
+        expect(mocks.recordOptOutOnInbound).toHaveBeenCalledWith('test-phone-token', lead, 'לא רלוונטי, תודה')
+    })
+    it('does not cost the lead an answer when the refusal is not recorded', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        const before = await post(inbound({ text: 'יש לי שאלה' }))
+        mocks.recordOptOutOnInbound.mockRejectedValue(new Error('down'))
+        expect(await post(inbound({ text: 'יש לי שאלה' }))).toEqual(before)
+    })
+    describe('when the message arrives late', () => {
+        const late = (over = {}) => {
+            vi.useFakeTimers()
+            vi.setSystemTime(new Date('2026-10-17T20:30:00.000Z'))
+            return post(inbound({ occurredAt: '2026-10-17T20:10:00.000Z', ...over }))
+        }
+        const silent = result => {
+            expect(result.status).toBe(200)
+            expectEmptyDeliveryEnvelope(result.body, { ok: true, handoff: false, noReply: true, skipped: 'stale-inbound' })
+            expect(mocks.sendInboundSequenceDirect).not.toHaveBeenCalled()
+            expect(mocks.callClaude).not.toHaveBeenCalled()
+        }
+
+        it('is cancelled too, a refusal is recorded, and the bot stays silent', async () => {
+            silent(await late({ text: 'הסר' }))
+            expect(mocks.cancelPlanOnInbound).toHaveBeenCalledWith('test-phone-token', lead)
+            expect(mocks.recordOptOutOnInbound).toHaveBeenCalledWith('test-phone-token', lead, 'הסר')
+        })
+        it.each(['getLead', 'cancelPlanOnInbound', 'recordOptOutOnInbound'])('ends the same way when %s fails', async name => {
+            vi.spyOn(console, 'error').mockImplementation(() => {})
+            mocks[name].mockRejectedValue(new Error('down'))
+            silent(await late({ text: 'הסר' }))
+            expect(mocks.completeInboundEvent).toHaveBeenCalledTimes(1)
+        })
+        it('is not touched by a late echo of our own message', async () => {
+            await late({ text: 'תשובה', from: 'business-token', businessPhone: 'business-token', to: 'test-phone-token' })
+            expect(mocks.getLead).not.toHaveBeenCalled()
+            expect(mocks.cancelPlanOnInbound).not.toHaveBeenCalled()
+        })
+        it('is not touched by an empty text event, as on time', async () => {
+            silent(await late({ text: '' }))
+            expect(mocks.cancelPlanOnInbound).not.toHaveBeenCalled()
+        })
+    })
+    it('is not touched by the echo of our own message', async () => {
+        await post(inbound({ text: 'תשובה', from: 'business-token', businessPhone: 'business-token', to: 'test-phone-token' }))
+        expect(mocks.cancelPlanOnInbound).not.toHaveBeenCalled()
+        expect(mocks.recordOptOutOnInbound).not.toHaveBeenCalled()
     })
 })

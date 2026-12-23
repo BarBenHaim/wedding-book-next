@@ -53,6 +53,8 @@ import { costOfClaudeUsage } from '@/lib/salesAgent/pricing'
 import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/lib/salesAgent/inbound'
 import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
+import * as mz from '@/lib/salesAgent/mitzvah'
+import { openingPhotoParts } from '@/lib/salesAgent/openingPhotos'
 import { chosenWay, firstMessageKind, isMitzvahLead, nameReceived, offerForNewLead, statesOtherAge, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
@@ -62,6 +64,8 @@ import { DEFAULT_SALES_SETTINGS, resolveSalesSettings } from '@/lib/salesAgent/s
 import { readSalesSettings } from '@/lib/salesAgent/settingsStore'
 import { assignVariant, summarizeExperiments, summarizeGaps } from '@/lib/salesAgent/experiments'
 import { deriveLead, sortLeads, isoInIsrael } from '@/lib/salesAgent/leadsView'
+import { adminDb } from '@/lib/firebaseAdmin'
+import { readBookPhones } from '@/lib/salesAgent/bookPhones'
 import { buildDigest } from '@/lib/salesAgent/digest'
 import { noteClaudeOutcome, readClaudeHealth } from '@/lib/salesAgent/claudeHealth'
 import { acceptsSamplePhoto, nameForSample, offerText, samplePhotoAck, shouldOfferSample } from '@/lib/salesAgent/designSamplesCore'
@@ -87,6 +91,7 @@ import { readPriorConversationContext } from '@/lib/salesAgent/priorContext'
 import { OWNER_TEST_PHONE, parseOwnerTestCommand } from '@/lib/salesAgent/ownerTestCore'
 import { isNudgePreviewCommand } from '@/lib/salesAgent/leadNudgeCore'
 import { readNudgeSwitch, sendNudgePreview } from '@/lib/salesAgent/leadNudge'
+import { cancelPlanOnInbound, recordOptOutOnInbound } from '@/lib/salesAgent/leadReviewPlan'
 import { ownerTestActive, startOwnerTest, stopOwnerTest, touchOwnerTest } from '@/lib/salesAgent/ownerTest'
 
 // What the customer sees when the machinery breaks. Deliberately honest
@@ -280,6 +285,20 @@ async function recordInboundHeartbeatBestEffort(receivedAtMs) {
     if (result === 'failed') console.warn('[sales-agent] inbound heartbeat write failed')
 }
 
+const CANCEL_PLAN_BUDGET_MS = 1500
+
+// The lead wrote: a message planned for them before that no longer fits, and a request to stop ends the
+// messages we start, for good. Neither may cost the lead an answer, so neither can throw.
+async function noteLeadWrote(phone, lead, text) {
+    // A cancel that hangs is left behind: the release checks again that the lead has not written since.
+    let timer
+    const timeout = new Promise(resolve => { timer = setTimeout(() => resolve('timeout'), CANCEL_PLAN_BUDGET_MS) })
+    const cancel = cancelPlanOnInbound(phone, lead).catch(() => console.error('[sales-agent] planned message not cancelled'))
+    if (await Promise.race([cancel, timeout]) === 'timeout') console.warn('[sales-agent] planned message cancel timed out')
+    clearTimeout(timer)
+    await recordOptOutOnInbound(phone, lead, text).catch(() => console.error('[sales-agent] refusal not recorded'))
+}
+
 export async function POST(req) {
     // One end-to-end deadline starts before body parsing and claim work. It
     // leaves a fenced final reserve for durable fallback and HTTP transport.
@@ -438,10 +457,20 @@ export async function POST(req) {
     // A provider queue can survive an outage longer than the customer's
     // context. Replaying those records as fresh conversations produces the
     // worst possible recovery: a surprise sales reply hours later. Complete
-    // the event durably so provider retries stay silent, but do no lead,
-    // media, breaker, or model work.
+    // the event durably so provider retries stay silent, but do no
+    // conversation, media, breaker, or model work.
     const inboundAge = decideInboundAge({ occurredAt: body.occurredAt })
     if (inboundAge.action !== 'process') {
+        // Late, but the lead did write: a message planned for them before that must not go out. A
+        // reaction or an empty event is not a message, as below.
+        const isMessage = text || (messageType !== 'text' && !QUIET_INBOUND_TYPES.has(body.providerType))
+        if (inboundAge.action === 'skip-stale' && !outgoing && !fromOwner && isMessage) {
+            try {
+                await noteLeadWrote(phone, await getLead(phone), text)
+            } catch {
+                console.error('[sales-agent] lead read failed for a late message')
+            }
+        }
         const skipped = {
             'skip-stale': 'stale-inbound',
             'skip-pre-cutover': 'pre-cutover-inbound',
@@ -555,6 +584,8 @@ export async function POST(req) {
         }
         return complete({ ok: true, send: [FALLBACK_REPLY], sendText: FALLBACK_REPLY, handoff: true, notifyOwner: ownerPing(phone, 'שגיאת מסד נתונים — הבוט לא הצליח לקרוא את הליד') })
     }
+
+    if (!outgoing && !fromOwner) await noteLeadWrote(phone, lead, text)
 
     // ── Lord answered in the chat himself ────────────────────────────
     //
@@ -1658,13 +1689,18 @@ export async function POST(req) {
         parsed.messages = [card.text]
         parsed.image = card.key
     }
+    // 23.12.2026, the owner: the bar/bat mitzvah opening goes out as words, and after them the
+    // photos of real books. With none uploaded it stays one picture with the words under it.
+    const openingPhotos = card && isMitzvahLead(lead, text) && card.text.startsWith(mz.HELLO)
+        ? openingPhotoParts(custom, eventId)
+        : []
     const openingPlan = allowOpeningEvidence && !card && !isMitzvahLead(lead, text)
         ? buildOpeningPlan({
             lead: { ...lead, eventType: parsed.eventType || lead.eventType, eventDate: parsed.eventDate || lead.eventDate },
             decision: turnDecision, settings, library, stats, eventId,
         })
         : { eligible: false, qualificationTarget: null, closingText: '', mediaParts: [] }
-    const openingMediaParts = openingPlan.eligible ? openingPlan.mediaParts : []
+    const openingMediaParts = openingPhotos.length ? openingPhotos : openingPlan.eligible ? openingPlan.mediaParts : []
     if (openingMediaParts.length) {
         parsed.image = openingMediaParts[0].key
         parsed.openingMediaKeys = openingMediaParts.map(part => part.key)
@@ -1672,9 +1708,11 @@ export async function POST(req) {
 
     // Resolved AFTER both guards and the deterministic opening sequence,
     // or the selected asset could never reach the existing Make branch.
-    const media = card
-        ? { url: card.url, caption: card.text, kind: 'image' }
-        : parsed.image ? library[parsed.image] || null : null
+    const media = openingPhotos.length
+        ? openingPhotos[0]
+        : card
+            ? { url: card.url, caption: card.text, kind: 'image' }
+            : parsed.image ? library[parsed.image] || null : null
     if (!media) parsed.image = null
 
     const followUpAt = resolveFollowUp({
@@ -1725,8 +1763,8 @@ export async function POST(req) {
     }
 
     // Empty with a card, or Make's text module would send the words a second time.
-    const directAnswer = card ? '' : parsed.messages.join('\n\n')
-    const openingSequenceParts = openingPlan.eligible && directAnswer
+    const directAnswer = card && !openingPhotos.length ? '' : parsed.messages.join('\n\n')
+    const openingSequenceParts = openingMediaParts.length && directAnswer
         ? [
             {
                 partId: createHash('sha256').update(`opening:${eventId}:answer`).digest('hex').slice(0, 32),
@@ -1967,8 +2005,11 @@ async function buildOwnerDigest() {
             return d
         }),
     )
-    const [{ alert }, requests, samples] = await Promise.all([readClaudeHealth(), draftAlerts(), sampleAlerts()])
+    const [{ alert }, requests, samples, bookPhones] = await Promise.all([
+        readClaudeHealth(), draftAlerts(), sampleAlerts(), readBookPhones(adminDb).catch(() => null),
+    ])
     const d = buildDigest(items, {
+        bookPhones,
         todayISO: today,
         nowMs: now,
         experiments: summarizeExperiments(items),

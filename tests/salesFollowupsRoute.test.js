@@ -34,9 +34,12 @@ const mocks = vi.hoisted(() => ({
     createOutboundId: vi.fn(),
     readSalesSettings: vi.fn(),
     runLeadNudges: vi.fn(),
+    readReviewMode: vi.fn(),
+    releaseDue: vi.fn(),
 }))
 
 vi.mock('@/lib/salesAgent/leadNudge', () => ({ runLeadNudges: mocks.runLeadNudges }))
+vi.mock('@/lib/salesAgent/leadReviewSend', () => ({ readReviewMode: mocks.readReviewMode, releaseDue: mocks.releaseDue }))
 
 vi.mock('@/lib/firebaseAdmin', () => ({ adminAuth: { verifyIdToken: mocks.verifyIdToken } }))
 vi.mock('@/lib/superAdmin', () => ({ isSuperAdmin: mocks.isSuperAdmin }))
@@ -151,6 +154,8 @@ beforeEach(async () => {
     mocks.recordDeliveryEvent.mockResolvedValue({ action: 'applied', status: 'accepted', advanced: false })
     mocks.readSalesSettings.mockResolvedValue({ enabled: true, mode: 'full_conversation' })
     mocks.runLeadNudges.mockResolvedValue({ status: 'off', due: 0, sent: 0, failed: 0 })
+    mocks.readReviewMode.mockResolvedValue('off')
+    mocks.releaseDue.mockResolvedValue({ status: 'ran', sent: 1, failed: 0, held: 0, needsApproval: 0 })
     ;({ GET } = await import('@/app/api/sales-agent/followups/route'))
 })
 
@@ -177,6 +182,63 @@ describe('inbound-only safety mode', () => {
         expect(mocks.recordFollowUpRun).not.toHaveBeenCalled()
         expect(mocks.sendWhatsAppText).not.toHaveBeenCalled()
         expect(mocks.sendWhatsAppTemplate).not.toHaveBeenCalled()
+    })
+})
+
+describe('the planned lead messages', () => {
+    beforeEach(() => { delete process.env.SALES_PROACTIVE_FOLLOWUPS_APPROVED })
+
+    it.each(['off', 'shadow'])('are not released in mode %s, and the old follow-up runs as before', async mode => {
+        mocks.readReviewMode.mockResolvedValue(mode)
+        const result = await runCron()
+        expect(mocks.releaseDue).not.toHaveBeenCalled()
+        expect(mocks.runLeadNudges).toHaveBeenCalledWith({ dry: false })
+        expect(result.body.leadReview).toEqual({ mode, sent: 0, failed: 0, held: 0, needsApproval: 0 })
+    })
+    it('replace the old follow-up in send mode', async () => {
+        mocks.readReviewMode.mockResolvedValue('send')
+        const result = await runCron()
+        expect(mocks.releaseDue).toHaveBeenCalledTimes(1)
+        expect(mocks.runLeadNudges).not.toHaveBeenCalled()
+        expect(result.body).toMatchObject({ nudge: { status: 'replaced' }, leadReview: { mode: 'send', sent: 1 } })
+    })
+    it('stay unsent in send mode with no start date, and the old follow-up does not come back', async () => {
+        mocks.readReviewMode.mockResolvedValue('send')
+        mocks.releaseDue.mockResolvedValue({ status: 'no-start-date', sent: 0, failed: 0, held: 0, needsApproval: 0 })
+        const result = await runCron()
+        expect(mocks.runLeadNudges).not.toHaveBeenCalled()
+        expect(result.body).toMatchObject({ nudge: { status: 'replaced' }, leadReview: { mode: 'send', status: 'no-start-date', sent: 0 } })
+    })
+    it('are not sent by a dry look, which does not fall back to the old follow-up either', async () => {
+        mocks.readReviewMode.mockResolvedValue('send')
+        const result = await runCron('?dry=1')
+        expect(mocks.releaseDue).not.toHaveBeenCalled()
+        expect(mocks.runLeadNudges).not.toHaveBeenCalled()
+        expect(result.body.leadReview).toMatchObject({ status: 'dry', sent: 0 })
+    })
+    it('do not break the route when they fail', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        mocks.readReviewMode.mockResolvedValue('send')
+        mocks.releaseDue.mockRejectedValue(new Error('down'))
+        const result = await runCron()
+        expect(result.status).toBe(200)
+        expect(result.body.leadReview).toEqual({ mode: 'send', status: 'failed' })
+        expect(mocks.runLeadNudges).not.toHaveBeenCalled()
+    })
+    it('send nothing of either kind when the mode cannot be read', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        mocks.readReviewMode.mockRejectedValue(new Error('down'))
+        const result = await runCron()
+        expect(result.status).toBe(200)
+        expect(mocks.releaseDue).not.toHaveBeenCalled()
+        expect(mocks.runLeadNudges).not.toHaveBeenCalled()
+        expect(result.body.leadReview).toEqual({ mode: 'unreadable', status: 'failed' })
+    })
+    it('never run beside the old ladder', async () => {
+        process.env.SALES_PROACTIVE_FOLLOWUPS_APPROVED = 'true'
+        mocks.readReviewMode.mockResolvedValue('send')
+        await runCron()
+        expect(mocks.releaseDue).not.toHaveBeenCalled()
     })
 })
 

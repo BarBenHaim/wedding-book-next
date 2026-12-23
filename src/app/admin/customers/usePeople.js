@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { adminApi } from '../ui/api'
 import { useAdmin } from '../ui/Shell'
+import { REVIEW_REFUSALS } from '@/lib/salesAgent/leadReviewText'
 import { REFUSALS } from '../today/TaskWindow'
 
 const REFRESH_MS = 3 * 60 * 1000
@@ -58,7 +59,7 @@ export default function usePeople() {
         } catch (err) {
             // Loading clears the message, so the state is refreshed first.
             await load()
-            setError(REFUSALS[err.message] || `הפעולה לא נשמרה: ${err.message}`)
+            setError(REFUSALS[err.message] || REVIEW_REFUSALS[err.message] || `הפעולה לא נשמרה: ${err.message}`)
             return false
         } finally {
             running.current = false
