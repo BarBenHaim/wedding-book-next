@@ -8,6 +8,7 @@
 import { daysBetween } from './lifecycle'
 import { eventDay } from './journeyStage'
 import { eventSignUrl } from './eventLinks'
+import { manageLinkFits } from './manageLinks'
 
 export const FOLLOWUPS = [
     { key: 'share_14', template: 'wt_share_14', label: 'שבועיים לפני: קישור לאורחים' },
@@ -121,24 +122,32 @@ export const FOLLOWUP_TEXTS = {
     post_3: 'היי {{1}}, הברכות לספר של {{2}} מחכות לכם 📖 כשנוח, עברו עליהן ואשרו, ואז נתקדם להדפסה: {{3}} אם משהו לא ברור, פשוט השיבו כאן.',
 }
 
-export function renderFollowup(key, w, baseUrl) {
-    const filled = templateFor(key, w, baseUrl)
+// The link of this book out of the ones there are, or ''. It needs no password, so it goes only to the number
+// written on the book: a number known from a conversation alone gets the pages that ask for a sign-in.
+export const ownersLink = (w, links) => (manageLinkFits(w) && mobileOf(w?.ownerPhone) && links?.get(String(w.id))) || ''
+
+export function renderFollowup(key, w, baseUrl, manage) {
+    const filled = templateFor(key, w, baseUrl, manage)
     return filled && FOLLOWUP_TEXTS[key].replace(/\{\{(\d)\}\}/g, (_, n) => filled.params[Number(n) - 1])
 }
 
-export function templateFor(key, w, baseUrl) {
+// The messages that open the owner's one link when there is one. The other two are for passing on.
+export const OWNER_ONLY = new Set(['eve', 'post_3'])
+
+// `manage`: the one link of the book, when the message really goes to its owner.
+export function templateFor(key, w, baseUrl, manage = '') {
     const base = String(baseUrl || '').replace(/\/+$/, '')
     const name = String(w?.ownerName || '').trim().split(/\s+/)[0] || 'לכם'
     const event = eventNameOf(w)
     const id = encodeURIComponent(String(w?.id || ''))
     const guest = w?.slug ? `${base}/w/${w.slug}` : null
     const view = w?.digitalTokens?.[0] ? `${base}/wedding/${id}/book/${w.digitalTokens[0]}` : null
-    // The sign and the review pages ask for the normal sign-in: these messages get forwarded.
+    // Without the one link, the sign and the review pages ask for the normal sign-in.
     const links = {
         share_14: [guest],
-        eve: [eventSignUrl(base, w?.id)],
+        eve: [manage ? `${manage}/sign` : eventSignUrl(base, w?.id)],
         post_1: [view, guest],
-        post_3: [`${base}/wedding/${id}/portal`],
+        post_3: [manage || `${base}/wedding/${id}/portal`],
     }[key]
     const template = FOLLOWUPS.find(item => item.key === key)?.template
     if (!template || !event || !links || links.some(link => !link)) return null

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: null }))
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'NOW', arrayUnion: (...v) => v } }))
 
-import { bookOfPhone, matchBookOfPhone, ownerManageLink } from '@/lib/server/ownerLink'
+import { bookOfPhone, existingManageLinks, matchBookOfPhone, ownerManageLink } from '@/lib/server/ownerLink'
 
 const PHONE = '972500000001'
 const OLD = 'A'.repeat(43)
@@ -116,6 +116,25 @@ describe('the link of a book', () => {
         await expect(ownerManageLink('gone', { by: 'bot', db })).rejects.toThrow()
         await expect(ownerManageLink('w1', { by: 'bot', deadlineAtMs: Date.now() - 1, db })).rejects.toThrow()
         expect(links(db)).toEqual([])
+    })
+})
+
+describe('the links there are already, for a screen that goes over the books', () => {
+    it('gives the newest active one of each book, and writes nothing', async () => {
+        const db = fakeDb({
+            [`arrange_links/${OLD}`]: { weddingId: 'w1', scope: 'manage', createdAt: at(1) },
+            [`arrange_links/${NEW}`]: { weddingId: 'w1', scope: 'manage', createdAt: at(5) },
+            [`arrange_links/${'C'.repeat(43)}`]: { weddingId: 'w2', scope: 'manage', createdAt: at(9), revokedAt: at(10) },
+            [`arrange_links/${'D'.repeat(43)}`]: { weddingId: 'w3', scope: 'arrange', createdAt: at(9) },
+        })
+        const before = structuredClone([...db.rows.keys()])
+        expect([...await existingManageLinks({ db })]).toEqual([['w1', `https://app.weddingtales.co.il/manage/${NEW}`]])
+        expect([...db.rows.keys()]).toEqual(before)
+    })
+
+    it('gives none when they cannot be read', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        expect((await existingManageLinks({ db: { collection: () => { throw new Error('down') } } })).size).toBe(0)
     })
 })
 

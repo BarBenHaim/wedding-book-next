@@ -12,8 +12,9 @@ import { adminAuth, adminDb } from '@/lib/firebaseAdmin'
 import { isSuperAdmin } from '@/lib/superAdmin'
 import { israelDate } from '@/lib/lifecycle'
 import { buildCustomerBoard, BOARD_GROUPS } from '@/lib/customerBoard'
-import { FOLLOWUPS, renderFollowup } from '@/lib/customerFollowups'
+import { FOLLOWUPS, ownersLink, renderFollowup } from '@/lib/customerFollowups'
 import { FOLLOWUPS_COLLECTION, closeOpenRequests, loadCustomerBooks, readFollowupSettings, writeFollowupSettings } from '@/lib/customerData'
+import { existingManageLinks } from '@/lib/server/ownerLink'
 import { sendTestFollowup } from '@/lib/customerFollowupsRunner'
 import { checkClaude, readClaudeHealth } from '@/lib/salesAgent/claudeHealth'
 import { decideSample, listSamples, readDesignSettings, writeDesignSettings } from '@/lib/salesAgent/designSamples'
@@ -68,7 +69,9 @@ export async function GET(req) {
     if (!await superAdmin(req)) return forbidden()
     try {
         const today = israelDate(Date.now())
-        const [list, settings, claude, samples, requests] = await Promise.all([loadCustomerBooks(), readFollowupSettings(), readClaudeHealth(), sampleBoard(), requestBoard()])
+        const [list, settings, claude, samples, requests, links] = await Promise.all([
+            loadCustomerBooks(), readFollowupSettings(), readClaudeHealth(), sampleBoard(), requestBoard(), existingManageLinks(),
+        ])
         const board = buildCustomerBoard(list, today, settings.enabled ? settings.enabledDay : null)
         const week = addDays(today, 7)
         const sends = board.rows
@@ -79,7 +82,7 @@ export async function GET(req) {
         const books = new Map(list.map(({ w }) => [w.id, w]))
         const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il'
         const rows = board.rows.map(row => row.next.message && !row.auto
-            ? { ...row, text: renderFollowup(row.next.message, books.get(row.id), baseUrl) }
+            ? { ...row, text: renderFollowup(row.next.message, books.get(row.id), baseUrl, ownersLink(books.get(row.id), links)) }
             : row)
         return NextResponse.json({ today, settings, claude, samples, requests, groups: BOARD_GROUPS, counts: board.counts, rows, sends })
     } catch (error) {

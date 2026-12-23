@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueFollowup, followupBlock, isNoSendDay, renderFollowup, scheduleFor, templateFor } from '@/lib/customerFollowups'
+import { dueFollowup, followupBlock, isNoSendDay, ownersLink, renderFollowup, scheduleFor, templateFor } from '@/lib/customerFollowups'
 
 // 2026-12-09 is a Wednesday, 2026-12-12 a Saturday.
 const book = (weddingDate, extra = {}) => ({
@@ -129,6 +129,25 @@ describe('templateFor', () => {
         expect(templateFor('eve', w, base)).toEqual({ name: 'wt_eve', params: ['דנה', 'איתמר', `${base}/wedding/w1/portal?view=poster`] })
         expect(templateFor('post_1', w, base)).toEqual({ name: 'wt_after', params: ['דנה', 'איתמר', `${base}/wedding/w1/book/view-token`, `${base}/w/abc123`] })
         expect(templateFor('post_3', w, base)).toEqual({ name: 'wt_review', params: ['דנה', 'איתמר', `${base}/wedding/w1/portal`] })
+    })
+
+    it('opens the sign and the review from the one link of the book when it is given, and nothing guests receive', () => {
+        const w = book('2026-12-30')
+        const link = `${base}/manage/secret`
+        expect(templateFor('eve', w, base, link).params[2]).toBe(`${link}/sign`)
+        expect(templateFor('post_3', w, base, link).params[2]).toBe(link)
+        expect(renderFollowup('post_3', w, base, link)).toContain(`${link} אם משהו`)
+        for (const key of ['share_14', 'post_1']) expect(templateFor(key, w, base, link)).toEqual(templateFor(key, w, base))
+    })
+
+    it('gives a found link only to the number on the book itself, and only for a Hebrew book', () => {
+        const found = new Map([['w1', `${base}/manage/secret`]])
+        const w = book('2026-12-30')
+        expect(ownersLink({ ...w, id: 'w1' }, found)).toBe(`${base}/manage/secret`)
+        expect(ownersLink({ ...w, id: 'w2' }, found)).toBe('')
+        expect(ownersLink({ ...w, id: 'w1', ownerPhone: '' }, found)).toBe('')
+        expect(ownersLink({ ...w, id: 'w1', locale: 'en' }, found)).toBe('')
+        expect(ownersLink({ ...w, id: 'w1' }, undefined)).toBe('')
     })
 
     it('never carries a sign-in token, and greets someone without a name', () => {

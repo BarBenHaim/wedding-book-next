@@ -22,6 +22,16 @@ const only = input => {
     return rows[0]
 }
 
+describe('the words of a message he sends himself', () => {
+    const row = links => only({ books: [book('2026-12-04')], manageLinks: links, enabledDay: null })
+
+    it('carry the one link of the book when there is one already', () => {
+        expect(row(new Map([['w1', 'https://x.test/manage/secret']])).next.text).toContain('https://x.test/manage/secret')
+        expect(row(new Map()).next.text).toContain('/wedding/w1/portal')
+        expect(row().next.text).toContain('/wedding/w1/portal')
+    })
+})
+
 describe('one person, one row', () => {
     it('joins a lead to the book that carries the same phone', () => {
         const row = only({ books: [book('2027-01-20')], leads: [lead({ phone: '972501234567', stage: 'closed_won' })] })

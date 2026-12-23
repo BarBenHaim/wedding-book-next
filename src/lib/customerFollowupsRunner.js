@@ -6,7 +6,8 @@ import { adminDb } from '@/lib/firebaseAdmin'
 import { sendWhatsAppTemplate } from '@/lib/salesAgent/whatsapp'
 import { recordDeliveryEvent } from '@/lib/salesAgent/leads'
 import { createOutboundId } from '@/lib/salesAgent/delivery'
-import { ACCOUNT_REFUSALS, dueFollowup, mobileOf, templateFor } from '@/lib/customerFollowups'
+import { ACCOUNT_REFUSALS, OWNER_ONLY, dueFollowup, mobileOf, templateFor } from '@/lib/customerFollowups'
+import { manageLinkOrNone } from '@/lib/server/manageLinkOrNone'
 import { FOLLOWUPS_COLLECTION, loadCustomerBooks, readFollowupSettings } from '@/lib/customerData'
 
 export const MAX_PER_RUN = 20
@@ -28,6 +29,7 @@ const firebaseDeps = {
     async release(weddingId, key) {
         await adminDb.collection('weddings').doc(weddingId).update({ [`lifecycleSent.${key}`]: FieldValue.delete() })
     },
+    manageLink: weddingId => manageLinkOrNone(weddingId, 'followup'),
     send: (phone, template, params) => sendWhatsAppTemplate(phone, template, params),
     async record({ weddingId, key, status, providerMessageId, errorCode }) {
         const outboundId = createOutboundId({ scope: 'followup', subject: `${weddingId}:${key}`, attempt: 0, part: 'text' })
@@ -54,7 +56,7 @@ export async function runCustomerFollowups({ today, baseUrl, dry = false, deps =
     for (const { w, facts } of await deps.listBooks()) {
         const due = dueFollowup({ w, facts, today, enabledDay: settings.enabledDay })
         if (!due) continue
-        const template = templateFor(due.key, w, baseUrl)
+        let template = templateFor(due.key, w, baseUrl)
         const phone = mobileOf(w.ownerPhone) || mobileOf(facts?.phone)
         // One message per phone per run, even for a customer with two books.
         if (!template || messaged.has(phone)) continue
@@ -62,6 +64,13 @@ export async function runCustomerFollowups({ today, baseUrl, dry = false, deps =
         result.due.push({ id: w.id, key: due.key })
         if (dry || result.sent + result.failed >= MAX_PER_RUN) continue
         if (!await deps.claim(w.id, due.key)) continue
+
+        // The one link is made only now, when the message is about to go, and only for the number written
+        // on the book: the other number is one we know from a conversation.
+        if (OWNER_ONLY.has(due.key) && phone === mobileOf(w.ownerPhone)) {
+            const link = await deps.manageLink?.(w.id)
+            if (link) template = templateFor(due.key, w, baseUrl, link)
+        }
 
         let outcome
         try {

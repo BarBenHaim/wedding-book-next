@@ -4,6 +4,7 @@
 
 import { adminDb } from '@/lib/firebaseAdmin'
 import { loadCustomerBooks, readFollowupSettings } from '@/lib/customerData'
+import { existingManageLinks } from '@/lib/server/ownerLink'
 import { listDrafts } from '@/lib/salesAgent/customerAgent'
 import { listSamples } from '@/lib/salesAgent/designSamples'
 import { buildPeople } from '@/lib/people'
@@ -29,11 +30,12 @@ export async function loadPeople({ today, nowMs = Date.now() }) {
 
     const leads = await part('לידים', async () => (await adminDb.collection('sales_leads').select(...LEAD_FIELDS).get())
         .docs.map(doc => ({ ...doc.data(), phone: doc.id })))
-    const [books, settings, drafts, samples] = await Promise.all([
+    const [books, settings, drafts, samples, manageLinks] = await Promise.all([
         part('ספרים', () => loadCustomerBooks(leads ? { leads } : {})),
         part('הגדרות הודעות', () => readFollowupSettings()),
         part('בקשות לקוחות', () => listDrafts()),
         part('דוגמאות שלט', () => listSamples()),
+        existingManageLinks(),
     ])
 
     const { rows, counts } = buildPeople({
@@ -42,6 +44,7 @@ export async function loadPeople({ today, nowMs = Date.now() }) {
         enabledDay: settings?.enabled ? settings.enabledDay : null,
         // Without the settings a message may be one that goes by itself.
         sendsUnknown: !settings,
+        manageLinks,
         baseUrl: process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il',
     })
     return { rows, counts, drafts, samples, unread }

@@ -14,6 +14,12 @@ import { ensureViewToken } from './viewToken'
 
 const createdMs = link => link.createdAt?.toMillis?.() ?? 0
 
+const site = () => process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il'
+const usable = docs => docs
+    .map(doc => ({ ...doc.data(), token: doc.id }))
+    .filter(link => isArrangeLinkActive(link) && canManage(link) && isArrangeTokenShape(link.token))
+    .sort((a, b) => createdMs(b) - createdMs(a))
+
 /**
  * The address of the book's newest active manage link (the one the admin's window shows). One is made only
  * when there is none. `by` says who asked: 'bot', 'order', 'start' and so on. A book in another language
@@ -29,10 +35,7 @@ export async function ownerManageLink(weddingId, { by, deadlineAtMs = Infinity, 
         if (!book.exists) throw new Error('book not found')
         if (!manageLinkFits(book.data())) throw Object.assign(new Error('not a Hebrew book'), { code: 'NOT_HEBREW' })
         const found = await tx.get(links.where('weddingId', '==', weddingId))
-        const [newest] = found.docs
-            .map(doc => ({ ...doc.data(), token: doc.id }))
-            .filter(link => isArrangeLinkActive(link) && canManage(link) && isArrangeTokenShape(link.token))
-            .sort((a, b) => createdMs(b) - createdMs(a))
+        const [newest] = usable(found.docs)
         if (newest) return { token: newest.token, wedding: book.data() }
         if (Date.now() >= deadlineAtMs) throw new Error('too late to make a link')
 
@@ -53,7 +56,22 @@ export async function ownerManageLink(weddingId, { by, deadlineAtMs = Infinity, 
     // The link opens the book too. Best effort: its home screen makes the same token if this did not.
     await ensureViewToken(weddingRef, wedding, by)
         .catch(error => console.warn('[owner-link] view token not made', error?.code || 'UNKNOWN'))
-    return manageLinkUrl(process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il', token)
+    return manageLinkUrl(site(), token)
+}
+
+/**
+ * Map of weddingId to the address there is already, for a screen or a check that goes over many books: it
+ * makes nothing. Empty when they cannot be read. The caller checks who it goes to (ownersLink).
+ */
+export async function existingManageLinks({ db = adminDb } = {}) {
+    const links = new Map()
+    try {
+        const found = await db.collection(ARRANGE_LINKS_COLLECTION).where('scope', '==', MANAGE_SCOPE).get()
+        for (const link of usable(found.docs)) if (!links.has(link.weddingId)) links.set(link.weddingId, manageLinkUrl(site(), link.token))
+    } catch (error) {
+        console.warn('[owner-link] links not read', error?.code || 'UNKNOWN')
+    }
+    return links
 }
 
 /** { weddingId } when this number is the owner of exactly one book, else { weddingId: null, why }. */

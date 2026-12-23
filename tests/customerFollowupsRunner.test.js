@@ -59,6 +59,46 @@ describe('runCustomerFollowups', () => {
         expect(result).toMatchObject({ enabled: true, sent: 1, failed: 0 })
     })
 
+    describe('the one link of the book', () => {
+        const LINK = 'https://app.example/manage/secret'
+        const eve = extra => book('a', { weddingDate: '2027-01-01', ...extra })
+        const withLink = (books, extra) => fakes({ listBooks: vi.fn().mockResolvedValue(books), manageLink: vi.fn(async () => LINK), ...extra })
+
+        it('is asked for after the claim, and opens the sign', async () => {
+            const deps = withLink([eve()])
+            await run(deps)
+            expect(deps.manageLink).toHaveBeenCalledWith('a')
+            expect(deps.claim.mock.invocationCallOrder[0]).toBeLessThan(deps.manageLink.mock.invocationCallOrder[0])
+            expect(deps.send).toHaveBeenCalledWith('972501234567', 'wt_eve', ['דנה', 'איתמר', `${LINK}/sign`])
+            expect(JSON.stringify(deps.record.mock.calls)).not.toContain('/manage/')
+        })
+
+        it('is not made on a dry run, for a taken moment, or for a message guests receive', async () => {
+            const dry = withLink([eve()])
+            await run(dry, { dry: true })
+            const taken = withLink([eve()], { claim: vi.fn().mockResolvedValue(false) })
+            await run(taken)
+            const forwarded = withLink([book('a')])
+            await run(forwarded)
+            expect(forwarded.send).toHaveBeenCalled()
+            for (const deps of [dry, taken, forwarded]) expect(deps.manageLink).not.toHaveBeenCalled()
+        })
+
+        it('does not go to a number that is not written on the book', async () => {
+            const lead = eve({ ownerPhone: '' })
+            const deps = withLink([{ ...lead, facts: { ...lead.facts, phone: '972527654321' } }])
+            await run(deps)
+            expect(deps.manageLink).not.toHaveBeenCalled()
+            expect(deps.send.mock.calls[0][2][2]).toBe('https://app.example/wedding/a/portal?view=poster')
+        })
+
+        it('is replaced by the link of today when it could not be made', async () => {
+            const deps = withLink([eve()], { manageLink: vi.fn(async () => '') })
+            expect(await run(deps)).toMatchObject({ sent: 1, failed: 0 })
+            expect(deps.send.mock.calls[0][2][2]).toBe('https://app.example/wedding/a/portal?view=poster')
+        })
+    })
+
     it('sends nothing when somebody else already claimed the moment', async () => {
         const deps = fakes({ claim: vi.fn().mockResolvedValue(false) })
 

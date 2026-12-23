@@ -16,7 +16,7 @@ function open(path, referrer = '') {
 }
 
 describe('Microsoft Clarity', () => {
-    it.each(['/manage/secret', '/manage/secret/sign', '/arrange/secret'])('is not loaded on %s', path => {
+    it.each(['/manage/secret', '/manage/secret/sign', '/arrange/secret', '/admin', '/admin/customers'])('is not loaded on %s', path => {
         const { added, window } = open(path)
         expect(added).toEqual([])
         expect(window.clarity).toBeUndefined()
@@ -27,7 +27,7 @@ describe('Microsoft Clarity', () => {
         expect(open('/b/x', `${HOME}/arrange/secret?from=manage`).added).toEqual([])
     })
 
-    it.each([['/start', ''], ['/b/x', 'https://l.instagram.com/'], ['/wedding/id1/portal', `${HOME}/login`], ['/managers', '']])('is loaded on %s as before', (path, referrer) => {
+    it.each([['/start', ''], ['/b/x', 'https://l.instagram.com/'], ['/wedding/id1/portal', `${HOME}/login`], ['/managers', ''], ['/administration', '']])('is loaded on %s as before', (path, referrer) => {
         expect(open(path, referrer).added).toEqual(['https://www.clarity.ms/tag/test1'])
     })
 

@@ -7,7 +7,7 @@
 import { daysBetween } from './lifecycle'
 import { eventDay } from './journeyStage'
 import { boardRow } from './customerBoard'
-import { mobileOf, renderFollowup } from './customerFollowups'
+import { mobileOf, ownersLink, renderFollowup } from './customerFollowups'
 import { deriveLead } from './salesAgent/leadsView'
 import { isTestPhone } from './salesAgent/leadsCore'
 
@@ -89,7 +89,7 @@ function finish(row, { step, due }, today) {
 }
 
 function bookPerson({ w, facts }, board, entry, extra, context) {
-    const { today, baseUrl, sendsUnknown } = context
+    const { today, baseUrl, sendsUnknown, manageLinks } = context
     const phone = board.phone || null
     const done = Boolean(w.closedAt || w.deliveredAt) || board.group === 'done'
     const stage = done ? 'done'
@@ -122,7 +122,7 @@ function bookPerson({ w, facts }, board, entry, extra, context) {
         step = {
             key, label: board.next.label, action,
             ...(MARK_FIELD[key] ? { field: MARK_FIELD[key] } : {}),
-            ...(board.next.message ? { message: board.next.message, text: renderFollowup(board.next.message, w, baseUrl) } : {}),
+            ...(board.next.message ? { message: board.next.message, text: renderFollowup(board.next.message, w, baseUrl, ownersLink(w, manageLinks)) } : {}),
         }
         due = board.group === 'chance' ? today : board.due || today
     }
@@ -206,9 +206,9 @@ function inOrder(a, b) {
 
 export function buildPeople({
     today, nowMs, books = [], leads = [], drafts = [], samples = [], ownerPhone = '', enabledDay = null, sendsUnknown = false,
-    baseUrl = 'https://app.weddingtales.co.il',
+    baseUrl = 'https://app.weddingtales.co.il', manageLinks,
 }) {
-    const context = { today, nowMs, baseUrl, sendsUnknown }
+    const context = { today, nowMs, baseUrl, sendsUnknown, manageLinks }
     const owner = mobileOf(ownerPhone)
     const shelf = books
         .map(source => ({ source, board: boardRow({ w: source.w, facts: source.facts, today, enabledDay }) }))
