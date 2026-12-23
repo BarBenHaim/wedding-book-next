@@ -8,6 +8,7 @@ import { asksPrice } from './selling'
 import { eventTypeOf, EVENT_HE } from './eventType'
 import { isCustomerDeferral, customerWillReturn, applyCustomerTiming } from './journeyMemory'
 import * as mz from './mitzvah'
+import { mitzvahKind } from './designSamplesCore'
 
 // One bubble, two sentences, and a hard ceiling the model cannot talk
 // past. 24.9, Lord: "הוא מספים, כותב ישר המון טקסט, יורה מידע". 420 chars
@@ -1115,14 +1116,21 @@ const readyToPay = turn => ['payment_intent', 'print_own_book'].includes(turn.de
 
 function mitzvahOpening({ parsed, lead, incomingText }) {
     const size = /גודל|מידות/.test(normalizedText(incomingText)) ? 'הספר בגודל 22x22 ס״מ.' : ''
+    const price_ = mentionsPrice(incomingText) ? `הספר עולה ${mz.PRICE_LINE}` : ''
+    const date = dateIsKnown({ parsed, lead, incomingText }) ? '' : mz.DATE_LINE
+    // Not of mitzvah age: the stands are a paid extra for them, so they are not named.
+    if (mz.statesOtherAge(incomingText)) {
+        return ['היי, מזל טוב! 🎉', mz.PRODUCT_LINE, price_, size, mz.DEMO_LINE, date].filter(Boolean).join('\n')
+    }
+    const event = soldFor({ parsed, lead, incomingText })
+    const kind = mitzvahKind([incomingText]) || (event === 'bat_mitzvah' ? 'bat' : event === 'bar_mitzvah' ? 'bar' : 'both')
     return [
-        mz.HELLO,
-        mz.PRODUCT_LINE,
-        mentionsPrice(incomingText) ? `הספר עולה ${mz.PRICE_LINE}` : '',
-        size,
+        [mz.HELLO, mz.introLine(kind)].join('\n'),
+        [price_, size].filter(Boolean).join('\n'),
+        mz.TWO_WAYS,
         mz.DEMO_LINE,
-        dateIsKnown({ parsed, lead, incomingText }) ? '' : mz.DATE_LINE,
-    ].filter(Boolean).join('\n')
+        date,
+    ].filter(Boolean).join('\n\n')
 }
 
 // The mitzvah track's own words. Null where the words both tracks share already fit (a goodbye, a
@@ -1422,8 +1430,24 @@ function clipMessage(message, maxChars, fallback) {
  */
 // The last look on the mitzvah track, at what is about to be sent, whatever wrote it: a standard
 // line (690, the free link, a deposit, the shop) goes to the owner instead of to the lead.
+// A short answer to "when do you want the book in your hands" is acknowledged once, then the name or the date.
+function choiceAnswer(result, { lead = {}, incomingText = '' }) {
+    const way = mz.chosenWay(incomingText)
+    if (!way || result.noReply || !mz.isMitzvahLead(lead, incomingText) || !asked(lead, mz.CHOICE_ASKED)) return result
+    if ((lead.turns || []).some(t => t.role === 'user' && mz.chosenWay(t.text))) return result
+    const text = mz.chosenReply(way, {
+        eventType: lead.eventType,
+        needName: lead.designSample?.status === 'offered',
+        askDate: !dateIsKnown({ parsed: result, lead, incomingText }) && !asked(lead, DATE_ASK),
+    })
+    return {
+        ...result, messages: [text], handoff: false, handoffReason: null, image: null, openingMediaKeys: [],
+        stage: ['offer_sent', 'objection', 'commit_later'].includes(lead.stage) ? lead.stage : 'engaged',
+    }
+}
+
 export function enforceSalesReply(args = {}) {
-    const result = enforceReply(args)
+    const result = choiceAnswer(enforceReply(args), args)
     const { lead = {}, incomingText = '' } = args
     if (!mz.isMitzvahLead(lead, incomingText) || !mz.NOT_THIS_TRACK.test((result.messages || []).join('\n'))) return result
     return { ...result, messages: [mz.ASK_TEAM], handoff: true, handoffReason: mz.GUARD_REASON, stage: 'handoff', image: null, openingMediaKeys: [] }

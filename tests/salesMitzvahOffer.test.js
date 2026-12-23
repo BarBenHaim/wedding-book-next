@@ -26,6 +26,13 @@ const OPENING = [
     DEMO_LINK,
     'מתי האירוע?',
 ].join('\n')
+// 23.12.2026: what a new lead reads now. OPENING above stays as the history of leads from before.
+const NEW_OPENING = [
+    'היי, מזל טוב! 🤍\nכאן בר. בבר מצווה נאמרות הרבה מילים יפות, ובאלבום הברכות שלנו הן נשארות.',
+    'מתי תרצו את הספר בידיים?\n• כבר באירוע: אוספים ברכות ותמונות מראש, וכולם מדפדפים בו בחגיגה.\n• אחרי האירוע: מעמדי "ברכו את" על השולחנות, וגם האורחים מוסיפים ברכה בזמן החגיגה.',
+    `לדפדף בספר לדוגמה:\n${DEMO_LINK}`,
+    'מתי האירוע?',
+].join('\n\n')
 const talking = extra => ({
     offer: MITZVAH_OFFER, eventType: 'bar_mitzvah', stage: 'engaged',
     turns: [{ role: 'user', text: PREFILL }, { role: 'assistant', text: OPENING }], ...extra,
@@ -68,7 +75,7 @@ describe('the first reply', () => {
     it("is the owner's words, under the picture of a bar mitzvah book, with no price and no free book", () => {
         const { reply, lead } = turn(PREFILL, newLead())
         const card = firstReplyCard({ parsed: reply, lead, incomingText: PREFILL })
-        expect(card).toEqual({ key: 'first_card_bar_mitzvah', url: 'https://app.weddingtales.co.il/first-reply/bar_mitzvah_noam.jpg', text: OPENING })
+        expect(card).toEqual({ key: 'first_card_bar_mitzvah', url: 'https://app.weddingtales.co.il/first-reply/bar_mitzvah_noam.jpg', text: NEW_OPENING })
         expect(card.text).not.toMatch(/₪|990|\/start|בחינם/)
     })
 
@@ -84,11 +91,12 @@ describe('the first reply', () => {
         expect(firstReplyCard({ parsed: reply, lead, incomingText: text })?.url).toBe('https://app.weddingtales.co.il/first-reply/bat_mitzvah.jpg')
     })
 
-    // 13.12, the owner: the stands stay in the 990, and are not brought up unless asked about.
-    it('a price asked first is answered: 990, with no word about the stands', () => {
+    // 13.12 the stands were named only when asked about; 23.12 the owner's opening names them as one of
+    // the two ways. Still no price for them: they are in the 990.
+    it('a price asked first is answered: 990, with the stands named only as a way to collect', () => {
         const { text } = turn('כמה עולה ספר לבר מצווה?', newLead())
         expect(text).toContain('990 ₪')
-        expect(text).not.toMatch(/מעמד/)
+        expect(text).not.toMatch(/300|תוספת/)
         expect(text).toContain(DEMO_LINK)
         expect(text).not.toMatch(NOT_THEIRS)
     })
@@ -130,8 +138,8 @@ describe('the sample book link and its picture', () => {
 
     it('the opening sent again keeps its picture, because its words point at it', () => {
         const lead = talking(had)
-        const parsed = { messages: [OPENING], stage: 'engaged' }
-        expect(firstReplyCard({ parsed, lead, incomingText: PREFILL })?.text).toBe(OPENING)
+        const parsed = { messages: [NEW_OPENING], stage: 'engaged' }
+        expect(firstReplyCard({ parsed, lead, incomingText: PREFILL })?.text).toBe(NEW_OPENING)
     })
 
     it('a reply that already carries a picture keeps it, because its words may point at it', () => {
@@ -500,7 +508,9 @@ describe('an age that is not a mitzvah age', () => {
 
 // 15.12.2026, the owner: leads ask again, or call, because the replies never say what they get.
 describe('what they get, said in the answers', () => {
-    const twoWays = () => talking({ turns: [{ role: 'user', text: PREFILL }, { role: 'assistant', text: OPENING }, { role: 'user', text: 'איתמר' }, { role: 'assistant', text: nameReceived('איתמר', true) }] })
+    // The reply to a name as leads got it until 23.12: it already said the link and the personal area.
+    const OLD_NAME_REPLY = 'איזה כיף 🙂\n\nאפשרות 1: מקבלים קישור לשיתוף, ואליו כולם מעלים ברכות ותמונות לספר.'
+    const twoWays = () => talking({ turns: [{ role: 'user', text: PREFILL }, { role: 'assistant', text: OPENING }, { role: 'user', text: 'איתמר' }, { role: 'assistant', text: OLD_NAME_REPLY }] })
 
     it.each(['איך זה עובד?', 'מה מקבלים?', 'ואיך האורחים כותבים?'])('«%s» gets the four lines, no price', incomingText => {
         const { decision, text } = turn(incomingText)
