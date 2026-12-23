@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { hideManageLinks } from '../manageLinks'
 import { normalizeProviderError } from './circuitBreaker'
 import { costOfTextUsage } from './pricing'
 
@@ -38,7 +39,7 @@ function privateValues(input = {}) {
 const safeEnum = (value, allowed, fallback) => allowed.has(String(value || '')) ? String(value) : fallback
 
 function redactText(value, identifiers) {
-    let text = bounded(value)
+    let text = bounded(hideManageLinks(value))
     for (const identifier of identifiers) {
         text = text.replace(new RegExp(escapeRegExp(identifier), 'gi'), '[private]')
     }

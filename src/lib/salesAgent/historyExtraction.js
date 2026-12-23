@@ -1,3 +1,4 @@
+import { hideManageLinks } from '../manageLinks'
 import { callClaude, providerDeadlineAt } from './agent'
 import { STAGES } from './catalog'
 
@@ -76,12 +77,13 @@ export function normalizeHistoryExtractionInput(input) {
             fail('HISTORY_INVALID_INPUT')
         }
         if (message.occurredAt !== null && !validIsoTimestamp(message.occurredAt)) fail('HISTORY_INVALID_INPUT')
-        aggregateChars += message.text.length
+        const text = hideManageLinks(message.text)
+        aggregateChars += text.length
         if (aggregateChars > MAX_PROMPT_CHARS) fail('HISTORY_INPUT_TOO_LARGE')
         return {
             direction: message.direction,
             occurredAt: message.occurredAt,
-            text: message.text,
+            text,
         }
     })
 

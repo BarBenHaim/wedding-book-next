@@ -69,6 +69,40 @@ describe('room for the way out', () => {
     })
 })
 
+describe('the one link of a book in the conversation', () => {
+    const TOKEN = 'T'.repeat(43)
+    const url = `https://app.weddingtales.co.il/manage/${TOKEN}`
+
+    it('never reaches the model, from either side of the chat, the notes or an answer of the owner', () => {
+        const long = `${'מילה '.repeat(4000)}`
+        const { system, user } = buildReviewInput(lead({
+            notes: `נשלח לו ${url}`,
+            turns: [
+                { role: 'user', text: `לא נפתח\n${url}/photos` },
+                { role: 'assistant', text: `הנה ${url.replace('/manage/', '/arrange/')}\nתודה` },
+                { role: 'user', text: `${long}${url}` },
+            ],
+        }), { nowMs: NOW, guidance: [`הקישור שלו ${url}`] })
+
+        expect(`${system}${user}`).not.toMatch(/TTT|\/manage\/|\/arrange\//)
+        expect(user).toContain('ליד: לא נפתח [קישור לניהול הספר]')
+        expect(user).toContain('אנחנו: הנה [קישור לניהול הספר] תודה')
+    })
+
+    it('leaves nothing of a link that stands where a long text is cut', () => {
+        for (let words = 0; words < 1500; words += 7) {
+            const { user } = buildReviewInput(lead({ turns: [{ role: 'user', text: `${'א'.repeat(words)} ${url}` }] }), { nowMs: NOW })
+            expect(user).not.toContain('TTT')
+        }
+    })
+
+    it('is not taken for a picture when it is the whole message', () => {
+        const { user } = buildReviewInput(lead({ turns: [{ role: 'user', text: url }] }), { nowMs: NOW })
+        expect(user).toContain('ליד: [קישור לניהול הספר]')
+        expect(user).not.toContain('ללא טקסט')
+    })
+})
+
 describe('buildReviewInput', () => {
     it('puts the conversation in a delimited block labelled as customer data, never in the system text', () => {
         const { system, user } = buildReviewInput(lead(), { nowMs: NOW })

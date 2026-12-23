@@ -16,6 +16,7 @@
 // `reviewFailed: true` and `cause`; it is never turned into a review, so a dead account cannot read as
 // "the lead needs the owner".
 
+import { HIDDEN_LINK, hideManageLinks } from '../manageLinks'
 import { callClaude } from './agent'
 import { msOf } from './leadNudgeCore'
 import { MAX_DRAFT_CHARS, checkReviewMessage } from './leadReviewChecks'
@@ -74,9 +75,10 @@ JSON בלבד, אובייקט אחד עם שמונת המפתחות האלה, ב
 // ── Facts and the conversation ──────────────────────────────────────
 
 // Text that goes into the user prompt as data: no delimiter words, no way to start a new line (so no
-// forged "אנחנו:" line or "##" heading), no runs of angle brackets, bounded.
+// forged "אנחנו:" line or "##" heading), no runs of angle brackets, bounded. The one link of a book goes
+// first: once the text is joined or cut, a piece of it could no longer be recognized.
 export function clean(value, max) {
-    const text = String(value ?? '')
+    const text = hideManageLinks(value)
         .replace(/נתוני_לקוח/g, 'נתוני לקוח')
         .replace(/[<>]{3,}/g, '')
         .replace(/\s+/g, ' ')
@@ -167,7 +169,7 @@ function turnLine(turn) {
     const text = clean(turn?.text, MAX_TURN_CHARS)
     if (turn?.role === 'user') {
         if (!text) return `ליד: (${NO_TEXT})`
-        return MEDIA_PLACEHOLDER.test(text) ? `ליד: ${text} (${NO_TEXT})` : `ליד: ${text}`
+        return MEDIA_PLACEHOLDER.test(text) && text !== HIDDEN_LINK ? `ליד: ${text} (${NO_TEXT})` : `ליד: ${text}`
     }
     return text ? `אנחנו: ${text}` : null
 }

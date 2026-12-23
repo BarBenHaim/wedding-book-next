@@ -59,11 +59,12 @@ export function manageLinkUrl(origin, token) {
     return `${base}/manage/${token}`
 }
 
+export const HIDDEN_LINK = '[קישור לניהול הספר]'
+
 /**
  * A text without the manage links in it. The link is the whole key to a book, so nothing that goes to a
  * model, to a log or to anybody but the owner may carry one.
  */
-export const HIDDEN_LINK = '[קישור לניהול הספר]'
 export function hideManageLinks(text) {
     // The blessings page opens /arrange with the same token.
     return String(text ?? '').replace(/\S*\/(?:manage|arrange)\/\S+/g, HIDDEN_LINK)

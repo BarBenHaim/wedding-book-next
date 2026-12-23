@@ -122,6 +122,12 @@ describe('redacted offline model benchmark', () => {
         expect(JSON.stringify(saveScore.mock.calls)).not.toContain('provider private body')
     })
 
+    it('hides the one link of a book, written without https too', () => {
+        const text = `app.weddingtales.co.il/manage/${'T'.repeat(43)}`
+        const redacted = redactBenchmarkCase({ ...privateCase, incomingText: text, turns: [{ role: 'user', text: `${'א'.repeat(280)} ${text}` }] })
+        expect(JSON.stringify(redacted)).not.toContain('TTT')
+    })
+
     it('uses bounded concurrency under one absolute route deadline', async () => {
         let active = 0
         let maximumActive = 0

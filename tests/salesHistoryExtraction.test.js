@@ -33,6 +33,19 @@ const validModelOutput = () => JSON.stringify({
 })
 
 describe('historical WhatsApp extraction input', () => {
+    it('hides the one link of a book on both sides of the chat', async () => {
+        const input = validInput()
+        input.messages[0].text = `לא נפתח https://app.weddingtales.co.il/manage/${'T'.repeat(43)}`
+        input.messages[1].text = `הנה https://app.weddingtales.co.il/arrange/${'T'.repeat(43)}`
+        const callModel = vi.fn(async () => ({ text: validModelOutput() }))
+
+        await extractHistoricalLead(input, { callModel })
+
+        const sent = JSON.stringify(callModel.mock.calls)
+        expect(sent).not.toContain('TTT')
+        expect(sent.match(/\[קישור לניהול הספר\]/g)).toHaveLength(2)
+    })
+
     it('builds a bounded evidence-only prompt without exposing the conversation identity', () => {
         const normalized = normalizeHistoryExtractionInput(validInput())
         const prompt = buildHistoryExtractionPrompt(normalized)

@@ -27,6 +27,7 @@ import { isMitzvahLead, mitzvahPromptBlock, PRICE_LINE as MITZVAH_PRICE_LINE } f
 import { workedExamples } from './examples'
 import { mergeMedia } from './mediaLibrary'
 import { followUpEvidence } from './followupEvidence'
+import { hideManageLinks } from '../manageLinks'
 
 const ils = n => `₪${Number(n).toLocaleString('he-IL')}`
 
@@ -89,7 +90,7 @@ export function buildSystemPrompt(lead = {}, todayISO, { media = null, performan
     if (lead.eventDate) known.push(`תאריך האירוע: ${lead.eventDate}`)
     if (lead.celebrantName) known.push(`שם החוגג/ת: ${lead.celebrantName}`)
     if (lead.stage) known.push(`שלב בשיחה: ${lead.stage}`)
-    if (lead.notes) known.push(`מה שכבר למדנו עליו: ${lead.notes}`)
+    if (lead.notes) known.push(`מה שכבר למדנו עליו: ${hideManageLinks(lead.notes)}`)
     if (lead.objectionCount) known.push(`מספר ההתנגדויות עד כה: ${lead.objectionCount}`)
     if (lead.followUpCount) known.push(`כמה פולו-אפים כבר נשלחו: ${lead.followUpCount}`)
     if (lead.customerDeferred === true) known.push(`הלקוח ביקש להתקדם בהמשך. לא להציע מבצע ולא לשלוח קישור ללא בקשה חדשה. אם הוא כותב עכשיו על תשלום, מחיר, עיצוב, תאריך או כל דבר אחר, ענה על זה, בלי לומר שאין לחץ או שיש זמן.${lead.customerCallbackAt ? ` מועד חזרה שבחר: ${lead.customerCallbackAt}.` : ' אין כרגע אישור למועד פנייה יזומה.'}`)

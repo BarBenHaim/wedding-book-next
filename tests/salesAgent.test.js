@@ -1221,6 +1221,14 @@ describe('what the model knows about a sign sample', () => {
         expect(buildSystemPrompt({ designSample: { status } }, '2026-12-01')).toContain(words)
     })
 
+    it('hides the one link of a book that got into the notes', () => {
+        const lead = { notes: `ביקש שוב את https://app.weddingtales.co.il/manage/${'T'.repeat(43)}`, turns: [] }
+        for (const prompt of [buildSystemPrompt(lead, '2026-12-01'), buildFollowUpPrompt(lead, '2026-12-01')]) {
+            expect(prompt).toContain('ביקש שוב את [קישור לניהול הספר]')
+            expect(prompt).not.toContain('TTT')
+        }
+    })
+
     it('says nothing without an offer', () => {
         expect(buildSystemPrompt({}, '2026-12-01')).not.toContain('דוגמת שלט')
     })
