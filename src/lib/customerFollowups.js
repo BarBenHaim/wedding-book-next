@@ -131,8 +131,8 @@ export function renderFollowup(key, w, baseUrl, manage) {
     return filled && FOLLOWUP_TEXTS[key].replace(/\{\{(\d)\}\}/g, (_, n) => filled.params[Number(n) - 1])
 }
 
-// The messages that open the owner's one link when there is one. The other two are for passing on.
-export const OWNER_ONLY = new Set(['eve', 'post_3'])
+// The message that opens the owner's one link when there is one.
+export const OWNER_ONLY = new Set(['eve'])
 
 // `manage`: the one link of the book, when the message really goes to its owner.
 export function templateFor(key, w, baseUrl, manage = '') {
@@ -147,7 +147,8 @@ export function templateFor(key, w, baseUrl, manage = '') {
         share_14: [guest],
         eve: [manage ? `${manage}/sign` : eventSignUrl(base, w?.id)],
         post_1: [view, guest],
-        post_3: [manage || `${base}/wedding/${id}/portal`],
+        // "Approve" is a button of the personal area, so not the one link.
+        post_3: [`${base}/wedding/${id}/portal`],
     }[key]
     const template = FOLLOWUPS.find(item => item.key === key)?.template
     if (!template || !event || !links || links.some(link => !link)) return null

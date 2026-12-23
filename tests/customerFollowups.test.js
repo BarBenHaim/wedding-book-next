@@ -131,13 +131,13 @@ describe('templateFor', () => {
         expect(templateFor('post_3', w, base)).toEqual({ name: 'wt_review', params: ['דנה', 'איתמר', `${base}/wedding/w1/portal`] })
     })
 
-    it('opens the sign and the review from the one link of the book when it is given, and nothing guests receive', () => {
+    it('opens the sign from the one link of the book when it is given, and nothing else', () => {
         const w = book('2026-12-30')
         const link = `${base}/manage/secret`
         expect(templateFor('eve', w, base, link).params[2]).toBe(`${link}/sign`)
-        expect(templateFor('post_3', w, base, link).params[2]).toBe(link)
-        expect(renderFollowup('post_3', w, base, link)).toContain(`${link} אם משהו`)
-        for (const key of ['share_14', 'post_1']) expect(templateFor(key, w, base, link)).toEqual(templateFor(key, w, base))
+        expect(renderFollowup('eve', w, base, link)).toContain(`${link}/sign שיהיה`)
+        // post_3 asks to approve the book, and that is done in the personal area only.
+        for (const key of ['share_14', 'post_1', 'post_3']) expect(templateFor(key, w, base, link)).toEqual(templateFor(key, w, base))
     })
 
     it('gives a found link only to the number on the book itself, and only for a Hebrew book', () => {

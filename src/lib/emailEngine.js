@@ -18,8 +18,6 @@ import nodemailer from 'nodemailer'
 import { buildShareCopy } from '@/lib/shareCopy'
 import { lookNames } from '@/lib/ownerLook'
 import { greetingHi, blessingsLine } from '@/lib/customerMessages'
-import { ownersLink } from '@/lib/customerFollowups'
-import { existingManageLinks } from '@/lib/server/ownerLink'
 import { manageLinkOrNone } from '@/lib/server/manageLinkOrNone'
 import { randomUUID } from 'node:crypto'
 import { adminDb } from '@/lib/firebaseAdmin'
@@ -152,8 +150,10 @@ async function varsFor(w, extra = {}, manage = '') {
     }
 }
 
-// Does this message open the owner's one link? Only then is a link looked for or made.
-const opensManage = template => /\{\{\s*portal(Link|Button)\s*\}\}/.test(template.manageBody || template.body || '')
+// Does this message open the owner's one link? Only one with words written for it. The admin's own mails, and
+// the saved templates, speak of the personal area (designing the inside, the event details, approving), and the
+// page of the one link has none of these: they keep the portal.
+const opensManage = template => /\{\{\s*portal(Link|Button)\s*\}\}/.test(template.manageBody || '')
 
 // The one link for a message that is about to go to the owner of this book, or ''.
 export const manageLinkForSend = async (template, w) => (opensManage(template) ? manageLinkOrNone(w.id, 'mail') : '')
@@ -530,14 +530,12 @@ export function waLinkFor(phone, text) {
 }
 
 // WhatsApp send list for a segment — each recipient gets a ready wa.me
-// deep link the admin taps to send from their own phone. Most are never sent, so the list uses the one links
-// that are there already and makes none.
+// deep link the admin taps to send from their own phone.
 export async function waRecipients(template, segment) {
     const weddings = await resolveWeddings(segment)
-    const links = opensManage(template) ? await existingManageLinks() : new Map()
     const out = []
     for (const w of weddings) {
-        const r = await renderPlainForWedding(template, w, {}, ownersLink(w, links))
+        const r = await renderPlainForWedding(template, w)
         out.push({
             id: w.id,
             name: coupleName(w),

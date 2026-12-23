@@ -2,8 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const LINK = `https://app.weddingtales.co.il/manage/${'T'.repeat(43)}`
-const store = vi.hoisted(() => ({ books: {}, link: vi.fn(), existing: new Map(), mails: [], writes: [] }))
-vi.mock('@/lib/server/ownerLink', () => ({ ownerManageLink: store.link, existingManageLinks: async () => store.existing }))
+const store = vi.hoisted(() => ({ books: {}, link: vi.fn(), mails: [], writes: [] }))
+vi.mock('@/lib/server/ownerLink', () => ({ ownerManageLink: store.link }))
 vi.mock('nodemailer', () => ({ default: { createTransport: () => ({ sendMail: async mail => { store.mails.push(mail) } }) } }))
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'NOW', arrayUnion: (...v) => v } }))
 vi.mock('@/lib/superAdmin', () => ({ isSuperAdmin: () => true }))
@@ -22,6 +22,7 @@ vi.mock('@/lib/firebaseAdmin', () => ({
 }))
 
 import { POST } from '@/app/api/admin/email/route'
+import { DEFAULT_TEMPLATES } from '@/lib/emailEngine'
 
 const op = async body => (await POST(new Request('http://x/api/admin/email', {
     method: 'POST', headers: { authorization: 'Bearer t', 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -32,7 +33,6 @@ const all = { type: 'all' }
 
 beforeEach(() => {
     store.books = { w1: book() }
-    store.existing = new Map()
     store.mails.length = 0
     store.writes.length = 0
     store.link.mockReset().mockResolvedValue(LINK)
@@ -70,36 +70,26 @@ describe('the quick messages', () => {
 })
 
 describe('the mails to many', () => {
-    it('open the one link with the portal variables, and keep it out of the subject, which is recorded', async () => {
-        await op({ op: 'send', segment: all, subject: 'כאן {{portalLink}}', body: PORTAL.body })
-        expect(store.mails[0].html).toContain(`href="${LINK}"`)
-        expect(store.mails[0].html).toContain('>לניהול הספר</a>')
-        expect(store.mails[0].subject).toBe('כאן https://app.weddingtales.co.il/wedding/w1/portal')
-        expect(JSON.stringify(store.writes)).not.toContain('/manage/')
-    })
-
-    it('go out with the portal when there is no link', async () => {
-        store.link.mockRejectedValue(new Error('down'))
-        expect((await op({ op: 'send', segment: all, ...PORTAL })).result).toMatchObject({ sent: 1, failed: 0 })
+    // Their words are saved in the database, and speak of filling in details and choosing a design.
+    it.each(['הקמה — יום-יומיים אחרי הרכישה', 'המדריך המלא — כל ההוראות והקישורים'])('«%s» opens the personal area it speaks of', async name => {
+        const { subject, body } = DEFAULT_TEMPLATES.find(template => template.name === name)
+        expect((await op({ op: 'send', segment: all, subject, body })).result).toMatchObject({ sent: 1, failed: 0 })
         expect(store.mails[0].html).toContain('/wedding/w1/portal')
         expect(store.mails[0].html).toContain('לעמוד הניהול שלכם')
+        expect(store.mails[0].html).not.toContain('/manage/')
+        expect(store.link).not.toHaveBeenCalled()
     })
 
-    it('make no link when they do not use it, on a preview, or on a test send', async () => {
-        await op({ op: 'send', segment: all, subject: 'שלום', body: '{{guestLink}} {{loginLink}} {{viewButton}}' })
+    it('make no link on a preview or on a test send', async () => {
         expect((await op({ op: 'preview', segment: all, ...PORTAL })).preview.html).toContain('/wedding/sample/portal')
         await op({ op: 'sendTest', to: 'admin@example.test', ...PORTAL })
         expect(store.link).not.toHaveBeenCalled()
         expect(store.mails.at(-1).html).toContain('/wedding/sample/portal')
     })
 
-    it('list WhatsApp messages with a link that is there already, and make none', async () => {
-        store.books = { w1: book(), w2: book(), w3: book({ ownerPhone: '', phone: '0500000003' }), w4: book({ locale: 'en' }) }
-        store.existing = new Map(['w1', 'w3', 'w4'].map(id => [id, LINK]))
+    it('list WhatsApp messages with the personal area too', async () => {
         const { items } = await op({ op: 'waRecipients', segment: all, ...PORTAL })
-        const text = id => decodeURIComponent(items.find(item => item.id === id).waLink)
-        expect(text('w1')).toContain(LINK)
-        for (const id of ['w2', 'w3', 'w4']) expect(text(id)).toContain(`/wedding/${id}/portal`)
+        expect(decodeURIComponent(items[0].waLink)).toContain('/wedding/w1/portal')
         expect(store.link).not.toHaveBeenCalled()
     })
 })

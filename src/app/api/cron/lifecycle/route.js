@@ -40,7 +40,7 @@ function authorized(req) {
 // opens nothing of the owner's needs none.
 async function linksFor(id, w, baseUrl, kind) {
     const copy = messageCopy(kind, {})
-    const manage = [copy?.primary, copy?.secondary].some(key => key === 'sign' || key === 'portal') ? await manageLinkOrNone(id, 'reminder') : ''
+    const manage = !copy?.personalArea && [copy?.primary, copy?.secondary].some(key => key === 'sign' || key === 'portal') ? await manageLinkOrNone(id, 'reminder') : ''
     const guest = `${baseUrl}/w/${w.slug || ''}`
     const title = bookTitleOf(w)
     const text = `${title ? `ספר הברכות של ${title}` : 'ספר הברכות שלנו'}: נשמח שתכתבו ברכה ותוסיפו תמונה, לוקח שתי דקות מהטלפון 💛\n${guest}`

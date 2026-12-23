@@ -73,15 +73,18 @@ describe('runCustomerFollowups', () => {
             expect(JSON.stringify(deps.record.mock.calls)).not.toContain('/manage/')
         })
 
-        it('is not made on a dry run, for a taken moment, or for a message guests receive', async () => {
+        it('is not made on a dry run, for a taken moment, for a message guests receive, or for the review', async () => {
             const dry = withLink([eve()])
             await run(dry, { dry: true })
             const taken = withLink([eve()], { claim: vi.fn().mockResolvedValue(false) })
             await run(taken)
             const forwarded = withLink([book('a')])
             await run(forwarded)
+            const review = withLink([book('a', { weddingDate: '2026-12-25' })])
+            await run(review)
+            expect(review.send).toHaveBeenCalledWith('972501234567', 'wt_review', ['דנה', 'איתמר', 'https://app.example/wedding/a/portal'])
             expect(forwarded.send).toHaveBeenCalled()
-            for (const deps of [dry, taken, forwarded]) expect(deps.manageLink).not.toHaveBeenCalled()
+            for (const deps of [dry, taken, forwarded, review]) expect(deps.manageLink).not.toHaveBeenCalled()
         })
 
         it('does not go to a number that is not written on the book', async () => {

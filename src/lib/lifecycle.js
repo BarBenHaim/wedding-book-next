@@ -162,6 +162,8 @@ export function messageCopy(kind, c) {
                     'באזור האישי אפשר לראות כל ברכה, לתקן, להחליף תמונה ולבחור עיצוב וכריכה. כשהכול נראה טוב, מאשרים והספר יוצא לדפוס.',
                 ],
                 primary: 'portal',
+                // Designing and approving are only there, not on the page of the one link.
+                personalArea: true,
             }
         case 'balance':
             return {
@@ -179,7 +181,7 @@ export function messageCopy(kind, c) {
 }
 
 /** { subject, html, text } for a message kind. `links` = { share, sign, portal, balance, manage };
- * with `manage`, the one link of the book, `sign` and `portal` are already addresses under it. */
+ * with `manage`, the one link of the book (never for a `personalArea` message), `sign` and `portal` are already addresses under it. */
 export function renderLifecycleEmail(kind, ctx, links) {
     const copy = messageCopy(kind, ctx)
     if (!copy) return null

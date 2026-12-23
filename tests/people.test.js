@@ -23,10 +23,10 @@ const only = input => {
 }
 
 describe('the words of a message he sends himself', () => {
-    const row = links => only({ books: [book('2026-12-04')], manageLinks: links, enabledDay: null })
+    const row = links => only({ books: [book('2026-12-10')], manageLinks: links, enabledDay: null })
 
     it('carry the one link of the book when there is one already', () => {
-        expect(row(new Map([['w1', 'https://x.test/manage/secret']])).next.text).toContain('https://x.test/manage/secret')
+        expect(row(new Map([['w1', 'https://x.test/manage/secret']])).next.text).toContain('https://x.test/manage/secret/sign')
         expect(row(new Map()).next.text).toContain('/wedding/w1/portal')
         expect(row().next.text).toContain('/wedding/w1/portal')
     })

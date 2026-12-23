@@ -53,16 +53,26 @@ describe('the reminder mails', () => {
     })
 
     it('open the book from the one link, under its own name', async () => {
-        store.book = book({ weddingDate: '2026-12-18' })
+        store.book = book({ weddingDate: '2026-12-22' })
         const out = await run()
-        expect(out.due[0].kind).toBe('review')
+        expect(out.due[0].kind).toBe('post1')
         expect(customerMail().text).toContain(`לניהול הספר: ${LINK}`)
         expect(customerMail().text).not.toContain('כניסה לאזור האישי')
     })
 
+    it('ask to review the book in the personal area: only there can it be designed and approved', async () => {
+        store.book = book({ weddingDate: '2026-12-18' })
+        const out = await run()
+        expect(out.due[0].kind).toBe('review')
+        expect(customerMail().text).toContain('באזור האישי אפשר לראות כל ברכה')
+        expect(customerMail().text).toMatch(/כניסה לאזור האישי: .*(\/enter\?|\/portal)/)
+        expect(customerMail().html).not.toContain('/manage/')
+        expect(store.link).not.toHaveBeenCalled()
+    })
+
     it('go out with today\'s links when the link cannot be made', async () => {
         store.link.mockRejectedValue(new Error('down'))
-        store.book = book({ weddingDate: '2026-12-18' })
+        store.book = book({ weddingDate: '2026-12-22' })
         const out = await run()
         expect(out).toMatchObject({ sent: 1, failed: 0 })
         expect(customerMail().text).toMatch(/כניסה לאזור האישי: .*(\/enter\?|\/portal)/)
@@ -70,7 +80,7 @@ describe('the reminder mails', () => {
 
     it.each([['a dry run', '?dry=1', 'on'], ['paused mails', '', 'off']])('make no link on %s', async (_, query, mails) => {
         process.env.LIFECYCLE_CUSTOMER_MAILS = mails
-        store.book = book({ weddingDate: '2026-12-18' })
+        store.book = book({ weddingDate: '2026-12-25' })
         expect((await run(query)).due).toHaveLength(1)
         expect(store.link).not.toHaveBeenCalled()
     })
