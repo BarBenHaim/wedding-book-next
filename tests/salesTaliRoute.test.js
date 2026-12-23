@@ -1,0 +1,578 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEMO } from '@/lib/salesAgent/catalog'
+import { MITZVAH_OFFER } from '@/lib/salesAgent/mitzvahTrack'
+import { INBOUND_HEARTBEAT_BUDGET_MS } from '@/lib/salesAgent/circuitBreaker'
+
+const mocks = vi.hoisted(() => ({
+    cancelPlanOnInbound: vi.fn(),
+    recordOptOutOnInbound: vi.fn(),
+    buildSystemPrompt: vi.fn(),
+    addDaysISO: vi.fn(() => '2026-08-17'),
+    callClaude: vi.fn(),
+    readDesignSettings: vi.fn(),
+    markSampleOffered: vi.fn(),
+    receiveSamplePhoto: vi.fn(),
+    scheduleSamplePhoto: vi.fn(),
+    notifyOwnerOfPhoto: vi.fn(),
+    requestNameSample: vi.fn(),
+    sampleAlerts: vi.fn(),
+    draftForCustomer: vi.fn(),
+    decideDraft: vi.fn(),
+    cancelDraftsFor: vi.fn(),
+    noteOwnerWrote: vi.fn(),
+    draftAlerts: vi.fn(),
+    noteClaudeOutcome: vi.fn(),
+    readClaudeHealth: vi.fn(async () => ({ alert: null })),
+    parseAgentJson: vi.fn(),
+    normalizePhone: vi.fn(value => String(value || '')),
+    resolveFollowUp: vi.fn(),
+    getLead: vi.fn(),
+    saveExchange: vi.fn(),
+    toApiMessages: vi.fn(),
+    isPausedForHuman: vi.fn(),
+    isOwnEcho: vi.fn(),
+    isOwnMediaEcho: vi.fn(),
+    parseOwnerCommand: vi.fn(),
+    setHuman: vi.fn(),
+    recordMediaHandoff: vi.fn(),
+    recordInboundOnly: vi.fn(),
+    findCustomerByPhone: vi.fn(),
+    matchBookOfPhone: vi.fn(),
+    isForeignBook: vi.fn(),
+    ownerManageLink: vi.fn(),
+    listLeads: vi.fn(),
+    recordSpend: vi.fn(),
+    listMedia: vi.fn(),
+    recordMediaSent: vi.fn(),
+    creditPendingMedia: vi.fn(),
+    claimInboundEvent: vi.fn(),
+    waitForEarlierInbound: vi.fn(),
+    completeInboundEvent: vi.fn(),
+    completeProviderFallback: vi.fn(),
+    completeSuccessfulExchange: vi.fn(),
+    releaseProviderProbe: vi.fn(),
+    compactLeadBestEffort: vi.fn(),
+    acquireProviderCircuit: vi.fn(),
+    recordProviderFailure: vi.fn(),
+    recordProviderSuccess: vi.fn(),
+    recordInboundHeartbeat: vi.fn(),
+    resolveOrEnrollModelAssignment: vi.fn(),
+    costOfClaudeUsage: vi.fn(),
+    resolveSource: vi.fn(),
+    mergeMedia: vi.fn(),
+    performanceNote: vi.fn(),
+    priceDodged: vi.fn(),
+    priceFallbackMessage: vi.fn(),
+    mediaGuard: vi.fn(),
+    assignVariant: vi.fn(),
+    summarizeExperiments: vi.fn(),
+    summarizeGaps: vi.fn(),
+    deriveLead: vi.fn(),
+    sortLeads: vi.fn(),
+    isoInIsrael: vi.fn(),
+    buildDigest: vi.fn(),
+    readSalesSettings: vi.fn(),
+    decideSalesTurn: vi.fn(),
+    enforceSalesReply: vi.fn(),
+    buildDeterministicSalesReply: vi.fn(),
+    buildOpeningPlan: vi.fn(),
+    buildOpeningOnlyPlan: vi.fn(),
+    prepareOpeningRuntime: vi.fn(),
+    prepareBirthdayRuntime: vi.fn(),
+    loadOpeningVariableVersions: vi.fn(),
+    loadBirthdayVariableVersions: vi.fn(),
+    signOpeningVariableDownload: vi.fn(),
+    readPriorConversationContext: vi.fn(),
+    canSendWhatsApp: vi.fn(),
+    sendInboundSequenceDirect: vi.fn(),
+    scheduleCustomerCapture: vi.fn(),
+    optOutCustomer: vi.fn(),
+    ownerTestActive: vi.fn(),
+    sendNudgePreview: vi.fn(),
+    readNudgeSwitch: vi.fn(),
+    touchOwnerTest: vi.fn(),
+    startOwnerTest: vi.fn(),
+    stopOwnerTest: vi.fn(),
+}))
+
+// Only the digest command reads the books through it.
+vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {}, adminAuth: {} }))
+vi.mock('@/lib/salesAgent/leadReviewPlan', () => ({ cancelPlanOnInbound: mocks.cancelPlanOnInbound, recordOptOutOnInbound: mocks.recordOptOutOnInbound }))
+vi.mock('@/lib/customerData', () => ({ optOutCustomer: mocks.optOutCustomer }))
+
+vi.mock('@/lib/salesAgent/leadNudge', () => ({ sendNudgePreview: mocks.sendNudgePreview, readNudgeSwitch: mocks.readNudgeSwitch }))
+vi.mock('@/lib/salesAgent/ownerTest', () => ({
+    ownerTestActive: mocks.ownerTestActive, touchOwnerTest: mocks.touchOwnerTest,
+    startOwnerTest: mocks.startOwnerTest, stopOwnerTest: mocks.stopOwnerTest,
+}))
+
+vi.mock('@/lib/server/ownerLink', () => ({ matchBookOfPhone: mocks.matchBookOfPhone, ownerManageLink: mocks.ownerManageLink, isForeignBook: mocks.isForeignBook }))
+vi.mock('@/lib/salesAgent/customerInbox', () => ({ scheduleCustomerCapture: mocks.scheduleCustomerCapture }))
+
+vi.mock('@/lib/salesAgent/claudeHealth', () => ({ noteClaudeOutcome: mocks.noteClaudeOutcome, readClaudeHealth: mocks.readClaudeHealth }))
+vi.mock('@/lib/salesAgent/designSamples', () => ({
+    readDesignSettings: mocks.readDesignSettings, markSampleOffered: mocks.markSampleOffered,
+    receiveSamplePhoto: mocks.receiveSamplePhoto, scheduleSamplePhoto: mocks.scheduleSamplePhoto, sampleAlerts: mocks.sampleAlerts,
+    notifyOwnerOfPhoto: mocks.notifyOwnerOfPhoto, requestNameSample: mocks.requestNameSample,
+}))
+vi.mock('@/lib/salesAgent/customerAgent', () => ({
+    draftForCustomer: mocks.draftForCustomer, decideDraft: mocks.decideDraft, cancelDraftsFor: mocks.cancelDraftsFor,
+    noteOwnerWrote: mocks.noteOwnerWrote, draftAlerts: mocks.draftAlerts,
+}))
+vi.mock('@/lib/salesAgent/prompt', () => ({ buildSystemPrompt: mocks.buildSystemPrompt, addDaysISO: mocks.addDaysISO }))
+vi.mock('@/lib/salesAgent/agent', () => ({
+    callClaude: mocks.callClaude,
+    parseAgentJson: mocks.parseAgentJson,
+    normalizePhone: mocks.normalizePhone,
+    resolveFollowUp: mocks.resolveFollowUp,
+}))
+vi.mock('@/lib/salesAgent/leads', () => ({
+    getLead: mocks.getLead, saveExchange: mocks.saveExchange, toApiMessages: mocks.toApiMessages,
+    isPausedForHuman: mocks.isPausedForHuman, isOwnEcho: mocks.isOwnEcho, isOwnMediaEcho: mocks.isOwnMediaEcho,
+    parseOwnerCommand: mocks.parseOwnerCommand, setHuman: mocks.setHuman, recordMediaHandoff: mocks.recordMediaHandoff,
+    recordInboundOnly: mocks.recordInboundOnly,
+    findCustomerByPhone: mocks.findCustomerByPhone, listLeads: mocks.listLeads,
+    recordSpend: mocks.recordSpend, listMedia: mocks.listMedia,
+    recordMediaSent: mocks.recordMediaSent, creditPendingMedia: mocks.creditPendingMedia,
+    claimInboundEvent: mocks.claimInboundEvent, completeInboundEvent: mocks.completeInboundEvent,
+    waitForEarlierInbound: mocks.waitForEarlierInbound,
+    completeProviderFallback: mocks.completeProviderFallback,
+    completeSuccessfulExchange: mocks.completeSuccessfulExchange,
+    releaseProviderProbe: mocks.releaseProviderProbe, compactLeadBestEffort: mocks.compactLeadBestEffort,
+    acquireProviderCircuit: mocks.acquireProviderCircuit,
+    recordProviderFailure: mocks.recordProviderFailure, recordProviderSuccess: mocks.recordProviderSuccess,
+    recordInboundHeartbeat: mocks.recordInboundHeartbeat,
+    resolveOrEnrollModelAssignment: mocks.resolveOrEnrollModelAssignment,
+}))
+vi.mock('@/lib/salesAgent/pricing', () => ({ costOfClaudeUsage: mocks.costOfClaudeUsage }))
+vi.mock('@/lib/salesAgent/attribution', () => ({ resolveSource: mocks.resolveSource }))
+vi.mock('@/lib/salesAgent/catalog', async importOriginal => ({ ...(await importOriginal()), BUSINESS: { brand: 'Test Brand', ownerName: 'הצוות' }, MEDIA: {} }))
+vi.mock('@/lib/salesAgent/mediaLibrary', async importOriginal => ({ ...(await importOriginal()), mergeMedia: mocks.mergeMedia, performanceNote: mocks.performanceNote }))
+vi.mock('@/lib/salesAgent/selling', async importOriginal => ({ ...(await importOriginal()), priceDodged: mocks.priceDodged, priceFallbackMessage: mocks.priceFallbackMessage }))
+vi.mock('@/lib/salesAgent/mediaGuard', () => ({ mediaGuard: mocks.mediaGuard }))
+vi.mock('@/lib/salesAgent/experiments', () => ({
+    ACTIVE_VARIANT_IDS: ['question_first', 'price_upfront', 'demo_first'],
+    assignVariant: mocks.assignVariant,
+    summarizeExperiments: mocks.summarizeExperiments,
+    summarizeGaps: mocks.summarizeGaps,
+}))
+vi.mock('@/lib/salesAgent/leadsView', () => ({ deriveLead: mocks.deriveLead, sortLeads: mocks.sortLeads, isoInIsrael: mocks.isoInIsrael }))
+vi.mock('@/lib/salesAgent/digest', () => ({ buildDigest: mocks.buildDigest }))
+vi.mock('@/lib/salesAgent/settingsStore', () => ({ readSalesSettings: mocks.readSalesSettings }))
+vi.mock('@/lib/salesAgent/decisionPolicy', async importOriginal => ({
+    ...(await importOriginal()),
+    decideSalesTurn: mocks.decideSalesTurn,
+    enforceSalesReply: mocks.enforceSalesReply,
+    buildDeterministicSalesReply: mocks.buildDeterministicSalesReply,
+}))
+vi.mock('@/lib/salesAgent/openingPlan', () => ({ buildOpeningPlan: mocks.buildOpeningPlan }))
+vi.mock('@/lib/salesAgent/openingOnly', () => ({ buildOpeningOnlyPlan: mocks.buildOpeningOnlyPlan }))
+vi.mock('@/lib/salesAgent/openingRuntime', async importOriginal => ({
+    ...(await importOriginal()),
+    prepareOpeningRuntime: mocks.prepareOpeningRuntime,
+}))
+vi.mock('@/lib/salesAgent/birthdayExperiment', async importOriginal => ({
+    ...(await importOriginal()),
+    prepareBirthdayRuntime: mocks.prepareBirthdayRuntime,
+}))
+vi.mock('@/lib/salesAgent/openingVariableRuntimeStore', () => ({
+    loadOpeningVariableVersions: mocks.loadOpeningVariableVersions,
+    loadBirthdayVariableVersions: mocks.loadBirthdayVariableVersions,
+    signOpeningVariableDownload: mocks.signOpeningVariableDownload,
+}))
+vi.mock('@/lib/salesAgent/priorContext', () => ({ readPriorConversationContext: mocks.readPriorConversationContext }))
+vi.mock('@/lib/salesAgent/whatsapp', () => ({ canSendWhatsApp: mocks.canSendWhatsApp }))
+vi.mock('@/lib/salesAgent/inboundDirectDelivery', () => ({ sendInboundSequenceDirect: mocks.sendInboundSequenceDirect }))
+
+const lead = { isNew: false, stage: 'engaged', turns: [], followUpCount: 0, imagesSent: [], mediaSent: [] }
+const inbound = overrides => ({
+    eventId: 'make-wrapper-token',
+    providerMessageId: 'wamid-original-meta-message-token',
+    providerAccountId: 'phone-number-id-token',
+    providerChannel: 'meta_whatsapp',
+    phone: 'test-phone-token', text: '', messageType: 'text', occurredAt: new Date().toISOString(),
+    ...overrides,
+})
+
+const EMPTY_DELIVERY_FIELDS = {
+    shouldSend: false,
+    send: [],
+    sendText: '',
+    sendImage: null,
+    sendImageCaption: null,
+    sendVideo: null,
+    sendVideoCaption: null,
+    sendAudio: null,
+    sendAudioCaption: null,
+    sendAudioVoiceNote: false,
+    hasImage: false,
+    hasVideo: false,
+    hasAudio: false,
+    openingMediaCount: 0,
+    openingMediaParts: [],
+    openingSequenceParts: [],
+    openingAnswerId: null,
+    openingAnswerText: null,
+    openingImage1Id: null,
+    openingImage1Url: null,
+    openingImage1Caption: null,
+    openingImage2Id: null,
+    openingImage2Url: null,
+    openingImage2Caption: null,
+    openingClosingId: null,
+    openingClosingText: null,
+    postOpeningText: '',
+    notifyOwner: null,
+    openingMedia1Id: null,
+    openingMedia1Kind: null,
+    openingMedia1Url: null,
+    openingMedia1Caption: null,
+    openingMedia1VoiceNote: false,
+    openingMedia2Id: null,
+    openingMedia2Kind: null,
+    openingMedia2Url: null,
+    openingMedia2Caption: null,
+    openingMedia2VoiceNote: false,
+    openingMedia3Id: null,
+    openingMedia3Kind: null,
+    openingMedia3Url: null,
+    openingMedia3Caption: null,
+    openingMedia3VoiceNote: false,
+}
+
+function expectEmptyDeliveryEnvelope(body, details = {}) {
+    expect(body).toMatchObject({ ...EMPTY_DELIVERY_FIELDS, ...details })
+    expect(body).not.toHaveProperty('cachedOutcome')
+    expect(body).not.toHaveProperty('directDelivery')
+}
+
+let POST
+
+function expectNoProviderWork() {
+    expect(mocks.resolveOrEnrollModelAssignment).not.toHaveBeenCalled()
+    expect(mocks.acquireProviderCircuit).not.toHaveBeenCalled()
+    expect(mocks.recordProviderFailure).not.toHaveBeenCalled()
+    expect(mocks.recordProviderSuccess).not.toHaveBeenCalled()
+}
+
+async function post(body) {
+    const response = await POST(new Request('http://localhost/api/sales-agent/reply', {
+        method: 'POST',
+        headers: { 'x-wt-secret': 'route-test-secret', 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+    }))
+    return { status: response.status, body: await response.json() }
+}
+
+async function postRaw(raw) {
+    const response = await POST(new Request('http://localhost/api/sales-agent/reply', {
+        method: 'POST',
+        headers: { 'x-wt-secret': 'route-test-secret', 'content-type': 'application/json' },
+        body: raw,
+    }))
+    return { status: response.status, body: await response.json() }
+}
+
+function prepareDecisionPath() {
+    mocks.listMedia.mockResolvedValue([])
+    mocks.mergeMedia.mockReturnValue({})
+    mocks.performanceNote.mockReturnValue(null)
+    mocks.creditPendingMedia.mockResolvedValue(undefined)
+    mocks.buildSystemPrompt.mockReturnValue('system')
+    mocks.toApiMessages.mockReturnValue([])
+    mocks.priceDodged.mockReturnValue(false)
+    mocks.mediaGuard.mockReturnValue(null)
+    mocks.callClaude.mockResolvedValue({ text: 'valid', usage: null, model: 'test' })
+    mocks.parseAgentJson.mockReturnValue({
+        malformed: false, messages: ['model draft'], stage: 'engaged', handoff: false,
+        image: null, eventType: null, callbackPromised: null, followUpAt: null,
+    })
+}
+
+beforeEach(async () => {
+    vi.resetModules()
+    vi.clearAllMocks()
+    process.env.SALES_AGENT_SECRET = 'route-test-secret'
+    process.env.ANTHROPIC_API_KEY = 'test-anthropic-key'
+    process.env.OPENAI_API_KEY = 'test-openai-key'
+    delete process.env.GEMINI_API_KEY
+    process.env.SALES_AGENT_OWNER_PHONE = 'owner-token'
+    delete process.env.SALES_AGENT_DIRECT_GRAPH
+    mocks.claimInboundEvent.mockResolvedValue({ action: 'process', claimToken: 'claim-token', claimGeneration: 1 })
+    mocks.completeInboundEvent.mockResolvedValue({ action: 'completed' })
+    mocks.waitForEarlierInbound.mockResolvedValue(0)
+    mocks.completeProviderFallback.mockResolvedValue({ action: 'completed' })
+    mocks.completeSuccessfulExchange.mockResolvedValue({ action: 'completed' })
+    mocks.releaseProviderProbe.mockResolvedValue({ action: 'released' })
+    mocks.acquireProviderCircuit.mockResolvedValue({ allow: true, mode: 'closed' })
+    mocks.recordProviderFailure.mockResolvedValue(undefined)
+    mocks.recordProviderSuccess.mockResolvedValue(undefined)
+    mocks.recordInboundHeartbeat.mockResolvedValue(undefined)
+    mocks.resolveOrEnrollModelAssignment.mockResolvedValue({ action: 'existing', assignment: null })
+    mocks.recordMediaSent.mockResolvedValue(undefined)
+    mocks.getLead.mockResolvedValue(lead)
+    mocks.cancelPlanOnInbound.mockResolvedValue(false)
+    mocks.recordOptOutOnInbound.mockResolvedValue(false)
+    mocks.readSalesSettings.mockResolvedValue({
+        revision: 1, enabled: true, mode: 'full_sales', provider: 'anthropic', model: 'claude-haiku-4-5',
+        fallbackModel: 'claude-haiku-4-5', businessInstructions: 'תשאל שאלה אחת',
+        activeOpeningIds: ['question_first'], openingMediaSequence: [],
+    })
+    mocks.setHuman.mockResolvedValue(undefined)
+    mocks.recordMediaHandoff.mockResolvedValue(undefined)
+    mocks.recordInboundOnly.mockResolvedValue(undefined)
+    mocks.readDesignSettings.mockResolvedValue({ enabled: false, testPhones: [] })
+    mocks.markSampleOffered.mockResolvedValue(undefined)
+    mocks.sampleAlerts.mockResolvedValue([])
+    mocks.draftAlerts.mockResolvedValue([])
+    mocks.noteOwnerWrote.mockResolvedValue(undefined)
+    mocks.ownerTestActive.mockResolvedValue(false)
+    mocks.sendNudgePreview.mockResolvedValue({ ok: true })
+    mocks.readNudgeSwitch.mockResolvedValue({ enabled: false, sinceMs: 0 })
+    mocks.touchOwnerTest.mockResolvedValue(undefined)
+    mocks.startOwnerTest.mockResolvedValue(undefined)
+    mocks.stopOwnerTest.mockResolvedValue(undefined)
+    mocks.cancelDraftsFor.mockResolvedValue(0)
+    mocks.findCustomerByPhone.mockResolvedValue(null)
+    mocks.matchBookOfPhone.mockResolvedValue({ weddingId: null, why: 'none' })
+    mocks.isForeignBook.mockResolvedValue(false)
+    mocks.ownerManageLink.mockResolvedValue(`https://app.weddingtales.co.il/manage/${'T'.repeat(43)}`)
+    mocks.isPausedForHuman.mockReturnValue(false)
+    mocks.isOwnEcho.mockReturnValue(false)
+    mocks.isOwnMediaEcho.mockReturnValue(false)
+    mocks.parseOwnerCommand.mockReturnValue(null)
+    mocks.decideSalesTurn.mockReturnValue({
+        conversationKind: 'sales', intent: 'general', nextBestAction: 'answer_then_qualify',
+        maxMessages: 1, maxChars: 180, maxQuestions: 1, knownFacts: [], forbiddenRepeats: [], modelEligible: true,
+    })
+    mocks.enforceSalesReply.mockImplementation(({ parsed }) => parsed)
+    mocks.buildDeterministicSalesReply.mockReturnValue({
+        malformed: false, messages: ['המחירים מתחילים ב-₪690.'], stage: 'engaged',
+        handoff: false, image: null, eventType: null, callbackPromised: null, followUpAt: null,
+    })
+    mocks.buildOpeningPlan.mockReturnValue({
+        eligible: false, qualificationTarget: null, closingText: '', mediaParts: [],
+    })
+    mocks.buildOpeningOnlyPlan.mockReturnValue({
+        eligible: false, text: '', mediaParts: [], sequenceParts: [],
+    })
+    mocks.prepareOpeningRuntime.mockReturnValue({ eligible: false, reason: 'experiment-stopped' })
+    mocks.prepareBirthdayRuntime.mockReturnValue({ eligible: false, reason: 'birthday-experiment-stopped' })
+    mocks.loadOpeningVariableVersions.mockResolvedValue({})
+    mocks.loadBirthdayVariableVersions.mockResolvedValue({})
+    mocks.signOpeningVariableDownload.mockResolvedValue('https://storage.test/signed')
+    mocks.readPriorConversationContext.mockResolvedValue({ state: 'none', hasPriorConversation: false })
+    mocks.canSendWhatsApp.mockReturnValue(true)
+    mocks.sendInboundSequenceDirect.mockResolvedValue({ status: 'accepted', acceptedParts: 2, totalParts: 2, persistenceDegraded: false })
+    ;({ POST } = await import('@/app/api/sales-agent/reply/route'))
+})
+
+// ── Tali (24.12.2026) ────────────────────────────────────────────────
+const PAY = 'https://weddingtales.co.il/checkout/?add-to-cart=6271'
+const fresh = { isNew: true, stage: 'new', turns: [], followUpCount: 0, imagesSent: [], mediaSent: [] }
+const known = tali => ({ ...lead, ...(tali ? { tali } : {}) })
+let n = 0
+async function say(text, state = fresh, extra = {}) {
+    mocks.getLead.mockResolvedValue(state)
+    const { body } = await post(inbound({ text, providerMessageId: `wamid-tali-${++n}`, ...extra }))
+    const exchange = mocks.completeSuccessfulExchange.mock.calls.at(-1)?.[0]?.exchange
+    return { body, parsed: exchange?.parsed, text: body.sendText }
+}
+const BANNED = [/990/, /690\s*\+\s*90/, /1[,.]?490/, /מתי לחזור/, /אני בר(?![א-ת])/, /מקדמה/, /בחינם/, /weddingtales\.co\.il\/start/]
+const clean = text => BANNED.forEach(pattern => expect(text).not.toMatch(pattern))
+const questions = text => (text.match(/\?(?=\s|$)/g) || []).length
+
+describe('Tali sales flow', () => {
+    beforeEach(() => { process.env.TALI_FLOW_ENABLED = 'true'; prepareDecisionPath() })
+    afterEach(() => { delete process.env.TALI_FLOW_ENABLED })
+
+    it('opens a bar mitzvah chat as the digital assistant, with one question', async () => {
+        const r = await say('מעניין אותי ספר ברכות לבר מצווה')
+        expect(r.text).toContain('כאן טלי, העוזרת הדיגיטלית של Wedding Tales')
+        expect(r.text).toContain('מהבר מצווה')
+        expect(r.text).toContain(DEMO.link)
+        expect(r.text).toMatch(/איך קוראים לבן\?$/)
+        expect(questions(r.text)).toBe(1)
+        expect(r.text).not.toMatch(/₪|מעמד/)
+        expect(r.body.shouldSend).toBe(true)
+        expect(r.parsed.tali.asked).toBe('name')
+        expect(mocks.callClaude).not.toHaveBeenCalled()
+        clean(r.text)
+    })
+    it('opens a bat mitzvah chat for a daughter', async () => {
+        const r = await say('מעניין אותי ספר ברכות לבת מצווה')
+        expect(r.text).toContain('מהבת מצווה')
+        expect(r.text).toMatch(/איך קוראים לבת\?$/)
+        clean(r.text)
+    })
+    it('opens any other chat with the general words', async () => {
+        const r = await say('היי')
+        expect(r.text).toContain('סורקים QR')
+        expect(r.text).toMatch(/איזה אירוע אתם חוגגים, ומתי\?$/)
+        clean(r.text)
+    })
+    it('sends the three approved photos after the bar mitzvah words', async () => {
+        const photos = [1, 2, 3].map(i => ({ key: `first_card_photo_${i}`, url: `https://x.test/${i}.jpg`, caption: '', kind: 'image' }))
+        mocks.listMedia.mockResolvedValue(photos)
+        const r = await say('מעניין אותי ספר ברכות לבר מצווה')
+        expect(r.body.openingSequenceParts.map(p => p.kind)).toEqual(['text', 'image', 'image', 'image'])
+        expect(r.body.openingMedia3Url).toBe('https://x.test/3.jpg')
+    })
+    it('answers the name with how it works and offers the price', async () => {
+        const r = await say('קוראים לו איתי', known({ asked: 'name' }))
+        expect(r.text).toContain('איזה שם יפה, איתי')
+        expect(r.text).toMatch(/רוצים שאשלח לכם את המחיר ומה כלול\?$/)
+        expect(r.parsed.celebrantName).toBe('איתי')
+        expect(r.parsed.tali.asked).toBe('price_offer')
+        clean(r.text)
+    })
+    it('gives one price, 690, with the pay link, after a yes', async () => {
+        const r = await say('כן', known({ asked: 'price_offer', name: 'איתי' }))
+        expect(r.text).toContain('הכל כלול ב-690 ₪')
+        expect(r.text).toContain('עם השם של איתי')
+        expect(r.text).toContain(PAY)
+        expect(r.text).not.toContain('מעמד')
+        expect(r.parsed.stage).toBe('ready_to_pay')
+        expect(r.body.notifyOwner).toContain('ליד חם')
+        clean(r.text)
+    })
+    it('includes the link when the price is asked first thing', async () => {
+        const r = await say('כמה זה עולה?')
+        expect(r.text).toContain('כאן טלי')
+        expect(r.text).toContain('690 ₪')
+        expect(r.text).toContain(PAY)
+        clean(r.text)
+    })
+    it('closes with the link when they ask how to order', async () => {
+        const r = await say('איך מזמינים?', known({ priced: true, name: 'נועה' }))
+        expect(r.text).toContain('מעולה')
+        expect(r.text).toContain(PAY)
+        expect(r.text).toContain('למייל')
+        clean(r.text)
+    })
+    it('closes with the link on a yes after the price', async () => {
+        const r = await say('כן', known({ priced: true }))
+        expect(r.text).toContain(PAY)
+    })
+    it('explains how it works', async () => {
+        const r = await say('איך זה עובד?', known({}))
+        expect(r.text).toContain('בלי אפליקציה')
+        expect(r.text).not.toContain('מעמד')
+    })
+    it('answers the book at the event with the real print time', async () => {
+        const r = await say('אפשר שהספר יהיה כבר באירוע?', known({}))
+        expect(r.text).toContain('14 ימי עסקים')
+    })
+    it('answers too dear without a new price or a free option', async () => {
+        const r = await say('זה יקר לי', known({ priced: true, name: 'איתי' }))
+        expect(r.text).toContain('מבינה לגמרי')
+        expect(r.text).not.toContain(PAY)
+        expect(r.parsed.stage).toBe('objection')
+        clean(r.text)
+    })
+    it('gives time to think, with the demo', async () => {
+        const r = await say('אנחנו נחשוב על זה', known({ priced: true }))
+        expect(r.text).toContain('קחו את הזמן')
+        expect(r.text).toContain(DEMO.link)
+        expect(r.text).not.toContain(PAY)
+    })
+    it.each(['לא תודה', 'לא רלוונטי', 'כבר הזמנתי במקום אחר בזול', 'כבר סגרנו, היה זול יותר'])('says goodbye and closes on %s', async words => {
+        const r = await say(words, known({ priced: true }))
+        expect(r.text).toContain('תודה שעניתם, ומזל טוב')
+        expect(r.text).not.toMatch(/₪|690|checkout/)
+        expect(r.parsed.stage).toBe('closed_lost')
+        expect(r.parsed.followUpAt).toBeNull()
+        clean(r.text)
+    })
+    it('keeps the link open for later payment', async () => {
+        const r = await say('אפשר לשלם בהמשך?', known({ priced: true }))
+        expect(r.text).toContain(PAY)
+    })
+    it('hands a call request to Bar', async () => {
+        const r = await say('אפשר שיחה בטלפון?', known({}))
+        expect(r.text).toContain('מהצוות')
+        expect(r.body.handoff).toBe(true)
+        expect(r.body.notifyOwner).toBeTruthy()
+    })
+    it('says how many blessings without a minimum', async () => {
+        const r = await say('כמה ברכות צריך?', known({}))
+        expect(r.text).toContain('אין מינימום')
+    })
+    it('hands a claimed payment to Bar', async () => {
+        const r = await say('כבר שילמתי', known({ priced: true }))
+        expect(r.body.handoff).toBe(true)
+        expect(r.text).not.toContain(PAY)
+    })
+    it.each(['את בוט?', 'אתה אדם אמיתי?', 'זה מענה אוטומטי?'])('answers %s honestly', async words => {
+        const r = await say(words, known({}))
+        expect(r.text).toContain('כן, אני טלי, העוזרת הדיגיטלית')
+        clean(r.text)
+    })
+    it('does not promise stands, and asks the team', async () => {
+        const r = await say('זה כולל מעמדים?', known({ priced: true }))
+        expect(r.text).not.toMatch(/כולל|כלולים/)
+        expect(r.body.handoff).toBe(true)
+    })
+    it('does not answer a discount question itself', async () => {
+        const r = await say('יש הנחה?', known({ priced: true }))
+        expect(r.text).not.toMatch(/אין הנחות|יש הנחה/)
+        expect(r.body.handoff).toBe(true)
+        clean(r.text)
+    })
+    it('hands an unknown question to Bar rather than guessing', async () => {
+        const r = await say('אפשר להזמין שני עותקים לסבתות?', known({}))
+        expect(r.body.handoff).toBe(true)
+        expect(r.text).toContain('מהצוות')
+        expect(mocks.callClaude).not.toHaveBeenCalled()
+    })
+    it('introduces itself once to a lead who was already talking', async () => {
+        const first = await say('איך זה עובד?', known())
+        expect(first.text).toContain('כאן טלי')
+        const second = await say('איך זה עובד?', known({ seen: true }))
+        expect(second.text).not.toContain('כאן טלי')
+    })
+    it('never takes a number or a phrase for a name', async () => {
+        const r = await say('990', known({ asked: 'name' }))
+        expect(r.text).not.toContain('שם יפה')
+    })
+    it('stays out of a chat a person holds', async () => {
+        mocks.isPausedForHuman.mockReturnValue(true)
+        const r = await say('כמה זה עולה?', known({}))
+        expect(r.body.shouldSend).toBe(false)
+        expect(mocks.completeSuccessfulExchange).not.toHaveBeenCalled()
+    })
+    it('offers no sign sample and opens none', async () => {
+        mocks.readDesignSettings.mockResolvedValue({ enabled: true, testPhones: [] })
+        await say('מעניין אותי ספר ברכות לבר מצווה')
+        await say('איתי', known({ asked: 'name' }))
+        expect(mocks.markSampleOffered).not.toHaveBeenCalled()
+        expect(mocks.requestNameSample).not.toHaveBeenCalled()
+    })
+    it('changes nothing while the switch is off', async () => {
+        delete process.env.TALI_FLOW_ENABLED
+        const r = await say('איך זה עובד?', known({}))
+        expect(r.text).not.toContain('טלי')
+    })
+    it.each(['כבר יש לנו תאריך', 'כבר סגרנו אולם לאירוע', 'אני לא רוצה אפליקציה, אפשר בלי?'])('does not close the lead on %s', async words => {
+        const r = await say(words, known({ priced: true }))
+        expect(r.parsed.stage).not.toBe('closed_lost')
+    })
+    it.each(['לא רוצים', 'כבר הזמנו.', 'לא צריך תודה'])('still closes on %s', async words => {
+        const r = await say(words, known({ priced: true }))
+        expect(r.parsed.stage).toBe('closed_lost')
+    })
+    it.each(['אפשר לשלם בתשלומים?', 'אפשר בביט?', 'מקבלים חשבונית?'])('asks the team about %s', async words => {
+        const r = await say(words, known({ priced: true }))
+        expect(r.body.handoff).toBe(true)
+    })
+    it('repeats what is included only to whoever heard the price', async () => {
+        const after = await say('מה זה כולל?', known({ priced: true }))
+        expect(after.text).toContain('הכל כלול')
+        const before = await say('מה זה כולל?', known({}))
+        expect(before.text).not.toContain('₪')
+    })
+    it('does not read a talk at home as a phone call', async () => {
+        const r = await say('אחרי שיחה עם בעלי נחשוב', known({ priced: true }))
+        expect(r.text).toContain('קחו את הזמן')
+    })
+})

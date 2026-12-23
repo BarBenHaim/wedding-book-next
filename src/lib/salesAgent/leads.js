@@ -754,6 +754,8 @@ export function buildExchangePatch({ phone, incomingText, parsed, followUpAt, pr
     if (parsed.offer) patch.offer = String(parsed.offer).slice(0, 40)
     if (parsed.eventDate) patch.eventDate = parsed.eventDate
     if (parsed.celebrantName) patch.celebrantName = parsed.celebrantName
+    // Where Tali's script stands with this lead (salesAgent/tali.js).
+    if (parsed.tali) patch.tali = parsed.tali
     if (parsed.packageInterest) patch.packageInterest = parsed.packageInterest
     if (parsed.notes) patch.notes = parsed.notes
     if (parsed.callbackPromised) patch.callbackPromised = parsed.callbackPromised

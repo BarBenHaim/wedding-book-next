@@ -55,6 +55,7 @@ import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
 import * as mz from '@/lib/salesAgent/mitzvah'
 import { openingPhotoParts } from '@/lib/salesAgent/openingPhotos'
+import { taliOn, taliTurn } from '@/lib/salesAgent/tali'
 import { chosenWay, firstMessageKind, isMitzvahLead, nameReceived, offerForNewLead, statesOtherAge, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
@@ -884,6 +885,90 @@ export async function POST(req) {
                 handoff: false,
                 noReply: false,
             })
+        }
+    }
+
+    // ── Tali (24.12.2026, the owner) ────────────────────────────────
+    // Fixed words for every incoming text, in place of the openings, the sign sample and the model
+    // below. Everything above still holds: the pause, the customers, the opt-out, the bot switch.
+    if (taliOn() && settings.mode === 'full_sales' && messageType === 'text' && text) {
+        const turn = taliTurn({ lead, text, adHeadline: body.referral?.headline })
+        const photos = turn.opening ? openingPhotoParts(custom, eventId) : []
+        const parsed = {
+            malformed: false,
+            messages: [turn.message],
+            stage: turn.stage,
+            handoff: turn.handoff,
+            handoffReason: turn.handoffReason,
+            image: photos[0]?.key || null,
+            openingMediaKeys: photos.map(part => part.key),
+            eventType: turn.eventType,
+            eventDate: null,
+            celebrantName: turn.celebrantName,
+            tali: turn.tali,
+            callbackPromised: null,
+            followUpAt: null,
+        }
+        const sequence = photos.length
+            ? [{
+                partId: createHash('sha256').update(`opening:${eventId}:answer`).digest('hex').slice(0, 32),
+                order: 1, kind: 'text', text: turn.message, mediaKey: null, demoEvidence: false,
+            }, ...photos]
+            : []
+        const responsePayload = withSendGate({
+            ok: true,
+            send: [turn.message],
+            sendText: turn.message,
+            sendImage: photos[0]?.url || null,
+            sendImageCaption: photos[0]?.caption || null,
+            hasImage: photos.length > 0,
+            sendVideo: null,
+            sendVideoCaption: null,
+            hasVideo: false,
+            openingMediaCount: photos.length,
+            openingMediaParts: photos,
+            ...slotFields(photos),
+            openingSequenceParts: sequence,
+            postOpeningText: '',
+            openingAnswerId: sequence[0]?.partId || null,
+            openingAnswerText: sequence[0]?.text || null,
+            openingImage1Id: photos[0]?.partId || null,
+            openingImage1Url: photos[0]?.url || null,
+            openingImage1Caption: photos[0]?.caption || null,
+            openingImage2Id: photos[1]?.partId || null,
+            openingImage2Url: photos[1]?.url || null,
+            openingImage2Caption: photos[1]?.caption || null,
+            openingClosingId: null,
+            openingClosingText: null,
+            stage: turn.stage,
+            handoff: turn.handoff,
+            followUpAt: null,
+            notifyOwner: turn.handoff
+                ? ownerPing(phone, turn.handoffReason, { name: turn.celebrantName || lead.name, stage: turn.stage, lastText: heard || text })
+                : hotLeadPing(phone, parsed, lead, { name: lead.name || body.profileName, lastText: heard || text }),
+        })
+        try {
+            const durable = await completeSuccessfulExchange({
+                eventId,
+                claimToken: claim.claimToken,
+                claimGeneration: claim.claimGeneration,
+                exchange: {
+                    phone, incomingText: heard || text, parsed, followUpAt: null, profileName: body.profileName,
+                    source: resolveSource({ isNew: !!lead.isNew, text, existing: lead.source, fallback: body.source }),
+                    variant: null, isNew: !!lead.isNew,
+                },
+                outcome: responsePayload,
+                deadlineAtMs: routeDeadlineAtMs,
+            })
+            if (durable.action === 'completed') {
+                compactLeadBestEffort(phone)
+                return NextResponse.json(responsePayload)
+            }
+            if (durable.action === 'cached') return NextResponse.json(noDeliveryEnvelope({ ok: true, duplicate: true }))
+            return NextResponse.json({ error: durable.action === 'deadline' ? 'success-commit-deadline-exhausted' : 'success-commit-stale' }, { status: 503 })
+        } catch {
+            console.error('[sales-agent] success commit failed')
+            return NextResponse.json({ error: 'success-commit-failed' }, { status: 503 })
         }
     }
 
