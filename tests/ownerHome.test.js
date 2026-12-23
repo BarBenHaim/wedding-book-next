@@ -77,6 +77,14 @@ describe('the home of a book', () => {
         expect(home.blessings).toBe(2)
     })
 
+    it('carries what the event sign is drawn from', () => {
+        const art = { url: pic('sign.jpg'), option: 'x' }
+        expect(homeView(WID, { ...book, weddingDate: '2027-01-05', posterArt: art }, 1).sign)
+            .toEqual({ weddingDate: '2027-01-05', guestLink: 'https://app.weddingtales.co.il/w/ruth?go=photo', artUrl: art.url })
+        expect(homeView(WID, { ...book, slug: '' }, 1).sign)
+            .toEqual({ weddingDate: '', guestLink: 'https://app.weddingtales.co.il/wedding/6172/photo', artUrl: '' })
+    })
+
     it('offers the cover change to a Hebrew book only, and the way back once there is one', () => {
         expect(homeView(WID, book, 1)).toMatchObject({ canChangeCover: true, canUndoCover: false })
         expect(homeView(WID, { ...book, locale: 'en', coverDesignPrevious: handMade }, 1)).toMatchObject({ canChangeCover: false, canUndoCover: true })

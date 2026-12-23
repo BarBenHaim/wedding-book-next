@@ -5,6 +5,7 @@
 // built here. The pictures must be in this event's own folder.
 
 import { LOOKS, TONES, lookCover, looksFor, wearCover } from './coverLooks'
+import { signGuestLink } from './eventLinks'
 import { isOwnEventPhotoUrl } from './manageLinks'
 import { PRINT_PRICE } from './onboarding'
 import { lookNames } from './ownerLook'
@@ -47,9 +48,25 @@ export function homeView(weddingId, wedding, blessings) {
         // what guests get: the page that only writes a blessing, never the owner's link
         guestPath: w.slug ? `/w/${w.slug}` : `/wedding/${weddingId}`,
         guestMessage: `הוזמנתם להשאיר לנו ברכה בספר ${names ? `של ${names}` : 'שלנו'} 💛`,
+        // the event sign (/manage/[token]/sign)
+        sign: {
+            weddingDate: typeof w.weddingDate === 'string' ? w.weddingDate : '',
+            guestLink: signGuestLink(weddingId, w),
+            artUrl: typeof w.posterArt?.url === 'string' ? w.posterArt.url : '',
+        },
         print: offersPrint(w, blessings) ? { price: PRINT_PRICE, url: printCheckoutUrl(weddingId) } : null,
         // the cover window is written in Hebrew only
         canChangeCover: !w.locale || w.locale === 'he',
         canUndoCover: w.coverDesignPrevious !== undefined,
+    }
+}
+
+/** The sign screen's share of the home answer (components/EventSign). A book named only by its owner keeps that name. */
+export function signProps({ wedding, title, sign }) {
+    return {
+        w: { ...wedding, customTitle: wedding.customTitle || title, weddingDate: sign.weddingDate },
+        guestLink: sign.guestLink,
+        artUrl: sign.artUrl,
+        artFirst: true,
     }
 }

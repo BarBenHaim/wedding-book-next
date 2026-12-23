@@ -16,7 +16,7 @@ import { coverIsUndressed } from '@/lib/defaultCovers'
 import { coverBefore, coverPickUpdate, coverUndoUpdate, pickWouldReplaceChoice, ART_LOOK } from '@/lib/ownerLook'
 import { LOOK_OPTIONS, LOOK_LIMIT_PER_EVENT } from '@/lib/ownerLookAi'
 import { readPhoto, photoToJpeg } from '@/lib/photoPrep'
-import { PosterArt } from './PosterSheet'
+import { PosterArt } from '@/components/EventSign/EventSign'
 
 const heebo = Heebo({ subsets: ['hebrew', 'latin'], weight: ['400', '600', '700', '900'] })
 const SITE = 'https://app.weddingtales.co.il'

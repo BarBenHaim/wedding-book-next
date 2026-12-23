@@ -4,7 +4,7 @@
 // read and write goes through /api/manage/[token].
 //
 // Everything about the book is here: its cover (and changing it), sending guests the page where
-// they write, looking at the book, fixing blessings (./blessings) and paying for the print.
+// they write, looking at the book, fixing blessings (./blessings), the event sign (./sign) and paying for the print.
 // ?cover=1 opens straight on the cover window.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -147,6 +147,7 @@ export default function BookHome() {
                 </a>
                 <a className={css.row} href={book.bookPath}>לראות את הספר<i aria-hidden='true'>‹</i></a>
                 <a className={css.row} href={`/manage/${encodeURIComponent(token)}/blessings`}>לתקן ברכות ותמונות<i aria-hidden='true'>‹</i></a>
+                <a className={css.row} href={`/manage/${encodeURIComponent(token)}/sign`}>שלט להדפסה<i aria-hidden='true'>‹</i></a>
                 {book.print && (
                     <a className={css.row} href={book.print.url} target='_blank' rel='noopener' onClick={() => stamp('balance_click')}>
                         להדפיס את הספר<span>{book.print.price} ₪</span><i aria-hidden='true'>‹</i>

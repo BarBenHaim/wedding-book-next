@@ -4,7 +4,7 @@
 // photo plus our own finished covers or signs as style references, and draws a creative cover or the upper
 // part of a "ברכו את" sign around the person. The model draws the artwork and the Hebrew headline; the QR
 // code, the steps and the web address of the sign are never drawn by the model (a drawn QR does not scan):
-// the sign is left empty in its lower part, and portal/PosterSheet.jsx puts the real, scannable QR and the
+// the sign is left empty in its lower part, and components/EventSign puts the real, scannable QR and the
 // live text there.
 //
 // The photo of a customer goes to an outside service (OpenAI) for this, so the studio asks for an explicit
