@@ -220,6 +220,7 @@ export function buildOrder(input, { clientCode = '', purchaseNumber, test = fals
 
     const number = purchaseNumber || purchaseNumberFor(String(input?.weddingId || ''))
     const title = text(input?.title, 80)
+    const workName = title ? `ספר ברכות — ${title}` : 'ספר ברכות'
     const payload = {
         clientCode: String(clientCode || ''),
         clientName: GOMAKE_CLIENT_NAME,
@@ -228,13 +229,16 @@ export function buildOrder(input, { clientCode = '', purchaseNumber, test = fals
         addressCity: city,
         addressStreet: street,
         addressHomeNumber: homeNumber,
+        // The guide shows orderContacts only as an empty list, so its fields are a guess; who receives the book
+        // also goes in the notes of the address, which the example fills with text.
+        addressNotes: text(`איש קשר לקבלת הספר: ${contactName} ${contactPhone}`, 200),
         orderContacts: contactName
             ? [{ contactName, contactPhone, ...(contactMail ? { contactMail } : {}) }]
             : [],
         items: [{
             key: itemKeyFor(number),
             productId: GOMAKE_PRODUCTS[input?.bookType] || '',
-            workName: title ? `ספר ברכות — ${title}` : 'ספר ברכות',
+            workName,
             quantity,
             internalPagesNumber: pages,
             ...(width !== null && height !== null ? { width, height } : {}),
@@ -242,6 +246,8 @@ export function buildOrder(input, { clientCode = '', purchaseNumber, test = fals
             // the two single-file fields null. Set as well they would be two copies of the same files, and the
             // supplier opened an order with no files when only those two fields carried them.
             fileUrls: [coverPdfUrl, internalPagesPdfUrl],
+            // One graphic version of the book, as in the example (quantities add up to the item's).
+            workTypes: [{ name: workName, quantity }],
             coverPdfUrl: null,
             internalPagesPdfUrl: null,
             isForTesting: test === true,

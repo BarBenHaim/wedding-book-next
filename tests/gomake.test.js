@@ -37,12 +37,23 @@ describe('buildOrder', () => {
         expect(item).toMatchObject({ quantity: 2, internalPagesNumber: 40, isForTesting: false })
         // one line, no design variants: the guide does not say which file belongs to which
         expect(payload.items).toHaveLength(1)
-        expect(item).not.toHaveProperty('workTypes')
         // the files go the way the guide's own example sends them: both in fileUrls, cover first, and the
         // two single-file fields left null (set too, they would be two copies of the same files)
         expect(item.fileUrls).toEqual(['https://files.example.org/cover.pdf', 'https://files.example.org/interior.pdf'])
         expect(item.coverPdfUrl).toBeNull()
         expect(item.internalPagesPdfUrl).toBeNull()
+    })
+
+    it('follows the guide\'s full example: one work type for the item, and the delivery contact also in the address notes', () => {
+        const { payload } = buildOrder(valid({ quantity: 2, title: 'דנה ויובל', contactName: 'דנה', contactPhone: '0500000000' }), { clientCode: '90001' })
+        const [item] = payload.items
+        // the example lists workTypes beside fileUrls, quantities adding up to the item's
+        expect(item.workTypes).toEqual([{ name: item.workName, quantity: 2 }])
+        expect(item.workTypes.reduce((sum, w) => sum + w.quantity, 0)).toBe(item.quantity)
+        // the guide shows orderContacts only as an empty list, so who receives the book also goes where the example has text
+        expect(payload.addressNotes).toContain('דנה')
+        expect(payload.addressNotes).toContain('0500000000')
+        expect(payload.orderContacts).toHaveLength(1)
     })
 
     it('maps soft and flat to their own codes', () => {
