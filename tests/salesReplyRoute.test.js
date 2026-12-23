@@ -140,7 +140,7 @@ vi.mock('@/lib/salesAgent/leads', () => ({
 vi.mock('@/lib/salesAgent/pricing', () => ({ costOfClaudeUsage: mocks.costOfClaudeUsage }))
 vi.mock('@/lib/salesAgent/attribution', () => ({ resolveSource: mocks.resolveSource }))
 vi.mock('@/lib/salesAgent/catalog', async importOriginal => ({ ...(await importOriginal()), BUSINESS: { brand: 'Test Brand', ownerName: 'הצוות' }, MEDIA: {} }))
-vi.mock('@/lib/salesAgent/mediaLibrary', () => ({ mergeMedia: mocks.mergeMedia, performanceNote: mocks.performanceNote }))
+vi.mock('@/lib/salesAgent/mediaLibrary', async importOriginal => ({ ...(await importOriginal()), mergeMedia: mocks.mergeMedia, performanceNote: mocks.performanceNote }))
 vi.mock('@/lib/salesAgent/selling', async importOriginal => ({ ...(await importOriginal()), priceDodged: mocks.priceDodged, priceFallbackMessage: mocks.priceFallbackMessage }))
 vi.mock('@/lib/salesAgent/mediaGuard', () => ({ mediaGuard: mocks.mediaGuard }))
 vi.mock('@/lib/salesAgent/experiments', () => ({
@@ -1011,6 +1011,16 @@ describe('conversation-learned decision contract', () => {
         expect(result.body.openingSequenceParts.map(part => part.kind)).toEqual(['text', 'image', 'image', 'image'])
         const { exchange } = mocks.completeSuccessfulExchange.mock.calls[0][0]
         expect(exchange.parsed.image).toBe('first_card_photo_1')
+    })
+
+    // As with the single picture (10.12): the ad button pressed again brings the opening as it was.
+    it('sends the book photos again with a repeated opening', async () => {
+        prepareMitzvahOpening(bookPhotos)
+        mocks.getLead.mockResolvedValue({ ...lead, offer: MITZVAH_OFFER, turns: [{ role: 'user', text: 'היי', at: 1 }], imagesSent: ['first_card_photo_1'] })
+
+        const result = await post(inbound({ text: 'שלום! אפשר לקבל מידע נוסף על זה?' }))
+
+        expect(result.body).toMatchObject({ openingMediaCount: 3 })
     })
 
     it('keeps the one captioned picture while no book photos were uploaded', async () => {

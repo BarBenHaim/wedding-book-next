@@ -1,10 +1,9 @@
 import { createHash } from 'crypto'
+import { OPENING_PHOTO_PREFIX } from './mediaLibrary'
 
 // 23.12.2026, the owner: after the opening message, photos of real printed books.
 // They are uploads in `sales_media` under this key, so no picture of a customer is
-// ever in the repository, and switching one off there stops it. The prefix starts
-// with `first_card_`, so a lead who got them counts as having had the first picture.
-export const OPENING_PHOTO_PREFIX = 'first_card_photo_'
+// ever in the repository, and switching one off there stops it.
 const SLOTS = 3 // Make has three picture slots.
 
 export function openingPhotoParts(uploads = [], eventId = '') {
