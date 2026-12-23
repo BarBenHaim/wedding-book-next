@@ -19,7 +19,7 @@ import GlassBackdrop from '@/components/GlassStage/GlassBackdrop'
 import useGlassStage from '@/components/GlassStage/useGlassStage'
 import { stageWord } from '@/lib/glassGeometry'
 import { PRINT_PRICE, PRINT_STEP } from '@/lib/onboarding'
-import { isFreeBook, offersPrint, printCheckoutUrl } from '@/lib/printPayment'
+import { balanceCheckoutUrl, isFreeBook, offersPrint, printCheckoutUrl } from '@/lib/printPayment'
 import '@/components/GlassStage/glass-chrome.css'
 
 const heebo = Heebo({ subsets: ['hebrew', 'latin'], weight: ['400', '600', '700', '900'] })
@@ -217,7 +217,7 @@ export default function PortalApp() {
         { key: 'design', cta: 'לעיצוב הספר', title: 'בוחרים עיצוב וכריכה', note: face ? 'יש כריכה. אפשר לשנות בכל רגע.' : 'בוחרים סגנון ומעלים תמונה לכריכה.', done: !!face, go: () => setTab('book') },
         { key: 'review', cta: 'לעבור על הברכות', title: 'עוברים על הברכות', note: 'אחרי האירוע: מתקנים, מחליפים תמונה, מסדרים.', done: stage === 'paid', go: () => setTab('blessings') },
         stage === 'deposit'
-            ? { key: 'pay', cta: 'לתשלום היתרה', title: `משלמים את היתרה${balanceDue ? ` (${balanceDue} ₪)` : ''} ומדפיסים`, note: 'רק כשהספר מוכן ואתם מרוצים ממנו. אחרי התשלום הוא יוצא לדפוס.', done: false, href: `https://weddingtales.co.il/checkout/?add-to-cart=6271&wt_bal=${encodeURIComponent(weddingId)}`, mark: 'balance_click' }
+            ? { key: 'pay', cta: 'לתשלום היתרה', title: `משלמים את היתרה${balanceDue ? ` (${balanceDue} ₪)` : ''} ומדפיסים`, note: 'רק כשהספר מוכן ואתם מרוצים ממנו. אחרי התשלום הוא יוצא לדפוס.', done: false, href: balanceCheckoutUrl(weddingId), mark: 'balance_click' }
             : stage === 'paid'
                 ? { key: 'pay', title: w?.plan === 'free' ? 'התשלום התקבל' : 'היתרה שולמה', note: 'הספר יוצא לדפוס ומגיע עד הבית.', done: true, go: () => setTab('book') }
                 : isFreeBook(w)

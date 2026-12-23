@@ -153,6 +153,11 @@ export default function BookHome() {
                         להדפיס את הספר<span>{book.print.price} ₪</span><i aria-hidden='true'>‹</i>
                     </a>
                 )}
+                {book.balance && (
+                    <a className={css.row} href={book.balance.url} target='_blank' rel='noopener' onClick={() => stamp('balance_click')}>
+                        לשלם את היתרה ולהדפיס{book.balance.due && <span>{book.balance.due} ₪</span>}<i aria-hidden='true'>‹</i>
+                    </a>
+                )}
                 {book.canUndoCover && (
                     <button type='button' className={css.undo} onClick={putOriginalBack} disabled={undoing}>
                         {undoing ? 'מחזירים…' : 'להחזיר את הכריכה המקורית'}

@@ -70,6 +70,16 @@ describe('the home of a book', () => {
         expect(homeView(WID, { ...book, ...change }, blessings).print).toBeNull()
     })
 
+    it('lets a book on a deposit pay its balance, and no other book', () => {
+        const pay = { url: 'https://weddingtales.co.il/checkout/?add-to-cart=6271&wt_bal=6172' }
+        const deposit = { ...book, plan: undefined, paymentStage: 'deposit' }
+        expect(homeView(WID, { ...deposit, balanceDue: 600 }, 0).balance).toEqual({ ...pay, due: 600 })
+        expect(homeView(WID, deposit, 3).balance).toEqual({ ...pay, due: null })
+        for (const change of [{ paymentStage: 'paid', balanceDue: 600 }, { paymentStage: undefined }, { plan: 'free', paymentStage: undefined }]) {
+            expect(homeView(WID, { ...deposit, ...change }, 3).balance).toBeNull()
+        }
+    })
+
     it('shows the cover the book screen shows, and nothing private', () => {
         const home = homeView(WID, { ...book, ownerEmail: 'a@b.c', ownerId: 'u1', digitalTokens: ['t'] }, 2)
         expect(home.cover).toMatchObject(handMade)

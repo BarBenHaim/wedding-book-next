@@ -161,6 +161,7 @@ import { eventTypeOf, eventTypeLabel, matchesSearch, amountOf, compareByAmount, 
 import { JourneyCell, JourneyPanelBlock, JourneyStrip, stagePredicate } from './JourneyUI'
 import CustomerMessageModal, { CustomerMessageButtons } from './CustomerMessage'
 import { journeyOf, urgencyOf } from '@/lib/journeyStage'
+import { balanceCheckoutUrl } from '@/lib/printPayment'
 import { suggestedKind } from '@/lib/customerMessages'
 
 // The message Bar sends himself from the row. Only for the two stages where the customer
@@ -176,7 +177,7 @@ function journeyWaLink(w, j) {
         text = `${hi}שלחתם כבר לאורחים את הקישור לספר? זה לוקח חצי דקה: שולחים אותו בקבוצה בוואטסאפ, וכל מי שכותב ברכה מוסיף עוד עמוד לספר.\n${link}`
     } else if (j.action === 'balance') {
         const due = Number(w.balanceDue) || 800
-        text = `${hi}הספר מוכן ומחכה לכם. כשעברתם עליו ואתם מרוצים, משלמים את היתרה (${due} ₪) והוא יוצא לדפוס ומגיע עד הבית:\nhttps://weddingtales.co.il/checkout/?add-to-cart=6271&wt_bal=${encodeURIComponent(w.id)}`
+        text = `${hi}הספר מוכן ומחכה לכם. כשעברתם עליו ואתם מרוצים, משלמים את היתרה (${due} ₪) והוא יוצא לדפוס ומגיע עד הבית:\n${balanceCheckoutUrl(w.id)}`
     }
     return text ? `https://wa.me/${p}?text=${encodeURIComponent(text)}` : null
 }

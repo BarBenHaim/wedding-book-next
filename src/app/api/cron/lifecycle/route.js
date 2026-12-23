@@ -22,11 +22,11 @@ import { journeyOf } from '@/lib/journeyStage'
 import { nextMessage, renderLifecycleEmail, bookTitleOf, digestLines, dailySummary, israelDate, daysBetween, LIFECYCLE_START_MS } from '@/lib/lifecycle'
 import { enterSecret, signEnterToken, enterUrl } from '@/lib/enterLink'
 import { eventSignUrl } from '@/lib/eventLinks'
+import { balanceCheckoutUrl } from '@/lib/printPayment'
 import { runCustomerFollowups } from '@/lib/customerFollowupsRunner'
 import { purgeOldSamples } from '@/lib/salesAgent/designSamples'
 
 const MAX_SENDS_PER_RUN = 40
-const BALANCE_CHECKOUT = id => `https://weddingtales.co.il/checkout/?add-to-cart=6271&wt_bal=${encodeURIComponent(id)}`
 
 // Fail closed: with no CRON_SECRET nothing runs.
 function authorized(req) {
@@ -44,7 +44,7 @@ function linksFor(id, w, baseUrl) {
         share: `https://wa.me/?text=${encodeURIComponent(text)}`,
         sign: eventSignUrl(baseUrl, id),
         portal: token ? enterUrl(baseUrl, token) : `${baseUrl}/wedding/${id}/portal`,
-        balance: BALANCE_CHECKOUT(id),
+        balance: balanceCheckoutUrl(id),
     }
 }
 

@@ -11,7 +11,11 @@ export const isFreeBook = wedding => isFreePlan(wedding) && wedding.paymentStage
 export const offersPrint = (wedding, blessings) => isFreeBook(wedding) && wedding.paymentStage !== 'paid' && blessings > 0
 
 export const printCheckoutUrl = weddingId =>
-    `https://weddingtales.co.il/checkout/?add-to-cart=6271&wt_bal=${encodeURIComponent(weddingId)}&wt_full=1`
+    `${balanceCheckoutUrl(weddingId)}&wt_full=1`
+
+// The rest of a deposit.
+export const balanceCheckoutUrl = weddingId =>
+    `https://weddingtales.co.il/checkout/?add-to-cart=6271&wt_bal=${encodeURIComponent(weddingId)}`
 
 // What this payment left unpaid. The price travels in a link anyone can edit, and a person
 // orders the print by hand, so a short payment is reported to them rather than refused.
