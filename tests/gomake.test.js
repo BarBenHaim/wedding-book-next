@@ -38,7 +38,11 @@ describe('buildOrder', () => {
         // one line, no design variants: the guide does not say which file belongs to which
         expect(payload.items).toHaveLength(1)
         expect(item).not.toHaveProperty('workTypes')
-        expect(item).not.toHaveProperty('fileUrls')
+        // the files go the way the guide's own example sends them: both in fileUrls, cover first, and the
+        // two single-file fields left null (set too, they would be two copies of the same files)
+        expect(item.fileUrls).toEqual(['https://files.example.org/cover.pdf', 'https://files.example.org/interior.pdf'])
+        expect(item.coverPdfUrl).toBeNull()
+        expect(item.internalPagesPdfUrl).toBeNull()
     })
 
     it('maps soft and flat to their own codes', () => {
@@ -466,8 +470,7 @@ describe('an event with files kept by the print window', () => {
         const { payload, problems } = await handlers.preview(valid({ bookType: 'hard', pages: 40, coverPdfUrl: '', internalPagesPdfUrl: '' }))
         expect(problems).toEqual([])
         expect(payload.items[0]).toMatchObject({
-            coverPdfUrl: 'https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1',
-            internalPagesPdfUrl: 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2',
+            fileUrls: ['https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1', 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2'],
             internalPagesNumber: 36,
             productId: GOMAKE_PRODUCTS.flat,
         })
@@ -477,7 +480,7 @@ describe('an event with files kept by the print window', () => {
         const { handlers, client, store } = withFiles()
         await create(handlers, { coverPdfUrl: 'https://elsewhere.example/c.pdf', pages: 40, bookType: 'hard' })
         expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({
-            coverPdfUrl: 'https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1',
+            fileUrls: ['https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1', 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2'],
             internalPagesNumber: 36,
             productId: GOMAKE_PRODUCTS.flat,
         })
@@ -514,7 +517,7 @@ describe('an event with files kept by the print window', () => {
     it('keeps typed links working for an event with no files', async () => {
         const { handlers, client } = makeHandlers({ orderFiles: async () => null })
         await create(handlers)
-        expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({ coverPdfUrl: 'https://files.example.org/cover.pdf', internalPagesNumber: 40 })
+        expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({ fileUrls: ['https://files.example.org/cover.pdf', 'https://files.example.org/interior.pdf'], internalPagesNumber: 40 })
     })
 })
 
