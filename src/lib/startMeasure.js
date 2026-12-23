@@ -54,7 +54,7 @@ export function recallUtm(win) {
 }
 
 // The pixel reports the referrer. Ours can carry a key to someone's book.
-const PRIVATE_PATH = /^\/(b|w|wedding|enter|arrange)([/?]|$)/
+const PRIVATE_PATH = /^\/(b|w|wedding|enter|arrange|manage)([/?]|$)/
 
 function pixelAllowed(win) {
     if (!/(^|\.)weddingtales\.co\.il$/.test(win.location.hostname)) return false

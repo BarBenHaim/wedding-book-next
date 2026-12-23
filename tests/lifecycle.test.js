@@ -158,6 +158,14 @@ describe('the balance-paid e-mail', () => {
         expect(m.subject).toContain('נועם')
         expect(m.html).toContain('href="https://s.test/enter?t=1"')
         expect(m.text).toContain('https://s.test/enter?t=1')
+        expect(m.text).toContain('ואפשר לראות את הספר באזור האישי בכל רגע.')
+    })
+
+    it('does not speak of the personal area above the one link', async () => {
+        const { renderBalancePaidEmail } = await import('@/lib/lifecycle')
+        const m = renderBalancePaidEmail({ title: 'נועם' }, { manage: 'https://s.test/m' })
+        expect(m.text).toContain('ואפשר לראות את הספר בכל רגע.')
+        expect(m.html + m.text).not.toContain('באזור האישי')
     })
 
     it('createWedding sends it when a balance order is paid', () => {

@@ -1,6 +1,7 @@
 // src/app/layout.tsx
 import './globals.css'
 import Script from 'next/script'
+import { clarityScript } from '@/lib/privateAddress'
 import Header from '@/components/Header/Header'
 import Hall from '@/components/Hall/Hall'
 import {
@@ -63,13 +64,10 @@ export default function RootLayout({ children }) {
                 {/* Microsoft Clarity — session recordings + heatmaps,
                     site-wide. next/script with afterInteractive loads it
                     async right after hydration (the App Router equivalent
-                    of the docs' <head> snippet) without blocking paint. */}
+                    of the docs' <head> snippet) without blocking paint.
+                    Never on the owner's one link (lib/privateAddress). */}
                 <Script id='ms-clarity' strategy='afterInteractive'>
-                    {`(function(c,l,a,r,i,t,y){
-                        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-                        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-                        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-                    })(window, document, "clarity", "script", "xhmexj42pw");`}
+                    {clarityScript('xhmexj42pw')}
                 </Script>
                 <Header />
                 <Hall>{children}</Hall>

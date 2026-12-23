@@ -22,6 +22,7 @@
 import { NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
+import { withoutKey } from '@/lib/privateAddress'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -129,7 +130,7 @@ export async function POST(req) {
         const userAgent = (req.headers.get('user-agent') || '').slice(0, 200)
         const ipHeader = req.headers.get('x-forwarded-for') || ''
         const ip = ipHeader.split(',')[0].trim().slice(0, 64)
-        const referer = (req.headers.get('referer') || '').slice(0, 200)
+        const referer = withoutKey(req.headers.get('referer')).slice(0, 200)
 
         const owner = OWNER_EVENTS.has(event)
         const geo = owner ? {} : await geoLookup(ip)

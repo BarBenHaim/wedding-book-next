@@ -29,6 +29,12 @@ const nextConfig = {
             { source: '/admin/today', destination: '/admin/customers', permanent: false },
         ]
     },
+    // The address of the owner's one link is the key to the book: other pages and sites are told only
+    // which site the visitor came from. (Not 'no-referrer': Google may check the site of our API key.)
+    async headers() {
+        const headers = [{ key: 'Referrer-Policy', value: 'strict-origin' }]
+        return [{ source: '/manage/:path*', headers }, { source: '/arrange/:path*', headers }]
+    },
     async rewrites() {
         return {
             // Before anything else: /_next/image is answered by OUR resizer

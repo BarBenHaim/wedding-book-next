@@ -221,7 +221,7 @@ export function renderBalancePaidEmail(ctx, links) {
     // A book opened free pays once, so there is no "balance" to speak of.
     const heading = ctx.full ? 'התשלום התקבל, הספר יוצא לדפוס' : 'היתרה שולמה, הספר יוצא לדפוס'
     const [href, label] = links.manage ? [links.manage, 'לניהול הספר'] : [links.portal, 'כניסה לאזור האישי']
-    const para = 'תודה! הספר מאושר ויוצא עכשיו לדפוס. הוא מגיע עד הבית תוך 14 ימי עסקים בערך. כל מה שנשאר זה לחכות, ואפשר לראות את הספר באזור האישי בכל רגע.'
+    const para = `תודה! הספר מאושר ויוצא עכשיו לדפוס. הוא מגיע עד הבית תוך 14 ימי עסקים בערך. כל מה שנשאר זה לחכות, ואפשר לראות את הספר ${links.manage ? '' : 'באזור האישי '}בכל רגע.`
     const html = `<!doctype html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:${PAPER};">

@@ -135,7 +135,7 @@ describe('the Meta pixel', () => {
     })
 
     it('stays off when the visitor came from a private link of ours, which the pixel would report', () => {
-        for (const path of ['/b/secret-token', '/enter?code=secret', '/wedding/id1/portal', '/w/slug1']) {
+        for (const path of ['/b/secret-token', '/enter?code=secret', '/wedding/id1/portal', '/w/slug1', '/manage/secret-token', '/manage/secret-token/sign']) {
             const win = fakeWindow({ referrer: `https://app.weddingtales.co.il${path}` })
             startPixel(win)
             expect(win.fbq, path).toBeUndefined()

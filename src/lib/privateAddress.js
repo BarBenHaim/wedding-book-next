@@ -1,0 +1,19 @@
+// The owner's one link (/manage/<token>, and /arrange/<token>, which its blessings page opens) is a key
+// to the book. No outside service may be told such an address, as the page or as the referrer.
+// next.config also sends these pages with a Referrer-Policy that keeps the path to ourselves.
+
+const KEY_PATH = '^\\/(manage|arrange)(\\/|$)'
+
+// Clarity's own loader, behind that check. It runs in the browser before anything of Clarity's is loaded.
+// Moving inside the app from a page that already has it must be a full page load (see StartWizard).
+export const clarityScript = id => `(function(w,d){
+    var key=/${KEY_PATH}/,from=d.referrer||"",home=w.location.origin;
+    if(key.test(w.location.pathname)||(from.indexOf(home+"/")===0&&key.test(from.slice(home.length))))return;
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(w,d,"clarity","script","${id}");
+})(window,document);`
+
+export const withoutKey = address => String(address || '').replace(/(\/(?:manage|arrange))\/.*$/s, '$1')
