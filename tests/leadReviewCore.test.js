@@ -6,6 +6,7 @@ import {
     isHardOptOut,
     isOptOut,
     needsApproval,
+    planIsTooOld,
     reviewBlock,
     reviewNeeded,
     sendDecision,
@@ -549,5 +550,48 @@ describe('needsApproval after a release', () => {
         expect(needsApproval(released({ reviewSends: [{ atMs: now - 2 * DAY, kind: 'text' }] }), settings)).toBe(true)
         expect(needsApproval(released({ reviewSends: [{ atMs: now - H, kind: 'text' }] }), settings)).toBe(false)
         expect(needsApproval(released(), { sinceMs: null })).toBe(false)
+    })
+})
+
+describe('planIsTooOld: a plan with a date ahead', () => {
+    const day = ms => new Date(ms).toISOString().slice(0, 10)
+    const approved = (review = {}, over = {}) => ({ ...lead(over), review: { status: 'approved', plannedAtMs: now - 9 * DAY, approvedAtMs: now - 5 * DAY, whenMs: null, ...review } })
+    const waits = (review = {}, over = {}) => ({ ...lead(over), review: { status: 'needs_approval', plannedAtMs: now - 9 * DAY, whenMs: null, ...review } })
+
+    it('counts the three days of an approval from the date on the plan when that is later', () => {
+        expect(planIsTooOld(approved(), now)).toBe(true)
+        expect(planIsTooOld(approved({ whenMs: now + 2 * DAY }), now)).toBe(false)
+        expect(planIsTooOld(approved({ whenMs: now - 3 * DAY }), now)).toBe(false)
+        expect(planIsTooOld(approved({ whenMs: now - 3 * DAY - 1 }), now)).toBe(true)
+        // A date before the yes shortens nothing.
+        expect(planIsTooOld(approved({ approvedAtMs: now - DAY, whenMs: now - 8 * DAY }), now)).toBe(false)
+    })
+
+    it.each(['callbackPromised', 'customerCallbackAt'])('counts them from the day in %s as well', field => {
+        expect(planIsTooOld(approved({}, { [field]: day(now + 10 * DAY) }), now)).toBe(false)
+        expect(planIsTooOld(approved({}, { [field]: day(now - 2 * DAY) }), now)).toBe(false)
+        expect(planIsTooOld(approved({}, { [field]: day(now - 5 * DAY) }), now)).toBe(true)
+    })
+
+    it.each(['אחרי החגים', '2027-13-45', '2027-02-31', '1.2.2027', 20270101, { day: 1 }])('is not kept alive by a day it cannot read (%s)', value => {
+        expect(planIsTooOld(approved({}, { callbackPromised: value }), now)).toBe(true)
+        expect(planIsTooOld(waits({}, { customerCallbackAt: value }), now)).toBe(true)
+    })
+
+    it.each([undefined, null, NaN, '2026-12-14'])('is too old when the time of the yes is %s, whatever the date', approvedAtMs => {
+        expect(planIsTooOld(approved({ approvedAtMs, whenMs: now + 2 * DAY }, { callbackPromised: day(now + 2 * DAY) }), now)).toBe(true)
+    })
+
+    it.each([NaN, 'מחר', undefined])('reads nothing from a date that is not a time (%s)', whenMs => {
+        expect(planIsTooOld(approved({ whenMs }), now)).toBe(true)
+        expect(planIsTooOld(approved({ whenMs, approvedAtMs: now - DAY }), now)).toBe(false)
+    })
+
+    it('gives a plan that waits for the owner a week from the latest of the same dates', () => {
+        expect(planIsTooOld(waits(), now)).toBe(true)
+        expect(planIsTooOld(waits({ whenMs: now - 7 * DAY }), now)).toBe(false)
+        expect(planIsTooOld(waits({ whenMs: now - 7 * DAY - 1 }), now)).toBe(true)
+        expect(planIsTooOld(waits({}, { callbackPromised: day(now + DAY) }), now)).toBe(false)
+        expect(planIsTooOld(waits({ plannedAtMs: undefined, whenMs: now + DAY }), now)).toBe(true)
     })
 })

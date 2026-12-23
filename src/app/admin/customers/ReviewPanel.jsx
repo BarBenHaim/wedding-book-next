@@ -111,7 +111,7 @@ export default function ReviewPanel({ row, busy, act, api }) {
 
             <div className={w.actions}>
                 {model.cancel && <button type='button' className={k.quiet} disabled={busy} onClick={() => call('cancel', QUESTIONS.cancel)}>אל תשלח</button>}
-                {model.approve && <button type='button' className={k.button} disabled={busy} onClick={() => call('approve', QUESTIONS.approve, { plannedAtMs: review.plannedAtMs })}>אשר ושלח</button>}
+                {model.approve && <button type='button' className={k.button} disabled={busy} onClick={() => call('approve', review.when ? QUESTIONS.approveOn(review.when) : QUESTIONS.approve, { plannedAtMs: review.plannedAtMs })}>אשר ושלח</button>}
                 {model.hold && <button type='button' className={k.quiet} disabled={busy} onClick={() => call('hold', QUESTIONS.hold)}>אני מטפל</button>}
                 {model.release && <button type='button' className={k.quiet} disabled={busy} onClick={() => call('release', QUESTIONS.release)}>שחרר</button>}
             </div>

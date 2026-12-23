@@ -656,7 +656,59 @@ describe('final fixes: the screen says what the release would do', () => {
         expect(withReview({ ...old, approvedAtMs: NOW - 3 * DAY - 1 }).review.label).toBe(LABELS.tooOld)
         expect(withReview({ ...old, approvedAtMs: undefined }).review.label).toBe(LABELS.tooOld)
         expect(withReview({ ...old, approvedAtMs: NOW - DAY }).review.state).toBe('today')
-        expect(withReview({ ...old, approvedAtMs: NOW - DAY, whenMs: NOW + 4 * DAY }).review).toMatchObject({ state: 'waiting', asks: true })
+        // The yes holds until the plan's own date.
+        expect(withReview({ ...old, approvedAtMs: NOW - DAY, whenMs: NOW + 5 * DAY }).review).toMatchObject({ state: 'until', label: 'מחכה עד 27.12', asks: false })
+    })
+
+    it('finds the run of a plan three weeks ahead, the furthest a plan may be', () => {
+        const row = withReview({ whenMs: NOW + 21 * DAY, plannedAtMs: NOW - 4 * H }, {}, {})
+        expect(row.review).toMatchObject({ state: 'until', label: 'מחכה עד 12.1', whenDay: '2027-01-12', asks: false })
+        expect(row.review.notes).not.toContain(NOTES.noSlot)
+        // Still an end to the search: three messages in a row with no answer have no run at all.
+        const sends = [1, 2, 3].map(hours => ({ atMs: LAST + hours * H, kind: 'template' }))
+        expect(withReview({ whenMs: NOW + 21 * DAY }, { reviewSends: sends }).review.notes).toContain(NOTES.noSlot)
+    })
+
+    describe('a plan that waits for his yes and has a date ahead', () => {
+        const waits = (extra = {}, leadExtra = {}) => withReview({ status: 'needs_approval', ...extra }, leadExtra)
+        const render = row => renderToStaticMarkup(React.createElement(ReviewPanel, { row, busy: false, act: vi.fn(), api: vi.fn() }))
+
+        it('shows the date before he approves, and still waits for him today', () => {
+            const row = waits({ whenMs: NOW + 5 * DAY })
+            expect(row.review).toMatchObject({ state: 'waiting', label: 'מחכה לך', asks: true, needsApproval: true, when: '27.12', whenDay: '2026-12-27' })
+            expect(row).toMatchObject({ inToday: true, due: TODAY, next: { key: 'review_owner' } })
+            expect(render(row)).toContain('27.12')
+        })
+
+        it('shows the later of the plan date and the day the lead named', () => {
+            expect(waits({ whenMs: NOW + 5 * DAY }, { callbackPromised: '2026-12-30' }).review).toMatchObject({ when: '30.12', whenDay: '2026-12-30' })
+            expect(waits({ whenMs: NOW + 5 * DAY }, { customerCallbackAt: '2026-12-24' }).review).toMatchObject({ when: '27.12' })
+            expect(waits({}, { customerCallbackAt: '2026-12-30' }).review).toMatchObject({ when: '30.12' })
+        })
+
+        it('shows none when there is none ahead, or it cannot be read', () => {
+            for (const row of [waits(), waits({ whenMs: NOW - H }), waits({}, { callbackPromised: 'אחרי החגים' }), waits({}, { callbackPromised: '2026-12-01' })]) {
+                expect(row.review).toMatchObject({ when: '', whenDay: null, needsApproval: true })
+            }
+        })
+
+        it('says the date in the question he answers, instead of "the next run"', () => {
+            expect(QUESTIONS.approveOn('27.12')).toContain('27.12')
+            expect(QUESTIONS.approveOn('27.12')).not.toContain('הקרובה')
+            const act = vi.fn()
+            const find = node => (Array.isArray(node) ? node.map(find).find(Boolean)
+                : node?.props ? (node.type === 'button' && node.props.children === 'אשר ושלח' ? node : find(node.props.children)) : null)
+            const press = row => find(ReviewPanel({ row, busy: false, act, api: vi.fn() })).props.onClick()
+            press(waits({ whenMs: NOW + 5 * DAY }))
+            expect(act.mock.calls[0][1]).toBe(QUESTIONS.approveOn('27.12'))
+            press(waits())
+            expect(act.mock.calls[1][1]).toBe(QUESTIONS.approve)
+        })
+
+        it('shows it on an old lead the next run has not marked yet', () => {
+            const old = { lastInboundAt: NOW - 20 * DAY, eventDate: '2027-03-01' }
+            expect(withReview({ basedOnInboundMs: NOW - 20 * DAY, whenMs: NOW + 5 * DAY }, old).review).toMatchObject({ state: 'waiting', notes: [NOTES.oldLead], when: '27.12' })
+        })
     })
 
     it('says an approved plan will be cancelled when we wrote after the yes', () => {

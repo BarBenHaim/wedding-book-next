@@ -87,6 +87,7 @@ export const BY_HAND_WARNING = 'לפני שעונים לליד הזה ידנית
 export const QUESTIONS = Object.freeze({
     cancel: 'לא לשלוח את ההודעה הזאת? היא לא תצא.',
     approve: 'לאשר ולשלוח את ההודעה? היא תצא בריצת השליחה הקרובה.',
+    approveOn: day => `לאשר ולשלוח את ההודעה? היא לא תצא לפני ${day}.`,
     // The hold may arrive a moment after a message was already on its way: it is not promised away.
     hold: 'לקחת את הליד אליך? המערכת לא תתחיל הודעה חדשה אליו עד שתשחרר. אם הודעה כבר יצאה לדרך ברגע הזה, ייתכן שהיא תגיע.',
     release: 'לשחרר את הליד? המערכת תחזור לטפל בו ותכתוב לו סקירה חדשה.',

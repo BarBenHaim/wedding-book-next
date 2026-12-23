@@ -221,17 +221,34 @@ export const inboundUnchanged = lead => {
     return based !== undefined && msOf(lead.lastInboundAt) === based
 }
 
+// A real calendar day as milliseconds, or null. Date.parse alone turns the 31st of February into March.
+function dayMs(day) {
+    if (!ISO_DAY.test(String(day))) return null
+    const ms = Date.parse(`${day}T00:00:00Z`)
+    return Number.isFinite(ms) && new Date(ms).toISOString().startsWith(String(day)) ? ms : null
+}
+
+const callbackDays = lead => [lead.customerCallbackAt, lead.callbackPromised].filter(Boolean).map(String)
+
+// A date on a plan further away than this is the model guessing (leadReviewRun.js).
+export const MAX_WHEN_AHEAD_MS = 21 * DAY_MS
+
 // A plan nobody approved is good for this long after it was written, or after its date when it has one.
 // Then it is neither sent nor kept: the lead is reviewed again. The owner's yes is good for as long after
-// he gave it, and a plan that waits for him for a week. A time nobody wrote down counts as too old.
+// he gave it, and a plan that waits for him for a week; both count from the plan's date, or from the day the
+// lead is to be written to, when that is later, so a yes does not die before its message may go out.
+// A time nobody wrote down counts as too old, whatever the dates; a date that cannot be read adds nothing.
 export const PLAN_MAX_AGE_MS = 3 * DAY_MS
 export const APPROVAL_MAX_AGE_MS = 7 * DAY_MS
 export function planIsTooOld(lead, nowMs) {
     const { status, plannedAtMs, approvedAtMs, whenMs } = lead?.review || {}
     const olderThan = (sinceMs, maxMs) => !Number.isFinite(sinceMs) || nowMs - sinceMs > maxMs
     if (status === 'planned') return olderThan(Math.max(plannedAtMs, whenMs ?? 0), PLAN_MAX_AGE_MS)
-    if (status === 'approved') return olderThan(approvedAtMs, PLAN_MAX_AGE_MS)
-    return status === 'needs_approval' && olderThan(plannedAtMs, APPROVAL_MAX_AGE_MS)
+    const fromDate = sinceMs => (Number.isFinite(sinceMs)
+        ? Math.max(sinceMs, ...[whenMs, ...callbackDays(lead).map(dayMs)].filter(Number.isFinite))
+        : null)
+    if (status === 'approved') return olderThan(fromDate(approvedAtMs), PLAN_MAX_AGE_MS)
+    return status === 'needs_approval' && olderThan(fromDate(plannedAtMs), APPROVAL_MAX_AGE_MS)
 }
 
 // Something of ours reached the lead after the plan was written (the owner, a sample), so the plan
@@ -250,8 +267,8 @@ export const UNREADABLE_DAY = 'unreadable'
 // The day the lead is to be written to, while it is still ahead (Israel calendar): 'YYYY-MM-DD', UNREADABLE_DAY
 // for something that is not a day, or null when there is none or it has come.
 export function callbackAheadDay(lead, nowMs) {
-    const days = [lead.customerCallbackAt, lead.callbackPromised].filter(Boolean).map(String)
-    if (days.some(day => !ISO_DAY.test(day))) return UNREADABLE_DAY
+    const days = callbackDays(lead)
+    if (days.some(day => dayMs(day) == null)) return UNREADABLE_DAY
     const last = days.sort().at(-1)
     return last && last > israelToday(nowMs) ? last : null
 }

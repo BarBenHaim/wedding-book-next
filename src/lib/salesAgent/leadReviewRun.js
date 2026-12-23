@@ -22,7 +22,7 @@ import { noteClaudeOutcome } from './claudeHealth'
 import { isoInIsrael } from './leadsView'
 import { msOf } from './leadNudgeCore'
 import { readBookPhones, requireBookPhones } from './bookPhones'
-import { REVIEW_LIMITS, WHATSAPP_WINDOW_MS, hasUnrecordedOptOut, reviewBlock, reviewNeeded } from './leadReviewCore'
+import { MAX_WHEN_AHEAD_MS, REVIEW_LIMITS, WHATSAPP_WINDOW_MS, hasUnrecordedOptOut, reviewBlock, reviewNeeded } from './leadReviewCore'
 import { parseReviewSettings } from './leadReviewSettings'
 import { planIsLive, planIsTooOld, recordOptOut } from './leadReviewPlan'
 import { recordSpend } from './leads'
@@ -37,8 +37,8 @@ const DAY_MS = 24 * 3600 * 1000
 
 // A first shadow run must be bounded even when the owner has set nothing.
 export const DEFAULT_DAILY_USD_CAP = 2
-// A date further away than this is the model guessing; the lead is looked at again by then anyway.
-export const MAX_WHEN_AHEAD_MS = 21 * DAY_MS
+// The furthest date a review may carry; the lead is looked at again by then anyway. The screen reads it too.
+export { MAX_WHEN_AHEAD_MS }
 // A wait with no date gets one, so a silent lead does not drop out.
 const WAIT_DEFAULT_MS = 3 * DAY_MS
 // Six calls of up to 16 s each do not fit a 60 s function: no new review starts after this much of the

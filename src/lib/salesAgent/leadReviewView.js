@@ -9,7 +9,7 @@
 
 import { msOf } from './leadNudgeCore'
 import {
-    UNREADABLE_DAY, WHATSAPP_WINDOW_MS, WINDOW_MARGIN_MS, callbackAheadDay, deferredWithNoDay, inboundUnchanged, isWaiting, needsApproval,
+    MAX_WHEN_AHEAD_MS, UNREADABLE_DAY, WHATSAPP_WINDOW_MS, WINDOW_MARGIN_MS, callbackAheadDay, deferredWithNoDay, inboundUnchanged, isWaiting, needsApproval,
     nextReleaseSlotMs, ownerHadTime, planIsTooOld, releasedAndSilent, reviewBlock,
     sendDecision, weWroteSince,
 } from './leadReviewCore'
@@ -18,21 +18,21 @@ import {
 } from './leadReviewText'
 
 const DAY_MS = 24 * 3600 * 1000
-// Every release slot of the next two weeks, twice a day.
-const SLOT_SEARCH = 40
+// How far ahead a run is looked for: the furthest date a plan may have, and two weeks for a closed stretch after it.
+const SEARCH_AHEAD_MS = MAX_WHEN_AHEAD_MS + 14 * DAY_MS
 
 const text = value => (typeof value === 'string' ? value.trim() : '')
 const finite = value => (Number.isFinite(value) ? value : null)
 
 // The first release run at which this plan would really go, with how it would go (text or template), or null
-// when no run in two weeks would send it.
+// when no run in the search range would send it.
 function sendMoment(lead, nowMs) {
     const { whenMs } = lead.review
     let cursor = nowMs
-    for (let i = 0; i < SLOT_SEARCH; i++) {
+    for (;;) {
         const slot = nextReleaseSlotMs(cursor)
-        // The finder's answer when nothing opens in two weeks.
-        if (slot > nowMs + 13 * DAY_MS) return null
+        // Too far, or the finder's answer when nothing opens in the two weeks after the last one.
+        if (slot > nowMs + SEARCH_AHEAD_MS || slot > cursor + 13 * DAY_MS) return null
         cursor = slot
         // By then it would be reviewed again, not sent.
         if (planIsTooOld(lead, slot)) return null
@@ -45,6 +45,18 @@ function sendMoment(lead, nowMs) {
         return { slot, kind: timing.kind }
     }
     return null
+}
+
+// The day before which a plan does not go, whoever approves it: its own date or the day the lead named,
+// whichever is later. null when neither is ahead.
+function dayAhead(lead, nowMs) {
+    const { whenMs } = lead.review
+    const callback = callbackAheadDay(lead, nowMs)
+    const days = [
+        Number.isFinite(whenMs) && whenMs > nowMs ? israelDay(whenMs) : null,
+        callback === UNREADABLE_DAY ? null : callback,
+    ].filter(Boolean)
+    return days.sort().at(-1) || null
 }
 
 const sendsOf = raw => {
@@ -119,6 +131,8 @@ export function reviewOf(raw, {
         state = 'waiting'
         label = LABELS.waiting
         asks = true
+        // The date is said before he approves: the yes does not send the message sooner.
+        if (waitingForApproval) whenDay = dayAhead(lead, nowMs)
         if (failed) notes.push(NOTES.failed)
         if (blockedDraft) notes.push(NOTES.blocked)
         if (noMessage) notes.push(NOTES.noMessage)
@@ -152,6 +166,7 @@ export function reviewOf(raw, {
         } else if (status === 'planned' && needsApproval(lead, { sinceMs })) {
             state = 'waiting'
             label = LABELS.waiting
+            whenDay = dayAhead(lead, nowMs)
             notes.push(releasedAndSilent(lead) ? NOTES.released : NOTES.oldLead)
         } else if (status === 'planned' && r.fallback === true && !allowFallback) {
             state = 'waiting'
@@ -205,6 +220,8 @@ export function reviewOf(raw, {
         else if (status === 'cancelled') label = LABELS.cancelled
         else label = LABELS.next
     }
+
+    if (state === 'waiting' && whenDay) when = dayMonth(whenDay)
 
     return {
         standing: text(r?.standing),

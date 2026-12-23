@@ -910,6 +910,20 @@ describe('a plan the owner approved', () => {
         expect(await release(t)).toMatchObject({ sent: 0, held: 1, heldReasons: { 'plan-too-old': 1 } })
     })
 
+    it('waits for its date and still goes out on it, six days after his yes', async () => {
+        const when = now + 6 * DAY
+        const t = setup([approved({ approvedAtMs: now, whenMs: when })])
+        expect(await release(t)).toMatchObject({ sent: 0, waiting: 1 })
+        expect(await release(t, when)).toMatchObject({ sent: 1, held: 0 })
+    })
+
+    it('waits for the day the lead named and still goes out on it', async () => {
+        const day = new Date(now + 8 * DAY).toISOString().slice(0, 10)
+        const t = setup([approved({ approvedAtMs: now }, { customerCallbackAt: day, customerDeferred: true })])
+        expect(await release(t)).toMatchObject({ sent: 0, waiting: 1 })
+        expect(await release(t, now + 8 * DAY)).toMatchObject({ sent: 1, held: 0 })
+    })
+
     it('goes out even when a fallback provider wrote it: he read the words', async () => {
         const t = setup([approved({ fallback: true })])
         expect(await release(t)).toMatchObject({ sent: 1, held: 0 })
