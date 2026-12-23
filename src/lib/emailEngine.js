@@ -236,15 +236,16 @@ export async function renderForWedding(template, w, extra, manage) {
 }
 
 // Send to one wedding. `dedupKey` (optional) makes the send idempotent
-// (used by automations so a daily cron never double-sends).
-export async function sendToWedding({ template, wedding, source, dedupKey, attachments, extra }) {
+// (used by automations so a daily cron never double-sends). `manage`: the one link, or '', when the caller
+// has already decided about it.
+export async function sendToWedding({ template, wedding, source, dedupKey, attachments, extra, manage }) {
     const to = emailOf(wedding)
     if (!to) return { skipped: 'no-email' }
     if (dedupKey) {
         const existing = await adminDb.collection(COL.log).doc(dedupKey).get()
         if (existing.exists) return { skipped: 'already-sent' }
     }
-    const { subject, html } = await renderForWedding(template, wedding, extra, await manageLinkForSend(template, wedding))
+    const { subject, html } = await renderForWedding(template, wedding, extra, manage ?? await manageLinkForSend(template, wedding))
     await transporter().sendMail({
         from: `"Wedding Tales" <${process.env.MAIL_USER}>`,
         to,

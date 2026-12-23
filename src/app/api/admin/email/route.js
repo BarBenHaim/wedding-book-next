@@ -267,16 +267,16 @@ export async function POST(req) {
                 const wedding = { id: snap.id, ...snap.data() }
                 const extra = { noteLine: noteLine(body.note) }
                 const to = (wedding.ownerEmail || wedding.email || '').trim()
-                if (op === 'quickSend') {
-                    if (!to) return NextResponse.json({ error: 'לאירוע אין כתובת מייל' }, { status: 400 })
-                    const r = await sendToWedding({ template: tpl, wedding, source: { kind: 'quick', message: body.kind, by: auth.email }, extra })
-                    return NextResponse.json({ ok: Boolean(r.sent), ...r })
-                }
+                if (op === 'quickSend' && !to) return NextResponse.json({ error: 'לאירוע אין כתובת מייל' }, { status: 400 })
                 const phone = (wedding.ownerPhone || wedding.phone || '').toString().trim()
-                // This text is what the admin sends from WhatsApp, so the one link is made here. It needs no
-                // password: a number that is not the owner's on the book gets the text without it.
+                // One preview goes out both ways, WhatsApp and mail, so the one link is decided once for both. It
+                // needs no password: a number that is not the owner's on the book gets the words without it.
                 const toOwner = wedding.ownerPhone ? true : !phone && Boolean(to)
                 const manage = toOwner ? await manageLinkForSend(tpl, wedding) : ''
+                if (op === 'quickSend') {
+                    const r = await sendToWedding({ template: tpl, wedding, source: { kind: 'quick', message: body.kind, by: auth.email }, extra, manage })
+                    return NextResponse.json({ ok: Boolean(r.sent), ...r })
+                }
                 const mail = await renderForWedding(tpl, wedding, extra, manage)
                 const plain = await renderPlainForWedding(tpl, wedding, extra, manage)
                 const hasPhone = Boolean(normalizePhone(phone))

@@ -69,6 +69,26 @@ describe('the quick messages', () => {
     })
 })
 
+describe('the preview of a quick message', () => {
+    it.each([
+        ['with the number of the owner', {}, true],
+        ['with only the old phone field', { ownerPhone: '', phone: '0500000002' }, false],
+        ['with no number', { ownerPhone: '' }, true],
+        ['in another language', { locale: 'en' }, true],
+    ])('is what is mailed, for a book %s', async (_, extra, asked) => {
+        store.books.w1 = book(extra)
+        if (extra.locale) store.link.mockRejectedValue(new Error('not a Hebrew book'))
+        for (const kind of ['details', 'arrived', 'shipped']) {
+            const preview = await op({ op: 'quickPreview', weddingId: 'w1', kind })
+            await op({ op: 'quickSend', weddingId: 'w1', kind })
+            const mail = store.mails.at(-1)
+            expect({ subject: preview.subject, html: preview.html, to: preview.to }).toEqual({ subject: mail.subject, html: mail.html, to: mail.to })
+        }
+        expect(store.mails).toHaveLength(3)
+        if (!asked) expect(store.link).not.toHaveBeenCalled()
+    })
+})
+
 describe('the mails to many', () => {
     // Their words are saved in the database, and speak of filling in details and choosing a design.
     it.each(['הקמה — יום-יומיים אחרי הרכישה', 'המדריך המלא — כל ההוראות והקישורים'])('«%s» opens the personal area it speaks of', async name => {
