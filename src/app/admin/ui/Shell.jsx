@@ -9,6 +9,7 @@ import { onAuthStateChanged, signOut } from 'firebase/auth'
 import { Calendar, CalendarDays, Coins, LogOut, Menu, MessageCircle, MessagesSquare, Palette } from 'lucide-react'
 import { auth } from '@/lib/firebaseClient'
 import { isSuperAdmin } from '@/lib/superAdmin'
+import { claritySeesThisPage } from '@/lib/privateAddress'
 import { NAV, activeNav, adminShell, tabsFor } from '@/lib/adminShell'
 import BotWindow from '../today/BotWindow'
 import SpendWindow from '../today/SpendWindow'
@@ -42,6 +43,8 @@ export default function Shell({ children }) {
 
     useEffect(() => onAuthStateChanged(auth, user => setAdmin(Boolean(user && isSuperAdmin(user.email)))), [])
     useEffect(() => setView(null), [pathname])
+    // These screens show the links of customers. A fresh page has no recording.
+    useEffect(() => { if (claritySeesThisPage(document)) window.location.reload() }, [])
 
     const readToday = useCallback(() => adminApi('/api/admin/today').then(setToday).catch(() => setToday(null)), [])
     const openBot = useCallback((tab = 'state') => { setView({ type: 'bot', tab }); readToday() }, [readToday])

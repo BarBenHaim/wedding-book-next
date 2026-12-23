@@ -21,6 +21,7 @@ import { auth } from '../../lib/firebaseClient'
 import { useRouter } from 'next/navigation'
 import { getMessages } from '@/i18n/getMessages'
 import { afterSignIn, signOutQuietly } from '@/lib/afterSignIn'
+import { openPath } from '@/lib/privateAddress'
 import { authErrorMessage, isUserCancel } from '@/lib/passwordLink'
 import AuthShell, { AUTH, fieldCls, primaryBtnCls, primaryBtnStyle } from '@/components/Auth/AuthShell'
 
@@ -79,7 +80,7 @@ export default function LoginPage() {
             setError(t.noEvent.replace('{email}', who || ''))
             return
         }
-        router.push(path)
+        openPath(router, path)
     }
 
     async function handleGoogle() {

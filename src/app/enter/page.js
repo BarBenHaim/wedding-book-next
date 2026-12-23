@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { signInWithCustomToken, setPersistence, browserLocalPersistence } from 'firebase/auth'
 import { auth } from '../../lib/firebaseClient'
 import { afterSignIn, signOutQuietly } from '@/lib/afterSignIn'
+import { openPath } from '@/lib/privateAddress'
 import AuthShell, { AUTH, primaryBtnCls, primaryBtnStyle } from '@/components/Auth/AuthShell'
 
 function Enter() {
@@ -45,7 +46,7 @@ function Enter() {
                     setProblem('לא מצאנו ספר שמחובר לחשבון הזה')
                     return
                 }
-                router.replace(path)
+                openPath(router, path, { replace: true })
             } catch {
                 setProblem('לא הצלחנו להכניס אתכם. נסו שוב.')
             }

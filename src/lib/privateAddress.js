@@ -6,7 +6,7 @@
 const KEY_PATH = '^\\/(manage|arrange|admin)(\\/|$)'
 
 // Clarity's own loader, behind that check. It runs in the browser before anything of Clarity's is loaded.
-// Moving inside the app from a page that already has it must be a full page load (see StartWizard).
+// Moving inside the app from a page that already has it must be a full page load (openPath below, StartWizard).
 export const clarityScript = id => `(function(w,d){
     var key=/${KEY_PATH}/,from=d.referrer||"",home=w.location.origin;
     if(key.test(w.location.pathname)||(from.indexOf(home+"/")===0&&key.test(from.slice(home.length))))return;
@@ -16,5 +16,15 @@ export const clarityScript = id => `(function(w,d){
         y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
     })(w,d,"clarity","script","${id}");
 })(window,document);`
+
+// To another page of ours: a full page load when it is one of those above, so that a recording that is already
+// running ends here. Every way into the admin goes through this.
+export function openPath(router, path, { replace = false } = {}) {
+    if (new RegExp(KEY_PATH).test(String(path).split(/[?#]/)[0])) window.location[replace ? 'replace' : 'assign'](path)
+    else router[replace ? 'replace' : 'push'](path)
+}
+
+// Was Clarity loaded in this document? On such a page never, unless the browser's own Back or Forward led to it.
+export const claritySeesThisPage = document => Boolean(document.querySelector('script[src*="clarity.ms"]'))
 
 export const withoutKey = address => String(address || '').replace(/(\/(?:manage|arrange))\/.*$/s, '$1')

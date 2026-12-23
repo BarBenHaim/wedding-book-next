@@ -9,6 +9,7 @@ import { db } from '../../lib/firebaseClient'
 import { getMessages } from '@/i18n/getMessages'
 import { normalizeLocale } from '@/i18n/locales'
 import { isSuperAdmin } from '@/lib/superAdmin'
+import { openPath } from '@/lib/privateAddress'
 import { adminShell } from '@/lib/adminShell'
 import { hallFor } from '@/lib/hallRoutes'
 
@@ -248,7 +249,7 @@ export default function Header() {
 
                         {userIsSuperAdmin && (
                             <button
-                                onClick={() => router.push('/admin')}
+                                onClick={() => openPath(router, '/admin')}
                                 className='rounded-full bg-[#18140F]/10 px-4 py-2 text-sm font-medium text-[#18140F] hover:bg-[#18140F]/20 transition cursor-pointer'
                             >
                                 Super Admin
@@ -353,7 +354,7 @@ export default function Header() {
                             <DrawerItem
                                 icon={<SuperAdminIcon />}
                                 label='Super Admin'
-                                onClick={() => router.push('/admin')}
+                                onClick={() => openPath(router, '/admin')}
                             />
                         )}
                     </div>

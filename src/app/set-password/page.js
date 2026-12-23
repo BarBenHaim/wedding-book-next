@@ -13,6 +13,7 @@ import { verifyPasswordResetCode, confirmPasswordReset, signInWithEmailAndPasswo
 import { auth } from '@/lib/firebaseClient'
 import { getMessages } from '@/i18n/getMessages'
 import { afterSignIn, signOutQuietly } from '@/lib/afterSignIn'
+import { openPath } from '@/lib/privateAddress'
 import { passwordProblem, authErrorMessage, MIN_PASSWORD_LENGTH } from '@/lib/passwordLink'
 
 const inputCls =
@@ -69,7 +70,7 @@ export default function SetPasswordPage() {
                 setError(tl.noEvent.replace('{email}', email))
                 return
             }
-            router.push(path)
+            openPath(router, path)
         } catch (err) {
             const code = err?.code
             if (code === 'auth/expired-action-code' || code === 'auth/invalid-action-code') setPhase('invalid')
