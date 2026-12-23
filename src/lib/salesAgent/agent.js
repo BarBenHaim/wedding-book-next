@@ -19,6 +19,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { STAGES, MEDIA_KEYS } from './catalog'
 import { nextFollowUpDate } from './followupPolicy'
 import { PROVIDER_PATH_DEADLINE_MS } from './circuitBreaker'
+import { hideManageLinks } from '../manageLinks'
 
 // The current generation: thinking always on, depth set by effort.
 const CURRENT_CLAUDE_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5'])
@@ -367,7 +368,18 @@ function providerCallError(errorCode, options) {
 
 // No sampling parameter is sent: the API version the SDK speaks rejects it.
 // Claude only, with no fallback provider: callClaude is the path with one.
+// The manage link needs no password, so it never goes to a provider. Callers strip their own texts; this is the
+// gate for the one they forget. A copy: the caller's request is left as it was.
+const hiddenText = value => {
+    if (typeof value === 'string') return /\/(?:manage|arrange)\//.test(value) ? hideManageLinks(value) : value
+    if (Array.isArray(value)) return value.map(hiddenText)
+    if (!value || typeof value !== 'object') return value
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'source' ? item : hiddenText(item)]))
+}
+
 export async function callAnthropic({ system, messages, model = DEFAULT_MODEL, maxTokens = MAX_TOKENS, deadlineAtMs = providerDeadlineAt(), attemptCapMs = DEFAULT_TIMEOUT_MS }) {
+    system = hiddenText(system)
+    messages = hiddenText(messages)
     const apiKey = process.env.ANTHROPIC_API_KEY
     if (!apiKey) throw providerCallError('provider_error', { providerStarted: false })
 
@@ -456,6 +468,8 @@ function classifyProviderBody(status, body) {
 // customer got the canned catalog line instead of an answer - with 10s of
 // budget left unused.
 async function callOpenAI({ system, messages, model = DEFAULT_OPENAI_MODEL, maxTokens = MAX_TOKENS, temperature = 0.6, deadlineAtMs = providerDeadlineAt(), attemptCapMs = DEFAULT_TIMEOUT_MS }) {
+    system = hiddenText(system)
+    messages = hiddenText(messages)
     const apiKey = process.env.OPENAI_API_KEY
     if (!apiKey) throw providerCallError('provider_error', { provider: 'openai', providerStarted: false })
 
@@ -528,6 +542,8 @@ async function callOpenAI({ system, messages, model = DEFAULT_OPENAI_MODEL, maxT
 }
 
 async function callGemini({ system, messages, model = DEFAULT_GEMINI_MODEL, maxTokens = MAX_TOKENS, temperature = 0.6, deadlineAtMs = providerDeadlineAt(), attemptCapMs = DEFAULT_TIMEOUT_MS }) {
+    system = hiddenText(system)
+    messages = hiddenText(messages)
     const apiKey = process.env.GEMINI_API_KEY
     if (!apiKey) throw providerCallError('provider_error', { provider: 'gemini', providerStarted: false })
 
