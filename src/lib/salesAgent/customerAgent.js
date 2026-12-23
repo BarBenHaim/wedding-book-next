@@ -9,6 +9,8 @@ import { meterAnswer } from './meter'
 import { noteClaudeOutcome } from './claudeHealth'
 import { sendWhatsAppText } from './whatsapp'
 import { buildDraftRequest, ownerDraftMessage, parseDraft } from './customerAgentCore'
+import { hideManageLinks } from '../manageLinks'
+import { bookOfPhone, ownerManageLink } from '../server/ownerLink'
 
 export const DRAFTS_COLLECTION = 'customer_drafts'
 const INBOX = 'customer_inbox'
@@ -101,7 +103,6 @@ async function bookFacts(db, weddingId) {
     return {
         celebrant: w.celebrantName || [w.brideName, w.groomName].filter(Boolean).join(' ו') || '',
         eventType: w.eventType || '', date: w.weddingDate || w.eventDate || '', blessings,
-        guestLink: w.slug ? `${APP}/w/${w.slug}` : '',
         printOrdered: !!w.printOrderedAt, shipped: !!w.shippedAt, delivered: !!w.deliveredAt,
     }
 }
@@ -123,8 +124,19 @@ const askClaude = ({ system, messages }) => callAnthropic({
     system, messages, model: CLAUDE_AGENT_MODEL, maxTokens: 4096, deadlineAtMs: Date.now() + 25_000,
 })
 
+// The link opens the book with no password: only for the number that owns exactly this book.
+async function linkForDraft(draft, { bookOf, linkOf }) {
+    try {
+        if (!draft.weddingId || await bookOf(draft.phone) !== draft.weddingId) return ''
+        return await linkOf(draft.weddingId, { by: 'bot' })
+    } catch (error) {
+        console.warn('[customer-agent] link not read', error?.code || 'UNKNOWN')
+        return ''
+    }
+}
+
 export async function draftForCustomer({ eventId, phone }, {
-    db, nowMs = Date.now(), ask = askClaude, meter = meterAnswer, tell, wait = ms => new Promise(resolve => setTimeout(resolve, ms)),
+    db, nowMs = Date.now(), ask = askClaude, meter = meterAnswer, tell, bookOf = bookOfPhone, linkOf = ownerManageLink, wait = ms => new Promise(resolve => setTimeout(resolve, ms)),
 } = {}) {
     const settings = await readAgentSettings({ db })
     if (!settings.enabled && !settings.testPhones.includes(phone)) return { action: 'off' }
@@ -161,10 +173,10 @@ export async function draftForCustomer({ eventId, phone }, {
             await meter(answer)
             const parsed = parseDraft(answer.text)
             if (parsed) {
-                const link = parsed.link === 'guest' ? book?.guestLink : parsed.link === 'login' ? `${APP}/login` : ''
+                const link = parsed.link && parsed.reply ? await linkForDraft(draft, { bookOf, linkOf }) : ''
                 // A reply that counts on a link we do not have is not sent.
                 const missing = parsed.link && !link
-                const text = missing ? '' : parsed.reply && link ? `${parsed.reply}\n${link}` : parsed.reply
+                const text = missing ? '' : link ? `${parsed.reply}\n${link}` : parsed.reply
                 draft = { ...draft, summary: parsed.summary, text, tasks: parsed.tasks, status: text ? 'pending' : 'needs_owner' }
             } else {
                 console.warn('[customer-agent] unusable answer')
@@ -173,7 +185,7 @@ export async function draftForCustomer({ eventId, phone }, {
             noteClaudeOutcome(error)
             console.warn('[customer-agent] draft failed', error?.errorCode || error?.code || 'UNKNOWN')
         }
-        if (!draft.summary) draft.summary = String(latest.text || '').slice(0, 200) || 'שלחו קובץ'
+        if (!draft.summary) draft.summary = hideManageLinks(latest.text).slice(0, 200) || 'שלחו קובץ'
     }
     const number = await saveDraft(db, draft, nowMs)
     const message = ownerDraftMessage({ ...draft, number })

@@ -2,7 +2,10 @@
 // its answer is usable, and Lord's two commands. No Firebase here.
 // Design: docs/superpowers/specs/2026-11-25-customer-requests-agent-design.md
 
-const LINKS = new Set(['login', 'guest'])
+import { hideManageLinks } from '../manageLinks'
+
+// Claude names a link and never sees one. There is one, the management page of the book; the other two are its old names.
+const LINKS = new Set(['book', 'login', 'guest'])
 // Anything that looks like an address. Links are ours and added by code.
 const ADDRESS = /(https?:\/\/|www\.|[a-z0-9-]+\.(com|co|il|net|org|io|app|me|ly)\b)/i
 
@@ -21,7 +24,7 @@ const SYSTEM = `אתה העוזר של בעל העסק Wedding Tales (ספרי �
 - עברית פשוטה, חמה וקצרה, עד ארבע שורות.
 - לעולם לא תכתוב ששינית, תיקנת, שלחת או הזמנת משהו. אפשר לכתוב שקיבלנו ושנטפל.
 - לעולם לא תבטיח מועד, מחיר, הנחה או החזר, ולא תמציא עובדה שלא מופיעה בפרטי הספר.
-- בלי כתובות אינטרנט. אם הלקוח צריך קישור, בחר link: "login" (כניסה לאזור האישי) או "guest" (הקישור לאורחים להוספת ברכה), ואם לא, null.
+- בלי כתובות אינטרנט. אם הלקוח צריך קישור, בחר link: "book" (הקישור לניהול הספר שלו: שליחה לאורחים, צפייה בספר, כריכה, שלט ותיקון ברכות), ואם לא, null.
 
 החזר אך ורק JSON אחד:
 {"summary": "מה הלקוח מבקש, במשפט אחד לבעל העסק", "reply": "טיוטת התשובה ללקוח, או מחרוזת ריקה אם עדיף שיענה בעצמו", "link": null, "tasks": ["מה בעל העסק צריך לעשות"]}`
@@ -30,8 +33,8 @@ export function buildDraftRequest({ books, messages }) {
     const data = {
         books,
         messages: messages.map(message => (message.type === 'text'
-            ? { type: 'text', text: message.text }
-            : { type: message.type, text: message.text || '', note: 'the customer sent a file you cannot see' })),
+            ? { type: 'text', text: hideManageLinks(message.text) }
+            : { type: message.type, text: hideManageLinks(message.text), note: 'the customer sent a file you cannot see' })),
     }
     return { system: SYSTEM, messages: [{ role: 'user', content: JSON.stringify(data) }] }
 }
@@ -45,8 +48,8 @@ export function parseDraft(raw) {
     try { parsed = JSON.parse(text.slice(start, end + 1)) } catch { return null }
     const summary = String(parsed.summary || '').trim().slice(0, 300)
     const reply = String(parsed.reply || '').trim().slice(0, 900)
-    const link = parsed.link || null
-    if (!summary || ADDRESS.test(reply) || (link && !LINKS.has(link))) return null
+    if (!summary || ADDRESS.test(reply) || (parsed.link && !LINKS.has(parsed.link))) return null
+    const link = parsed.link ? 'book' : null
     const tasks = (Array.isArray(parsed.tasks) ? parsed.tasks : [])
         .map(task => String(task || '').trim().slice(0, 200)).filter(Boolean).slice(0, 5)
     return { summary, reply, link, tasks }
@@ -57,7 +60,8 @@ export function ownerDraftMessage({ number, phone, customerName, summary, text, 
     const lines = [`📩 בקשה ${number} · ${who}`, summary ? `ביקשו: ${summary}` : null]
     if (tasks.length) lines.push(`לטיפולך: ${tasks.join(' · ')}`)
     if (status === 'pending' && text) {
-        lines.push(`טיוטת תשובה:\n${text}`, `לשליחה: שלח ${number}\nלביטול: בטל ${number}`)
+        // The link goes to the customer only; what Lord approves says where it stands.
+        lines.push(`טיוטת תשובה:\n${hideManageLinks(text)}`, `לשליחה: שלח ${number}\nלביטול: בטל ${number}`)
     } else {
         lines.push(`צריך אותך: אין טיוטה לשליחה. פתח שיחה: https://wa.me/${phone}`)
     }
