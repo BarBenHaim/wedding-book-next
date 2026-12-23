@@ -81,8 +81,8 @@ function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 }
 
-/** { subject, html } for the new owner. `password` only for a new account. */
-export function transferEmail({ email, eventLabel, password, loginUrl = 'https://app.weddingtales.co.il/login' }) {
+/** { subject, html } for the new owner. `password` only for a new account; `manageUrl` is the book's one link. */
+export function transferEmail({ email, eventLabel, password, manageUrl, loginUrl = 'https://app.weddingtales.co.il/login' }) {
     const what = eventLabel ? `ספר הברכות של ${esc(eventLabel)}` : 'ספר הברכות שלכם'
     const access = password
         ? `<li><b>אימייל:</b> <span dir="ltr">${esc(email)}</span></li>
@@ -95,7 +95,9 @@ export function transferEmail({ email, eventLabel, password, loginUrl = 'https:/
       <p>${password ? 'פתחנו לכם חשבון ב-Wedding Tales והאירוע משויך אליו.' : 'האירוע נוסף לחשבון שלכם ב-Wedding Tales.'}</p>
       <h3 style="margin:18px 0 6px">פרטי הכניסה:</h3>
       <ul style="padding-right:18px;margin:0">${access}</ul>
-      <p style="margin-top:18px"><a href="${esc(loginUrl)}" style="color:#52247f;font-weight:bold">לחצו כאן להתחברות</a></p>
+      <p style="margin-top:18px">${manageUrl
+          ? `<a href="${esc(manageUrl)}" style="color:#52247f;font-weight:bold">לניהול הספר</a><br>הקישור נפתח בלי סיסמה, והוא רק בשבילכם, לא לאורחים.`
+          : `<a href="${esc(loginUrl)}" style="color:#52247f;font-weight:bold">לחצו כאן להתחברות</a>`}</p>
       <hr style="margin:25px 0;border:none;border-top:1px solid #eee"/>
       <p>באהבה,<br>צוות Wedding Tales</p>
     </div>`

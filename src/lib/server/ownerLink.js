@@ -60,6 +60,22 @@ export async function ownerManageLink(weddingId, { by, deadlineAtMs = Infinity, 
 }
 
 /**
+ * Ends every active manage link of the book, for a change of owner. Returns how many. Throws when it could
+ * not: then an old link still opens the book, and ownerManageLink would hand out that same one.
+ */
+export async function revokeManageLinks(weddingId, { by, db = adminDb } = {}) {
+    return db.runTransaction(async tx => {
+        // Read so that it takes turns with a link being made for the same book.
+        await tx.get(db.collection('weddings').doc(weddingId))
+        const links = db.collection(ARRANGE_LINKS_COLLECTION)
+        const found = await tx.get(links.where('weddingId', '==', weddingId))
+        const active = found.docs.filter(doc => isArrangeLinkActive(doc.data()) && canManage(doc.data()))
+        for (const doc of active) tx.update(links.doc(doc.id), { revokedAt: FieldValue.serverTimestamp(), revokedBy: by || null })
+        return active.length
+    })
+}
+
+/**
  * Map of weddingId to the address there is already, for a screen or a check that goes over many books: it
  * makes nothing. Empty when they cannot be read. The caller checks who it goes to (ownersLink).
  */

@@ -2315,6 +2315,11 @@ function OwnerTransferPanel({ wedding, onOwnerChanged }) {
                             : (result.isNewUser ? 'לא נשלח מייל — שלח לו "קישור לבחירת סיסמה" מלמטה כדי שיבחר סיסמה.' : 'לא נשלח מייל.')}
                 </div>
             )}
+            {phase === 'done' && result?.oldLinksRevoked === false && (
+                <div role='alert' className='mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700 leading-relaxed'>
+                    <b>קישורי הניהול הישנים לא בוטלו.</b> מי שמחזיק בהם עדיין יכול לערוך את הספר בלי סיסמה. צריך לבטל אותם ידנית ברשימת קישורי הניהול של האירוע.
+                </div>
+            )}
             {phase === 'error' && (
                 <div className='mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-[12.5px] text-red-700'>{error}</div>
             )}

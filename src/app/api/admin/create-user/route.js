@@ -8,6 +8,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { generateSlug } from '@/lib/generateSlug'
 import { isSuperAdmin } from '@/lib/superAdmin'
 import { newEventVariant } from '@/lib/bookWrite'
+import { manageLinkOrNone } from '@/lib/server/manageLinkOrNone'
 
 export async function POST(req) {
     try {
@@ -78,6 +79,8 @@ export async function POST(req) {
 
             const name = displayName || [brideName, groomName].filter(Boolean).join(' & ') || ''
 
+            const manage = await manageLinkOrNone(weddingId, 'mail')
+
             const html = `
             <div style="font-family:Heebo,sans-serif;direction:rtl;text-align:right;padding:20px">
               <h2>מזל טוב ${name}!</h2>
@@ -93,8 +96,9 @@ export async function POST(req) {
                 }
               </ul>
 
-              <p>להתחברות למערכת:
-                <a href="https://app.weddingtales.co.il/login">לחצו כאן</a>
+              <p>${manage
+                  ? `לניהול הספר: <a href="${manage}">לחצו כאן</a><br>הקישור נפתח בלי סיסמה, והוא רק בשבילכם, לא לאורחים.`
+                  : 'להתחברות למערכת: <a href="https://app.weddingtales.co.il/login">לחצו כאן</a>'}
               </p>
 
               <hr style="margin:25px 0;border:none;border-top:1px solid #eee"/>

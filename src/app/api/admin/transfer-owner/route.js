@@ -1,7 +1,8 @@
 // /api/admin/transfer-owner — move an event to another email (super-admin).
 //
 //   POST { weddingId, email, notify? = true }
-//     → { ok, ownerId, ownerEmail, isNewUser, emailSent, previousEmail }
+//     → { ok, ownerId, ownerEmail, isNewUser, emailSent, previousEmail, oldLinksRevoked }
+//       oldLinksRevoked false: a manage link the old owner holds may still open the book
 //
 // Moves ownerId (what /login, /my and firestore.rules actually check)
 // together with ownerEmail. See src/lib/ownerTransfer.js for the why.
@@ -15,6 +16,8 @@ import nodemailer from 'nodemailer'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb, adminAuth } from '@/lib/firebaseAdmin'
 import { isSuperAdmin } from '@/lib/superAdmin'
+import { manageLinkOrNone } from '@/lib/server/manageLinkOrNone'
+import { revokeManageLinks } from '@/lib/server/ownerLink'
 import {
     normalizeOwnerEmail,
     transferProblem,
@@ -68,7 +71,17 @@ export async function POST(req) {
             user = await adminAuth.createUser({ email, password })
         }
 
-        // ── 2. Move the event, keep where it came from ───────────────
+        // ── 2. End the old owner's links: each opens and edits the book without a password.
+        // The move goes on when that fails, and the answer says so.
+        let oldLinksRevoked = false
+        try {
+            await revokeManageLinks(weddingId, { by: admin.email })
+            oldLinksRevoked = true
+        } catch (err) {
+            console.error('[transfer-owner] old links not revoked:', err?.code || 'UNKNOWN')
+        }
+
+        // ── 3. Move the event, keep where it came from ───────────────
         await ref.set(
             {
                 ownerId: user.uid,
@@ -81,11 +94,13 @@ export async function POST(req) {
             { merge: true },
         )
 
-        // ── 3. Tell the new owner (optional, best-effort) ────────────
+        // ── 4. Tell the new owner (optional, best-effort) ────────────
         let emailSent = false
         if (notify) {
             try {
-                const { subject, html } = transferEmail({ email, eventLabel: eventLabelForEmail(w), password })
+                // With an old link still open, this would be that same link: the sign-in page instead.
+                const manageUrl = oldLinksRevoked ? await manageLinkOrNone(weddingId, 'transfer') : ''
+                const { subject, html } = transferEmail({ email, eventLabel: eventLabelForEmail(w), password, manageUrl })
                 const transporter = nodemailer.createTransport({
                     service: 'gmail',
                     auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASS },
@@ -104,6 +119,7 @@ export async function POST(req) {
             isNewUser: Boolean(password),
             emailSent,
             previousEmail: w.ownerEmail || w.email || null,
+            oldLinksRevoked,
         })
     } catch (err) {
         console.error('[transfer-owner] failed:', err?.message || err)

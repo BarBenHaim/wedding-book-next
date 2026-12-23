@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: null }))
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'NOW', arrayUnion: (...v) => v } }))
 
-import { bookOfPhone, existingManageLinks, matchBookOfPhone, ownerManageLink } from '@/lib/server/ownerLink'
+import { bookOfPhone, existingManageLinks, matchBookOfPhone, ownerManageLink, revokeManageLinks } from '@/lib/server/ownerLink'
 
 const PHONE = '972500000001'
 const OLD = 'A'.repeat(43)
@@ -116,6 +116,31 @@ describe('the link of a book', () => {
         await expect(ownerManageLink('gone', { by: 'bot', db })).rejects.toThrow()
         await expect(ownerManageLink('w1', { by: 'bot', deadlineAtMs: Date.now() - 1, db })).rejects.toThrow()
         expect(links(db)).toEqual([])
+    })
+})
+
+describe('ending the links of a book', () => {
+    const seed = () => fakeDb({
+        'weddings/w1': book(),
+        [`arrange_links/${OLD}`]: { weddingId: 'w1', scope: 'manage', createdAt: at(1) },
+        [`arrange_links/${NEW}`]: { weddingId: 'w1', scope: 'manage', createdAt: at(5) },
+        [`arrange_links/${'C'.repeat(43)}`]: { weddingId: 'w1', scope: 'manage', createdAt: at(9), revokedAt: 'THEN' },
+        [`arrange_links/${'E'.repeat(43)}`]: { weddingId: 'w2', scope: 'manage', createdAt: at(9) },
+    })
+
+    it('ends every active one of this book and no other, and the next one is new', async () => {
+        const db = seed()
+        expect(await revokeManageLinks('w1', { by: 'admin@example.test', db })).toBe(2)
+        const row = token => db.rows.get(`arrange_links/${token}`)
+        for (const token of [OLD, NEW]) expect(row(token)).toMatchObject({ weddingId: 'w1', revokedAt: 'NOW', revokedBy: 'admin@example.test' })
+        expect(row('C'.repeat(43)).revokedAt).toBe('THEN')
+        expect(row('E'.repeat(43)).revokedAt).toBeUndefined()
+        const next = await ownerManageLink('w1', { by: 'mail', db })
+        for (const token of [OLD, NEW]) expect(next).not.toContain(token)
+    })
+
+    it('throws when it did not work', async () => {
+        await expect(revokeManageLinks('w1', { by: 'x', db: { collection: seed().collection, runTransaction: async () => { throw new Error('down') } } })).rejects.toThrow()
     })
 })
 
