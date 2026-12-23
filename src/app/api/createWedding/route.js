@@ -21,6 +21,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { generateSlug } from '@/lib/generateSlug'
 import { isVerifiedWooOrder, recordVerifiedSalesOutcome } from '@/lib/salesAgent/paymentTruth'
 import { isFreeBook, shortOf } from '@/lib/printPayment'
+import { ownerManageLink } from '@/lib/server/ownerLink'
 
 export async function POST(req) {
     try {
@@ -127,7 +128,10 @@ export async function POST(req) {
                             const token = signEnterToken(w.ownerId, { secret: enterSecret() })
                             const mail = renderBalancePaidEmail(
                                 { title: bookTitleOf(w), full: freeSale },
-                                { portal: token ? enterUrl(baseUrl, token) : `${baseUrl}/wedding/${balanceFor}/portal` },
+                                {
+                                    manage: await manageLinkOrNone(balanceFor),
+                                    portal: token ? enterUrl(baseUrl, token) : `${baseUrl}/wedding/${balanceFor}/portal`,
+                                },
                             )
                             await mailTransport().sendMail({
                                 from: `"Wedding Tales" <${process.env.MAIL_USER}>`,
@@ -302,8 +306,19 @@ function mailTransport() {
     })
 }
 
-// The first e-mail (lib/welcomeEmail.js, pure and tested): one big action (send the
-// guest link), then three short cards under it. `wedding` carries what the e-mail
+// The one link of the book, for an e-mail to its owner. A paid order never fails over it: '' sends the
+// e-mail with the links it had before.
+async function manageLinkOrNone(weddingId) {
+    try {
+        return await ownerManageLink(weddingId, { by: 'order' })
+    } catch (err) {
+        console.warn('[createWedding] manage link not made', err?.code || 'UNKNOWN')
+        return ''
+    }
+}
+
+// The first e-mail (lib/welcomeEmail.js, pure and tested): the one link of the book. The other
+// links are what it carries when that one could not be made. `wedding` carries what the e-mail
 // needs from the event: slug, ownerId, viewerToken.
 async function sendWelcomeMail({ weddingId, wedding, body, email, name }) {
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il'
@@ -333,6 +348,7 @@ ${guestUrl}`
         posterUrl,
         loginUrl,
         viewerUrl,
+        manageUrl: await manageLinkOrNone(weddingId),
         deposit: details.deposit,
     })
     await mailTransport().sendMail({

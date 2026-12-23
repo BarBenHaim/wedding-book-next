@@ -11,6 +11,17 @@ the ones that touch what you are about to change.
 
 ---
 
+## 23.12 — an existing customer gets one link, `/manage/<token>`
+
+The link needs no password and can edit and delete the book, so it goes only to the owner's own number or
+e-mail, and any doubt means no link. `lib/server/ownerLink.js` is the only place that finds or makes it:
+`ownerManageLink` (newest active one, made only when there is none) and `bookOfPhone` (exactly one real book on
+exactly that number). Used by the bot's reply to a customer, the customer drafts, and the welcome and
+balance-paid e-mails; without a link the e-mails carry their old links. Never put the token on the wedding
+document (public read), in a log or in a model request: `hideManageLinks` strips it from chat history. Unchanged
+on purpose: `PRINT_IN_BOOK_REPLY` and the /login line in `prompt.js` (a /start book carries no phone).
+The event sign is also at `/manage/<token>/sign`; it shares `components/EventSign` and reads no Firestore.
+
 ## 14.12 — the reply to the child's name explains the book, and a small child is not a mitzvah
 
 The owner, in his own words: after the child's name, two ways to collect blessings. 1: a link to share (blessings

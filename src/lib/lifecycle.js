@@ -213,12 +213,14 @@ export function renderLifecycleEmail(kind, ctx, links) {
 
 /**
  * { subject, html, text } — sent at once when the balance of a deposit is paid: the
- * customer should not have to wonder whether paying "worked". `links` = { portal }.
+ * customer should not have to wonder whether paying "worked". `links` = { manage, portal }: the one link of the
+ * book, or the personal area when there is none.
  */
 export function renderBalancePaidEmail(ctx, links) {
     const t = ctx.title ? `ספר הברכות של ${ctx.title}` : 'ספר הברכות שלכם'
     // A book opened free pays once, so there is no "balance" to speak of.
     const heading = ctx.full ? 'התשלום התקבל, הספר יוצא לדפוס' : 'היתרה שולמה, הספר יוצא לדפוס'
+    const [href, label] = links.manage ? [links.manage, 'לניהול הספר'] : [links.portal, 'כניסה לאזור האישי']
     const para = 'תודה! הספר מאושר ויוצא עכשיו לדפוס. הוא מגיע עד הבית תוך 14 ימי עסקים בערך. כל מה שנשאר זה לחכות, ואפשר לראות את הספר באזור האישי בכל רגע.'
     const html = `<!doctype html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -229,7 +231,7 @@ export function renderBalancePaidEmail(ctx, links) {
   <tr><td bgcolor="#FFFFFF" style="background:#FFFFFF;border-radius:22px;border:1px solid ${LINE};padding:28px 24px;">
     <h1 style="margin:0 0 12px;font:800 25px/1.25 ${FONT};color:${INK};">${esc(heading)}</h1>
     <p style="margin:0 0 20px;font:400 16px/1.7 ${FONT};color:${MUTED};">${esc(para)}</p>
-    ${btn(links.portal, 'כניסה לאזור האישי', true)}
+    ${btn(href, label, true)}
   </td></tr>
   <tr><td align="center" style="padding:16px 12px 0;font:400 13.5px/1.6 ${FONT};color:#6d6385;">אפשר לעזור במשהו? עונים למייל הזה, או <a href="https://wa.me/972515350253" style="color:${INK};font-weight:700;">כותבים לנו בוואטסאפ</a>.</td></tr>
 </table>
@@ -242,7 +244,7 @@ export function renderBalancePaidEmail(ctx, links) {
 
 ${para}
 
-כניסה לאזור האישי: ${links.portal}`,
+${label}: ${href}`,
     }
 }
 

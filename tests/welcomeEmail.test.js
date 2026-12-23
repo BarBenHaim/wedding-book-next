@@ -67,6 +67,39 @@ describe('welcome e-mail', () => {
     })
 })
 
+describe('welcome e-mail with the one link', () => {
+    const manageUrl = `https://app.weddingtales.co.il/manage/${'T'.repeat(43)}`
+    const one = { ...base, manageUrl }
+
+    it('links the book and support, and nothing else', () => {
+        const { html, text } = renderWelcomeEmail(one)
+        expect([...html.matchAll(/href="([^"]+)"/g)].map(m => m[1])).toEqual([manageUrl, 'https://wa.me/972515350253'])
+        expect(text.match(/https?:\/\/\S+/g)).toEqual([manageUrl, 'https://wa.me/972515350253'])
+    })
+
+    it('says what the owner approved, in both parts', () => {
+        const { html, text, subject } = renderWelcomeEmail(one)
+        expect(subject).toBe(renderWelcomeEmail(base).subject)
+        expect(html).toContain('קישור אחד לניהול הספר: משם שולחים לאורחים, מדפיסים שלט ומתקנים ברכות.')
+        expect(html).toContain('>לניהול הספר</a>')
+        for (const line of [
+            'הכול נמצא בקישור אחד: שולחים ממנו לאורחים, והם כותבים ברכה ומוסיפים תמונה.',
+            'מה יש בקישור', 'שליחה לאורחים בוואטסאפ', 'שלט "ברכו את" להדפסה', 'צפייה בספר', 'שינוי כריכה', 'תיקון ברכות ותמונות',
+            'הקישור נכנס בלי סיסמה. מי שמקבל אותו יכול לערוך את הספר, אז לא להעביר אותו לאורחים.',
+        ]) {
+            expect(html).toContain(line)
+            expect(text).toContain(line)
+        }
+    })
+
+    it('keeps the deposit note and escapes the name', () => {
+        const m = renderWelcomeEmail({ ...one, bookTitle: '<b>x</b>', deposit: { balanceDue: 800 } })
+        expect(m.html).toContain('800 ₪')
+        expect(m.text).toContain('800 ₪')
+        expect(m.html).not.toContain('<b>x</b>')
+    })
+})
+
 describe('createWedding uses the e-mail module', () => {
     const src = readFileSync('src/app/api/createWedding/route.js', 'utf8')
     it('sends the rendered html and the plain-text part', () => {
