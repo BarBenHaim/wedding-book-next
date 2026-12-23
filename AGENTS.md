@@ -23,14 +23,24 @@ on purpose: `PRINT_IN_BOOK_REPLY` and the /login line in `prompt.js` (a /start b
 The event sign is also at `/manage/<token>/sign`; it shares `components/EventSign` and reads no Firestore.
 
 Second round, same day: every message to the owner about their own book carries it (free start, reminder mails,
-the `eve` and `post_3` follow-ups, the admin's messages, the account mails). Anything that is sent either way uses
+the `eve` follow-up, the admin's quick messages, the account mails). Anything that is sent either way uses
 `manageLinkOrNone(id, by)`: '' after an error or four seconds, and then the old links AND the old words go out. It
 MAKES a link, so call it only for a message that is really going to the owner; a preview or a loop over books uses
 `existingManageLinks` with `ownersLink`. A book with a locale other than Hebrew never gets one. Messages the owner
 passes on (`share_14`, `post_1`) keep the guest link. `transfer-owner` revokes the old links before the move.
 The address must not reach outside services: `lib/privateAddress.js` keeps Clarity off `/manage`, `/arrange` and
 `/admin`, and next.config sends `Referrer-Policy: strict-origin` there. From a page where Clarity runs, go to
-`/manage` with a full page load, never `router.push`.
+`/manage` or `/admin` with a full page load (`openPath`), never `router.push` or `<Link>`.
+
+After the review, same day:
+- **Change of owner.** The phone on the book is still the old owner's. `transfer-owner` keeps it (it says this number
+  is a customer) and sets `ownerPhoneUnconfirmed: true`; no link goes by phone until a phone is saved in the admin,
+  which writes `false`. Whatever sends to the number on the book asks with `{ byPhone: true }`; a screen checks
+  `ownerPhoneUnconfirmed(w)`, which also counts a book that changed owner before there was a mark.
+- **Words decide the link.** `/manage` has no inside design, no event details and no approving. A message that speaks
+  of these keeps the personal area: the `review` mail, `post_3`, and every admin mail without a `manageBody`.
+- **Another language.** Such a book keeps the bot reply and the drafts of before, word for word (`foreign`).
+- `hideManageLinks` also covers `/arrange/<token>`. Strip before joining or cutting a text, not after.
 
 ## Stopping the proactive lead messages (`admin_settings/leadReview`)
 
