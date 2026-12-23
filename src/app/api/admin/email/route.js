@@ -6,7 +6,7 @@ import { NextResponse } from 'next/server'
 import { adminAuth, adminDb } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
 import { isSuperAdmin } from '@/lib/superAdmin'
-import { COL, resolveWeddings, renderForWedding, renderPlainForWedding, sendToWedding, sendCampaign, sendTest, waLinkFor, normalizePhone, DEFAULT_TEMPLATES, DEFAULT_AUTOMATIONS, waRecipients as buildWaRecipients } from '@/lib/emailEngine'
+import { COL, resolveWeddings, renderForWedding, renderPlainForWedding, sendToWedding, sendCampaign, sendTest, manageLinkForSend, waLinkFor, normalizePhone, DEFAULT_TEMPLATES, DEFAULT_AUTOMATIONS, waRecipients as buildWaRecipients } from '@/lib/emailEngine'
 import { quickTemplate, noteLine } from '@/lib/customerMessages'
 
 // Consolidated super-admin endpoint for the email system. Mirrors the
@@ -272,9 +272,13 @@ export async function POST(req) {
                     const r = await sendToWedding({ template: tpl, wedding, source: { kind: 'quick', message: body.kind, by: auth.email }, extra })
                     return NextResponse.json({ ok: Boolean(r.sent), ...r })
                 }
-                const mail = await renderForWedding(tpl, wedding, extra)
-                const plain = await renderPlainForWedding(tpl, wedding, extra)
                 const phone = (wedding.ownerPhone || wedding.phone || '').toString().trim()
+                // This text is what the admin sends from WhatsApp, so the one link is made here. It needs no
+                // password: a number that is not the owner's on the book gets the text without it.
+                const toOwner = wedding.ownerPhone ? true : !phone && Boolean(to)
+                const manage = toOwner ? await manageLinkForSend(tpl, wedding) : ''
+                const mail = await renderForWedding(tpl, wedding, extra, manage)
+                const plain = await renderPlainForWedding(tpl, wedding, extra, manage)
                 const hasPhone = Boolean(normalizePhone(phone))
                 return NextResponse.json({
                     subject: mail.subject,

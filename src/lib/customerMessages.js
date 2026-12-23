@@ -15,6 +15,9 @@
 // before the owner approves every page, the guest link needs no app and no sign-up, the owner signs in to
 // the management page with a mobile number. Nothing about a courier, a tracking number or a date is
 // invented: Bar can add it in the optional note.
+//
+// `manageBody` is the message with the owner's one link (/manage/<token>, which opens without a password) in
+// {{portalButton}}. `body` is what goes out when there is no such link.
 
 export const QUICK_KINDS = ['shipped', 'arrived', 'details']
 
@@ -40,6 +43,8 @@ export function noteLine(note) {
     const t = typeof note === 'string' ? note.replace(/\r\n/g, '\n').trim().slice(0, 600) : ''
     return t ? `${escapeHtml(t)}\n\n` : ''
 }
+
+const FOR_YOU = 'הקישור נפתח בלי סיסמה, והוא רק בשבילכם, לא לאורחים'
 
 export const QUICK_TEMPLATES = {
     shipped: {
@@ -72,6 +77,18 @@ export const QUICK_TEMPLATES = {
 {{viewButton}}
 
 צוות Wedding Tales`,
+        manageBody: `{{hi}}
+
+רצינו לוודא שהספר של {{coupleName}} הגיע אליכם בשלום ושהוא נראה כמו שציפיתם.
+{{blessingsLine}}
+
+אם משהו לא תקין, כתבו לנו בתשובה להודעה הזו ונטפל בזה.
+אם הכול מעולה, נשמח לתמונה שלו על המדף, ולשמוע מה אמרו כשפתחו אותו 💛
+
+{{noteLine}}הספר הדיגיטלי נשאר פתוח לכם תמיד. ${FOR_YOU}:
+{{portalButton}}
+
+צוות Wedding Tales`,
     },
     details: {
         label: 'כל הפרטים לצפייה בספר',
@@ -92,6 +109,23 @@ export const QUICK_TEMPLATES = {
 <b>לשתף עם האורחים</b>
 זה הקישור שהאורחים פותחים כדי לכתוב ברכה, בלי אפליקציה ובלי הרשמה:
 {{guestLink}}
+
+<b>מה קורה אחר כך</b>
+כשהספר מוכן עוברים על כל עמוד ומאשרים. שום דבר לא מודפס לפני האישור, והספר המודפס מגיע עד הבית בכריכה קשה בגודל 22×22 ס״מ.
+
+{{noteLine}}יש שאלה? פשוט השיבו כאן.
+צוות Wedding Tales 💛`,
+        manageBody: `{{hi}}
+
+הנה כל מה שצריך לדעת על הספר של {{coupleName}}.
+{{blessingsLine}}
+
+<b>לצפות בספר ולנהל את הברכות</b>
+בעמוד הניהול פותחים את הספר ומדפדפים, גם מהטלפון, ורואים ומנהלים את כל הברכות והתמונות שנאספו. ${FOR_YOU}:
+{{portalButton}}
+
+<b>לשתף עם האורחים</b>
+מאותו עמוד שולחים לאורחים את הקישור שלהם, והם כותבים ברכה בלי אפליקציה ובלי הרשמה.
 
 <b>מה קורה אחר כך</b>
 כשהספר מוכן עוברים על כל עמוד ומאשרים. שום דבר לא מודפס לפני האישור, והספר המודפס מגיע עד הבית בכריכה קשה בגודל 22×22 ס״מ.

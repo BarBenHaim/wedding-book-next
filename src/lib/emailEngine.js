@@ -18,6 +18,9 @@ import nodemailer from 'nodemailer'
 import { buildShareCopy } from '@/lib/shareCopy'
 import { lookNames } from '@/lib/ownerLook'
 import { greetingHi, blessingsLine } from '@/lib/customerMessages'
+import { ownersLink } from '@/lib/customerFollowups'
+import { existingManageLinks } from '@/lib/server/ownerLink'
+import { manageLinkOrNone } from '@/lib/server/manageLinkOrNone'
 import { randomUUID } from 'node:crypto'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -104,13 +107,14 @@ async function ensureToken(weddingId, w) {
 
 // ─── Variable map for a wedding ──────────────────────────────────────
 // `extra` overrides or adds variables for one send (the free note of a quick message, for instance).
-async function varsFor(w, extra = {}) {
+// `manage` is the owner's one link, given only when the message really goes to the owner.
+async function varsFor(w, extra = {}, manage = '') {
     const slug = w.slug
     const guestLink = slug ? `${BASE_URL}/w/${slug}` : `${BASE_URL}/wedding/${w.id}`
     const token = await ensureToken(w.id, w)
     const bookLink = `${BASE_URL}/wedding/${w.id}/book/${token}`
     const loginLink = `${BASE_URL}/login`
-    const portalLink = `${BASE_URL}/wedding/${w.id}/portal`
+    const portalLink = manage || `${BASE_URL}/wedding/${w.id}/portal`
     const wd = w.weddingDate || ''
     const daysUntil = wd ? daysBetween(todayISO(), wd) : ''
     const waText = buildShareCopy(w).whatsapp + ' ' + guestLink
@@ -142,9 +146,26 @@ async function varsFor(w, extra = {}) {
         viewButton: btn(bookLink, 'לצפייה בספר ←', false),
         guestButton: btn(guestLink, 'לעמוד הברכות ←'),
         loginButton: btn(loginLink, 'כניסה למערכת ←'),
-        portalButton: btn(portalLink, 'לעמוד הניהול שלכם ←', false),
+        portalButton: btn(portalLink, manage ? 'לניהול הספר' : 'לעמוד הניהול שלכם ←', false),
         whatsappButton: `<a href="${waLink}" style="display:inline-block;background:#25D366;color:#fff;text-decoration:none;padding:13px 26px;border-radius:14px;font-weight:700;font-size:15px;margin:6px 0;">שיתוף בוואטסאפ ←</a>`,
         ...extra,
+    }
+}
+
+// Does this message open the owner's one link? Only then is a link looked for or made.
+const opensManage = template => /\{\{\s*portal(Link|Button)\s*\}\}/.test(template.manageBody || template.body || '')
+
+// The one link for a message that is about to go to the owner of this book, or ''.
+export const manageLinkForSend = async (template, w) => (opensManage(template) ? manageLinkOrNone(w.id, 'mail') : '')
+
+const PORTAL_IN_SUBJECT = w => ({ portalLink: `${BASE_URL}/wedding/${w.id}/portal`, portalButton: '' })
+
+// { subject, body } with the variables in. The subject is recorded in emailLog, so the one link never enters it.
+async function fill(template, w, extra, manage) {
+    const vars = await varsFor(w, extra, manage)
+    return {
+        subject: applyVars(template.subject, manage ? { ...vars, ...PORTAL_IN_SUBJECT(w) } : vars),
+        body: applyVars((manage && template.manageBody) || template.body, vars),
     }
 }
 
@@ -209,13 +230,9 @@ export async function resolveWeddings(segment) {
     return list
 }
 
-export async function renderForWedding(template, w, extra) {
-    const vars = await varsFor(w, extra)
-    return {
-        to: emailOf(w),
-        subject: applyVars(template.subject, vars),
-        html: wrapHtml(applyVars(template.body, vars)),
-    }
+export async function renderForWedding(template, w, extra, manage) {
+    const { subject, body } = await fill(template, w, extra, manage)
+    return { to: emailOf(w), subject, html: wrapHtml(body) }
 }
 
 // Send to one wedding. `dedupKey` (optional) makes the send idempotent
@@ -227,7 +244,7 @@ export async function sendToWedding({ template, wedding, source, dedupKey, attac
         const existing = await adminDb.collection(COL.log).doc(dedupKey).get()
         if (existing.exists) return { skipped: 'already-sent' }
     }
-    const { subject, html } = await renderForWedding(template, wedding, extra)
+    const { subject, html } = await renderForWedding(template, wedding, extra, await manageLinkForSend(template, wedding))
     await transporter().sendMail({
         from: `"Wedding Tales" <${process.env.MAIL_USER}>`,
         to,
@@ -500,11 +517,9 @@ function htmlToPlain(html) {
 
 // Plain-text render for WhatsApp (no email shell). Subject becomes the
 // first line; styled buttons collapse to "label (url)".
-export async function renderPlainForWedding(template, w, extra) {
-    const vars = await varsFor(w, extra)
-    const subject = applyVars(template.subject, vars)
-    const bodyHtml = applyVars(template.body, vars)
-    const text = (subject ? subject + '\n\n' : '') + htmlToPlain(bodyHtml)
+export async function renderPlainForWedding(template, w, extra, manage) {
+    const { subject, body } = await fill(template, w, extra, manage)
+    const text = (subject ? subject + '\n\n' : '') + htmlToPlain(body)
     return { to: emailOf(w), phone: phoneOf(w), text }
 }
 
@@ -515,12 +530,14 @@ export function waLinkFor(phone, text) {
 }
 
 // WhatsApp send list for a segment — each recipient gets a ready wa.me
-// deep link the admin taps to send from their own phone.
+// deep link the admin taps to send from their own phone. Most are never sent, so the list uses the one links
+// that are there already and makes none.
 export async function waRecipients(template, segment) {
     const weddings = await resolveWeddings(segment)
+    const links = opensManage(template) ? await existingManageLinks() : new Map()
     const out = []
     for (const w of weddings) {
-        const r = await renderPlainForWedding(template, w)
+        const r = await renderPlainForWedding(template, w, {}, ownersLink(w, links))
         out.push({
             id: w.id,
             name: coupleName(w),

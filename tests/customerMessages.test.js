@@ -49,7 +49,7 @@ describe('the three messages', () => {
         const engine = fs.readFileSync(path.join(__dirname, '../src/lib/emailEngine.js'), 'utf8')
         for (const k of QUICK_KINDS) {
             const t = QUICK_TEMPLATES[k]
-            const vars = [...(t.subject + t.body).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1])
+            const vars = [...(t.subject + t.body + (t.manageBody || '')).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1])
             expect(vars.length).toBeGreaterThan(0)
             for (const v of vars) expect(engine, `${k}: {{${v}}}`).toMatch(new RegExp('\\b' + v + '[:,]'))
         }
@@ -64,6 +64,20 @@ describe('the three messages', () => {
         expect(b).toContain('{{noteLine}}')
         expect(b).toContain('שום דבר לא מודפס לפני האישור')
         expect(b).toContain('22×22')
+    })
+
+    it('details and arrived have words for the one link: no phone sign-in, no other link, and not for guests', () => {
+        for (const k of ['details', 'arrived']) {
+            const b = QUICK_TEMPLATES[k].manageBody
+            expect(b).toContain('{{portalButton}}')
+            expect(b).toContain('{{blessingsLine}}')
+            expect(b).toContain('{{noteLine}}')
+            expect(b).toContain('בלי סיסמה')
+            expect(b).toContain('לא לאורחים')
+            expect(b).not.toMatch(/viewButton|guestLink|מספר הנייד/)
+        }
+        expect(QUICK_TEMPLATES.details.manageBody).toContain('שום דבר לא מודפס לפני האישור')
+        expect(QUICK_TEMPLATES.shipped.manageBody).toBeUndefined()
     })
 
     it('the shipped and arrived messages show the blessing count and take a note', () => {
