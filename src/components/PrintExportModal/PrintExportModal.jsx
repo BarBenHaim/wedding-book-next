@@ -702,7 +702,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
             builtRef.current = {
                 blob: blob ? new Blob([blob], { type: 'application/zip' }) : null,
                 parts: { cover: coverPdf, interior: interiorPdf },
-                book: { bookType: spec.type.id, pages: pageCount, unit },
+                book: { bookType: spec.type.id, pages: pageCount, unit, size: `${spec.size.w}x${spec.size.h}` },
                 filename,
                 summary: {
                     title,

@@ -112,6 +112,8 @@ export function gomakeHandlers(env = process.env) {
         // see lib/printSend.js). The links go into the order; the files panel never gets
         // them (the preview shows the payload, links included, before anything is sent).
         orderFiles: weddingId => printSendHandlers.latestOrderFiles({ weddingId }),
+        // The supplier's own order number, handed to those two files so the supplier opens them under its names.
+        tagOrderFiles: args => printSendHandlers.tagOrderFiles(args),
         randomId: () => randomBytes(12).toString('hex'),
         now: () => Date.now(),
     })
