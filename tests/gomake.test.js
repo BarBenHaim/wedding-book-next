@@ -545,6 +545,70 @@ describe('an event with files kept by the print window', () => {
         await expect(handlers.files({ weddingId: '../x' })).rejects.toMatchObject({ code: 'BAD_EVENT' })
     })
 
+    // The kept files know the book's size (the print window's own pick), so the order says it without anyone typing it.
+    it('sends the size the files were made for, whatever was typed', async () => {
+        const { handlers } = withFiles({ size: { w: 20, h: 20 } })
+        const { payload } = await handlers.preview(valid({ width: 99, height: 99 }))
+        expect(payload.items[0]).toMatchObject({ width: 20, height: 20 })
+    })
+
+    it('keeps a typed size for files that came without one', async () => {
+        const { handlers } = withFiles({ size: null })
+        const { payload } = await handlers.preview(valid({ width: 21, height: 21 }))
+        expect(payload.items[0]).toMatchObject({ width: 21, height: 21 })
+    })
+
+    // The supplier names the files by its own order number, which exists only once the order does.
+    describe('tagging the files with the supplier\'s order number', () => {
+        const ids = { cover: { id: 'aaaaaaaaaaaaaaaaaaaaaaa1' }, interior: { id: 'bbbbbbbbbbbbbbbbbbbbbbb2' } }
+        const kept = () => files({ cover: { ...files().cover, ...ids.cover }, interior: { ...files().interior, ...ids.interior } })
+        const tagging = overrides => {
+            const tagOrderFiles = vi.fn(async () => 2)
+            return { tagOrderFiles, ...makeHandlers({ orderFiles: async () => kept(), tagOrderFiles, ...overrides }) }
+        }
+
+        it('asks for the order number as soon as the order exists and tags both files with it', async () => {
+            const { handlers, client, store, tagOrderFiles } = tagging()
+            const { order } = await create(handlers)
+            expect(client.getStatus).toHaveBeenCalledWith(ORDER_ID)
+            expect(tagOrderFiles).toHaveBeenCalledWith({ ids: ['aaaaaaaaaaaaaaaaaaaaaaa1', 'bbbbbbbbbbbbbbbbbbbbbbb2'], orderNumber: 'SO-1' })
+            expect(store.get(order.id)).toMatchObject({ orderNumber: 'SO-1', status: 'created' })
+        })
+
+        it('does not lose the order when the status cannot be read yet', async () => {
+            const { handlers, client, store, tagOrderFiles } = tagging()
+            client.getStatus.mockRejectedValueOnce(new GoMakeError('SUPPLIER_DOWN', 502))
+            const { order } = await create(handlers)
+            expect(order.status).toBe('created')
+            expect(tagOrderFiles).not.toHaveBeenCalled()
+            expect(store.get(order.id).status).toBe('created')
+        })
+
+        it('does not tag when the supplier has not given a number yet, and a refresh tags later', async () => {
+            const { handlers, client, tagOrderFiles } = tagging()
+            client.getStatus.mockResolvedValueOnce({ orderNumber: null, orderStatusCode: 'Open', productionStatus: null, deliveryStatus: null })
+            const { order } = await create(handlers)
+            expect(tagOrderFiles).not.toHaveBeenCalled()
+            await handlers.refresh({ id: order.id })
+            expect(tagOrderFiles).toHaveBeenCalledWith({ ids: ['aaaaaaaaaaaaaaaaaaaaaaa1', 'bbbbbbbbbbbbbbbbbbbbbbb2'], orderNumber: 'SO-1' })
+        })
+
+        it('works without files, and without the tagging wired', async () => {
+            const { handlers } = makeHandlers({ orderFiles: async () => null })
+            await expect(create(handlers)).resolves.toMatchObject({ order: { status: 'created' } })
+            const bare = makeHandlers({ orderFiles: async () => kept() })
+            await expect(create(bare.handlers)).resolves.toMatchObject({ order: { status: 'created' } })
+        })
+
+        it('keeps the file ids on the record but never shows them on the screen', async () => {
+            const { handlers, store } = tagging()
+            const { order } = await create(handlers)
+            expect(store.get(order.id).fileIds).toEqual(['aaaaaaaaaaaaaaaaaaaaaaa1', 'bbbbbbbbbbbbbbbbbbbbbbb2'])
+            const listed = await handlers.list()
+            expect(JSON.stringify(listed)).not.toContain('aaaaaaaaaaaaaaaaaaaaaaa1')
+        })
+    })
+
     it('keeps typed links working for an event with no files', async () => {
         const { handlers, client } = makeHandlers({ orderFiles: async () => null })
         await create(handlers)

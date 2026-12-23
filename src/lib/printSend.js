@@ -14,7 +14,7 @@
 //  - the file must sit under print-sends/<event>/, so the route can never be
 //    pointed at another object in the bucket.
 
-import { PAGE_MIN, PAGE_STEP, SUPPLIER, spineMm, typeById } from '@/lib/printSpecs'
+import { PAGE_MIN, PAGE_STEP, SUPPLIER, findSize, sizeKey, spineMm, typeById } from '@/lib/printSpecs'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -36,6 +36,19 @@ const OBJECT_PATH = /^print-sends\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\
 // screen gives the supplier a link for each. The folder is built from the event
 // and the set id, never taken from a request.
 const SET_ID = /^[A-Za-z0-9_-]{8,64}$/
+// The supplier's own rule for a file name (their sheet of file-naming rules): order_<number>_<kind>.pdf, the
+// kind being H, S or L (hard, soft, flat) and then C for the cover or P for the pages. <number> is theirs,
+// digits only, and only known once the order exists, so the name is given when a link is opened.
+const NAME_KIND = { hard: 'H', soft: 'S', flat: 'L' }
+const NAME_PART = { cover: 'C', interior: 'P' }
+export function orderFileName({ bookType, part, orderNumber } = {}) {
+    const kind = NAME_KIND[bookType]
+    const side = NAME_PART[part]
+    const digits = String(orderNumber ?? '').replace(/\D/g, '')
+    if (!kind || !side || !digits) return null
+    return `order_${digits}_${kind}${side}.pdf`
+}
+
 export const ORDER_FILE_PATH = /^print-orders\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\/(cover|interior)\.pdf$/
 const ORDER_PARTS = ['cover', 'interior']
 const ORDER_BOOK_TYPES = ['hard', 'soft', 'flat']
@@ -237,7 +250,7 @@ export function createPrintSendHandlers(deps) {
         // short link the ZIP uses, so the supplier opens it and each open is counted.
         // What the book is (type, pages, unit) is stored with them: the order takes it
         // from here and not from what is typed, so it cannot say 40 pages of a 36-page PDF.
-        async finishOrderFiles({ weddingId, setId, bookType, pages, unit } = {}, { by } = {}) {
+        async finishOrderFiles({ weddingId, setId, bookType, pages, unit, size } = {}, { by } = {}) {
             if (!EVENT_ID.test(String(weddingId || ''))) throw new PrintSendError('BAD_EVENT')
             if (!SET_ID.test(String(setId || ''))) throw new PrintSendError('BAD_SET')
             const pageCount = Number(pages)
@@ -245,6 +258,10 @@ export function createPrintSendHandlers(deps) {
                 || !Number.isInteger(pageCount) || pageCount < PAGE_MIN || pageCount % PAGE_STEP !== 0) {
                 throw new PrintSendError('BAD_BOOK')
             }
+            // The book's size, from the supplier's own table: a key it has for this kind of album, or none (an older window).
+            const wantsSize = size !== undefined && size !== null && size !== ''
+            const sizeInfo = wantsSize && typeof size === 'string' ? findSize(bookType, size) : null
+            if (wantsSize && !sizeInfo) throw new PrintSendError('BAD_BOOK')
             const sizes = {}
             for (const part of ORDER_PARTS) {
                 const file = deps.fileForPath(`print-orders/${weddingId}/${setId}/${part}.pdf`)
@@ -265,6 +282,7 @@ export function createPrintSendHandlers(deps) {
                 await deps.saveSend(downloadId, {
                     kind: 'order-file', part, setId, weddingId, objectPath,
                     filename: `${part}.pdf`, bytes: sizes[part], bookType, pages: pageCount, unit,
+                    ...(sizeInfo ? { size: sizeKey(sizeInfo.w, sizeInfo.h) } : {}),
                     to: null, supplier: SUPPLIER.id, by: by || null, sentAt, expiresAt, downloads: 0,
                 })
                 out[part] = { link: `${deps.baseUrl}/api/print-download/${downloadId}`, bytes: sizes[part], downloads: 0 }
@@ -294,6 +312,7 @@ export function createPrintSendHandlers(deps) {
             if (!whole.length) return null
             const [setId, group] = whole[0]
             const view = r => ({
+                id: r.id,
                 link: `${deps.baseUrl}/api/print-download/${r.id}`,
                 bytes: Number(r.bytes) || 0,
                 downloads: Number(r.downloads) || 0,
@@ -304,6 +323,10 @@ export function createPrintSendHandlers(deps) {
                 bookType: group.cover.bookType,
                 pages: Number(group.cover.pages),
                 unit: group.cover.unit,
+                size: (() => {
+                    const found = typeof group.cover.size === 'string' ? findSize(group.cover.bookType, group.cover.size) : null
+                    return found ? { w: found.w, h: found.h } : null
+                })(),
                 sentAt: group.cover.sentAt || null,
                 msLeft: Math.min(Date.parse(group.cover.expiresAt), Date.parse(group.interior.expiresAt)) - now(),
                 cover: view(group.cover),
@@ -344,6 +367,22 @@ export function createPrintSendHandlers(deps) {
             return { items, owner: deps.owner, to: SUPPLIER.email }
         },
 
+        // The order exists at the supplier and has its own number: remember it on the two files, so the supplier
+        // opens them under its names. Only order files are touched, and a number with no digits is no number.
+        async tagOrderFiles({ ids, orderNumber } = {}) {
+            const digits = String(orderNumber ?? '').replace(/\D/g, '').slice(0, 20)
+            if (!digits || !Array.isArray(ids)) return 0
+            let tagged = 0
+            for (const id of ids.slice(0, 4)) {
+                if (!DOWNLOAD_ID.test(String(id || ''))) continue
+                const record = await deps.readSend(id)
+                if (!record || record.kind !== 'order-file') continue
+                await deps.touchSend(id, { supplierOrderNumber: digits })
+                tagged += 1
+            }
+            return tagged
+        },
+
         // The printer (or anyone holding the link) opens it: a Storage address
         // that works for ten minutes, or null when the link is unknown or over.
         // The id is the only key, 96 random bits, so it is never guessed.
@@ -355,7 +394,9 @@ export function createPrintSendHandlers(deps) {
             const file = deps.fileForPath(record.objectPath)
             const [exists] = await file.exists()
             if (!exists) return null
-            const url = await deps.signRead(file, { expires: now() + FRESH_MS })
+            // an order file whose order number is known is served under the supplier's own name for it
+            const filename = record.kind === 'order-file' ? orderFileName({ bookType: record.bookType, part: record.part, orderNumber: record.supplierOrderNumber }) : null
+            const url = await deps.signRead(file, { expires: now() + FRESH_MS, ...(filename ? { filename } : {}) })
             if (typeof url !== 'string' || !url.startsWith('https://')) return null
             // so the owner can see that the printer did open it
             await deps.touchSend(id, { downloads: (Number(record.downloads) || 0) + 1, lastDownloadAt: new Date(now()).toISOString() })

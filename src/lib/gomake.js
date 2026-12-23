@@ -369,6 +369,30 @@ export function createGoMakeHandlers(deps) {
         return out
     }
 
+    // Hands the supplier's order number to the two files of an order. Never throws: naming is a courtesy to the
+    // supplier's desk, not a part of the order.
+    async function tagFiles(fileIds, orderNumber) {
+        if (!deps.tagOrderFiles || !Array.isArray(fileIds) || !fileIds.length || !orderNumber) return
+        try {
+            await deps.tagOrderFiles({ ids: fileIds, orderNumber })
+        } catch (err) {
+            console.error('[gomake] tagging the order files failed', err?.code || err?.message)
+        }
+    }
+
+    // Right after the order is created: what the supplier says of it, and the files tagged with its number.
+    async function nameFilesAfter(orderId, fileIds) {
+        if (!deps.client) return {}
+        try {
+            const status = await deps.client.getStatus(orderId)
+            if (!status) return {}
+            await tagFiles(fileIds, status.orderNumber)
+            return { ...status, checkedAt: deps.now() }
+        } catch {
+            return {}
+        }
+    }
+
     // The files the print window kept for this event, if any. They are the truth for the
     // two links, the page count and the book type: what was typed for those is ignored,
     // so an order cannot say 40 pages for a 36-page PDF.
@@ -378,7 +402,17 @@ export function createGoMakeHandlers(deps) {
         if (!files) return { input, files: null }
         return {
             files,
-            input: { ...input, bookType: files.bookType, pages: files.pages, coverPdfUrl: files.cover.link, internalPagesPdfUrl: files.interior.link },
+            // The size the files were made for comes with them (the print window's own pick): the order says it
+            // without anyone typing it, and a typed one never contradicts the PDFs. Files kept before the size was
+            // kept leave the typed one alone.
+            input: {
+                ...input,
+                bookType: files.bookType,
+                pages: files.pages,
+                coverPdfUrl: files.cover.link,
+                internalPagesPdfUrl: files.interior.link,
+                ...(files.size ? { width: files.size.w, height: files.size.h } : {}),
+            },
         }
     }
 
@@ -405,7 +439,7 @@ export function createGoMakeHandlers(deps) {
     return {
         async list() {
             const [orders, events, costs, files] = await Promise.all([deps.listRecords(), deps.listEvents(), readCosts(), deps.fileSummaries?.()])
-            return { configured, orders: orders.map(({ supplierRaw, ...rest }) => rest), events, costs, files: files || {} }
+            return { configured, orders: orders.map(({ supplierRaw, fileIds, ...rest }) => rest), events, costs, files: files || {} }
         },
 
         // The files kept for an event (no links), or null.
@@ -482,9 +516,15 @@ export function createGoMakeHandlers(deps) {
             await deps.saveRecord(id, record)
             try {
                 const orderId = await deps.client.createOrder(payload)
-                const patch = { status: 'created', orderId }
+                const fileIds = kept.files ? [kept.files.cover?.id, kept.files.interior?.id].filter(Boolean) : []
+                const patch = { status: 'created', orderId, ...(fileIds.length ? { fileIds } : {}) }
                 await deps.patchRecord(id, patch)
-                return { order: { ...record, ...patch } }
+                // The supplier names the files by its own order number and opens them seconds from now, so ask for
+                // it at once. A failure here changes nothing: the order exists, and a refresh asks again.
+                const later = await nameFilesAfter(orderId, fileIds)
+                const done = { ...patch, ...later }
+                if (Object.keys(later).length) await deps.patchRecord(id, later)
+                return { order: { ...record, ...done } }
             } catch (err) {
                 // A refusal from the supplier is final; a silence is not (the order may exist).
                 const definite = err instanceof GoMakeError && ['SUPPLIER_REJECTED', 'SUPPLIER_AUTH', 'NOT_CONFIGURED'].includes(err.code)
@@ -503,6 +543,7 @@ export function createGoMakeHandlers(deps) {
             const status = await deps.client.getStatus(record.orderId)
             const patch = { ...status, checkedAt: deps.now(), status: 'created' }
             await deps.patchRecord(record.id, patch)
+            await tagFiles(record.fileIds, status.orderNumber)
             return { order: { ...record, ...patch } }
         },
 

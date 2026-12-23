@@ -4,7 +4,7 @@
 //   { action: 'send', objectPath, summary, mode } -> { ok, to, cc, bytes, linkDays, link, subject, text }
 //   { action: 'list', weddingId }                -> { items: [packages still linked, each with its message], owner, to }
 //   { action: 'prepareOrderFiles', weddingId }   -> { setId, files: { cover, interior }: { uploadUrl, objectPath } }   (two PDFs for an order)
-//   { action: 'finishOrderFiles', weddingId, setId, bookType, pages, unit } -> { setId, cover, interior }             (both uploaded: keep them)
+//   { action: 'finishOrderFiles', weddingId, setId, bookType, pages, unit, size } -> { setId, cover, interior }             (both uploaded: keep them)
 //
 // The print window's "send to the printer" button. The browser builds the ZIP,
 // PUTs it to the signed address `prepare` gives (the same way the sales media

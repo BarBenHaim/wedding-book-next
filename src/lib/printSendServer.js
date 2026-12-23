@@ -13,7 +13,8 @@ const COLLECTION = 'printSends'
 export const printSendHandlers = createPrintSendHandlers({
     fileForPath: path => adminStorage.bucket().file(path),
     signWrite: async (file, { contentType, expires }) => (await file.getSignedUrl({ version: 'v4', action: 'write', expires, contentType }))[0],
-    signRead: async (file, { expires }) => (await file.getSignedUrl({ version: 'v4', action: 'read', expires }))[0],
+    // `filename`, when given, is the name the downloader is told to save the file under (the supplier's own naming)
+    signRead: async (file, { expires, filename }) => (await file.getSignedUrl({ version: 'v4', action: 'read', expires, ...(filename ? { responseDisposition: `attachment; filename="${filename}"` } : {}) }))[0],
     sendMail: message => nodemailer.createTransport({
         service: 'gmail',
         auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASS },

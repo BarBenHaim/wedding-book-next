@@ -3,7 +3,7 @@
 // fake Storage and a fake mailbox: nothing is uploaded and nothing is sent.
 import { describe, expect, it, vi } from 'vitest'
 import { SUPPLIER } from '@/lib/printSpecs'
-import { LINK_DAYS, PrintSendError, buildPrintMail, createPrintSendHandlers, summaryFromFilename } from '@/lib/printSend'
+import { LINK_DAYS, PrintSendError, buildPrintMail, createPrintSendHandlers, orderFileName, summaryFromFilename } from '@/lib/printSend'
 
 const NOW = Date.UTC(2026, 11, 6, 9, 0, 0)
 const OWNER = 'owner@example.test'
@@ -471,5 +471,112 @@ describe('order files: finding the newest set among many records', () => {
             record('aaaaaaaaaaaaaaaaaaaaaaa2', SET_OLD, 'interior', '2026-12-01T10:00:00.000Z'),
         ]
         expect((await handlers.latestOrderFiles({ weddingId: 'evt12345' })).setId).toBe(SET_OLD)
+    })
+})
+
+// ── what the supplier asked for: the book's size on the order, and the file names ──
+// Top Print's own rules (their sheet "הנחיות לשמות קבצים"): the cover is order_<number>_HC.pdf and
+// the pages order_<number>_HP.pdf (S for soft, L for flat), <number> being the supplier's own order
+// number. That number exists only after the order is created, and the supplier opens the links after
+// that, so the name is given when a link is opened, not when the PDF is made.
+describe('order files: the book size and the names the supplier asks for', () => {
+    const SET = 'aabbccddeeff00112233aabb'
+    const NUMBERS = { hard: ['HC', 'HP'], soft: ['SC', 'SP'], flat: ['LC', 'LP'] }
+
+    function orderSetup() {
+        const made = setup()
+        let n = 0
+        made.deps.randomId = () => `${String(++n).padStart(2, '0')}cdef0123456789abcdef`.slice(0, 24).padEnd(24, '0')
+        return made
+    }
+    const finish = (handlers, extra = {}) => handlers.finishOrderFiles({ weddingId: 'evt12345', setId: SET, bookType: 'hard', pages: 40, unit: 'pages', ...extra }, { by: OWNER })
+
+    it('names each file by its kind and the supplier order number, digits only', () => {
+        for (const [bookType, [cover, pages]] of Object.entries(NUMBERS)) {
+            expect(orderFileName({ bookType, part: 'cover', orderNumber: 'SO-110745' })).toBe(`order_110745_${cover}.pdf`)
+            expect(orderFileName({ bookType, part: 'interior', orderNumber: 'SO-110745' })).toBe(`order_110745_${pages}.pdf`)
+        }
+        expect(orderFileName({ bookType: 'hard', part: 'cover', orderNumber: '110745' })).toBe('order_110745_HC.pdf')
+    })
+
+    it.each([[null], [''], ['SO-'], ['abc']])('gives no name for the order number %j', orderNumber => {
+        expect(orderFileName({ bookType: 'hard', part: 'cover', orderNumber })).toBeNull()
+    })
+
+    it('gives no name for a kind or a part it does not know', () => {
+        expect(orderFileName({ bookType: 'spiral', part: 'cover', orderNumber: '1' })).toBeNull()
+        expect(orderFileName({ bookType: 'hard', part: 'spine', orderNumber: '1' })).toBeNull()
+    })
+
+    it('keeps the book size with the files and gives it back as numbers', async () => {
+        const { handlers, logged } = orderSetup()
+        await finish(handlers, { size: '20x20' })
+        expect(logged[0]).toMatchObject({ size: '20x20' })
+        expect((await handlers.latestOrderFiles({ weddingId: 'evt12345' })).size).toEqual({ w: 20, h: 20 })
+    })
+
+    it('says no size for files kept without one', async () => {
+        const { handlers } = orderSetup()
+        await finish(handlers)
+        expect((await handlers.latestOrderFiles({ weddingId: 'evt12345' })).size).toBeNull()
+    })
+
+    it.each([['99x99'], ['20 x 20'], ['../x'], [20]])('refuses the size %j for a hard cover, and keeps nothing', async size => {
+        const { handlers, logged } = orderSetup()
+        await expect(finish(handlers, { size })).rejects.toMatchObject({ code: 'BAD_BOOK' })
+        expect(logged).toHaveLength(0)
+    })
+
+    it('hands the two record ids back, so the order can tag them', async () => {
+        const { handlers } = orderSetup()
+        await finish(handlers)
+        const latest = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+        expect(latest.cover.id).toMatch(/^[a-f0-9]{24}$/)
+        expect(latest.interior.id).toMatch(/^[a-f0-9]{24}$/)
+        expect(latest.cover.id).not.toBe(latest.interior.id)
+        expect(latest.cover.link.endsWith(latest.cover.id)).toBe(true)
+    })
+
+    it('tags both files with the supplier order number, digits only', async () => {
+        const { handlers, store } = orderSetup()
+        await finish(handlers)
+        const { cover, interior } = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+        await handlers.tagOrderFiles({ ids: [cover.id, interior.id], orderNumber: 'SO-110745' })
+        expect(store.get(cover.id).supplierOrderNumber).toBe('110745')
+        expect(store.get(interior.id).supplierOrderNumber).toBe('110745')
+    })
+
+    it('tags nothing that is not an order file, and nothing for a number with no digits', async () => {
+        const { handlers, store } = orderSetup()
+        await handlers.send({ objectPath: PATH, summary: SUMMARY }, { by: OWNER })
+        const zipId = [...store.keys()][0]
+        await handlers.tagOrderFiles({ ids: [zipId, '../x', 'short'], orderNumber: 'SO-110745' })
+        expect(store.get(zipId).supplierOrderNumber).toBeUndefined()
+        await finish(handlers)
+        const { cover } = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+        await handlers.tagOrderFiles({ ids: [cover.id], orderNumber: 'SO-' })
+        expect(store.get(cover.id).supplierOrderNumber).toBeUndefined()
+    })
+
+    it('serves a tagged file under the supplier\'s name, and an untagged one as it was', async () => {
+        const { handlers, deps } = orderSetup()
+        await finish(handlers, { bookType: 'soft' })
+        const { cover, interior } = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+        await handlers.download(cover.id)
+        expect(deps.signRead.mock.calls[0][1].filename).toBeUndefined()
+        await handlers.tagOrderFiles({ ids: [cover.id, interior.id], orderNumber: 'SO-110745' })
+        await handlers.download(cover.id)
+        await handlers.download(interior.id)
+        expect(deps.signRead.mock.calls[1][1].filename).toBe('order_110745_SC.pdf')
+        expect(deps.signRead.mock.calls[2][1].filename).toBe('order_110745_SP.pdf')
+    })
+
+    it('never names a ZIP of the older package', async () => {
+        const { handlers, deps, store } = orderSetup()
+        await handlers.send({ objectPath: PATH, summary: SUMMARY }, { by: OWNER })
+        const zipId = [...store.keys()][0]
+        store.set(zipId, { ...store.get(zipId), supplierOrderNumber: '110745' })
+        await handlers.download(zipId)
+        expect(deps.signRead.mock.calls[0][1].filename).toBeUndefined()
     })
 })
