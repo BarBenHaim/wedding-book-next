@@ -56,6 +56,14 @@ export function manageLinkUrl(origin, token) {
     return `${base}/manage/${token}`
 }
 
+/**
+ * A text without the manage links in it. The link is the whole key to a book, so nothing that goes to a
+ * model, to a log or to anybody but the owner may carry one.
+ */
+export function hideManageLinks(text) {
+    return String(text ?? '').replace(/\S*\/manage\/\S+/g, '[קישור לניהול הספר]')
+}
+
 /** The photos-only view of the same link. */
 export function managePhotosUrl(origin, token) {
     return `${manageLinkUrl(origin, token)}/photos`

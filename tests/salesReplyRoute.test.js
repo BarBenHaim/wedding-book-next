@@ -35,6 +35,8 @@ const mocks = vi.hoisted(() => ({
     recordMediaHandoff: vi.fn(),
     recordInboundOnly: vi.fn(),
     findCustomerByPhone: vi.fn(),
+    matchBookOfPhone: vi.fn(),
+    ownerManageLink: vi.fn(),
     listLeads: vi.fn(),
     recordSpend: vi.fn(),
     listMedia: vi.fn(),
@@ -98,6 +100,7 @@ vi.mock('@/lib/salesAgent/ownerTest', () => ({
     startOwnerTest: mocks.startOwnerTest, stopOwnerTest: mocks.stopOwnerTest,
 }))
 
+vi.mock('@/lib/server/ownerLink', () => ({ matchBookOfPhone: mocks.matchBookOfPhone, ownerManageLink: mocks.ownerManageLink }))
 vi.mock('@/lib/salesAgent/customerInbox', () => ({ scheduleCustomerCapture: mocks.scheduleCustomerCapture }))
 
 vi.mock('@/lib/salesAgent/claudeHealth', () => ({ noteClaudeOutcome: mocks.noteClaudeOutcome, readClaudeHealth: mocks.readClaudeHealth }))
@@ -323,6 +326,8 @@ beforeEach(async () => {
     mocks.stopOwnerTest.mockResolvedValue(undefined)
     mocks.cancelDraftsFor.mockResolvedValue(0)
     mocks.findCustomerByPhone.mockResolvedValue(null)
+    mocks.matchBookOfPhone.mockResolvedValue({ weddingId: null, why: 'none' })
+    mocks.ownerManageLink.mockResolvedValue(`https://app.weddingtales.co.il/manage/${'T'.repeat(43)}`)
     mocks.isPausedForHuman.mockReturnValue(false)
     mocks.isOwnEcho.mockReturnValue(false)
     mocks.isOwnMediaEcho.mockReturnValue(false)
@@ -873,6 +878,7 @@ describe('owner-controlled opening-only mode', () => {
             skipped: 'opening-only-customer',
         })
         expect(result.body.send).toEqual([])
+        expect(mocks.ownerManageLink).not.toHaveBeenCalled()
         expect(mocks.callClaude).not.toHaveBeenCalled()
         expectNoProviderWork()
     })
@@ -3248,5 +3254,91 @@ describe('the bar mitzvah track, as sent', () => {
 
         expect(mocks.waitForEarlierInbound).toHaveBeenCalledWith({ eventId: expect.anything(), phone: 'test-phone-token' })
         expect(order.slice(0, 2)).toEqual(['wait', 'read'])
+    })
+})
+
+// 23.12.2026: an existing customer gets the one link of their book. It needs no password, so any doubt means none.
+describe('the link of the book, for an existing customer', () => {
+    const TOKEN = 'T'.repeat(43)
+    const NO_LINK = 'היי! את ההודעה העברתי להצוות, נחזור אליך בקרוב 🙏'
+    const ask = extra => post(inbound({ text: 'איפה הספר שלי?', ...extra }))
+
+    beforeEach(() => {
+        mocks.findCustomerByPhone.mockResolvedValue({ weddingId: 'w1', ownerName: 'לקוח בדיקה' })
+        mocks.matchBookOfPhone.mockResolvedValue({ weddingId: 'w1' })
+    })
+
+    it('sends the link of the one book of this number', async () => {
+        const { body } = await ask()
+
+        expect(body.sendText).toBe(`היי! הנה הקישור לניהול הספר שלכם: https://app.weddingtales.co.il/manage/${TOKEN}\nהוא נכנס בלי סיסמה, אז כדאי לשמור אותו אצלכם. את ההודעה עצמה העברתי להצוות, נחזור אליך בקרוב 🙏`)
+        expect(body).toMatchObject({ customer: true, handoff: true, shouldSend: true })
+        expect(mocks.matchBookOfPhone).toHaveBeenCalledWith('test-phone-token')
+        expect(mocks.ownerManageLink).toHaveBeenCalledWith('w1', expect.objectContaining({ by: 'bot' }))
+    })
+
+    it('keeps the link out of the event record, the owner ping and the log', async () => {
+        const said = ['log', 'warn', 'error'].map(level => vi.spyOn(console, level).mockImplementation(() => {}))
+        const { body } = await ask({ text: `זה לא נפתח https://app.weddingtales.co.il/manage/${TOKEN}` })
+
+        expect(body.sendText).toContain(TOKEN)
+        expect(body.notifyOwner).not.toContain(TOKEN)
+        expect(JSON.stringify(mocks.completeInboundEvent.mock.calls)).not.toContain(TOKEN)
+        expect(JSON.stringify(said.map(spy => spy.mock.calls))).not.toContain(TOKEN)
+    })
+
+    it('sends it when the lead record names the same book', async () => {
+        mocks.getLead.mockResolvedValue({ ...lead, stage: 'closed_won', weddingId: 'w1' })
+        expect((await ask()).body.sendText).toContain(TOKEN)
+    })
+
+    it.each([
+        ['no book', () => mocks.matchBookOfPhone.mockResolvedValue({ weddingId: null, why: 'none' }), 'אין ספר על המספר הזה', false],
+        ['several books', () => mocks.matchBookOfPhone.mockResolvedValue({ weddingId: null, why: 'several' }), 'יש כמה ספרים על המספר הזה', false],
+        ['a lead record that names another book', () => mocks.getLead.mockResolvedValue({ ...lead, stage: 'closed_won', weddingId: 'w9' }), 'בשיחה רשום ספר אחר', false],
+        ['a failed search', () => mocks.matchBookOfPhone.mockRejectedValue(new Error('down')), 'תקלה', false],
+        ['a link that could not be made', () => mocks.ownerManageLink.mockRejectedValue(new Error('down')), 'תקלה', true],
+    ])('sends no link with %s, and tells the owner why', async (_, given, why, asked) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        given()
+
+        const { body } = await ask()
+
+        expect(body.sendText).toBe(NO_LINK)
+        expect(body.shouldSend).toBe(true)
+        expect(body.notifyOwner).toContain('קישור לניהול הספר לא נשלח')
+        expect(body.notifyOwner).toContain(why)
+        expect(mocks.ownerManageLink).toHaveBeenCalledTimes(asked ? 1 : 0)
+    })
+
+    it('does not keep the customer waiting for a database that does not answer', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        try {
+            mocks.matchBookOfPhone.mockReturnValue(new Promise(() => {}))
+            const waiting = ask()
+            await vi.waitFor(() => expect(mocks.matchBookOfPhone).toHaveBeenCalled())
+            await vi.advanceTimersByTimeAsync(5_000)
+            expect((await waiting).body.sendText).toBe(NO_LINK)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it('neither looks for a book nor makes a link in the owner test', async () => {
+        mocks.ownerTestActive.mockResolvedValue(true)
+        mocks.getLead.mockResolvedValue({ ...lead, stage: 'closed_won' })
+
+        const { body } = await ask({ phone: 'owner-token' })
+
+        expect(body.sendText).toBe(NO_LINK)
+        expect(mocks.matchBookOfPhone).not.toHaveBeenCalled()
+        expect(mocks.ownerManageLink).not.toHaveBeenCalled()
+    })
+
+    it('leaves the print request as it was', async () => {
+        const { body } = await ask({ text: 'היי, פתחתי ספר ברכות באתר ואשמח להדפיס אותו (הספר של רות)' })
+
+        expect(body.sendText).toContain('/login')
+        expect(mocks.ownerManageLink).not.toHaveBeenCalled()
     })
 })

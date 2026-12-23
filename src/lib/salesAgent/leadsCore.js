@@ -10,6 +10,7 @@
 // (a dropped turn, a pause that never expires), so they live where a
 // test can reach them.
 
+import { hideManageLinks } from '../manageLinks'
 import { normalizePhone } from './agent'
 
 const MAX_TURNS = 24 // 12 exchanges — plenty for a sale, cheap to send
@@ -40,7 +41,7 @@ export function toApiMessages(turns, incomingText) {
     const out = []
     for (const t of trimTurns(turns)) {
         const role = t.role === 'assistant' ? 'assistant' : 'user'
-        const content = String(t.text || '').trim()
+        const content = hideManageLinks(t.text).trim()
         if (!content) continue
         if (out.length && out[out.length - 1].role === role) {
             out[out.length - 1].content += `\n${content}`
@@ -48,7 +49,7 @@ export function toApiMessages(turns, incomingText) {
             out.push({ role, content })
         }
     }
-    const text = String(incomingText || '').trim()
+    const text = hideManageLinks(incomingText).trim()
     if (text) {
         if (out.length && out[out.length - 1].role === 'user') {
             out[out.length - 1].content += `\n${text}`

@@ -1,5 +1,6 @@
 import { CONCESSION, DEPOSIT, proofLine, startsFree } from './catalog'
 import { isMitzvahLead } from './mitzvahTrack'
+import { hideManageLinks } from '../manageLinks'
 import { preEventTouchDate, daysUntil } from './followupPolicy'
 const LANDING_URL = 'https://weddingtales.co.il'
 // The first nudge used to point at the website, then briefly at the
@@ -44,7 +45,7 @@ export function buildFollowUpMessages(turns = []) {
     const recent = []
     for (const turn of (Array.isArray(turns) ? turns : []).slice(-24).reverse()) {
         if (!['user', 'assistant'].includes(turn?.role)) continue
-        const content = String(turn.text || '').trim().slice(0, Math.min(1200, remaining))
+        const content = hideManageLinks(turn.text).trim().slice(0, Math.min(1200, remaining))
         if (!content) continue
         recent.unshift({ role: turn.role, content })
         remaining -= content.length

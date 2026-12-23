@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
     MANAGE_SCOPE,
+    hideManageLinks,
     linkScope,
     canManage,
     manageLinkUrl,
@@ -14,6 +15,8 @@ import {
     MAX_TEXT_LENGTH,
 } from '@/lib/manageLinks'
 import { resolveEntryPhoto } from '@/lib/entryPhoto'
+import { buildFollowUpMessages } from '@/lib/salesAgent/followupStrategy'
+import { toApiMessages } from '@/lib/salesAgent/leadsCore'
 
 describe('which links may manage', () => {
     it('a link with no scope is an arrange link, as it always was', () => {
@@ -26,6 +29,24 @@ describe('which links may manage', () => {
 
     it('builds the link under /manage without a double slash', () => {
         expect(manageLinkUrl('https://app.weddingtales.co.il/', 'tok')).toBe('https://app.weddingtales.co.il/manage/tok')
+    })
+})
+
+describe('a text that carries the link', () => {
+    const url = `https://app.weddingtales.co.il/manage/${'T'.repeat(43)}`
+
+    it('loses it, and only it', () => {
+        expect(hideManageLinks(`הנה: ${url}/photos?x=1\nתודה`)).toBe('הנה: [קישור לניהול הספר]\nתודה')
+        expect(hideManageLinks('כתבו https://app.weddingtales.co.il/login')).toBe('כתבו https://app.weddingtales.co.il/login')
+        expect(hideManageLinks(undefined)).toBe('')
+    })
+
+    it('never reaches a model through the history or the new message', () => {
+        const turns = [{ role: 'user', text: 'היי' }, { role: 'assistant', text: `קיבלתי\n${url}` }]
+        const long = [{ role: 'user', text: `${'א'.repeat(1150)} ${url}` }]
+        for (const messages of [toApiMessages(turns, `לא נפתח ${url}`), buildFollowUpMessages(turns), buildFollowUpMessages(long)]) {
+            expect(JSON.stringify(messages)).not.toContain('TTT')
+        }
     })
 })
 

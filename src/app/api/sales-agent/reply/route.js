@@ -73,6 +73,8 @@ import { decideInboundAge, parseOccurredAt } from '@/lib/salesAgent/transportPol
 import { buildDeterministicSalesReply, decideSalesTurn, enforceSalesReply, firstReplyCard, liftInlineImageMarkers } from '@/lib/salesAgent/decisionPolicy'
 import { buildOpeningPlan } from '@/lib/salesAgent/openingPlan'
 import { isPrintRequest, PRINT_IN_BOOK_REPLY } from '@/lib/onboarding'
+import { hideManageLinks } from '@/lib/manageLinks'
+import { matchBookOfPhone, ownerManageLink } from '@/lib/server/ownerLink'
 import { buildOpeningOnlyPlan } from '@/lib/salesAgent/openingOnly'
 import { prepareOpeningRuntime, openingNoteFor } from '@/lib/salesAgent/openingRuntime'
 import { prepareBirthdayRuntime } from '@/lib/salesAgent/birthdayExperiment'
@@ -104,13 +106,45 @@ const UNOPENED_LINE = 'ההודעה הזו לא נפתחה אצלי. אפשר ל
 const saidWithinTheHour = (lead, line) => (lead?.turns || []).some(turn => turn?.role === 'assistant'
     && turn.text === line && Date.now() - Number(turn.at) < 3_600_000)
 
-// What an existing customer hears. Deliberately not a sales sentence:
-// they already bought, and the only useful thing the bot can do is
-// acknowledge them and get out of the way fast.
-// An existing customer writes in: nothing after payment is manual any more, so the first
-// answer already helps with the question they most often have (where is my link / how do
-// I get in), and the message still goes to a person.
-const CUSTOMER_REPLY = `היי! אם אתם מחפשים את הקישור לספר או את הכניסה לאזור האישי: https://app.weddingtales.co.il/login (כותבים את המייל ומקבלים קישור כניסה). את ההודעה עצמה העברתי ל${BUSINESS.ownerName || 'צוות'}, נחזור אליך בקרוב 🙏`
+// What an existing customer hears. Deliberately not a sales sentence: they already bought. They get
+// the one link of their book (/manage/<token>), and the message still goes to a person. The link needs no
+// password, so it is sent only when this number owns exactly one book (lib/server/ownerLink.js).
+const PASSED_ON = `העברתי ל${BUSINESS.ownerName || 'צוות'}, נחזור אליך בקרוב 🙏`
+const customerReply = link => (link
+    ? `היי! הנה הקישור לניהול הספר שלכם: ${link}\nהוא נכנס בלי סיסמה, אז כדאי לשמור אותו אצלכם. את ההודעה עצמה ${PASSED_ON}`
+    : `היי! את ההודעה ${PASSED_ON}`)
+// How long the reply waits for the link. Without it the reply goes out as it is.
+const CUSTOMER_LINK_BUDGET_MS = 4_000
+const NO_LINK_WHY = {
+    none: 'אין ספר על המספר הזה',
+    several: 'יש כמה ספרים על המספר הזה',
+    other: 'בשיחה רשום ספר אחר',
+    failed: 'תקלה בקריאת הקישור',
+    test: 'מצב בדיקה',
+}
+
+/** { link } for the one book of this number, else { why }. Never throws and never waits past its budget. */
+async function customerLink(phone, lead, deadlineAtMs) {
+    const untilMs = Math.min(Date.now() + CUSTOMER_LINK_BUDGET_MS, deadlineAtMs)
+    const find = async () => {
+        const { weddingId, why } = await matchBookOfPhone(phone)
+        if (!weddingId) return { why }
+        if (lead.weddingId && String(lead.weddingId) !== weddingId) return { why: 'other' }
+        return { link: await ownerManageLink(weddingId, { by: 'bot', deadlineAtMs: untilMs }) }
+    }
+    let timer
+    const tooLate = new Promise(resolve => {
+        timer = setTimeout(() => resolve({ why: 'failed' }), Math.max(0, untilMs - Date.now()))
+    })
+    try {
+        return await Promise.race([find(), tooLate])
+    } catch (error) {
+        console.warn('[sales-agent] customer link failed', error?.code || 'UNKNOWN')
+        return { why: 'failed' }
+    } finally {
+        clearTimeout(timer)
+    }
+}
 
 // The owner's own WhatsApp number, in 972… form. When set, messages
 // arriving FROM it are treated as commands rather than as a customer,
@@ -740,19 +774,22 @@ export async function POST(req) {
                 }),
             })
         }
-        const answer = wantsPrint ? PRINT_IN_BOOK_REPLY : CUSTOMER_REPLY
-        return complete({
+        const { link, why } = wantsPrint ? {} : testing ? { why: 'test' } : await customerLink(phone, lead, providerDeadlineAtMs)
+        const answer = wantsPrint ? PRINT_IN_BOOK_REPLY : customerReply(link)
+        const reply = {
             ok: true,
             send: [answer],
             sendText: answer,
             handoff: true,
             customer: true,
-            notifyOwner: ownerPing(phone, wantsPrint ? 'בקשה להדפסת ספר מהאתר — קיבלו את הדרך לתשלום, השיחה שלך' : 'לקוח קיים כתב — הבוט לא מכר לו, השיחה שלך', {
+            notifyOwner: ownerPing(phone, wantsPrint ? 'בקשה להדפסת ספר מהאתר — קיבלו את הדרך לתשלום, השיחה שלך' : `לקוח קיים כתב — הבוט לא מכר לו, השיחה שלך${link ? '' : `. קישור לניהול הספר לא נשלח: ${NO_LINK_WHY[why] || NO_LINK_WHY.failed}`}`, {
                 name: customer.ownerName || lead.name,
                 stage: lead.stage,
                 lastText: text,
             }),
-        })
+        }
+        // The event record keeps the words without the link; only the message itself carries it.
+        return complete({ ...reply, sendText: hideManageLinks(answer) }, reply)
     }
 
     // A stranger who opens a chat with something we cannot read or hear gets the
@@ -1863,7 +1900,7 @@ function ownerPing(phone, reason, extra = {}) {
         `טלפון: ${phone}`,
         extra.name ? `שם: ${extra.name}` : null,
         reason ? `סיבה: ${reason}` : null,
-        extra.lastText ? `הודעה אחרונה: "${String(extra.lastText).slice(0, 160)}"` : null,
+        extra.lastText ? `הודעה אחרונה: "${hideManageLinks(extra.lastText).slice(0, 160)}"` : null,
         `פתח שיחה: https://wa.me/${phone}`,
         `הבוט מושתק לשיחה הזאת ל-48 שעות. ${BUSINESS.brand}`,
     ]
