@@ -20,6 +20,7 @@ import useGlassStage from '@/components/GlassStage/useGlassStage'
 import { stageWord } from '@/lib/glassGeometry'
 import { PRINT_PRICE, PRINT_STEP } from '@/lib/onboarding'
 import { balanceCheckoutUrl, isFreeBook, offersPrint, printCheckoutUrl } from '@/lib/printPayment'
+import { realEntries, shareDone, designDone } from '@/lib/portalProgress'
 import '@/components/GlassStage/glass-chrome.css'
 
 const heebo = Heebo({ subsets: ['hebrew', 'latin'], weight: ['400', '600', '700', '900'] })
@@ -197,8 +198,10 @@ export default function PortalApp() {
     const token = w?.digitalTokens?.[0] || ''
     const bookLink = token ? `/wedding/${weddingId}/book/${token}` : `/wedding/${weddingId}`
     const guestLink = w?.slug ? `${SITE}/w/${w.slug}` : `${SITE}/wedding/${weddingId}`
-    const photos = (entries || []).filter(e => e.imageUrl).length
-    const blessings = (entries || []).length
+    // what guests wrote: an entry the system seeded for the owner is neither counted nor listed as latest
+    const guestEntries = useMemo(() => realEntries(entries), [entries])
+    const photos = guestEntries.filter(e => e.imageUrl).length
+    const blessings = guestEntries.length
     const filtered = useMemo(() => {
         if (!entries) return []
         const s = q.trim()
@@ -211,10 +214,10 @@ export default function PortalApp() {
     const stage = w?.paymentStage || ''
     const balanceDue = Number(w?.balanceDue) || 0
     const steps = [
-        { key: 'share', cta: 'לשליחת הקישור', title: 'שולחים את הקישור לאורחים', note: blessings ? `כבר נכנסו ${blessings} ברכות. אפשר לשלוח שוב גם אחרי האירוע.` : 'בוואטסאפ, בהודעה מוכנה. אפשר כבר עכשיו.', done: blessings > 0, go: () => setTab('share') },
-        { key: 'look', cta: 'לבחירת עיצוב', title: 'מעלים תמונה אחת ומקבלים כריכה ושלט', note: 'מכמה עיצובים בוחרים כריכה לספר ושלט "ברכו את", מהתמונה שלכם.', done: Boolean(w?.coverDesign?.coverAuto), href: `/wedding/${weddingId}/portal?view=look` },
+        { key: 'share', cta: 'לשליחת הקישור', title: 'שולחים את הקישור לאורחים', note: blessings ? `כבר נכנסו ${blessings} ברכות. אפשר לשלוח שוב גם אחרי האירוע.` : 'בוואטסאפ, בהודעה מוכנה. אפשר כבר עכשיו.', done: shareDone(w, entries), go: () => setTab('share') },
         { key: 'poster', cta: 'להדפסת השלט', title: 'מדפיסים את השלט לאירוע', note: 'שלט "ברכו את" עם ה־QR שלכם, מוכן להדפסה.', done: false, href: `/wedding/${weddingId}/portal?view=poster` },
-        { key: 'design', cta: 'לעיצוב הספר', title: 'בוחרים עיצוב וכריכה', note: face ? 'יש כריכה. אפשר לשנות בכל רגע.' : 'בוחרים סגנון ומעלים תמונה לכריכה.', done: !!face, go: () => setTab('book') },
+        // one step for the design: a cover already chosen on /start completes it, and without one the photo road is the way in
+        { key: 'design', cta: designDone(w, face) ? 'לעיצוב הספר' : 'לבחירת עיצוב', title: 'בוחרים עיצוב וכריכה', note: designDone(w, face) ? 'יש כריכה. אפשר לשנות בכל רגע.' : 'מעלים תמונה אחת ומקבלים כריכה לספר ושלט "ברכו את", או בוחרים סגנון.', done: designDone(w, face), ...(designDone(w, face) ? { go: () => setTab('book') } : { href: `/wedding/${weddingId}/portal?view=look` }) },
         { key: 'review', cta: 'לעבור על הברכות', title: 'עוברים על הברכות', note: 'אחרי האירוע: מתקנים, מחליפים תמונה, מסדרים.', done: stage === 'paid', go: () => setTab('blessings') },
         stage === 'deposit'
             ? { key: 'pay', cta: 'לתשלום היתרה', title: `משלמים את היתרה${balanceDue ? ` (${balanceDue} ₪)` : ''} ומדפיסים`, note: 'רק כשהספר מוכן ואתם מרוצים ממנו. אחרי התשלום הוא יוצא לדפוס.', done: false, href: balanceCheckoutUrl(weddingId), mark: 'balance_click' }
@@ -232,7 +235,7 @@ export default function PortalApp() {
     const heroInk = '#FFFFFF'
     const heroSoft = '#fff'
     const eventLabel = { wedding: 'חתונה', bar_mitzvah: 'בר מצווה', bat_mitzvah: 'בת מצווה', twins_bar_mitzvah: 'בר מצווה', birthday: 'יום הולדת' }[w?.eventType || (isWedding ? 'wedding' : '')] || ''
-    const recent = useMemo(() => (entries || []).slice().sort((x, y) => (y.timestamp?.seconds || 0) - (x.timestamp?.seconds || 0)).slice(0, 8), [entries])
+    const recent = useMemo(() => guestEntries.slice().sort((x, y) => (y.timestamp?.seconds || 0) - (x.timestamp?.seconds || 0)).slice(0, 8), [guestEntries])
 
     // First time only (the server keeps the first stamp): the admin reads these to tell a customer
     // who shared the link, or started paying, from one who has not.
