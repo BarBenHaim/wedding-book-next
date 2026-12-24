@@ -148,10 +148,12 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     const childOf = kind === 'bat' ? 'לבת' : 'לבן'
     const stands = hasStands(eventType || lead.eventType)
 
-    const reply = (message, { stage = 'engaged', next = null, saidPrice = false, opening = null, toTeam = null, pause = false, waiting = false, miss = false } = {}) => ({
+    const reply = (message, { stage = 'engaged', next = null, saidPrice = false, opening = null, toTeam = null, pause = false, waiting = false, miss = false, picture = false } = {}) => ({
         // Whoever first writes to her hears who she is, whatever they asked.
         message: isNew && message && !opening && stage !== 'closed_lost' && !message.includes('טלי') ? `${INTRO} 🤍\n\n${message}` : message,
         miss,
+        // The picture of what you get goes with the words that state the price, and no others.
+        picture,
         stage: pause ? 'handoff' : stage,
         handoff: pause,
         handoffReason: pause ? toTeam : null,
@@ -169,7 +171,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     )
     const price = () => reply(
         isNew ? `${CONGRATS}\n${INTRO}.\n\n${priceMessage(name, offer, stands)}` : priceMessage(name, offer, stands),
-        { stage: 'ready_to_pay', saidPrice: true, next: stands ? 'option' : 'date' },
+        { stage: 'ready_to_pay', saidPrice: true, picture: true, next: stands ? 'option' : 'date' },
     )
     const close = () => reply(['מעולה! 🎉', pay(offer), AFTER_PAY(name)].join('\n\n'), { stage: 'ready_to_pay', saidPrice: true })
     const checking = `אני בודקת את זה עם ${OWNER}, ונחזור אליכם כאן.`

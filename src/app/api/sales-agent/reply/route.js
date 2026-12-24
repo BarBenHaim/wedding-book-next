@@ -899,7 +899,7 @@ export async function POST(req) {
     if (taliOn() && hers && settings.mode === 'full_sales' && messageType === 'text' && text) {
         let turn = taliTurn({ lead, text, adHeadline: body.referral?.headline })
         if (turn.miss) turn = await answerMiss({ turn, lead, text, settings, deadlineAtMs: providerDeadlineAtMs, todayISO: todayISO() })
-        const photos = turn.opening ? openingPhotoParts(custom, eventId) : turn.tali.asked === 'option' && !turn.miss ? taliPriceParts(custom, eventId) : []
+        const photos = turn.opening ? openingPhotoParts(custom, eventId) : turn.picture ? taliPriceParts(custom, eventId) : []
         const parsed = {
             malformed: false,
             messages: turn.message ? [turn.message] : [],

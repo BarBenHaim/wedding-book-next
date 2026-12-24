@@ -675,6 +675,8 @@ describe('Tali sales flow', () => {
         const withOne = await say('כמה זה עולה?', known({}))
         expect(withOne.body.openingSequenceParts.map(p => p.kind)).toEqual(['text', 'image'])
         expect(withOne.body.openingMedia1Url).toBe('https://x.test/price.png')
+        const later = await say('את בוט?', known({ asked: 'option', priced: true }))
+        expect(later.body.openingMediaCount).toBe(0)
     })
     it('lets the model answer what has no fixed words', async () => {
         mocks.callClaude.mockResolvedValue({ text: '{"reply":"בטח, כל ברכה יכולה להיות גם באנגלית."}', usage: null, model: 'test' })
@@ -693,11 +695,19 @@ describe('Tali sales flow', () => {
         '{"reply":"כאן בר, אשמח לעזור"}',
         '{"reply":"אפשר לפתוח בחינם"}',
         '{"reply":"רשמתי את התאריך"}',
+        '{"reply":"אבדוק ואחזור אליכם."}',
+        '{"reply":"אעביר את זה לבר."}',
+        '{"reply":"הצוות שלנו יעזור בזה."}',
     ])('keeps the team answer when the model says %s', async answer => {
         mocks.callClaude.mockResolvedValue({ text: answer, usage: null, model: 'test' })
         const r = await say('אפשר ברכה באנגלית?', known({}))
         expect(r.text).toContain('אני בודקת את זה עם בר מהצוות')
         expect(r.body.notifyOwner).toBeTruthy()
+    })
+    it('lets the model speak of a bar mitzvah', async () => {
+        mocks.callClaude.mockResolvedValue({ text: '{"reply":"זה מתאים לבר ובת מצווה."}', usage: null, model: 'test' })
+        const r = await say('אפשר ברכה באנגלית?', known({}))
+        expect(r.text).toBe('זה מתאים לבר ובת מצווה.')
     })
     it('keeps the team answer when the model fails', async () => {
         mocks.callClaude.mockRejectedValue(new Error('down'))
