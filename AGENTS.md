@@ -11,6 +11,19 @@ the ones that touch what you are about to change.
 
 ---
 
+## 24.12 — Tali answers new leads (`TALI_FLOW_ENABLED`)
+
+With the Vercel variable `TALI_FLOW_ENABLED=true`, a new lead (and any lead with `lead.tali`) is answered by טלי,
+the digital assistant (`salesAgent/tali.js`), before the birthday, opening-variant and model paths. Leads that were
+already mid-chat stay where they were. To switch it off, remove the variable and redeploy.
+
+- Price: 792 ₪ until the end of 31.1.2027 Israel time, then 990 ₪ (`taliOffer`). 792 is the shop's checkout link for
+  product 6967 with the 20% code on it; the code itself has no expiry in the shop. `PRINT_PRICE` (690) is not hers.
+- A message with no fixed words goes to the model with a closed fact list (`taliModel.js`). `fenceReply` drops any
+  answer with a price, another link, a person's name as the speaker or a claim to have done something; then the
+  team is told (WhatsApp ping and mail) and the chat stays open.
+- A picture for the price message: an upload in `sales_media` under `tali_price_options`. Without it, text only.
+
 ## 23.12 — an existing customer gets one link, `/manage/<token>`
 
 The link needs no password and can edit and delete the book, so it goes only to the owner's own number or
