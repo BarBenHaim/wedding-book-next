@@ -668,15 +668,39 @@ describe('Tali sales flow', () => {
         expect(r.text).toContain(PAY)
         expect(mocks.callClaude).not.toHaveBeenCalled()
     })
-    it('sends the price picture when one is uploaded, and none otherwise', async () => {
-        const without = await say('כמה זה עולה?', known({}))
+    const pictureRow = { key: 'tali_price_options', url: 'https://x.test/price.png', caption: '' }
+    const barLead = tali => ({ ...known(tali), eventType: 'bar_mitzvah' })
+    const at = when => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(when)) }
+    it('sends the price picture to a bar mitzvah when one is uploaded, and none otherwise', async () => {
+        at('2027-01-15T12:00:00+02:00')
+        const without = await say('כמה זה עולה?', barLead({}))
         expect(without.body.openingMediaCount).toBe(0)
-        mocks.listMedia.mockResolvedValue([{ key: 'tali_price_options', url: 'https://x.test/price.png', caption: '' }])
-        const withOne = await say('כמה זה עולה?', known({}))
+        mocks.listMedia.mockResolvedValue([pictureRow])
+        const withOne = await say('כמה זה עולה?', barLead({}))
         expect(withOne.body.openingSequenceParts.map(p => p.kind)).toEqual(['text', 'image'])
         expect(withOne.body.openingMedia1Url).toBe('https://x.test/price.png')
-        const later = await say('את בוט?', known({ asked: 'option', priced: true }))
+        const later = await say('את בוט?', barLead({ asked: 'option', priced: true }))
         expect(later.body.openingMediaCount).toBe(0)
+        vi.useRealTimers()
+    })
+    it.each(['bat_mitzvah', 'wedding', 'birthday', 'brit', null])('does not send the bar mitzvah picture to %s', async eventType => {
+        at('2027-01-15T12:00:00+02:00')
+        mocks.listMedia.mockResolvedValue([pictureRow])
+        const r = await say('כמה זה עולה?', { ...known({}), eventType })
+        expect(r.text).toContain('₪')
+        expect(r.body.openingMediaCount).toBe(0)
+        vi.useRealTimers()
+    })
+    it('drops the picture, which states 792, the moment the launch price ends', () => {
+        const picture = when => taliTurn({ lead: barLead({}), text: 'כמה זה עולה?', nowMs: Date.parse(when) }).picture
+        expect(picture('2027-01-31T23:59:59+02:00')).toBe(true)
+        expect(picture('2027-02-01T00:00:00+02:00')).toBe(false)
+    })
+    it('keeps the price picture out of the library the other bot picks from', async () => {
+        const { mergeMedia } = await vi.importActual('@/lib/salesAgent/mediaLibrary')
+        expect(mergeMedia({}, [pictureRow, { key: 'another', url: 'https://x.test/a.png' }])).toEqual({
+            another: expect.objectContaining({ url: 'https://x.test/a.png' }),
+        })
     })
     it('lets the model answer what has no fixed words', async () => {
         mocks.callClaude.mockResolvedValue({ text: '{"reply":"בטח, כל ברכה יכולה להיות גם באנגלית."}', usage: null, model: 'test' })

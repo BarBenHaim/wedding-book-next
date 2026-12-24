@@ -1,5 +1,5 @@
 import { createHash } from 'crypto'
-import { OPENING_PHOTO_PREFIX } from './mediaLibrary'
+import { OPENING_PHOTO_PREFIX, TALI_PRICE_KEY } from './mediaLibrary'
 
 // 23.12.2026, the owner: after the opening message, photos of real printed books.
 // They are uploads in `sales_media` under this key, so no picture of a customer is
@@ -24,8 +24,7 @@ export function openingPhotoParts(uploads = [], eventId = '') {
 }
 
 // Tali's price goes with one picture of what you get, when there is one: an upload in
-// `sales_media` under this key. None there, and the price goes without it.
-export const TALI_PRICE_KEY = 'tali_price_options'
+// `sales_media` under TALI_PRICE_KEY. None there, and the price goes without it.
 export function taliPriceParts(uploads = [], eventId = '') {
     const item = (Array.isArray(uploads) ? uploads : []).find(entry => entry?.key === TALI_PRICE_KEY && entry.url && !entry.disabled)
     return item

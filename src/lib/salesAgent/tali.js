@@ -171,7 +171,9 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     )
     const price = () => reply(
         isNew ? `${CONGRATS}\n${INTRO}.\n\n${priceMessage(name, offer, stands)}` : priceMessage(name, offer, stands),
-        { stage: 'ready_to_pay', saidPrice: true, picture: true, next: stands ? 'option' : 'date' },
+        // The picture there is shows a bar mitzvah boy and states the launch price: nobody else
+        // gets it, and it stops when that price does.
+        { stage: 'ready_to_pay', saidPrice: true, picture: (eventType || lead.eventType) === 'bar_mitzvah' && nowMs < TALI_LAUNCH_ENDS_MS, next: stands ? 'option' : 'date' },
     )
     const close = () => reply(['מעולה! 🎉', pay(offer), AFTER_PAY(name)].join('\n\n'), { stage: 'ready_to_pay', saidPrice: true })
     const checking = `אני בודקת את זה עם ${OWNER}, ונחזור אליכם כאן.`

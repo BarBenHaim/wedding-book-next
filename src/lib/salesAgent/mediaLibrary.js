@@ -39,6 +39,10 @@
 // the first picture.
 export const OPENING_PHOTO_PREFIX = 'first_card_photo_'
 
+// The picture that goes with Tali's price (openingPhotos.js). It states that price, so no
+// other reply may pick it.
+export const TALI_PRICE_KEY = 'tali_price_options'
+
 // WhatsApp's own limits, which are what actually decide whether a send
 // succeeds. Getting these wrong means an upload that looks fine in the
 // admin and fails silently at the API - the worst possible place to
@@ -124,7 +128,7 @@ export function mergeMedia(catalogMedia = {}, custom = []) {
     for (const item of Array.isArray(custom) ? custom : []) {
         if (!item?.key || !item?.url || item.disabled) continue
         // The photos that follow the opening are never picked for any other reply.
-        if (item.key.startsWith(OPENING_PHOTO_PREFIX)) continue
+        if (item.key.startsWith(OPENING_PHOTO_PREFIX) || item.key === TALI_PRICE_KEY) continue
         out[item.key] = {
             url: item.url,
             caption: item.caption || '',
