@@ -26,6 +26,7 @@ import { flushQueue } from '../../../../lib/uploadEntry'
 import { NextIntlClientProvider, useTranslations, useLocale } from 'next-intl'
 import { getMessages } from '@/i18n/getMessages'
 import { normalizeLocale } from '@/i18n/locales'
+import { printPrice } from '@/lib/onboarding'
 import BookPagePreview from '@/components/BookPagePreview/BookPagePreview'
 
 // Outer wrapper: load the wedding doc's locale, wrap in i18n provider so
@@ -559,7 +560,7 @@ function ThanksApp({ signature = null, eventType = '', golden = false, sampleBoo
                         className='font-semibold mb-5'
                         style={{ color: '#1a1410', fontSize: '13.5px', lineHeight: 1.6 }}
                     >
-                        {t('pitchPrice')}
+                        {locale === 'he' ? t('pitchPriceFree', { price: printPrice() }) : t('pitchPrice')}
                     </p>
 
                     <a

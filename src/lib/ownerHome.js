@@ -7,7 +7,7 @@
 import { LOOKS, TONES, lookCover, looksFor, wearCover } from './coverLooks'
 import { signGuestLink } from './eventLinks'
 import { isOwnEventPhotoUrl } from './manageLinks'
-import { PRINT_PRICE } from './onboarding'
+import { printPrice } from './onboarding'
 import { lookNames } from './ownerLook'
 import { balanceCheckoutUrl, offersPrint, printCheckoutUrl } from './printPayment'
 
@@ -54,7 +54,7 @@ export function homeView(weddingId, wedding, blessings) {
             guestLink: signGuestLink(weddingId, w),
             artUrl: typeof w.posterArt?.url === 'string' ? w.posterArt.url : '',
         },
-        print: offersPrint(w, blessings) ? { price: PRINT_PRICE, url: printCheckoutUrl(weddingId) } : null,
+        print: offersPrint(w, blessings) ? { price: printPrice(), url: printCheckoutUrl(weddingId) } : null,
         balance: w.paymentStage === 'deposit' ? { due: Number(w.balanceDue) > 0 ? Number(w.balanceDue) : null, url: balanceCheckoutUrl(weddingId) } : null,
         // the cover window is written in Hebrew only
         canChangeCover: !w.locale || w.locale === 'he',

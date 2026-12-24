@@ -12,6 +12,7 @@ import GlassBackdrop from '@/components/GlassStage/GlassBackdrop'
 import { pageStands } from '@/lib/glassGeometry'
 import { DEMO_CHAT_URL } from '@/lib/demoBook'
 import CoverFan from './CoverFan'
+import { printPrice } from '@/lib/onboarding'
 import css from './thanks-glass.module.css'
 
 const BookSheet = lazy(() => import('../photo/BookSheet'))
@@ -226,7 +227,7 @@ export default function ThanksGlass({
                         <h2>{t('glassBookTitle')}</h2>
                         <CoverFan />
                         <p>{t('pitchBody')}</p>
-                        <p className={css.price}>{t('pitchPrice')}</p>
+                        <p className={css.price}>{locale === 'he' ? t('pitchPriceFree', { price: printPrice() }) : t('pitchPrice')}</p>
                         <a className={css.main} href={pitchHref} target='_blank' rel={pitchRel}>{t('pitchCta')}</a>
                     </div>
                     {/* eslint-disable-next-line @next/next/no-img-element */}

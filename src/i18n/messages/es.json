@@ -267,6 +267,7 @@
     "copyLink": "Copiar el enlace",
     "linkCopied": "Enlace copiado ✓",
     "pitchPrice": "90 ₪ hoy, y 600 ₪ solo cuando apruebes el libro para imprimir. Reembolso completo hasta la aprobación.",
+    "pitchPriceFree": "Gratis para abrir. {price} ₪ solo si imprimes.",
     "glassArrived": "¡Ya está en el libro!",
     "glassSending": "De camino al libro…",
     "glassSendingBody": "Unos segundos más.",

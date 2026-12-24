@@ -10,12 +10,15 @@ import {
     isFreePlan,
     throwawayPassword,
     PRINT_PRICE,
+    PRINT_LAUNCH_ENDS_MS,
+    printPrice,
     printRequestLink,
     isPrintRequest,
     coverWithPhoto,
     COVER_PHOTO,
 } from '../src/lib/onboarding'
 import { PACKAGES } from '../src/lib/salesAgent/catalog'
+import { taliOffer, TALI_LAUNCH_ENDS_MS } from '../src/lib/salesAgent/tali'
 import { autoBookDesign } from '../src/lib/autoDesign'
 import { signatureDesign } from '../src/lib/guestSignature'
 
@@ -132,6 +135,25 @@ describe('the price a free book is offered in print', () => {
     it('is the price the bot quotes', () => {
         expect(PRINT_PRICE).toBe(690)
         expect(PRINT_PRICE).toBe(PACKAGES.find(p => p.id === 'printed').price)
+    })
+})
+
+describe('the price a free book pays to print, by date', () => {
+    // The owner, 24.12.2026: 792 ₪ until the end of 31.1.2027 (Israel time), 990 ₪ from 1.2.2027.
+    const at = iso => Date.parse(iso)
+
+    it('is the launch price until the last minute of 31.1.2027, then the list price', () => {
+        expect(printPrice(at('2026-12-24T12:00:00+02:00'))).toBe(792)
+        expect(printPrice(at('2027-01-31T23:59:59+02:00'))).toBe(792)
+        expect(printPrice(at('2027-02-01T00:00:00+02:00'))).toBe(990)
+        expect(printPrice(at('2027-06-01T10:00:00+03:00'))).toBe(990)
+    })
+
+    it('turns over at the same moment, to the same figures, as the sales assistant', () => {
+        expect(PRINT_LAUNCH_ENDS_MS).toBe(TALI_LAUNCH_ENDS_MS)
+        for (const iso of ['2026-12-24T12:00:00+02:00', '2027-01-31T23:59:59+02:00', '2027-02-01T00:00:00+02:00', '2027-03-01T00:00:00+02:00']) {
+            expect(printPrice(at(iso))).toBe(taliOffer(at(iso)).price)
+        }
     })
 })
 

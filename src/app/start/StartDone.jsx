@@ -5,7 +5,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { PRINT_PRICE } from '@/lib/onboarding'
+import { printPrice } from '@/lib/onboarding'
 import { inviteHref, inviteLine } from '@/lib/startShare'
 
 const WhatsApp = () => (
@@ -78,7 +78,7 @@ export default function StartDone({ title, blessed, links = {}, wedding, inApp, 
                         </>
                     )}
                     <p className='wtg-note'>
-                        רוצים אותו מודפס, בכריכה קשה עד הבית? {PRINT_PRICE} ₪.{' '}
+                        רוצים אותו מודפס, בכריכה קשה עד הבית? {printPrice()} ₪.{' '}
                         <a href={payHref} target='_blank' rel='noopener noreferrer'>דברו איתנו</a>
                     </p>
                 </div>

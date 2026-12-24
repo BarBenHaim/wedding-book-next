@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
-import { PRINT_PRICE } from '@/lib/onboarding'
 import { inviteHref, inviteLine } from '@/lib/startShare'
 import he from '@/i18n/messages/he.json'
 import en from '@/i18n/messages/en.json'
@@ -40,8 +39,12 @@ describe('the offer on the thank-you page', () => {
     })
 
     it('says free to open, at the real print price', () => {
-        expect(he.thanks.pitchPrice).toContain('בחינם')
-        expect(he.thanks.pitchPrice).toContain(`${PRINT_PRICE} ₪`)
+        expect(he.thanks.pitchPriceFree).toContain('בחינם')
+        // the price is the one of the day: the page fills it in, nothing is typed into the text
+        expect(he.thanks.pitchPriceFree).toContain('{price} ₪')
+        expect(he.thanks.pitchPrice).not.toMatch(/\d{3} ₪/)
+        expect(he.thanks.pitchPriceFree).not.toMatch(/\d{3} ₪/)
+        expect(thanks).toContain("t('pitchPriceFree', { price: printPrice() })")
         // the other languages still go to the sales page and quote its terms
         expect(en.thanks.pitchPrice).toContain('90')
         expect(en.thanks.pitchPrice).toContain('600')

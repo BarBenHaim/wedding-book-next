@@ -32,6 +32,16 @@ export const MAX_EVENTS_PER_USER = 3
 // quotes (salesAgent/catalog); a test keeps the two together.
 export const PRINT_PRICE = 690
 
+// What a book opened free pays to print, as the app shows it and checks it (owner, 24.12.2026): 990 ₪, and the launch
+// price of 792 ₪ until the end of 31.1.2027, Israel time. One place for /start, the finish screen, the personal area,
+// the thank-you card and the check of a payment. The same dates and figures the sales assistant quotes (a test keeps them
+// together). The shop plugin charges the same price for the pay link, so the two change together.
+// PRINT_PRICE above stays what the old deposit road and the bot's free-print replies say.
+export const PRINT_LIST_PRICE = 990
+export const PRINT_LAUNCH_PRICE = 792
+export const PRINT_LAUNCH_ENDS_MS = Date.parse('2027-02-01T00:00:00+02:00')
+export const printPrice = (nowMs = Date.now()) => (nowMs < PRINT_LAUNCH_ENDS_MS ? PRINT_LAUNCH_PRICE : PRINT_LIST_PRICE)
+
 // "Talk to us" on the start page opens WhatsApp with this line. A book opened on the site
 // carries no phone number, so the line is how the bot knows not to sell them a book again.
 const PRINT_REQUEST = 'היי, פתחתי ספר ברכות באתר ואשמח להדפיס אותו'

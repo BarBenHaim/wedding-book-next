@@ -26,6 +26,7 @@ vi.mock('@/lib/firebaseAdmin', () => {
 
 import { POST } from '@/app/api/createWedding/route'
 import { isFreeBook, offersPrint, printCheckoutUrl, shortOf } from '@/lib/printPayment'
+import { printPrice } from '@/lib/onboarding'
 import { ownerWeddingView } from '@/lib/server/ownerViews'
 
 async function pay(forId, total) {
@@ -83,8 +84,12 @@ describe('the pay link of a free book', () => {
     })
 
     it('knows what is missing from a payment', () => {
-        expect(shortOf({ plan: 'free' }, '600')).toBe(90)
-        expect(shortOf({ plan: 'free' }, '690.00')).toBe(0)
+        const launch = Date.parse('2027-01-15T12:00:00+02:00')
+        const after = Date.parse('2027-02-01T00:00:00+02:00')
+        expect(shortOf({ plan: 'free' }, '600', launch)).toBe(192)
+        expect(shortOf({ plan: 'free' }, '792.00', launch)).toBe(0)
+        expect(shortOf({ plan: 'free' }, '792', after)).toBe(198)
+        expect(shortOf({ plan: 'free' }, '990', after)).toBe(0)
         expect(shortOf({ paymentStage: 'deposit', balanceDue: 800 }, '600')).toBe(200)
         expect(shortOf({ paymentStage: 'deposit' }, '600')).toBe(0)
         expect(shortOf({ plan: 'free' }, undefined)).toBe(0)
@@ -93,11 +98,11 @@ describe('the pay link of a free book', () => {
 
 describe('the payment of a free book', () => {
     it('marks that book paid and counts as a sale', async () => {
-        const written = await pay('freebook', '690')
+        const written = await pay('freebook', String(printPrice()))
 
         expect(written).toMatchObject({ paymentStage: 'paid', balanceDue: 0, balanceOrderId: '8001' })
         expect(written.balanceShort).toBeUndefined()
-        expect(store.closed).toEqual([expect.objectContaining({ phone: '0500000000', orderId: '8001', weddingId: 'freebook', amount: 690 })])
+        expect(store.closed).toEqual([expect.objectContaining({ phone: '0500000000', orderId: '8001', weddingId: 'freebook', amount: printPrice() })])
         expect(toOwner().subject).toContain('ספר שנפתח בחינם שולם')
         expect(toCustomer().subject).toContain('התשלום התקבל')
         expect(`${toCustomer().subject} ${toCustomer().text} ${toCustomer().html}`).not.toContain('יתרה')
@@ -106,15 +111,15 @@ describe('the payment of a free book', () => {
     it('says so when less than the price arrived', async () => {
         const written = await pay('freebook', '600')
 
-        expect(written.balanceShort).toBe(90)
+        expect(written.balanceShort).toBe(printPrice() - 600)
         expect(toOwner().subject).toContain('שולם פחות מהמחיר')
-        expect(toOwner().text).toContain('חסרים 90 ₪')
+        expect(toOwner().text).toContain(`חסרים ${printPrice() - 600} ₪`)
     })
 
     it('answers a repeated delivery of the same order without writing or mailing again', async () => {
-        await pay('freebook', '690')
+        await pay('freebook', String(printPrice()))
         const mails = store.mails.length
-        await pay('freebook', '690')
+        await pay('freebook', String(printPrice()))
 
         expect(store.mails).toHaveLength(mails)
         expect(store.sets.filter(s => s.path === 'weddings/freebook')).toHaveLength(1)

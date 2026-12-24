@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { coverFromLink, homeView } from '@/lib/ownerHome'
-import { PRINT_PRICE } from '@/lib/onboarding'
+import { printPrice } from '@/lib/onboarding'
 
 const WID = '6172'
 const pic = (name, wid = WID) => `https://firebasestorage.googleapis.com/v0/b/wt.appspot.com/o/weddings%2F${wid}%2F${name}?alt=media&token=x`
@@ -58,7 +58,7 @@ describe('the home of a book', () => {
     })
 
     it('asks a free book with blessings to pay the full price', () => {
-        expect(homeView(WID, book, 3).print).toEqual({ price: PRINT_PRICE, url: expect.stringContaining('wt_bal=6172') })
+        expect(homeView(WID, book, 3).print).toEqual({ price: printPrice(), url: expect.stringContaining('wt_bal=6172') })
     })
 
     it.each([

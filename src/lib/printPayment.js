@@ -2,7 +2,7 @@
 // order webhook (api/createWedding) marks that book paid instead of opening a new one.
 // The shop plugin charges the full price for wt_full=1 and the deposit's balance without it.
 
-import { PRINT_PRICE, isFreePlan } from './onboarding'
+import { printPrice, isFreePlan } from './onboarding'
 
 export const isFreeBook = wedding => isFreePlan(wedding) && wedding.paymentStage !== 'deposit'
 
@@ -19,8 +19,8 @@ export const balanceCheckoutUrl = weddingId =>
 
 // What this payment left unpaid. The price travels in a link anyone can edit, and a person
 // orders the print by hand, so a short payment is reported to them rather than refused.
-export function shortOf(wedding, total) {
-    const owed = isFreeBook(wedding) ? PRINT_PRICE : Number(wedding?.balanceDue) || 0
+export function shortOf(wedding, total, nowMs = Date.now()) {
+    const owed = isFreeBook(wedding) ? printPrice(nowMs) : Number(wedding?.balanceDue) || 0
     const paid = Number(total)
     return owed > 0 && Number.isFinite(paid) && paid < owed - 0.5 ? Math.round(owed - paid) : 0
 }

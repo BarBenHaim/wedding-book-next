@@ -33,7 +33,7 @@ import { auth, db } from '@/lib/firebaseClient'
 import { recallUtm, trackBookOpened } from '@/lib/startMeasure'
 import { setExpiryWeek } from '@/lib/sessionExpiry'
 import { collection, getDocs, query, where } from 'firebase/firestore'
-import { PUBLIC_EVENT_TYPES, EVENT_TYPE_META, validateNewEvent, eventDisplayTitle, throwawayPassword, PRINT_PRICE, printRequestLink } from '@/lib/onboarding'
+import { PUBLIC_EVENT_TYPES, EVENT_TYPE_META, validateNewEvent, eventDisplayTitle, throwawayPassword, printPrice, printRequestLink } from '@/lib/onboarding'
 import { logEvent } from '@/lib/logEvent'
 import { heeboDisplay } from '@/app/fonts'
 import { bakeCoverPhoto } from '@/lib/coverPhotoBake'
@@ -664,7 +664,7 @@ export default function StartWizard() {
                                 onRemove={removePhoto}
                             />
                             {photoErr && <div className='wtg-box is-error' role='alert'>{photoErr}</div>}
-                            <p className='wts-free'>ספר מודפס בכריכה קשה: {PRINT_PRICE} ₪, רק אם תרצו</p>
+                            <p className='wts-free'>ספר מודפס בכריכה קשה: {printPrice()} ₪, רק אם תרצו</p>
                         </div>
                     </form>
                 )}
