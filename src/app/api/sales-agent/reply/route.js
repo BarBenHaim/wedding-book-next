@@ -30,7 +30,7 @@ export const fetchCache = 'force-no-store'
 // left: saving a customer's file and preparing the draft Lord approves.
 export const maxDuration = 60
 
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
 import { scheduleCustomerCapture } from '@/lib/salesAgent/customerInbox'
 import { optOutCustomer } from '@/lib/customerData'
 
@@ -56,6 +56,7 @@ import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
 import * as mz from '@/lib/salesAgent/mitzvah'
 import { openingPhotoParts } from '@/lib/salesAgent/openingPhotos'
 import { taliOn, taliTurn } from '@/lib/salesAgent/tali'
+import { mailTaliAlert } from '@/lib/salesAgent/taliMail'
 import { chosenWay, firstMessageKind, isMitzvahLead, nameReceived, offerForNewLead, statesOtherAge, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
@@ -891,12 +892,16 @@ export async function POST(req) {
     // ── Tali (24.12.2026, the owner) ────────────────────────────────
     // Fixed words for every incoming text, in place of the openings, the sign sample and the model
     // below. Everything above still holds: the pause, the customers, the opt-out, the bot switch.
-    if (taliOn() && settings.mode === 'full_sales' && messageType === 'text' && text) {
+    // Only new chats and the ones she already holds: a lead in the middle of the earlier script
+    // (a sign sample asked for, a price already told) stays with it.
+    const hers = !!lead.tali || (lead.isNew === true && lead.hasPriorConversation !== true)
+    if (taliOn() && hers && settings.mode === 'full_sales' && messageType === 'text' && text) {
         const turn = taliTurn({ lead, text, adHeadline: body.referral?.headline })
         const photos = turn.opening ? openingPhotoParts(custom, eventId) : []
         const parsed = {
             malformed: false,
-            messages: [turn.message],
+            messages: turn.message ? [turn.message] : [],
+            ...(turn.message ? {} : { noReply: true }),
             stage: turn.stage,
             handoff: turn.handoff,
             handoffReason: turn.handoffReason,
@@ -917,7 +922,8 @@ export async function POST(req) {
             : []
         const responsePayload = withSendGate({
             ok: true,
-            send: [turn.message],
+            ...(parsed.noReply ? { noReply: true } : {}),
+            send: parsed.messages,
             sendText: turn.message,
             sendImage: photos[0]?.url || null,
             sendImageCaption: photos[0]?.caption || null,
@@ -943,8 +949,8 @@ export async function POST(req) {
             stage: turn.stage,
             handoff: turn.handoff,
             followUpAt: null,
-            notifyOwner: turn.handoff
-                ? ownerPing(phone, turn.handoffReason, { name: turn.celebrantName || lead.name, stage: turn.stage, lastText: heard || text })
+            notifyOwner: turn.teamNote
+                ? ownerPing(phone, turn.teamNote, { name: turn.celebrantName || lead.name, stage: turn.stage, lastText: heard || text })
                 : hotLeadPing(phone, parsed, lead, { name: lead.name || body.profileName, lastText: heard || text }),
         })
         try {
@@ -962,6 +968,15 @@ export async function POST(req) {
             })
             if (durable.action === 'completed') {
                 compactLeadBestEffort(phone)
+                // After the reply is out, so the mail never holds the lead's answer back.
+                if (responsePayload.notifyOwner) {
+                    const run = () => mailTaliAlert(responsePayload.notifyOwner)
+                    try {
+                        after(run)
+                    } catch {
+                        run()
+                    }
+                }
                 return NextResponse.json(responsePayload)
             }
             if (durable.action === 'cached') return NextResponse.json(noDeliveryEnvelope({ ok: true, duplicate: true }))

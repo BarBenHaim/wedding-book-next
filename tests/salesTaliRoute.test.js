@@ -96,6 +96,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 // Only the digest command reads the books through it.
+const taliMail = vi.hoisted(() => ({ mailTaliAlert: vi.fn() }))
+vi.mock('@/lib/salesAgent/taliMail', () => taliMail)
 vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {}, adminAuth: {} }))
 vi.mock('@/lib/salesAgent/leadReviewPlan', () => ({ cancelPlanOnInbound: mocks.cancelPlanOnInbound, recordOptOutOnInbound: mocks.recordOptOutOnInbound }))
 vi.mock('@/lib/customerData', () => ({ optOutCustomer: mocks.optOutCustomer }))
@@ -511,25 +513,21 @@ describe('Tali sales flow', () => {
     it('does not promise stands, and asks the team', async () => {
         const r = await say('זה כולל מעמדים?', known({ priced: true }))
         expect(r.text).not.toMatch(/כולל|כלולים/)
-        expect(r.body.handoff).toBe(true)
+        expect(r.body.handoff).toBe(false)
+        expect(r.body.notifyOwner).toBeTruthy()
     })
     it('does not answer a discount question itself', async () => {
         const r = await say('יש הנחה?', known({ priced: true }))
         expect(r.text).not.toMatch(/אין הנחות|יש הנחה/)
-        expect(r.body.handoff).toBe(true)
+        expect(r.body.notifyOwner).toBeTruthy()
         clean(r.text)
     })
     it('hands an unknown question to Bar rather than guessing', async () => {
         const r = await say('אפשר להזמין שני עותקים לסבתות?', known({}))
-        expect(r.body.handoff).toBe(true)
+        expect(r.body.handoff).toBe(false)
+        expect(r.body.notifyOwner).toBeTruthy()
         expect(r.text).toContain('מהצוות')
         expect(mocks.callClaude).not.toHaveBeenCalled()
-    })
-    it('introduces itself once to a lead who was already talking', async () => {
-        const first = await say('איך זה עובד?', known())
-        expect(first.text).toContain('כאן טלי')
-        const second = await say('איך זה עובד?', known({ seen: true }))
-        expect(second.text).not.toContain('כאן טלי')
     })
     it('never takes a number or a phrase for a name', async () => {
         const r = await say('990', known({ asked: 'name' }))
@@ -563,7 +561,7 @@ describe('Tali sales flow', () => {
     })
     it.each(['אפשר לשלם בתשלומים?', 'אפשר בביט?', 'מקבלים חשבונית?'])('asks the team about %s', async words => {
         const r = await say(words, known({ priced: true }))
-        expect(r.body.handoff).toBe(true)
+        expect(r.body.notifyOwner).toBeTruthy()
     })
     it('repeats what is included only to whoever heard the price', async () => {
         const after = await say('מה זה כולל?', known({ priced: true }))
@@ -574,5 +572,67 @@ describe('Tali sales flow', () => {
     it('does not read a talk at home as a phone call', async () => {
         const r = await say('אחרי שיחה עם בעלי נחשוב', known({ priced: true }))
         expect(r.text).toContain('קחו את הזמן')
+    })
+    // Real wording from leads, 24.12.2026.
+    it.each(['מה העלות', 'מה העלות של הספר?', 'ומה העלויות?', 'כמה צריך לשלם?'])('answers the price to %s', async words => {
+        const r = await say(words, known({ asked: 'name' }))
+        expect(r.text).toContain('690 ₪')
+    })
+    it.each(['אפשר לשלם אחרי האירוע?', 'אני אשלם אחרי ה-1.9'])('keeps the link open for %s', async words => {
+        const r = await say(words, known({ priced: true }))
+        expect(r.text).toContain('הקישור לתשלום פתוח')
+    })
+    it('does not send a payment link for a question about the last day to order', async () => {
+        const r = await say('עד מתי אפשר להזמין?', known({}))
+        expect(r.text).not.toContain(PAY)
+    })
+    it('asks the name again on a second tap of the ad button', async () => {
+        const r = await say('מעניין אותי ספר ברכות לבר מצווה', { ...known({ asked: 'name' }), eventType: 'bar_mitzvah' })
+        expect(r.text).toBe('איך קוראים לבן?')
+        expect(r.body.handoff).toBe(false)
+    })
+    it.each(['שבוע טוב', 'תודה לך', 'אה אוקיי', 'ממש יפה'])('answers %s without telling the team', async words => {
+        const r = await say(words, known({}))
+        expect(r.body.notifyOwner).toBeNull()
+        expect(r.text).not.toContain('רשמתי')
+    })
+    it('says it is checking only once in a row, and tells the team both times', async () => {
+        const r = await say('ומה עם הזמנות?', known({ waiting: true }))
+        expect(r.body.shouldSend).toBe(false)
+        expect(r.body.notifyOwner).toBeTruthy()
+    })
+    it('leaves a lead of the earlier script where they were', async () => {
+        const r = await say('איך זה עובד?', known())
+        expect(r.text || '').not.toContain('מהטלפון. בלי אפליקציה ובלי הרשמה')
+    })
+    it('never quotes over a price already agreed', async () => {
+        const r = await say('סגרנו על מחיר אחר, אני רוצה לשלם', known({ priced: true }))
+        expect(r.text).not.toContain(PAY)
+        expect(r.body.handoff).toBe(true)
+    })
+    it('walks a whole chat, each turn reading what the last one saved', async () => {
+        const { buildExchangePatch } = await vi.importActual('@/lib/salesAgent/leads')
+        let state = fresh
+        const chat = []
+        for (const words of ['מעניין אותי ספר ברכות לבר מצווה', 'איתי', 'כן', 'כן']) {
+            const r = await say(words, state)
+            chat.push(r.text)
+            const { patch } = buildExchangePatch({ phone: '972500000000', incomingText: words, parsed: r.parsed, followUpAt: null, isNew: state === fresh })
+            state = {
+                ...lead, stage: patch.stage, tali: patch.tali, celebrantName: patch.celebrantName || state.celebrantName, eventType: patch.eventType || state.eventType,
+                turns: [...state.turns, { role: 'user', text: words }, { role: 'assistant', text: r.text }],
+            }
+        }
+        expect(chat[0]).toContain('איך קוראים לבן?')
+        expect(chat[1]).toContain('איזה שם יפה, איתי')
+        expect(chat[2]).toContain('עם השם של איתי')
+        expect(chat[3]).toContain('מעולה')
+        chat.forEach(clean)
+    })
+    it('mails the team what it passes on, and nothing when there is nothing to pass', async () => {
+        await say('איך זה עובד?', known({}))
+        expect(taliMail.mailTaliAlert).not.toHaveBeenCalled()
+        await say('אפשר שיחה בטלפון?', known({}))
+        expect(taliMail.mailTaliAlert).toHaveBeenCalledTimes(1)
     })
 })
