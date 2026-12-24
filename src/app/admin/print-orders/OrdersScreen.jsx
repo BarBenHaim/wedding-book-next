@@ -199,7 +199,7 @@ export default function OrdersScreen({ api = adminApi }) {
             .then(out => {
                 if (cancelled) return
                 setFiles(out?.files || null)
-                if (out?.files) setForm(current => (current.weddingId === id ? { ...current, bookType: out.files.bookType, pages: out.files.pages } : current))
+                if (out?.files) setForm(current => (current.weddingId === id ? { ...current, bookType: out.files.bookType, pages: out.files.pages, ...(out.files.copies ? { quantity: out.files.copies } : {}) } : current))
             })
             .catch(() => { if (!cancelled) setFiles(null) })
         return () => { cancelled = true }
@@ -585,6 +585,8 @@ export default function OrdersScreen({ api = adminApi }) {
                                         <dl className={p.facts}>
                                             <div><dt>הוכנו</dt><dd>{files.sentAt ? new Date(files.sentAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</dd></div>
                                             <div><dt>הספר</dt><dd>{BOOK_TYPES.find(t => t.id === files.bookType)?.label} · {files.pages} עמודים · בקובץ העמודים: {files.unit === 'spreads' ? 'כפולות' : 'עמודים בודדים'}</dd></div>
+                                            {files.orderNumber && <div><dt>מספר הזמנה אצלנו (בסימון ובשמות הקבצים)</dt><dd>{files.orderNumber} · {files.copies} עותקים</dd></div>}
+                                            {!files.orderNumber && <div><dt>סימון הספק</dt><dd>אין סימון בקבצים האלה: להכין אותם מחדש מחלון ההדפסה</dd></div>}
                                             <div><dt>קובץ הכריכה נפתח</dt><dd>{files.cover.downloads ? `${files.cover.downloads} פעמים` : 'עדיין לא'}</dd></div>
                                             <div><dt>קובץ העמודים נפתח</dt><dd>{files.interior.downloads ? `${files.interior.downloads} פעמים` : 'עדיין לא'}</dd></div>
                                         </dl>
@@ -610,8 +612,8 @@ export default function OrdersScreen({ api = adminApi }) {
                                         </div>
                                     </div>
 
-                                    <Field id='quantity' label='כמה עותקים' problems={problems}>
-                                        <input id='quantity' type='number' min='1' value={form.quantity} onChange={set('quantity')} />
+                                    <Field id='quantity' label='כמה עותקים' hint={files?.copies ? 'לפי הסימון שמודפס בקבצים' : undefined} problems={problems}>
+                                        <input id='quantity' type='number' min='1' value={form.quantity} onChange={set('quantity')} readOnly={Boolean(files?.copies)} />
                                     </Field>
                                     <Field id='pages' label='מספר עמודים' hint={files ? 'לפי הקובץ שהוכן' : 'בקפיצות של 4, מ-24'} problems={problems}>
                                         <input id='pages' type='number' min='24' step='4' value={form.pages} onChange={set('pages')} readOnly={Boolean(files)} />

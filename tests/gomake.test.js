@@ -552,6 +552,32 @@ describe('an event with files kept by the print window', () => {
         expect(payload.items[0]).toMatchObject({ width: 20, height: 20 })
     })
 
+    // The files carry the supplier's mark with the copies printed inside, so the order's quantity is theirs too.
+    it('orders the copies the files were marked for, whatever was typed', async () => {
+        const { handlers } = withFiles({ orderNumber: '12355', copies: 5 })
+        const { payload } = await handlers.preview(valid({ quantity: 2 }))
+        expect(payload.items[0].quantity).toBe(5)
+        expect(payload.items[0].workTypes[0].quantity).toBe(5)
+    })
+
+    it('keeps the typed copies for files that came without a mark', async () => {
+        const { handlers } = withFiles({ orderNumber: null, copies: null })
+        const { payload } = await handlers.preview(valid({ quantity: 3 }))
+        expect(payload.items[0].quantity).toBe(3)
+    })
+
+    it('shows the screen our order number and the copies the files were marked for', async () => {
+        const { handlers } = withFiles({ orderNumber: '12355', copies: 5 })
+        const { files: shown } = await handlers.files({ weddingId: 'abcDEF123456' })
+        expect(shown).toMatchObject({ orderNumber: '12355', copies: 5 })
+    })
+
+    it('says null for both when the files were made before the mark', async () => {
+        const { handlers } = withFiles({ orderNumber: null, copies: null })
+        const { files: shown } = await handlers.files({ weddingId: 'abcDEF123456' })
+        expect(shown).toMatchObject({ orderNumber: null, copies: null })
+    })
+
     it('keeps a typed size for files that came without one', async () => {
         const { handlers } = withFiles({ size: null })
         const { payload } = await handlers.preview(valid({ width: 21, height: 21 }))

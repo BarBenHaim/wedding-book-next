@@ -412,6 +412,8 @@ export function createGoMakeHandlers(deps) {
                 coverPdfUrl: files.cover.link,
                 internalPagesPdfUrl: files.interior.link,
                 ...(files.size ? { width: files.size.w, height: files.size.h } : {}),
+                // The copies are printed inside the PDFs (the supplier's mark), so the order says the same number.
+                ...(files.copies ? { quantity: files.copies } : {}),
             },
         }
     }
@@ -422,6 +424,9 @@ export function createGoMakeHandlers(deps) {
         bookType: files.bookType,
         pages: files.pages,
         unit: files.unit,
+        // our order number and the copies printed inside the files (null for files made before the mark)
+        orderNumber: files.orderNumber || null,
+        copies: files.copies || null,
         sentAt: files.sentAt,
         expiring: files.msLeft < MIN_LINK_MS,
         cover: { bytes: files.cover.bytes, downloads: files.cover.downloads, lastDownloadAt: files.cover.lastDownloadAt || null },

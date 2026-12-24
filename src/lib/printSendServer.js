@@ -35,6 +35,15 @@ export const printSendHandlers = createPrintSendHandlers({
         return snap.docs.map(d => ({ id: d.id, ...d.data() }))
     },
     touchSend: (id, patch) => adminDb.collection(COLLECTION).doc(id).set(patch, { merge: true }),
+    // Our own print-order number, the one the supplier wants in the file names and in the mark inside the PDFs:
+    // 10001, 10002, ... from a counter, taken in a transaction so two windows never get the same one.
+    nextOrderNumber: () => adminDb.runTransaction(async tx => {
+        const ref = adminDb.collection('gomakeSettings').doc('printOrderCounter')
+        const snap = await tx.get(ref)
+        const next = snap.exists && Number.isInteger(snap.data()?.next) ? snap.data().next : 10001
+        tx.set(ref, { next: next + 1 }, { merge: true })
+        return next
+    }),
     randomId: () => randomBytes(12).toString('hex'),
     now: () => Date.now(),
     mailFrom: `"Wedding Tales" <${process.env.MAIL_USER}>`,

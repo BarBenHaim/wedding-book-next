@@ -558,17 +558,73 @@ describe('order files: the book size and the names the supplier asks for', () =>
         expect(store.get(cover.id).supplierOrderNumber).toBeUndefined()
     })
 
-    it('serves a tagged file under the supplier\'s name, and an untagged one as it was', async () => {
-        const { handlers, deps } = orderSetup()
-        await finish(handlers, { bookType: 'soft' })
-        const { cover, interior } = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
-        await handlers.download(cover.id)
-        expect(deps.signRead.mock.calls[0][1].filename).toBeUndefined()
-        await handlers.tagOrderFiles({ ids: [cover.id, interior.id], orderNumber: 'SO-110745' })
-        await handlers.download(cover.id)
-        await handlers.download(interior.id)
-        expect(deps.signRead.mock.calls[1][1].filename).toBe('order_110745_SC.pdf')
-        expect(deps.signRead.mock.calls[2][1].filename).toBe('order_110745_SP.pdf')
+    // The supplier's rule (24.12): the number in the file name is the order number on OUR site, not their SO number.
+    describe('our order number', () => {
+        const reserve = (handlers, n) => handlers.reserveOrderNumber()
+
+        it('hands out the next number from the counter, as digits', async () => {
+            const { handlers, deps } = orderSetup()
+            let next = 10001
+            deps.nextOrderNumber = async () => next++
+            const made = createPrintSendHandlers(deps)
+            expect(await made.reserveOrderNumber()).toEqual({ orderNumber: '10001' })
+            expect(await made.reserveOrderNumber()).toEqual({ orderNumber: '10002' })
+            expect(handlers).toBeTruthy()
+        })
+
+        it('says so when there is no counter wired, and hands out nothing', async () => {
+            const { handlers } = orderSetup()
+            await expect(reserve(handlers)).rejects.toMatchObject({ code: 'NOT_CONFIGURED' })
+        })
+
+        it('does not hand out a number that is not plain digits', async () => {
+            const { deps } = orderSetup()
+            deps.nextOrderNumber = async () => 'SO-5'
+            await expect(createPrintSendHandlers(deps).reserveOrderNumber()).rejects.toMatchObject({ code: 'SIGNING_FAILED' })
+        })
+
+        it('keeps the number and the copies with both files and gives them back', async () => {
+            const { handlers, logged } = orderSetup()
+            await finish(handlers, { orderNumber: '12355', copies: 5 })
+            expect(logged[0]).toMatchObject({ printOrderNumber: '12355', copies: 5 })
+            expect(logged[1]).toMatchObject({ printOrderNumber: '12355', copies: 5 })
+            const latest = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+            expect(latest.orderNumber).toBe('12355')
+            expect(latest.copies).toBe(5)
+        })
+
+        it('says null for files kept before the number existed', async () => {
+            const { handlers } = orderSetup()
+            await finish(handlers)
+            const latest = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+            expect(latest.orderNumber).toBeNull()
+            expect(latest.copies).toBeNull()
+        })
+
+        it.each([[{ orderNumber: 'SO-110741', copies: 1 }], [{ orderNumber: '0', copies: 1 }], [{ orderNumber: '12355', copies: 0 }], [{ orderNumber: '12355', copies: 100 }], [{ orderNumber: '12355', copies: 1.5 }], [{ orderNumber: '12355' }], [{ copies: 2 }]])('refuses %j and keeps nothing', async extra => {
+            const { handlers, logged } = orderSetup()
+            await expect(finish(handlers, extra)).rejects.toMatchObject({ code: 'BAD_BOOK' })
+            expect(logged).toHaveLength(0)
+        })
+
+        it('serves a file under the supplier\'s name made of our number, and an older one as it was', async () => {
+            const { handlers, deps } = orderSetup()
+            await finish(handlers, { bookType: 'soft', orderNumber: '12355', copies: 1 })
+            const { cover, interior } = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+            await handlers.download(cover.id)
+            await handlers.download(interior.id)
+            expect(deps.signRead.mock.calls[0][1].filename).toBe('order_12355_SC.pdf')
+            expect(deps.signRead.mock.calls[1][1].filename).toBe('order_12355_SP.pdf')
+        })
+
+        it('does not name a file after their SO number any more', async () => {
+            const { handlers, deps } = orderSetup()
+            await finish(handlers)
+            const { cover, interior } = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+            await handlers.tagOrderFiles({ ids: [cover.id, interior.id], orderNumber: 'SO-110745' })
+            await handlers.download(cover.id)
+            expect(deps.signRead.mock.calls[0][1].filename).toBeUndefined()
+        })
     })
 
     it('never names a ZIP of the older package', async () => {

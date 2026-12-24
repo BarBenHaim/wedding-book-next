@@ -30,6 +30,7 @@ import { buildCoverWrap } from '@/lib/picabookCover'
 import { measureAspect } from '@/lib/useImageAspect'
 import { spreadsOf } from '@/lib/printSpreads'
 import { buildPdf, measureJpeg } from '@/lib/printPdf'
+import { MAX_COPIES, markBox, markText } from '@/lib/printMark'
 import { bookLengthOf, choosePrintDefaults, printChecks, printVerdict, readPrintPrefs, savePrintPrefs } from '@/lib/printPlan'
 import {
     BOOK_TYPES, PAGE_MIN, PAGE_STEP, SUPPLIER, maxPagesFor, printSpec, sizeLabel, sizesFor, typeById,
@@ -62,6 +63,35 @@ function canvasBlob(canvas, quality = JPEG_QUALITY) {
 async function pdfBlob(pages, title) {
     const sized = await Promise.all(pages.map(async page => ({ ...page, ...(await measureJpeg(page.data)) })))
     return new Blob(buildPdf(sized, { title }).parts, { type: 'application/pdf' })
+}
+
+// The supplier's mark (lib/printMark) drawn small and dark on a light strip, its lower right corner at box.
+function drawMark(ctx, text, box) {
+    ctx.save()
+    ctx.font = `600 ${box.fontPx}px Arial, sans-serif`
+    ctx.direction = 'ltr'
+    ctx.textAlign = 'right'
+    ctx.textBaseline = 'alphabetic'
+    const width = ctx.measureText(text).width
+    const pad = Math.round(box.fontPx * 0.35)
+    ctx.fillStyle = 'rgba(255,255,255,0.92)'
+    ctx.fillRect(box.right - width - pad, box.bottom - box.fontPx - pad, width + pad * 2, box.fontPx + pad * 2)
+    ctx.fillStyle = '#111111'
+    ctx.fillText(text, box.right, box.bottom)
+    ctx.restore()
+}
+
+// A JPEG with the mark drawn on it, as a new JPEG (the last page of the pages file).
+async function stampedJpeg(blob, text, boxFor) {
+    const bitmap = await createImageBitmap(blob)
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(bitmap, 0, 0)
+    const box = boxFor(bitmap.width, bitmap.height)
+    if (box) drawMark(ctx, text, box)
+    return canvasBlob(canvas)
 }
 
 // The ZIP goes to Storage by a signed address from /api/admin/print-send (same
@@ -361,6 +391,9 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     const [unit, setUnit] = useState('pages')
     const [chosenCount, setChosenCount] = useState(null)
     const [keepLastPage, setKeepLastPage] = useState(true)
+    // how many copies the order is for: printed in the supplier's mark inside the PDFs, so it is chosen here
+    const [copies, setCopies] = useState(1)
+    const copiesOk = Number.isInteger(copies) && copies >= 1 && copies <= MAX_COPIES
     const [includeCover, setIncludeCover] = useState(true)
 
     const [running, setRunning] = useState(false)
@@ -562,7 +595,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     // at the supplier (no ZIP is made). Needs the cover in.
     const run = async (mode = 'download') => {
         if (!canRun) return
-        if (mode === 'order' && !includeCover) return
+        if (mode === 'order' && (!includeCover || !copiesOk)) return
         builtRef.current = null
         setDownloaded(false)
         setSend({ phase: 'idle', pct: 0, msg: '' })
@@ -588,6 +621,15 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
         tick('מתחיל...')
 
         try {
+            // The supplier's mark needs our order number, taken before the files are made.
+            let mark = null
+            if (mode === 'order') {
+                tick('מקצה מספר הזמנה...')
+                const reserved = await callPrintSend({ action: 'reserveOrderNumber' })
+                const text = markText({ orderNumber: reserved.orderNumber, copies })
+                if (!text) throw new Error('הסימון של הספק לא תקין, בדוק את כמות העותקים')
+                mark = { text, orderNumber: reserved.orderNumber, copies }
+            }
             // Album-mode photos are sized from their own shape. A photo saved
             // without it is measured here first, so no page is captured before
             // its photo has its real slot (same fix as the Picabook export).
@@ -627,6 +669,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                 wrapCanvas.width = wrap.width
                 wrapCanvas.height = wrap.height
                 wrapCanvas.getContext('2d').putImageData(new ImageData(wrap.data, wrap.width, wrap.height), 0, 0)
+                if (mark) drawMark(wrapCanvas.getContext('2d'), mark.text, markBox({ part: 'cover', width: wrap.width, height: wrap.height, geometry: spec.geometry, rtl }))
                 const wrapJpeg = await canvasBlob(wrapCanvas)
                 coverPdf = await pdfBlob([{ data: wrapJpeg, widthCm: coverW, heightCm: coverH }], `${albumName} - כריכה`)
                 zip.file('cover.pdf', coverPdf)
@@ -660,6 +703,12 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                     interior.push({ data: await capture(px.page.width, px.page.height), widthCm: spec.cm.page[0], heightCm: spec.cm.page[1] })
                 }
                 step++
+            }
+
+            // the mark goes on the last page of the pages file
+            if (mark && interior.length) {
+                const last = interior[interior.length - 1]
+                last.data = await stampedJpeg(last.data, mark.text, (width, height) => markBox({ part: 'interior', width, height }))
             }
 
             tick('בונה קובץ PDF...')
@@ -702,7 +751,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
             builtRef.current = {
                 blob: blob ? new Blob([blob], { type: 'application/zip' }) : null,
                 parts: { cover: coverPdf, interior: interiorPdf },
-                book: { bookType: spec.type.id, pages: pageCount, unit, size: `${spec.size.w}x${spec.size.h}` },
+                book: { bookType: spec.type.id, pages: pageCount, unit, size: `${spec.size.w}x${spec.size.h}`, ...(mark ? { orderNumber: mark.orderNumber, copies: mark.copies } : {}) },
                 filename,
                 summary: {
                     title,
@@ -1042,10 +1091,21 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                             >
                                 <Send size={16} /> {sendFrom === 'me' ? 'הכן הודעה להעתקה' : `הכן ושלח ל${SUPPLIER.name}`}
                             </button>
+                            <label className='inline-flex items-center gap-2 text-[12.5px] text-[#7a6a52]' title='כמה עותקים ההזמנה: המספר מודפס בסימון בתוך הקבצים'>
+                                עותקים
+                                <input
+                                    type='number'
+                                    min={1}
+                                    max={MAX_COPIES}
+                                    value={copies}
+                                    onChange={e => setCopies(e.target.value === '' ? '' : Number(e.target.value))}
+                                    className='w-16 h-10 rounded-lg border border-[#d9c79c] bg-[#fffdf7] text-center text-[14px] text-[#2a1f10] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]'
+                                />
+                            </label>
                             <button
                                 type='button'
                                 onClick={() => run('order')}
-                                disabled={!canRun || !includeCover}
+                                disabled={!canRun || !includeCover || !copiesOk}
                                 title={includeCover ? 'מכין את הכריכה והעמודים כשני קבצי PDF ושומר אותם להזמנה. לא נשלח כלום לספק' : 'ההזמנה צריכה את הכריכה: סמן "כולל כריכה"'}
                                 className='inline-flex items-center justify-center gap-2 px-5 h-12 rounded-xl text-[14px] font-bold text-[#7a5a1c] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2 disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-px'
                                 style={{ background: '#fffdf7', border: '1.5px solid #c9ab76' }}
