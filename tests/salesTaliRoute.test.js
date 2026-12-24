@@ -679,6 +679,8 @@ describe('Tali sales flow', () => {
         const withOne = await say('כמה זה עולה?', barLead({}))
         expect(withOne.body.openingSequenceParts.map(p => p.kind)).toEqual(['text', 'image'])
         expect(withOne.body.openingMedia1Url).toBe('https://x.test/price.png')
+        expect(withOne.body.openingMedia1Kind).toBe('image')
+        expect(withOne.body.openingMedia1Id).toMatch(/^[0-9a-f]{32}$/)
         const later = await say('את בוט?', barLead({ asked: 'option', priced: true }))
         expect(later.body.openingMediaCount).toBe(0)
         vi.useRealTimers()
