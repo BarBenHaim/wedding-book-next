@@ -54,9 +54,10 @@ import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/li
 import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
 import * as mz from '@/lib/salesAgent/mitzvah'
-import { openingPhotoParts } from '@/lib/salesAgent/openingPhotos'
+import { openingPhotoParts, taliPriceParts } from '@/lib/salesAgent/openingPhotos'
 import { taliOn, taliTurn } from '@/lib/salesAgent/tali'
 import { mailTaliAlert } from '@/lib/salesAgent/taliMail'
+import { answerMiss } from '@/lib/salesAgent/taliModel'
 import { chosenWay, firstMessageKind, isMitzvahLead, nameReceived, offerForNewLead, statesOtherAge, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
 import { mergeMedia, performanceNote } from '@/lib/salesAgent/mediaLibrary'
 import { priceDodged, priceFallbackMessage } from '@/lib/salesAgent/selling'
@@ -896,8 +897,9 @@ export async function POST(req) {
     // (a sign sample asked for, a price already told) stays with it.
     const hers = !!lead.tali || (lead.isNew === true && lead.hasPriorConversation !== true)
     if (taliOn() && hers && settings.mode === 'full_sales' && messageType === 'text' && text) {
-        const turn = taliTurn({ lead, text, adHeadline: body.referral?.headline })
-        const photos = turn.opening ? openingPhotoParts(custom, eventId) : []
+        let turn = taliTurn({ lead, text, adHeadline: body.referral?.headline })
+        if (turn.miss) turn = await answerMiss({ turn, lead, text, settings, deadlineAtMs: providerDeadlineAtMs, todayISO: todayISO() })
+        const photos = turn.opening ? openingPhotoParts(custom, eventId) : turn.tali.asked === 'option' && !turn.miss ? taliPriceParts(custom, eventId) : []
         const parsed = {
             malformed: false,
             messages: turn.message ? [turn.message] : [],

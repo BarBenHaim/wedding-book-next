@@ -46,6 +46,8 @@ export function nudgeBlock(lead, { nowMs, sinceMs, ownerPhone }) {
     // A photo is in and the sign is still to come: the next word is ours.
     if (lead.designSample && !['offered', 'sent'].includes(lead.designSample.status)) return 'sample'
     if (CLOSED_STAGES.has(lead.stage)) return 'stage'
+    // Tali said she is checking with the team: the next word is ours.
+    if (lead.tali?.waiting) return 'waiting-for-team'
     if (lead.customerDeferred === true || lead.customerCallbackAt || lead.callbackPromised) return 'deferred'
     const turns = Array.isArray(lead.turns) ? lead.turns : []
     const lastFromLead = [...turns].reverse().find(turn => turn?.role === 'user')

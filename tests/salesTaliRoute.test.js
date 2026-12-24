@@ -369,8 +369,11 @@ beforeEach(async () => {
     ;({ POST } = await import('@/app/api/sales-agent/reply/route'))
 })
 
+import { taliOffer, taliTurn } from '@/lib/salesAgent/tali'
+
 // ── Tali (24.12.2026) ────────────────────────────────────────────────
-const PAY = 'https://weddingtales.co.il/checkout/?add-to-cart=6271'
+const OFFER = taliOffer()
+const PAY = OFFER.link
 const fresh = { isNew: true, stage: 'new', turns: [], followUpCount: 0, imagesSent: [], mediaSent: [] }
 const known = tali => ({ ...lead, ...(tali ? { tali } : {}) })
 let n = 0
@@ -380,7 +383,7 @@ async function say(text, state = fresh, extra = {}) {
     const exchange = mocks.completeSuccessfulExchange.mock.calls.at(-1)?.[0]?.exchange
     return { body, parsed: exchange?.parsed, text: body.sendText }
 }
-const BANNED = [/990/, /690\s*\+\s*90/, /1[,.]?490/, /מתי לחזור/, /אני בר(?![א-ת])/, /מקדמה/, /בחינם/, /weddingtales\.co\.il\/start/]
+const BANNED = [/(?<!\d)690(?!\d)/, /690\s*\+\s*90/, /1[,.]?490/, /מתי לחזור/, /אני בר(?![א-ת])/, /מקדמה/, /בחינם/, /weddingtales\.co\.il\/start/]
 const clean = text => BANNED.forEach(pattern => expect(text).not.toMatch(pattern))
 const questions = text => (text.match(/\?(?=\s|$)/g) || []).length
 
@@ -395,7 +398,8 @@ describe('Tali sales flow', () => {
         expect(r.text).toContain(DEMO.link)
         expect(r.text).toMatch(/איך קוראים לבן\?$/)
         expect(questions(r.text)).toBe(1)
-        expect(r.text).not.toMatch(/₪|מעמד/)
+        expect(r.text).not.toContain('₪')
+        expect(r.text).toContain('מעמדי "ברכו את"')
         expect(r.body.shouldSend).toBe(true)
         expect(r.parsed.tali.asked).toBe('name')
         expect(mocks.callClaude).not.toHaveBeenCalled()
@@ -428,12 +432,17 @@ describe('Tali sales flow', () => {
         expect(r.parsed.tali.asked).toBe('price_offer')
         clean(r.text)
     })
-    it('gives one price, 690, with the pay link, after a yes', async () => {
+    it('gives the price with both ways, the link and one question, after a yes', async () => {
         const r = await say('כן', known({ asked: 'price_offer', name: 'איתי' }))
-        expect(r.text).toContain('הכל כלול ב-690 ₪')
+        expect(r.text).toContain('1. הספר מוכן לאירוע')
+        expect(r.text).toContain('2. מברכים באירוע')
+        expect(r.text).toContain(OFFER.line)
         expect(r.text).toContain('עם השם של איתי')
+        expect(r.text).toContain('12 מעמדי "ברכו את"')
         expect(r.text).toContain(PAY)
-        expect(r.text).not.toContain('מעמד')
+        expect(r.text).toMatch(/איזו אפשרות מתאימה לכם\?$/)
+        expect(questions(r.text)).toBe(1)
+        expect(r.parsed.tali.asked).toBe('option')
         expect(r.parsed.stage).toBe('ready_to_pay')
         expect(r.body.notifyOwner).toContain('ליד חם')
         clean(r.text)
@@ -441,7 +450,7 @@ describe('Tali sales flow', () => {
     it('includes the link when the price is asked first thing', async () => {
         const r = await say('כמה זה עולה?')
         expect(r.text).toContain('כאן טלי')
-        expect(r.text).toContain('690 ₪')
+        expect(r.text).toContain(`${OFFER.price} ₪`)
         expect(r.text).toContain(PAY)
         clean(r.text)
     })
@@ -459,7 +468,6 @@ describe('Tali sales flow', () => {
     it('explains how it works', async () => {
         const r = await say('איך זה עובד?', known({}))
         expect(r.text).toContain('בלי אפליקציה')
-        expect(r.text).not.toContain('מעמד')
     })
     it('answers the book at the event with the real print time', async () => {
         const r = await say('אפשר שהספר יהיה כבר באירוע?', known({}))
@@ -510,11 +518,20 @@ describe('Tali sales flow', () => {
         expect(r.text).toContain('כן, אני טלי, העוזרת הדיגיטלית')
         clean(r.text)
     })
-    it('does not promise stands, and asks the team', async () => {
+    it('says the stands are in the price', async () => {
         const r = await say('זה כולל מעמדים?', known({ priced: true }))
-        expect(r.text).not.toMatch(/כולל|כלולים/)
-        expect(r.body.handoff).toBe(false)
+        expect(r.text).toContain('כולל 12 מעמדי')
+        expect(r.body.notifyOwner).toBeNull()
+    })
+    it('asks the team about the look of a stand', async () => {
+        const r = await say('באיזה גודל המעמד?', known({ priced: true }))
         expect(r.body.notifyOwner).toBeTruthy()
+    })
+    it('promises no stands to a birthday', async () => {
+        const r = await say('כמה זה עולה?', { ...known({}), eventType: 'birthday' })
+        expect(r.text).toContain(OFFER.line)
+        expect(r.text).not.toContain('מעמד')
+        expect(r.text).toMatch(/מתי האירוע\?$/)
     })
     it('does not answer a discount question itself', async () => {
         const r = await say('יש הנחה?', known({ priced: true }))
@@ -565,7 +582,7 @@ describe('Tali sales flow', () => {
     })
     it('repeats what is included only to whoever heard the price', async () => {
         const after = await say('מה זה כולל?', known({ priced: true }))
-        expect(after.text).toContain('הכל כלול')
+        expect(after.text).toContain('כלול במחיר')
         const before = await say('מה זה כולל?', known({}))
         expect(before.text).not.toContain('₪')
     })
@@ -576,7 +593,7 @@ describe('Tali sales flow', () => {
     // Real wording from leads, 24.12.2026.
     it.each(['מה העלות', 'מה העלות של הספר?', 'ומה העלויות?', 'כמה צריך לשלם?'])('answers the price to %s', async words => {
         const r = await say(words, known({ asked: 'name' }))
-        expect(r.text).toContain('690 ₪')
+        expect(r.text).toContain(OFFER.line)
     })
     it.each(['אפשר לשלם אחרי האירוע?', 'אני אשלם אחרי ה-1.9'])('keeps the link open for %s', async words => {
         const r = await say(words, known({ priced: true }))
@@ -634,5 +651,75 @@ describe('Tali sales flow', () => {
         expect(taliMail.mailTaliAlert).not.toHaveBeenCalled()
         await say('אפשר שיחה בטלפון?', known({}))
         expect(taliMail.mailTaliAlert).toHaveBeenCalledTimes(1)
+    })
+    it('charges the launch price until the end of 31.1 in Israel, and 990 after', () => {
+        const ask = at => taliTurn({ lead: { turns: [], tali: {} }, text: 'כמה זה עולה?', nowMs: Date.parse(at) })
+        const last = ask('2027-01-31T23:59:00+02:00').message
+        expect(last).toContain('מחיר השקה לעיצובים החדשים: 792 ₪')
+        expect(last).toContain('https://weddingtales.co.il/checkout-link/?products=6967:1&coupon=wt20bar')
+        const after = ask('2027-02-01T00:00:00+02:00').message
+        expect(after).toContain('המחיר 990 ₪')
+        expect(after).toContain('https://weddingtales.co.il/checkout/?add-to-cart=6967')
+        expect(after).not.toMatch(/792|wt20bar|מחיר השקה/)
+    })
+    it.each([['1', 'לפני החגיגה'], ['אפשרות 2', 'מעמדי "ברכו את" על השולחנות'], ['לפני האירוע', 'לפני החגיגה'], ['שניהם', 'אפשר גם וגם']])('takes %s as the chosen way and closes with the link', async (words, said) => {
+        const r = await say(words, known({ asked: 'option', priced: true }))
+        expect(r.text).toContain(said)
+        expect(r.text).toContain(PAY)
+        expect(mocks.callClaude).not.toHaveBeenCalled()
+    })
+    it('sends the price picture when one is uploaded, and none otherwise', async () => {
+        const without = await say('כמה זה עולה?', known({}))
+        expect(without.body.openingMediaCount).toBe(0)
+        mocks.listMedia.mockResolvedValue([{ key: 'tali_price_options', url: 'https://x.test/price.png', caption: '' }])
+        const withOne = await say('כמה זה עולה?', known({}))
+        expect(withOne.body.openingSequenceParts.map(p => p.kind)).toEqual(['text', 'image'])
+        expect(withOne.body.openingMedia1Url).toBe('https://x.test/price.png')
+    })
+    it('lets the model answer what has no fixed words', async () => {
+        mocks.callClaude.mockResolvedValue({ text: '{"reply":"בטח, כל ברכה יכולה להיות גם באנגלית."}', usage: null, model: 'test' })
+        const r = await say('אפשר ברכה באנגלית?', known({}))
+        expect(r.text).toBe('בטח, כל ברכה יכולה להיות גם באנגלית.')
+        expect(r.body.notifyOwner).toBeNull()
+        expect(r.parsed.tali.waiting).toBe(false)
+        expect(mocks.callClaude.mock.calls[0][0].system).toContain('את טלי')
+    })
+    it.each([
+        '{"team":true}',
+        'לא json',
+        '{"reply":"זה עולה 690 ₪"}',
+        '{"reply":"המחיר 500 שקל"}',
+        '{"reply":"הנה: https://weddingtales.co.il/start"}',
+        '{"reply":"כאן בר, אשמח לעזור"}',
+        '{"reply":"אפשר לפתוח בחינם"}',
+        '{"reply":"רשמתי את התאריך"}',
+    ])('keeps the team answer when the model says %s', async answer => {
+        mocks.callClaude.mockResolvedValue({ text: answer, usage: null, model: 'test' })
+        const r = await say('אפשר ברכה באנגלית?', known({}))
+        expect(r.text).toContain('אני בודקת את זה עם בר מהצוות')
+        expect(r.body.notifyOwner).toBeTruthy()
+    })
+    it('keeps the team answer when the model fails', async () => {
+        mocks.callClaude.mockRejectedValue(new Error('down'))
+        const r = await say('אפשר ברכה באנגלית?', known({}))
+        expect(r.text).toContain('אני בודקת')
+        expect(r.body.shouldSend).toBe(true)
+    })
+    it.each(['חחח', 'נראה', 'אחר כך', 'בודקת', 'שנייה', 'שלח'])('does not take %s for a name', async words => {
+        const r = await say(words, known({ asked: 'name' }))
+        expect(r.text).not.toContain('שם יפה')
+    })
+    it('takes a name that follows a greeting', async () => {
+        const r = await say('היי, איתי', known({ asked: 'name' }))
+        expect(r.text).toContain('שם יפה, איתי')
+    })
+    it('answers a page limit with what the shop publishes', async () => {
+        const r = await say('זה מוגבל במספר עמודים?', known({}))
+        expect(r.text).toContain('אין מכסת עמודים')
+    })
+    it('does not nudge a lead who was told she is checking', async () => {
+        const { nudgeBlock } = await vi.importActual('@/lib/salesAgent/leadNudgeCore')
+        const quiet = { createdAt: Date.now() - 5 * 3600e3, stage: 'engaged', turns: [{ role: 'user', text: 'היי' }, { role: 'assistant', text: 'בודקת' }], lastInboundAt: Date.now() - 5 * 3600e3 }
+        expect(nudgeBlock({ ...quiet, tali: { waiting: true } }, { nowMs: Date.now(), sinceMs: 1 })).toBe('waiting-for-team')
     })
 })

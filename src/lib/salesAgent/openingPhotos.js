@@ -22,3 +22,16 @@ export function openingPhotoParts(uploads = [], eventId = '') {
             demoEvidence: true,
         }))
 }
+
+// Tali's price goes with one picture of what you get, when there is one: an upload in
+// `sales_media` under this key. None there, and the price goes without it.
+export const TALI_PRICE_KEY = 'tali_price_options'
+export function taliPriceParts(uploads = [], eventId = '') {
+    const item = (Array.isArray(uploads) ? uploads : []).find(entry => entry?.key === TALI_PRICE_KEY && entry.url && !entry.disabled)
+    return item
+        ? [{
+            partId: createHash('sha256').update(`opening:${eventId}:price`).digest('hex').slice(0, 32),
+            order: 2, key: item.key, mediaKey: item.key, kind: 'image', url: item.url, caption: item.caption || '', demoEvidence: true,
+        }]
+        : []
+}

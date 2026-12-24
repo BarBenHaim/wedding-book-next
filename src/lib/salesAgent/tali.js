@@ -1,32 +1,38 @@
 // טלי, the digital assistant of Wedding Tales (the owner, 24.12.2026): the sales flow for
-// incoming lead messages. Every answer is fixed words, never a model's, and what she does not
-// recognise goes to the team. Pure: the reply route sends and saves. Off unless
-// TALI_FLOW_ENABLED is 'true'.
-import { PRINT_PRICE } from '../onboarding'
-import { DEMO } from './catalog'
+// incoming lead messages. Price, payment and goodbyes are fixed words. A message with no fixed
+// answer is marked `miss`: the route asks the model (taliModel.js) and keeps the team answer for
+// when that fails. Pure: the reply route sends and saves. Off unless TALI_FLOW_ENABLED is 'true'.
+import { DEMO, PAGES_FACT } from './catalog'
 import { NOT_A_NAME } from './designSamplesCore'
 import { eventTypeOf } from './eventType'
 import { firstMessageKind } from './mitzvahTrack'
-import { TIMING_LINE } from './mitzvah'
+import { chosenReply, chosenWay, TIMING_LINE } from './mitzvah'
 
 export const taliOn = () => process.env.TALI_FLOW_ENABLED === 'true'
 
-// The shop's own product at 690, the whole price, no deposit. The order is tied back to the lead
-// by the billing phone (api/createWedding), so the link carries nothing about them.
-export const TALI_PAY_LINK = 'https://weddingtales.co.il/checkout/?add-to-cart=6271'
-// Not confirmed by the owner at 690 (stands were a paid add-on on it): nothing promises them.
-export const TALI_STANDS_INCLUDED = false
+// The owner, 24.12.2026: 990 ₪ is the price; until the end of 31.1.2027 (Israel time) the launch
+// price is 792 ₪. The shop sells one product at 990 (6967); 792 is its own checkout link with the
+// 20% code on it. The order is tied back to the lead by the billing phone (api/createWedding).
+export const TALI_LAUNCH_ENDS_MS = Date.parse('2027-02-01T00:00:00+02:00')
+export const taliOffer = (nowMs = Date.now()) => (nowMs < TALI_LAUNCH_ENDS_MS
+    ? {
+        price: 792,
+        line: 'המחיר הרגיל 990 ₪, ועד 31.1 מחיר השקה לעיצובים החדשים: 792 ₪',
+        link: 'https://weddingtales.co.il/checkout-link/?products=6967:1&coupon=wt20bar',
+    }
+    : { price: 990, line: 'המחיר 990 ₪', link: 'https://weddingtales.co.il/checkout/?add-to-cart=6967' })
+
+// The «ברכו את» stands are a mitzvah thing: nothing promises them for another event.
+const hasStands = eventType => !['wedding', 'birthday', 'brit'].includes(eventType)
 
 const INTRO = 'כאן טלי, העוזרת הדיגיטלית של Wedding Tales'
 const CONGRATS = 'היי, מזל טוב! 🤍'
 const OWNER = 'בר מהצוות'
 const SAMPLE = `לדפדף בספר לדוגמה:\n${DEMO.link}`
 const AFTER_PAY = name => `אחרי התשלום הקישור לספר${name ? ` של ${name}` : ''} נשלח אליכם למייל.`
-const PAY = `להזמנה ותשלום מאובטח:\n${TALI_PAY_LINK}`
+const pay = offer => `להזמנה ותשלום מאובטח:\n${offer.link}`
 
-const WAYS_LINE = TALI_STANDS_INCLUDED
-    ? 'אפשר לקבל אותו כבר באירוע, או אחריו, עם מעמדי "ברכו את" על השולחנות.'
-    : 'אפשר לקבל אותו כבר באירוע, או אחריו, עם הברכות שנכתבו גם בחגיגה.'
+const WAYS_LINE = 'אפשר לקבל אותו כבר באירוע, או אחריו, עם מעמדי "ברכו את" על השולחנות.'
 const OPENINGS = {
     bar: [CONGRATS, `${INTRO}. כל הברכות והתמונות מהבר מצווה נכנסות לספר מודפס בכריכה קשה, שנשאר אצלכם לתמיד.\n${WAYS_LINE}`, SAMPLE, 'איך קוראים לבן?'],
     bat: [CONGRATS, `${INTRO}. כל הברכות והתמונות מהבת מצווה נכנסות לספר מודפס בכריכה קשה, שנשאר אצלכם לתמיד.\n${WAYS_LINE}`, SAMPLE, 'איך קוראים לבת?'],
@@ -42,15 +48,27 @@ const howItWorks = name => [
 ].join('\n')
 const HOW_AGAIN = 'פשוט מאוד. כל אורח סורק את ה-QR או פותח את הקישור שאתם שולחים, כותב ברכה ומעלה תמונה מהטלפון. בלי אפליקציה ובלי הרשמה.\nאפשר להתחיל לאסוף ברכות כבר עכשיו, לפני האירוע.'
 
-const priceMessage = name => [
-    `הכל כלול ב-${PRINT_PRICE} ₪:\n${[
-        `• ספר ברכות מודפס בכריכה קשה, מעוצב ${name ? `עם השם של ${name}` : 'במיוחד לאירוע שלכם'}`,
-        TALI_STANDS_INCLUDED ? '• 12 מעמדי "ברכו את" עם QR לשולחנות' : null,
-        '• הקישור לאורחים, עיצוב ומשלוח עד הבית',
-    ].filter(Boolean).join('\n')}`,
-    PAY,
+const OPTIONS = [
+    'יש שתי אפשרויות:',
+    '1. הספר מוכן לאירוע: אוספים ברכות מראש, והספר המודפס מגיע לפני האירוע.',
+    '2. מברכים באירוע: מעמדי "ברכו את" עם QR על השולחנות, האורחים כותבים בחגיגה, והספר מגיע אחריה.',
+].join('\n')
+const included = (name, stands) => `כלול במחיר: ספר ברכות מודפס בכריכה קשה${name ? ` עם השם של ${name}` : ''}, ${stands ? '12 מעמדי "ברכו את" לשולחנות, ' : ''}הקישור לאורחים, עיצוב ומשלוח עד הבית.`
+const priceMessage = (name, offer, stands) => [
+    stands ? OPTIONS : null,
+    `${offer.line}.\n${included(name, stands)}`,
+    pay(offer),
     AFTER_PAY(name),
-].join('\n\n')
+    stands ? 'איזו אפשרות מתאימה לכם?' : 'מתי האירוע?',
+].filter(Boolean).join('\n\n')
+
+// Which of the two, in answer to the question that closes the price.
+function optionIn(text) {
+    const words = bare(text)
+    if (/^(?:את )?(?:ה)?(?:אפשרות |מספר )?(?:1|אחת|ראשונה|הראשונה)$|לפני האירוע$/.test(words)) return 'before'
+    if (/^(?:את )?(?:ה)?(?:אפשרות |מספר )?(?:2|שתיים|שנייה|שניה|השנייה|השניה)$|^(?:עם )?(?:ה)?מעמדים$|^(?:מברכים )?באירוע$/.test(words)) return 'after'
+    return chosenWay(text)
+}
 
 const BOT_ANSWER = `כן, אני טלי, העוזרת הדיגיטלית של Wedding Tales 🤍 אני יכולה לענות כאן, ואם תעדיפו לדבר עם ${OWNER}, אעביר את השיחה.`
 const GOODBYE = 'תודה שעניתם, ומזל טוב על האירוע! 🤍'
@@ -60,10 +78,10 @@ const GOODBYE = 'תודה שעניתם, ומזל טוב על האירוע! 🤍'
 // chat stays open, so a pattern is narrow where a wrong fixed answer would be worse.
 const IS_BOT = /(?<![א-ת])(?:בוט|רובוט)(?![א-ת])|(?:בן\s*אדם|אדם\s+אמיתי|מישהו\s+אמיתי|אנושי|מענה\s+אוטומטי)|עם\s+מי\s+(?:אני\s+)?(?:מדברת?|מתכתבת?)/
 const PAID = /(?<![א-ת])(?:ש?שילמתי|ש?שילמנו|ביצעתי\s+(?:את\s+ה)?תשלום|העברתי\s+(?:את\s+ה)?תשלום)|הזמנ(?:תי|ו)\s+(?:כבר\s+)?(?:מכם|אצלכם)/
-const REFUSAL = /(?<![א-ת])לא\s+(?:מעוניי?נ(?:ת|ים|ות)?|רלוונטי|תודה|עכשיו|כרגע)(?![א-ת])|התחרט(?:תי|נו)|כבר\s+(?:הזמנ(?:ו|תי)|סגר(?:נו|תי)|מצאנו|יש\s+לנו|עשינו|קנינו)(?:\s*(?:$|[,.!])|\s+(?:ספר|אלבום|משהו|מישהו|במקום\s+אחר|ממקום\s+אחר|אצל\s+מישהו))|(?<![א-ת])(?:נוותר|ויתרנו|תסירו|הסירו|להסיר|הסר)(?![א-ת])|הזמנ(?:תי|ו)\s+במקום\s+אחר/
+const REFUSAL = /(?<![א-ת])לא\s+(?:מעוניי?נ(?:ת|ים|ות)?|רלוונטי|תודה|עכשיו|כרגע)(?![א-ת])|התחרט(?:תי|נו)|כבר\s+(?:הזמנ(?:ו|תי)|סגר(?:נו|תי)|מצאנו|יש\s+לנו|עשינו|קנינו)(?:\s*(?:$|[,.!])|\s+(?:ספר|אלבום|משהו|מישהו|במקום\s+אחר|ממקום\s+אחר|אצל\s+מישהו))|(?<![א-ת])(?:נוותר|ויתרנו|לוותר|תסירו|הסירו|להסיר|הסר)(?![א-ת])|הזמנ(?:תי|ו)\s+במקום\s+אחר/
 // These say no only when they are about all the message says.
 const SHORT_REFUSAL = /(?<![א-ת])לא\s+(?:מתאים|צריך|צריכים|צריכה|רוצה|רוצים)(?![א-ת])/
-const CALL = /תתקשר|להתקשר|תתקשרו|שיחה\s+טלפונית|(?:אפשר|לקבוע|נוכל)\s+שיחה|(?<![א-ת])(?:בטלפון|טלפונית)(?![א-ת])|לדבר\s+עם\s+(?:מישהו|נציג|אדם|בר)/
+const CALL = /תתקשר|להתקשר|תתקשרו|שיחה\s+טלפונית|(?:אפשר|לקבוע|נוכל)\s+שיחה|שאתקשר|יש\s+לך\s+דקה|מתי\s+(?:יהיה\s+)?נוח\s+לדבר|אפשר\s+לדבר|(?<![א-ת])(?:בטלפון|טלפונית)(?![א-ת])|לדבר\s+עם\s+(?:מישהו|נציג|אדם|בר)/
 const LATER_PAY = /(?:לשלם|תשלום|אשלם|נשלם)\s+(?:בהמשך|אחר\s*כך|מאוחר|אחרי|בשבוע|בחודש)/
 const UPFRONT = /(?:תשלום|לשלם|משלמים).*מראש|מראש.*(?:תשלום|לשלם|משלמים)/
 const DISCOUNT = /הנח(?:ה|ות)|מבצע|קופון|להוזיל|לרדת\s+במחיר/
@@ -71,10 +89,12 @@ const DISCOUNT = /הנח(?:ה|ות)|מבצע|קופון|להוזיל|לרדת\s+
 const AGREED = /(?<![א-ת])(?:ו?סגרנו\s+(?:על\s+)?(?:עלות|מחיר|סכום)|סיכמנו|אמרת(?:ם)?\s+ש|דיברנו\s+על)|על\s+סך\s+\d/
 const PAY_MEANS = /בתשלומים|(?<![א-ת])ב?ביט(?![א-ת])|פייבוקס|העברה\s+בנקאית|מזומן|חשבונית|קבלה/
 // Extra copies, and limits on pages, are not promised by the one price.
-const EXTRAS = /עותק|ספר(?:ים)?\s+נוס[ףפ]|עוד\s+ספר|(?:\d+|שני|כמה)\s+ספרים|להוסיף\s+עמודים|מוגבל|הגבלה|כמה\s+עמודים/
+const EXTRAS = /עותק|ספר(?:ים)?\s+נוס[ףפ]|עוד\s+ספר|(?:\d+|שני|כמה)\s+ספרים/
+const LIMITS = /להוסיף\s+עמודים|מוגבל|הגבלה|כמה\s+(?:עמודים|דפים)/
+const STANDS_IN = /כולל|כלול|בתוספת|עולה|מקבלים/
 const STANDS = /מעמד|פוסטר|(?<![א-ת])ה?(?:שלט|עמדה)(?![א-ת])/
 const ORDER = /איך\s+(?:מזמינים|משלמים|מתקדמים|עושים\s+את\s+זה|סוגרים)|(?:רוצ(?:ה|ים)|אשמח|נשמח)\s+(?:להזמין|לשלם)|^\s*להזמין\s*$|(?<![א-ת])(?:בואו\s+נתקדם|נתקדם|אלך\s+על)(?![א-ת])|(?:תשלחי?|תשלחו|שלחו|שלחי)\s+(?:לי\s+)?(?:את\s+ה)?קישור|קישור\s+(?:ל|ה)?(?:תשלום|הזמנה)/
-const PRICE = /מחיר|כמה\s+(?:זה\s+)?(?:עולה|יעלה|יוצא|כסף)|כמה\s+(?:צריך|צריכים)\s+לשלם|(?<![א-ת])ה{0,2}(?:עלות|עלויות)(?![א-ת])|כמה\s+זה(?![א-ת])/
+const PRICE = /מחיר|כמה\s+(?:זה\s+)?(?:עולה|יעלה|יוצא|כסף)|כמה\s+(?:צריך|צריכים)\s+לשלם|(?<![א-ת])ו?ה{0,2}(?:עלות|עלויות)(?![א-ת])|^\s*ו?כמה\s*\?*\s*$|כמה\s+זה(?![א-ת])/
 const EXPENSIVE = /(?<![א-ת])(?:יקר|יקרה|יקרים)(?![א-ת])|הרבה\s+כסף|אין\s+(?:לנו\s+)?תקציב|מעל\s+התקציב/
 const THINKING = /(?<![א-ת])(?:אחשוב|נחשוב|חושבים|חושבת|לחשוב|[אינ]תייעץ|להתייעץ|נדבר|אחזור|נחזור|אעדכן|נעדכן|אבדוק|נבדוק|אחכה|נחכה)(?![א-ת])/
 const HOW_MANY = /כמה\s+(?:ברכות|אורחים)/
@@ -85,7 +105,7 @@ const SEE = /דוגמ[הא]|(?<![א-ת])לראות(?![א-ת])|איך\s+(?:זה\s
 const HOW = /איך\s+(?:זה\s+)?(?:עובד|עובדת|מתבצע|נכתב)|מה\s+(?:זה|כולל|כלול|מקבלים)|תסביר|לא\s+הבנתי|לא\s+ברור|(?<![א-ת])(?:ל?פרטים|מידע)(?![א-ת])/
 const WHAT_IN = /מה\s+(?:זה\s+)?(?:כולל|כלול|מקבלים)/
 const BY_WHEN = /עד\s+מתי.*להזמין/
-const AT_EVENT = /(?<![א-ת])(?:[שו]?ה?ספר|יגיע|מגיע|להגיע)(?![א-ת]).*(?:באירוע|בחגיגה|לפני)|(?:באירוע|בחגיגה|לפני\s+האירוע).*(?<![א-ת])(?:[שו]?ה?ספר|יגיע|מגיע)(?![א-ת])|כמה\s+זמן|מתי\s+(?:זה\s+)?(?:מגיע|יגיע)/
+const AT_EVENT = /(?<![א-ת])(?:[שו]?ה?ספר|יגיע|מגיע|להגיע)(?![א-ת]).*(?:באירוע|בחגיגה|לפני)|(?:באירוע|בחגיגה|לפני\s+האירוע).*(?<![א-ת])(?:[שו]?ה?ספר|יגיע|מגיע)(?![א-ת])|כמה\s+זמן|מתי\s+(?:זה\s+)?(?:מגיע|יגיע)|מתי\s+(?:אני\s+)?(?:מקבל|אקבל)/
 const DATED = /\d{1,2}[./]\d{1,2}|(?<![א-ת])[בה]?(?:ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|תשרי|חשוון|כסלו|טבת|שבט|אדר|ניסן|אייר|סיוון|תמוז|אלול)(?![א-ת])|בעוד\s|(?:בשבוע|בחודש|בשנה)\s+הבא/
 const PREFILL = /^\s*מעניין\s+אותי\s+ספר\s+ברכות/
 const QUESTION = /\?|^\s*(?:ו)?(?:מה|איך|האם|אפשר|יש|כמה|מתי|איפה|למה|אתם|זה)(?![א-ת])/
@@ -93,18 +113,19 @@ const QUESTION = /\?|^\s*(?:ו)?(?:מה|איך|האם|אפשר|יש|כמה|מת�
 const bare = text => String(text || '').replace(/[^א-תa-zA-Z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()
 const YES = /^(?:(?:היי|הי) )?(?:כן|בטח)(?: (?:כן|בטח))*(?: (?:בבקשה|אשמח|תודה))?$|^(?:אשמח|נשמח|אוקיי?|סבבה|יאללה|בשמחה|תשלחי|שלחי|תשלחו)$/
 const ACK_WORDS = new Set(('תודה רבה לך לכם מעולה אוקיי אוקי אוקייי סבבה אחלה יופי אה ממש יפה מהמם אמן בסדר אין בעיה הבנתי רעיון מקסים '
-    + 'בעזרת השם בבקשה סליחה נכון').split(' '))
+    + 'בעזרת השם בבקשה סליחה נכון זה').split(' '))
 const onlyAck = words => words.split(' ').filter(Boolean).every(word => ACK_WORDS.has(word))
 const GREETING = /^(?:(?:היי|הי|שלום|בוקר|ערב|צהריים|שבוע|שבועה) ?(?:טוב|טובים|רב)?)$/
 
 const NAME = /^(?:[א-ת][א-ת׳״'-]*|[A-Za-z][A-Za-z'-]*)(?: (?:[א-ת][א-ת׳״'-]*|[A-Za-z][A-Za-z'-]*)){0,2}$/
-const NOT_A_NAME_HERE = new Set('איזה כיף שאלה רוצה רוצים אפשר הכל זה משהו עובד אירוע מצוה חתונה יום הולדת ברית כמה עוד'.split(' '))
+const NOT_A_NAME_HERE = new Set('איזה כיף שאלה רוצה רוצים אפשר הכל זה משהו עובד אירוע מצוה חתונה יום הולדת ברית כמה עוד נראה אחר כך בודקת בודק שנייה שניה שלח שלחי תשלח לא רגע'.split(' '))
 export function childNameIn(text) {
     if (/\?/.test(String(text || ''))) return null
-    const name = String(text || '').split(/[,.!\n]/)[0].trim().replace(/ {2,}/g, ' ')
+    const name = String(text || '').replace(/^\s*(?:היי|הי|שלום|בוקר טוב|ערב טוב)[\s,.!]+/, '')
+        .split(/[,.!\n]/)[0].trim().replace(/ {2,}/g, ' ')
         .replace(/^(?:קוראים (?:לו|לה|לבן|לבת|לילד|לילדה)|שמו|שמה|השם (?:שלו |שלה )?(?:הוא )?|זה)\s*/, '')
         .replace(/\s*[\p{Extended_Pictographic}️]+$/u, '').trim()
-    if (!name || name.length > 20 || !NAME.test(name)) return null
+    if (!name || name.length > 20 || !NAME.test(name) || /^(.)\1+$/.test(name)) return null
     return name.split(' ').some(word => NOT_A_NAME.has(word) || NOT_A_NAME_HERE.has(word)) ? null : name
 }
 
@@ -112,21 +133,25 @@ const kindOfLead = lead => lead?.eventType === 'bar_mitzvah' ? 'bar' : lead?.eve
 
 // The answer to one message: { message, stage, handoffReason?, tali, opening?, ... }. An empty
 // message means she stays quiet (the team was already told).
-export function taliTurn({ lead = {}, text = '', adHeadline = '' }) {
+export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.now() }) {
+    const offer = taliOffer(nowMs)
     const isNew = lead.isNew === true && lead.hasPriorConversation !== true
     const words = bare(text)
     const turns = Array.isArray(lead.turns) ? lead.turns : []
     const said = turns.filter(turn => turn?.role === 'assistant').map(turn => String(turn.text || ''))
     const state = lead.tali || {}
     const asked = state.asked || null
-    const priced = state.priced === true || said.some(line => /₪|add-to-cart=/.test(line))
+    const priced = state.priced === true || said.some(line => /₪|add-to-cart=|checkout-link/.test(line))
     let name = state.name || lead.celebrantName || null
     const kind = isNew ? firstMessageKind(text, adHeadline) : kindOfLead(lead)
     const eventType = kind === 'bar' || kind === 'bat' ? `${kind}_mitzvah` : eventTypeOf(text) || null
     const childOf = kind === 'bat' ? 'לבת' : 'לבן'
+    const stands = hasStands(eventType || lead.eventType)
 
-    const reply = (message, { stage = 'engaged', next = null, saidPrice = false, opening = null, toTeam = null, pause = false, waiting = false } = {}) => ({
-        message,
+    const reply = (message, { stage = 'engaged', next = null, saidPrice = false, opening = null, toTeam = null, pause = false, waiting = false, miss = false } = {}) => ({
+        // Whoever first writes to her hears who she is, whatever they asked.
+        message: isNew && message && !opening && stage !== 'closed_lost' && !message.includes('טלי') ? `${INTRO} 🤍\n\n${message}` : message,
+        miss,
         stage: pause ? 'handoff' : stage,
         handoff: pause,
         handoffReason: pause ? toTeam : null,
@@ -138,15 +163,15 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '' }) {
     })
     // The team is told. `pause` hands the whole chat over (a call, a payment, a deal already
     // discussed); otherwise she stays in it, and says she is checking only once in a row.
-    const team = (message, reason, pause = false) => reply(
+    const team = (message, reason, pause = false, miss = false) => reply(
         !pause && state.waiting ? '' : message,
-        { toTeam: `טלי: ${reason}`, pause, waiting: true, next: asked },
+        { toTeam: `טלי: ${reason}`, pause, waiting: true, next: asked, miss },
     )
     const price = () => reply(
-        isNew ? `${CONGRATS}\n${INTRO}.\n\n${priceMessage(name)}` : priceMessage(name),
-        { stage: 'ready_to_pay', saidPrice: true },
+        isNew ? `${CONGRATS}\n${INTRO}.\n\n${priceMessage(name, offer, stands)}` : priceMessage(name, offer, stands),
+        { stage: 'ready_to_pay', saidPrice: true, next: stands ? 'option' : 'date' },
     )
-    const close = () => reply(['מעולה! 🎉', PAY, AFTER_PAY(name)].join('\n\n'), { stage: 'ready_to_pay', saidPrice: true })
+    const close = () => reply(['מעולה! 🎉', pay(offer), AFTER_PAY(name)].join('\n\n'), { stage: 'ready_to_pay', saidPrice: true })
     const checking = `אני בודקת את זה עם ${OWNER}, ונחזור אליכם כאן.`
 
     if (IS_BOT.test(text)) return reply(BOT_ANSWER, { next: asked })
@@ -159,18 +184,26 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '' }) {
     if (CALL.test(text)) {
         return team(`בשמחה. אני מעבירה את השיחה ל${OWNER}, ונחזור אליכם בהקדם. מתי נוח לכם, בבוקר או אחר הצהריים?`, 'מבקשים שיחה', true)
     }
-    if (LATER_PAY.test(text)) return reply(`בטח. הקישור לתשלום פתוח:\n${TALI_PAY_LINK}`, { stage: 'ready_to_pay', saidPrice: true })
+    if (asked === 'option') {
+        const way = optionIn(text)
+        if (way) return reply(`${chosenReply(way, { eventType })}\n\n${pay(offer)}`, { stage: 'ready_to_pay', saidPrice: true })
+    }
+    if (LATER_PAY.test(text)) return reply(`בטח. הקישור לתשלום פתוח:\n${offer.link}`, { stage: 'ready_to_pay', saidPrice: true })
     if (UPFRONT.test(text)) return reply('כן, משלמים בעת ההזמנה, בקישור מאובטח.', { next: asked })
     if (DISCOUNT.test(text)) return team('אבדוק את זה עם הצוות ונחזור אליכם כאן.', 'שואלים על הנחה')
     if (PAY_MEANS.test(text)) return team('אבדוק את זה עם הצוות ונחזור אליכם כאן.', 'שואלים על אמצעי תשלום או חשבונית')
     if (EXTRAS.test(text)) return team(checking, 'שואלים על עותקים, עמודים או תוספות')
-    if (STANDS.test(text) && !TALI_STANDS_INCLUDED) return team(`לגבי מעמדים לשולחנות אני בודקת עם ${OWNER}, ונחזור אליכם כאן.`, 'שואלים על מעמדים או שלט')
+    if (LIMITS.test(text)) return reply(PAGES_FACT, { next: asked })
+    if (STANDS.test(text) && !PRICE.test(text)) {
+        if (stands && STANDS_IN.test(text)) return reply('כן 🤍 המחיר כולל 12 מעמדי "ברכו את" עם QR לשולחנות.', { next: asked })
+        return team(`לגבי המעמדים אני בודקת עם ${OWNER}, ונחזור אליכם כאן.`, 'שואלים על מעמדים או שלט')
+    }
     if (BY_WHEN.test(text)) return reply(TIMING_LINE, { next: asked })
-    if (ORDER.test(text)) return isNew ? price() : close()
+    if (ORDER.test(text)) return priced ? close() : price()
     if (EXPENSIVE.test(text)) {
         return reply([
             'מבינה לגמרי 🤍',
-            `ב-${PRINT_PRICE} ₪ מקבלים ספר מודפס בכריכה קשה, ${TALI_STANDS_INCLUDED ? '12 מעמדים לשולחנות, ' : ''}עיצוב ומשלוח. ומה שנשאר ממנו הוא מה שכל האורחים כתבו ${name ? `ל${name}` : 'לכם'}, במקום אחד.`,
+            `ב-${offer.price} ₪ מקבלים ספר מודפס בכריכה קשה, ${stands ? '12 מעמדים לשולחנות, ' : ''}עיצוב ומשלוח. ומה שנשאר ממנו הוא מה שכל האורחים כתבו ${name ? `ל${name}` : 'לכם'}, במקום אחד.`,
             'מה מתאים לכם?',
         ].join('\n'), { stage: 'objection', saidPrice: true })
     }
@@ -223,6 +256,6 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '' }) {
     if (onlyAck(words)) return reply('בשמחה 🤍 אם תרצו לשאול משהו, אני כאן.', { next: asked })
 
     return QUESTION.test(text)
-        ? team(checking, 'שאלה שאין לה תשובה מוכנה')
-        : team(`תודה 🤍 העברתי את זה ל${OWNER}.`, 'הודעה שאין לה תשובה מוכנה')
+        ? team(checking, 'שאלה שאין לה תשובה מוכנה', false, true)
+        : team(`תודה 🤍 העברתי את זה ל${OWNER}.`, 'הודעה שאין לה תשובה מוכנה', false, true)
 }
