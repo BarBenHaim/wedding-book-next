@@ -53,6 +53,7 @@ import GlassBackdrop from '@/components/GlassStage/GlassBackdrop'
 import useGlassStage from '@/components/GlassStage/useGlassStage'
 import { stageWord } from '@/lib/glassGeometry'
 import { heeboDisplay } from '@/app/fonts'
+import { previewName } from '@/lib/previewName'
 
 export default function DigitalEditionPage() {
     const { weddingId, token } = useParams()
@@ -1060,7 +1061,7 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
                 the earlier "studio is the sole source of truth"
                 decision, per 2026 product request.) */}
             {/* A pick here is saved for everyone, so the public sample book offers none. */}
-            {!embed && wedding.isDemo !== true && <PresetStrip presets={presets} activeStyle={styleSettings} onApply={applyPreset} noCrop={noPhotoCrop} />}
+            {!embed && wedding.isDemo !== true && <PresetStrip presets={presets} activeStyle={styleSettings} onApply={applyPreset} noCrop={noPhotoCrop} eventName={previewName(wedding)} />}
 
             {wedding.isDemo === true && (
                 <div className={hall.demo}>
@@ -1114,7 +1115,7 @@ function BookViewer({ wedding, entries, weddingId, token, embed }) {
 // `noCrop` — the wedding's album switch. The thumbnails must promise
 // EXACTLY what applying the preset will deliver; without it the strip
 // showed cropped 4:3 previews for a book that never crops.
-function PresetStrip({ presets, activeStyle, onApply, noCrop = false }) {
+function PresetStrip({ presets, activeStyle, onApply, noCrop = false, eventName }) {
     if (!presets?.length) return null
     // Render size — internal page is 240x240, displayed thumbnail
     // is 96x96 → scale = 0.4. Big enough that the user can SEE the
@@ -1216,7 +1217,7 @@ function PresetStrip({ presets, activeStyle, onApply, noCrop = false }) {
                                     the content). Direct render at
                                     TILE×TILE works cleanly. */}
                                 <BookPageTemplate
-                                    entry={PRESET_PREVIEW_ENTRY}
+                                    entry={eventName ? { ...PRESET_PREVIEW_ENTRY, name: eventName } : PRESET_PREVIEW_ENTRY}
                                     styleSettings={previewStyle}
                                     scaledWidth={TILE}
                                     scaledHeight={TILE}

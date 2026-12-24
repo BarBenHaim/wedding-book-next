@@ -64,7 +64,7 @@ function useWidth() {
 // purpose (see withNoCropOverride), so the tiles have to be told about
 // it explicitly; otherwise the gallery previews every design cropped to
 // 4:3 while the real book shows whole photos.
-export default function CoupleDesignPicker({ activeDesign, onSelect, title = 'בחרו עיצוב לספר', hint, eventType = null, noCrop = false }) {
+export default function CoupleDesignPicker({ activeDesign, onSelect, title = 'בחרו עיצוב לספר', hint, eventType = null, noCrop = false, eventName = '' }) {
     const [presets, setPresets] = useState(() => filterPresetsByEventType(BUILTIN_PRESETS, eventType))
     const [savingKey, setSavingKey] = useState(null)
     const [save, setSave] = useState('') // '' | 'saved' | 'error'
@@ -135,7 +135,7 @@ export default function CoupleDesignPicker({ activeDesign, onSelect, title = 'ב
                         >
                             {tileSize > 0 && (
                                 <BookPageTemplate
-                                    entry={PREVIEW_ENTRY}
+                                    entry={eventName ? { ...PREVIEW_ENTRY, name: eventName } : PREVIEW_ENTRY}
                                     styleSettings={previewStyle}
                                     scaledWidth={tileSize}
                                     scaledHeight={tileSize}
