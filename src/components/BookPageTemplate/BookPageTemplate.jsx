@@ -10,6 +10,7 @@ import { resolvePhotoStyle } from '@/lib/bookDesignSchema'
 import { mergePageStyle, pageStyleOf, surfacePosition } from '@/lib/pageStyle'
 import { isBlankPage } from '@/lib/entryKinds'
 import { pageFitFactor, nameFontPercent } from '@/lib/fontFit'
+import { validTextBox } from '@/lib/pageThemes'
 import FramedPhoto from '../FramedPhoto/FramedPhoto'
 import PolaroidPageLayout from '../PolaroidPageLayout/PolaroidPageLayout'
 import ScrapbookPageLayout from '../ScrapbookPageLayout/ScrapbookPageLayout'
@@ -53,6 +54,8 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
     // resolution, which is what lets a single page crop inside an
     // album-mode book: the more specific instruction wins.
     const styleSettings = resolvePhotoStyle(mergePageStyle(incomingStyle, pageStyleOf(entry)))
+    // A page theme's words page keeps its content inside the calm area of its picture (margins per side).
+    const textBox = validTextBox(styleSettings.textBox)
 
     // ── Fit between the art ─────────────────────────────────────────────
     // A long blessing next to a photo used to run past the page: cut off at the bottom edge, or down
@@ -66,7 +69,7 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
     const fitSig = [
         entry?.name, (getBlessingText(entry) || '').length, entry?.imageUrl, entry?.imgAspect, entry?._split, entry?._photo,
         styleSettings.backgroundUrl, styleSettings.fontSizePercent, styleSettings.imageStyle?.width, styleSettings.pagePadding,
-        styleSettings.photoFrameInset, styleSettings.textMaxWidth, scaledWidth, scaledHeight, fontsTick,
+        styleSettings.photoFrameInset, styleSettings.textMaxWidth, textBox ? Object.values(textBox).join(',') : '', scaledWidth, scaledHeight, fontsTick,
     ].join('|')
     const lastSig = useRef(fitSig)
     useEffect(() => {
@@ -101,8 +104,8 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
             top,
             bottom,
             pageHeight: H,
-            padTop: ((styleSettings.pagePadding ?? 4) / 100) * H,
-            padBottom: ((styleSettings.pagePadding ?? 4) / 100) * H,
+            padTop: ((textBox?.top ?? styleSettings.pagePadding ?? 4) / 100) * H,
+            padBottom: ((textBox?.bottom ?? styleSettings.pagePadding ?? 4) / 100) * H,
             artTop: (artSafeTopPct(styleSettings.backgroundUrl) / 100) * H,
             artBottom: (artSafeBottomPct(styleSettings.backgroundUrl) / 100) * H,
             centered: !entry?.imageUrl,
@@ -326,6 +329,9 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
     const ghostName = hasImage && !hasName
 
     const { w, h } = pageScale(scaledWidth, scaledHeight)
+    const boxPadding = textBox
+        ? `${h(textBox.top)}px ${w(textBox.right)}px ${h(textBox.bottom)}px ${w(textBox.left)}px`
+        : h(styleSettings.pagePadding ?? 4)
 
     // ── Smart-album pair page: two PORTRAIT photos side by side ──────
     // Each column sizes to its own aspect (contain — zero crop) inside
@@ -399,7 +405,7 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
                 backgroundPosition: surfacePosition(styleSettings),
                 color: styleSettings.fontColor,
                 borderRadius: w(styleSettings.borderRadius || 0),
-                padding: h(styleSettings.pagePadding ?? 4),
+                padding: boxPadding,
                 boxSizing: 'border-box',
             }}
         >
