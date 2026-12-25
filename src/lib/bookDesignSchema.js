@@ -125,6 +125,8 @@ export const CANONICAL_STYLE_DEFAULTS = {
     // Where the photo is drawn under the overlay's opening, { x0, y0, x1, y1 } in % of the page.
     // null = the photo fills the whole page (every window design made before page themes).
     windowRect: null,
+    // A page theme's cover (src/lib/pageThemes.js): the id of the theme whose painted cover is drawn, null = none.
+    coverTheme: null,
     windowNameBottom: 6, // % of page height
     windowNameColor: null,
     photoFrameSlice: null, // % of the uploaded artwork that is border

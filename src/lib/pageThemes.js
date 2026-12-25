@@ -22,9 +22,10 @@ export const PAGE_THEMES = Object.freeze([
         id: 't1-jerusalem',
         label: 'ירושלים',
         eventTypes: Object.freeze(['bar_mitzvah', 'twins_bar_mitzvah']),
-        files: Object.freeze({ photoOverlay: '/themes/pages/t1-jerusalem-photo.webp', blessingPage: '/themes/pages/t1-jerusalem-words.webp' }),
-        photoWindow: rect(14.75, 20.31, 85.25, 72.75),
-        textArea: rect(9.38, 17.19, 78.12, 65.62),
+        files: Object.freeze({ photoOverlay: '/themes/pages/t1-jerusalem-photo.webp', blessingPage: '/themes/pages/t1-jerusalem-words.webp', coverOverlay: '/themes/pages/t1-jerusalem-cover.webp' }),
+        photoWindow: rect(15.15, 20.33, 84.85, 72.09),
+        textArea: rect(8, 14, 72, 66),
+        cover: Object.freeze({ photoZone: rect(9.09, 4.07, 90.99, 56.78), titleZone: rect(10, 60, 90, 90), layout: 'below', eventLine: 'בר מצווה' }),
         colors: Object.freeze({ text: '#1F2E5A', accent: '#B8923A' }),
         paper: '#F9F2E3',
     }),
@@ -32,10 +33,11 @@ export const PAGE_THEMES = Object.freeze([
         id: 't2-wisteria',
         label: 'ויסטריה',
         eventTypes: Object.freeze(['bat_mitzvah']),
-        files: Object.freeze({ photoOverlay: '/themes/pages/t2-wisteria-photo.webp', blessingPage: '/themes/pages/t2-wisteria-words.webp' }),
-        photoWindow: rect(23.24, 22.95, 90.82, 72.56),
-        // the calm area of this page is heart-shaped: the measured rectangle (26.6-73.4 x 21.9-75) is the narrowest part, so the box is widened to where the page is calm at its middle
-        textArea: rect(20, 24, 80, 74),
+        files: Object.freeze({ photoOverlay: '/themes/pages/t2-wisteria-photo.webp', blessingPage: '/themes/pages/t2-wisteria-words.webp', coverOverlay: '/themes/pages/t2-wisteria-cover.webp' }),
+        photoWindow: rect(23.44, 23.37, 90.67, 71.85),
+        // the calm area of this page is heart-shaped: the box sits where the page is calm at its middle
+        textArea: rect(20, 25, 80, 72),
+        cover: Object.freeze({ photoZone: rect(0, 0, 100, 58.53), titleZone: rect(12, 62, 88, 88), layout: 'below', eventLine: 'בת מצווה' }),
         colors: Object.freeze({ text: '#5B2A55', accent: '#B8923A' }),
         paper: '#FDFBF5',
     }),
@@ -43,9 +45,10 @@ export const PAGE_THEMES = Object.freeze([
         id: 't3-blush-marble',
         label: 'שיש ורוד',
         eventTypes: Object.freeze(['wedding']),
-        files: Object.freeze({ photoOverlay: '/themes/pages/t3-blush-marble-photo.webp', blessingPage: '/themes/pages/t3-blush-marble-words.webp' }),
-        photoWindow: rect(10.84, 17.09, 89.26, 78.71),
-        textArea: rect(9.38, 18.75, 79.69, 78.12),
+        files: Object.freeze({ photoOverlay: '/themes/pages/t3-blush-marble-photo.webp', blessingPage: '/themes/pages/t3-blush-marble-words.webp', coverOverlay: '/themes/pages/t3-blush-marble-cover.webp' }),
+        photoWindow: rect(11.08, 16.99, 89.15, 78.79),
+        textArea: rect(9, 14, 76, 80),
+        cover: Object.freeze({ photoZone: rect(33.65, 0, 100, 100), titleZone: rect(3, 19, 31, 81), layout: 'side', eventLine: null }),
         colors: Object.freeze({ text: '#5A3B2E', accent: '#B8923A' }),
         paper: '#FEFAF3',
     }),
@@ -83,19 +86,34 @@ export function validTextBox(box) {
 }
 
 /**
+ * What the themed cover says, top to bottom: the small line before the name, the name, and the occasion
+ * (or whatever the owner typed as the cover's subtitle). `names` is the event's own name for itself, built
+ * the way every other cover builds it; what the owner typed on the cover wins over it.
+ */
+export function coverText({ theme, names = '', coverTitle = '', coverSubtitle = '', locale = 'he' } = {}) {
+    const typedName = String(coverTitle || '').trim()
+    const typedLine = String(coverSubtitle || '').trim()
+    return {
+        prefix: locale === 'he' ? 'ספר הברכות של' : 'Greetings for',
+        name: typedName || String(names || '').trim(),
+        line: typedLine || (locale === 'he' ? theme?.cover?.eventLine || null : null),
+    }
+}
+
+/**
  * Where the guest's photo is drawn on a photo page, in percent of the page: the opening, a hair larger on
  * every side so the picture tucks under the frame artwork and no paper shows between them. A design with
  * no (or an unusable) opening keeps the older window behaviour: the photo fills the whole page.
  */
 const BLEED = 0.6
-export function windowPhotoBox(rectLike) {
+export function windowPhotoBox(rectLike, bleed = BLEED) {
     const r = rectLike
     const ok = r && [r.x0, r.y0, r.x1, r.y1].every(Number.isFinite) && r.x1 > r.x0 && r.y1 > r.y0
     if (!ok) return { left: 0, top: 0, width: 100, height: 100 }
-    const left = Math.max(0, r.x0 - BLEED)
-    const top = Math.max(0, r.y0 - BLEED)
-    const right = Math.min(100, r.x1 + BLEED)
-    const bottom = Math.min(100, r.y1 + BLEED)
+    const left = Math.max(0, r.x0 - bleed)
+    const top = Math.max(0, r.y0 - bleed)
+    const right = Math.min(100, r.x1 + bleed)
+    const bottom = Math.min(100, r.y1 + bleed)
     const round = v => Math.round(v * 100) / 100
     return { left: round(left), top: round(top), width: round(right - left), height: round(bottom - top) }
 }
@@ -126,6 +144,7 @@ export function themeValues(id) {
         backgroundUrl: t.files.blessingPage,
         windowOverlayUrl: t.files.photoOverlay,
         windowRect: { ...t.photoWindow },
+        coverTheme: t.id,
         windowShowName: false,
         textBox: textBoxPadding(t.textArea),
         fontKey: 'frankRuhl',
@@ -201,4 +220,4 @@ export function estimateBlessing({ themeId, text, hasPhoto = false, name = 'דנ
     }
 }
 
-export default { PAGE_THEMES, themeById, themeForEvent, themeValues, textBoxPadding, validTextBox, windowPhotoBox, estimateBlessing, BLESSING_SAMPLES }
+export default { PAGE_THEMES, themeById, themeForEvent, themeValues, textBoxPadding, validTextBox, windowPhotoBox, coverText, estimateBlessing, BLESSING_SAMPLES }

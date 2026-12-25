@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync } from 'fs'
 import {
-    PAGE_THEMES, themeById, themeForEvent, themeValues, textBoxPadding, estimateBlessing, BLESSING_SAMPLES, windowPhotoBox, validTextBox,
+    PAGE_THEMES, themeById, themeForEvent, themeValues, textBoxPadding, estimateBlessing, BLESSING_SAMPLES, windowPhotoBox, validTextBox, coverText,
 } from '@/lib/pageThemes'
 import { applyPresetClean, CANONICAL_STYLE_DEFAULTS } from '@/lib/bookDesignSchema'
 import { expandBookPages } from '@/lib/bookPages'
@@ -35,7 +35,7 @@ describe('the page themes', () => {
 
     it('uses real files for every picture it names', () => {
         for (const t of PAGE_THEMES) {
-            for (const url of [t.files.photoOverlay, t.files.blessingPage]) expect(existsSync(`public${url}`), `${t.id} ${url}`).toBe(true)
+            for (const url of [t.files.photoOverlay, t.files.blessingPage, t.files.coverOverlay]) expect(existsSync(`public${url}`), `${t.id} ${url}`).toBe(true)
         }
     })
 
@@ -48,6 +48,7 @@ describe('the page themes', () => {
             expect(design.windowOverlayUrl, t.id).toBe(t.files.photoOverlay)
             expect(design.backgroundUrl, t.id).toBe(t.files.blessingPage)
             expect(design.windowRect, t.id).toEqual(t.photoWindow)
+            expect(design.coverTheme, t.id).toBe(t.id)
             expect(design.fontColor, t.id).toBe(t.colors.text)
             // every blessing that comes with a photo gets its own page facing the photo page
             expect(design.autoSplit, t.id).toBe(true)
@@ -151,5 +152,43 @@ describe('the margins a page reads from its design', () => {
 
     it('every theme\'s text area gives usable margins', () => {
         for (const t of PAGE_THEMES) expect(validTextBox(textBoxPadding(t.textArea)), t.id).not.toBe(null)
+    })
+})
+
+describe('the cover of a theme', () => {
+    it('has its photo zone and title zone inside the cover, with the title clear of the photo', () => {
+        for (const t of PAGE_THEMES) {
+            for (const r of [t.cover.photoZone, t.cover.titleZone]) {
+                expect(r.x0, t.id).toBeGreaterThanOrEqual(0)
+                expect(r.y0, t.id).toBeGreaterThanOrEqual(0)
+                expect(r.x1, t.id).toBeLessThanOrEqual(100)
+                expect(r.y1, t.id).toBeLessThanOrEqual(100)
+            }
+            const p = t.cover.photoZone
+            const z = t.cover.titleZone
+            if (t.cover.layout === 'below') expect(z.y0, t.id).toBeGreaterThanOrEqual(p.y1)
+            else expect(z.x1, t.id).toBeLessThanOrEqual(p.x0)
+        }
+    })
+
+    it('reads "ספר הברכות של", the name and the occasion, in that order', () => {
+        const t = themeById('t1-jerusalem')
+        expect(coverText({ theme: t, names: 'אליה' })).toEqual({ prefix: 'ספר הברכות של', name: 'אליה', line: 'בר מצווה' })
+        const w = themeById('t3-blush-marble')
+        expect(coverText({ theme: w, names: 'יעל ודניאל' })).toEqual({ prefix: 'ספר הברכות של', name: 'יעל ודניאל', line: null })
+    })
+
+    it('uses what the owner typed on the cover instead of the defaults', () => {
+        const t = themeById('t2-wisteria')
+        const text = coverText({ theme: t, names: 'מיה', coverTitle: 'מיה ואחותה', coverSubtitle: 'לכבוד היום הגדול' })
+        expect(text.name).toBe('מיה ואחותה')
+        expect(text.line).toBe('לכבוד היום הגדול')
+        expect(coverText({ theme: t, names: 'מיה', coverTitle: '  ' }).name).toBe('מיה')
+    })
+
+    it('has a name, even when the event has none yet', () => {
+        const t = themeById('t1-jerusalem')
+        expect(coverText({ theme: t, names: '' }).name).toBe('')
+        expect(coverText({ theme: t }).prefix).toBe('ספר הברכות של')
     })
 })
