@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync } from 'fs'
 import {
-    PAGE_THEMES, themeById, themeForEvent, themeValues, textBoxPadding, estimateBlessing, BLESSING_SAMPLES, windowPhotoBox, validTextBox, coverText,
+    PAGE_THEMES, themeById, themeForEvent, themeValues, textBoxPadding, estimateBlessing, BLESSING_SAMPLES, SAMPLE_SENTENCES, windowPhotoBox, validTextBox, coverText,
 } from '@/lib/pageThemes'
 import { applyPresetClean, CANONICAL_STYLE_DEFAULTS } from '@/lib/bookDesignSchema'
 import { expandBookPages } from '@/lib/bookPages'
@@ -62,8 +62,8 @@ describe('the page themes', () => {
         const design = applyPresetClean(themeValues('t1-jerusalem'))
         const pages = expandBookPages(
             [
-                { id: 'a', name: 'דנה', message: 'מזל טוב', imageUrl: 'https://x/a.jpg' },
-                { id: 'b', name: 'רן', message: 'ברכה בלי תמונה' },
+                { id: 'a', name: 'דנה', text: 'מזל טוב', imageUrl: 'https://x/a.jpg' },
+                { id: 'b', name: 'רן', text: 'ברכה בלי תמונה' },
             ],
             { autoSplit: design.autoSplit, splitThreshold: design.splitThreshold },
         )
@@ -190,5 +190,18 @@ describe('the cover of a theme', () => {
         const t = themeById('t1-jerusalem')
         expect(coverText({ theme: t, names: '' }).name).toBe('')
         expect(coverText({ theme: t }).prefix).toBe('ספר הברכות של')
+    })
+})
+
+describe('the blessing samples', () => {
+    it('end on a whole sentence, never in the middle of one, at exactly the length asked for', () => {
+        for (const [kind, text] of Object.entries(BLESSING_SAMPLES)) {
+            const last = text.split(/(?<=[.!])\s+/).pop()
+            // the last sentence is one of ours in full, followed by at most a few "!" that make up the exact length
+            const whole = SAMPLE_SENTENCES.some(s => last.startsWith(s) && /^!{0,8}$/.test(last.slice(s.length)))
+            expect(whole, `${kind}: ${last}`).toBe(true)
+        }
+        expect(BLESSING_SAMPLES.short.length).toBe(21)
+        expect(BLESSING_SAMPLES.max.length).toBe(1200)
     })
 })

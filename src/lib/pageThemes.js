@@ -177,15 +177,26 @@ const SENTENCES = [
     'שתמיד תהיו מוקפים באנשים שאוהבים אתכם, ושהבית שלכם יהיה מלא אור וצחוק וריח של שבת.',
 ]
 
+// Short closers that fill what is left over, so that a sample ends on a whole sentence
+const CLOSERS = ['אוהבים אותך!', 'שמחים בשבילכם מאוד!', 'המון אהבה ובריאות.', 'תהיו מאושרים תמיד.', 'אוהבים אתכם!', 'מזל טוב!', 'מזל!']
+export const SAMPLE_SENTENCES = Object.freeze([...SENTENCES, ...CLOSERS])
+
 function sampleOf(length) {
     let out = ''
-    for (let i = 0; out.length < length; i += 1) out += `${out ? ' ' : ''}${SENTENCES[i % SENTENCES.length]}`
-    // cut at a word boundary just under the length, then pad with the last word so the length is exact
-    return out.slice(0, length).trimEnd().padEnd(length, '!')
+    const room = s => (out ? out.length + 1 + s.length : s.length) <= length
+    const add = s => {
+        out += `${out ? ' ' : ''}${s}`
+    }
+    // whole sentences first, then the longest closer that still fits, until nothing fits
+    for (let i = 0; room(SENTENCES[i % SENTENCES.length]); i += 1) add(SENTENCES[i % SENTENCES.length])
+    const byLength = [...CLOSERS].sort((x, y) => y.length - x.length)
+    for (let fit = byLength.find(room); fit; fit = byLength.find(room)) add(fit)
+    // the few characters that cannot hold another closer make the length exact
+    return out.padEnd(length, '!')
 }
 
 export const BLESSING_SAMPLES = Object.freeze({
-    short: 'מזל טוב! אוהבים אותך',
+    short: 'מזל טוב! אוהבים אותך!',
     medium: sampleOf(150),
     long: sampleOf(500),
     max: sampleOf(1200),
