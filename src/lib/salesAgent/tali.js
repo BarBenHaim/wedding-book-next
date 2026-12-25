@@ -152,7 +152,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         // Whoever first writes to her hears who she is, whatever they asked.
         message: isNew && message && !opening && stage !== 'closed_lost' && !message.includes('טלי') ? `${INTRO} 🤍\n\n${message}` : message,
         miss,
-        // The picture of what you get goes with the words that state the price, and no others.
+        // The offer picture: with the words that state the price, and after the bar mitzvah opening.
         picture,
         stage: pause ? 'handoff' : stage,
         handoff: pause,
@@ -161,7 +161,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         opening,
         eventType,
         celebrantName: name,
-        tali: { seen: true, asked: next, priced: priced || saidPrice, name, waiting },
+        tali: { seen: true, asked: next, priced: priced || saidPrice, name, waiting, shown: state.shown === true || picture },
     })
     // The team is told. `pause` hands the whole chat over (a call, a payment, a deal already
     // discussed); otherwise she stays in it, and says she is checking only once in a row.
@@ -169,11 +169,12 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         !pause && state.waiting ? '' : message,
         { toTeam: `טלי: ${reason}`, pause, waiting: true, next: asked, miss },
     )
+    // The offer picture shows a bar mitzvah boy and states the launch price: nobody else gets
+    // it, and it stops when that price does. One lead sees it once.
+    const offerPicture = which => which === 'bar_mitzvah' && nowMs < TALI_LAUNCH_ENDS_MS && state.shown !== true
     const price = () => reply(
         isNew ? `${CONGRATS}\n${INTRO}.\n\n${priceMessage(name, offer, stands)}` : priceMessage(name, offer, stands),
-        // The picture there is shows a bar mitzvah boy and states the launch price: nobody else
-        // gets it, and it stops when that price does.
-        { stage: 'ready_to_pay', saidPrice: true, picture: (eventType || lead.eventType) === 'bar_mitzvah' && nowMs < TALI_LAUNCH_ENDS_MS, next: stands ? 'option' : 'date' },
+        { stage: 'ready_to_pay', saidPrice: true, picture: offerPicture(eventType || lead.eventType), next: stands ? 'option' : 'date' },
     )
     const close = () => reply(['מעולה! 🎉', pay(offer), AFTER_PAY(name)].join('\n\n'), { stage: 'ready_to_pay', saidPrice: true })
     const checking = `אני בודקת את זה עם ${OWNER}, ונחזור אליכם כאן.`
@@ -218,6 +219,8 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         return reply(OPENINGS[which].join('\n\n'), {
             next: which === 'general' ? 'event' : 'name',
             opening: which === 'general' ? null : which,
+            // 25.12.2026, the owner: the offer goes after the opening, not photos of other books.
+            picture: offerPicture(eventType),
         })
     }
 

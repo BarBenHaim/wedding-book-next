@@ -23,8 +23,8 @@ export function openingPhotoParts(uploads = [], eventId = '') {
         }))
 }
 
-// Tali's price goes with one picture of what you get, when there is one: an upload in
-// `sales_media` under TALI_PRICE_KEY. None there, and the price goes without it.
+// Tali's offer picture, after the bar mitzvah opening and with the price: an upload in
+// `sales_media` under TALI_PRICE_KEY. None there, and the words go without it.
 export function taliPriceParts(uploads = [], eventId = '') {
     const item = (Array.isArray(uploads) ? uploads : []).find(entry => entry?.key === TALI_PRICE_KEY && entry.url && !entry.disabled)
     return item

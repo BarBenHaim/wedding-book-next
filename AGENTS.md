@@ -22,7 +22,9 @@ already mid-chat stay where they were. To switch it off, remove the variable and
 - A message with no fixed words goes to the model with a closed fact list (`taliModel.js`). `fenceReply` drops any
   answer with a price, another link, a person's name as the speaker or a claim to have done something; then the
   team is told (WhatsApp ping and mail) and the chat stays open.
-- A picture for the price message: an upload in `sales_media` under `tali_price_options`. Without it, text only.
+- The offer picture: an upload in `sales_media` under `tali_price_options`. It goes after the bar mitzvah opening
+  and with the price message, to bar mitzvah leads only and only while the launch price holds (25.12, the owner:
+  no photos of other books after the opening). Without it, text only.
 
 ## 23.12 — an existing customer gets one link, `/manage/<token>`
 

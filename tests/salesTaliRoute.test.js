@@ -417,12 +417,35 @@ describe('Tali sales flow', () => {
         expect(r.text).toMatch(/איזה אירוע אתם חוגגים, ומתי\?$/)
         clean(r.text)
     })
-    it('sends the three approved photos after the bar mitzvah words', async () => {
-        const photos = [1, 2, 3].map(i => ({ key: `first_card_photo_${i}`, url: `https://x.test/${i}.jpg`, caption: '', kind: 'image' }))
-        mocks.listMedia.mockResolvedValue(photos)
-        const r = await say('מעניין אותי ספר ברכות לבר מצווה')
-        expect(r.body.openingSequenceParts.map(p => p.kind)).toEqual(['text', 'image', 'image', 'image'])
-        expect(r.body.openingMedia3Url).toBe('https://x.test/3.jpg')
+    // 25.12.2026, the owner: after the opening goes the offer picture, not the three book photos.
+    const openingUploads = [
+        ...[1, 2, 3].map(i => ({ key: `first_card_photo_${i}`, url: `https://x.test/${i}.jpg`, caption: '', kind: 'image' })),
+        { key: 'tali_price_options', url: 'https://x.test/offer.png', caption: '', kind: 'image' },
+    ]
+    const openingOn = async (words, when = '2027-01-15T12:00:00+02:00') => {
+        vi.useFakeTimers({ toFake: ['Date'] })
+        vi.setSystemTime(new Date(when))
+        mocks.listMedia.mockResolvedValue(openingUploads)
+        const r = await say(words)
+        vi.useRealTimers()
+        return r
+    }
+    it('sends the offer picture after the bar mitzvah words, and not the book photos', async () => {
+        const r = await openingOn('מעניין אותי ספר ברכות לבר מצווה')
+        expect(r.body.openingSequenceParts.map(p => p.kind)).toEqual(['text', 'image'])
+        expect(r.body.openingMediaCount).toBe(1)
+        expect(r.body.openingMedia1Url).toBe('https://x.test/offer.png')
+        expect(r.body.openingMedia2Url).toBeFalsy()
+    })
+    it.each([
+        ['a bat mitzvah, the picture shows a boy', 'מעניין אותי ספר ברכות לבת מצווה', undefined],
+        ['an unknown event', 'היי', undefined],
+        ['a bar mitzvah after the launch price ended', 'מעניין אותי ספר ברכות לבר מצווה', '2027-02-01T00:00:00+02:00'],
+    ])('opens with words only for %s', async (label, words, when) => {
+        const r = await openingOn(words, when)
+        expect(r.body.openingMediaCount).toBe(0)
+        expect(r.body.openingMedia1Url).toBeFalsy()
+        expect(r.text).toContain('מזל טוב')
     })
     it('answers the name with how it works and offers the price', async () => {
         const r = await say('קוראים לו איתי', known({ asked: 'name' }))
@@ -697,6 +720,19 @@ describe('Tali sales flow', () => {
         const picture = when => taliTurn({ lead: barLead({}), text: 'כמה זה עולה?', nowMs: Date.parse(when) }).picture
         expect(picture('2027-01-31T23:59:59+02:00')).toBe(true)
         expect(picture('2027-02-01T00:00:00+02:00')).toBe(false)
+    })
+    it('does not send the same picture to one lead twice', async () => {
+        at('2027-01-15T12:00:00+02:00')
+        mocks.listMedia.mockResolvedValue([pictureRow])
+        const opened = await say('מעניין אותי ספר ברכות לבר מצווה')
+        expect(opened.body.openingMediaCount).toBe(1)
+        const asked = await say('כמה זה עולה?', barLead(opened.parsed.tali))
+        expect(asked.text).toContain('₪')
+        expect(asked.body.openingMediaCount).toBe(0)
+        const priced = await say('כמה זה עולה?', barLead({}))
+        const again = await say('כמה זה עולה?', barLead(priced.parsed.tali))
+        expect(again.body.openingMediaCount).toBe(0)
+        vi.useRealTimers()
     })
     it('keeps the price picture out of the library the other bot picks from', async () => {
         const { mergeMedia } = await vi.importActual('@/lib/salesAgent/mediaLibrary')
