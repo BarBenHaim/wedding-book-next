@@ -812,6 +812,15 @@ describe('Tali sales flow', () => {
     ])('reads the answer to a hand sent "%s" as a date: %s', async (question, words) => {
         expectTwoWays(await say(words, sentByHand(question)))
     })
+    const SENT = 'מתי בר המצווה? אגיד לכם איזו אפשרות הכי מתאימה לתאריך.'
+    it.each(['בשבת הקרובה', 'בראש השנה', 'סוף השנה'])('reads %s as a date after the hand sent question', async words => {
+        expectTwoWays(await say(words, sentByHand(SENT)))
+    })
+    it('takes nothing for a name once the date was asked', async () => {
+        const r = await say('כשיתאים', sentByHand(SENT))
+        expect(r.text).not.toContain('שם יפה')
+        expect(r.parsed.celebrantName).toBeFalsy()
+    })
     it.each(['בפברואר', 'בעוד חודשיים', 'אדר ב הקרוב'])('never saves %s as the name of a lead still asked for it', async words => {
         const r = await say(words, barLead({ asked: 'name', shown: true }))
         expect(r.text).not.toContain('שם יפה')
