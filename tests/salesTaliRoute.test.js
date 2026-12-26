@@ -447,7 +447,7 @@ describe('Tali sales flow', () => {
         expect(r.body.openingMedia1Url).toBeFalsy()
         expect(r.text).toContain('מזל טוב')
     })
-    it('answers the name with how it works and offers the price', async () => {
+    it('answers the name with how it works and offers the price, when the picture was not sent', async () => {
         const r = await say('קוראים לו איתי', known({ asked: 'name' }))
         expect(r.text).toContain('איזה שם יפה, איתי')
         expect(r.text).toMatch(/רוצים שאשלח לכם את המחיר ומה כלול\?$/)
@@ -732,6 +732,54 @@ describe('Tali sales flow', () => {
         const priced = await say('כמה זה עולה?', barLead({}))
         const again = await say('כמה זה עולה?', barLead(priced.parsed.tali))
         expect(again.body.openingMediaCount).toBe(0)
+        vi.useRealTimers()
+    })
+    // 26.12.2026, the owner: the offer picture already states the price, so nobody who got it
+    // is asked whether to send it.
+    const OFFERED = 'רוצים שאשלח'
+    it('goes from the name straight to the two ways when the picture showed the price', async () => {
+        const r = await say('קוראים לו איתי', barLead({ asked: 'name', shown: true }))
+        expect(r.text).toContain('איזה שם יפה, איתי')
+        expect(r.text).toContain('ככה זה עובד:')
+        expect(r.text).toContain('1. הספר מוכן לאירוע')
+        expect(r.text).toContain('2. מברכים באירוע')
+        expect(r.text).toMatch(/איזו אפשרות מתאימה לכם\?$/)
+        expect(r.text).not.toContain(OFFERED)
+        expect(r.text).not.toContain('₪')
+        expect(r.text).not.toContain(PAY)
+        expect(questions(r.text)).toBe(1)
+        expect(r.parsed.tali).toEqual(expect.objectContaining({ asked: 'option', priced: true, name: 'איתי' }))
+        expect(r.parsed.stage).toBe('engaged')
+        expect(r.body.notifyOwner).toBeFalsy()
+        expect(r.body.openingMediaCount).toBe(0)
+        clean(r.text)
+    })
+    it('walks a chat from the picture to the payment link without offering the price', async () => {
+        at('2027-01-15T12:00:00+02:00')
+        mocks.listMedia.mockResolvedValue([pictureRow])
+        const opened = await say('מעניין אותי ספר ברכות לבר מצווה')
+        expect(opened.body.openingMediaCount).toBe(1)
+        const named = await say('איתי', barLead(opened.parsed.tali))
+        expect(named.text).not.toContain(OFFERED)
+        const chosen = await say('2', barLead(named.parsed.tali))
+        expect(chosen.text).toContain('מעמדי "ברכו את" על השולחנות')
+        expect(chosen.text).toContain(PAY)
+        expect(chosen.parsed.stage).toBe('ready_to_pay')
+        vi.useRealTimers()
+    })
+    it.each(['איך זה עובד?', '12.5'])('does not offer the price after the picture, on %s', async words => {
+        const r = await say(words, barLead({ asked: 'name', shown: true }))
+        expect(r.text).toBeTruthy()
+        expect(r.text).not.toContain(OFFERED)
+        expect(r.parsed.tali.asked).toBe('name')
+    })
+    it('still offers the price when the picture could not be sent', async () => {
+        at('2027-01-15T12:00:00+02:00')
+        const opened = await say('מעניין אותי ספר ברכות לבר מצווה')
+        expect(opened.body.openingMediaCount).toBe(0)
+        expect(opened.parsed.tali.shown).toBe(false)
+        const named = await say('איתי', barLead(opened.parsed.tali))
+        expect(named.text).toContain(OFFERED)
         vi.useRealTimers()
     })
     it('keeps the price picture out of the library the other bot picks from', async () => {

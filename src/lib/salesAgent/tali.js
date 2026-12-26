@@ -40,6 +40,7 @@ const OPENINGS = {
 }
 
 const OFFER_PRICE = 'רוצים שאשלח לכם את המחיר ומה כלול?'
+const WHICH_WAY = 'איזו אפשרות מתאימה לכם?'
 const howItWorks = name => [
     'ככה זה עובד:',
     `1. אתם מקבלים קישור ו-QR אישי לספר${name ? ` של ${name}` : ''}.`,
@@ -59,7 +60,7 @@ const priceMessage = (name, offer, stands) => [
     `${offer.line}.\n${included(name, stands)}`,
     pay(offer),
     AFTER_PAY(name),
-    stands ? 'איזו אפשרות מתאימה לכם?' : 'מתי האירוע?',
+    stands ? WHICH_WAY : 'מתי האירוע?',
 ].filter(Boolean).join('\n\n')
 
 // Which of the two, in answer to the question that closes the price.
@@ -142,6 +143,9 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     const state = lead.tali || {}
     const asked = state.asked || null
     const priced = state.priced === true || said.some(line => /₪|add-to-cart=|checkout-link/.test(line))
+    // 26.12.2026, the owner: the offer picture states the price, so whoever got it is never asked
+    // whether to send it. Only while the price on the picture still holds.
+    const sawOffer = state.shown === true && nowMs < TALI_LAUNCH_ENDS_MS
     let name = state.name || lead.celebrantName || null
     const kind = isNew ? firstMessageKind(text, adHeadline) : kindOfLead(lead)
     const eventType = kind === 'bar' || kind === 'bat' ? `${kind}_mitzvah` : eventTypeOf(text) || null
@@ -234,7 +238,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     if (OTHER_EVENTS_Q.test(text)) return reply('זה מתאים לכל אירוע: בר ובת מצווה, חתונה, יום הולדת ועוד 🤍', { next: asked })
     if (HOW_MANY.test(text)) return reply('אין מינימום. הספר מתעצב לפי מה שהאורחים כותבים, עם התמונות שהם מצרפים ותמונות שתעלו מהאירוע.', { next: asked })
     if (AT_EVENT.test(text)) return reply(`${TIMING_LINE}${lead.eventDate ? '' : '\nמתי האירוע?'}`, { next: 'date' })
-    if (HOW.test(text)) return reply(priced ? HOW_AGAIN : `${HOW_AGAIN}\n${OFFER_PRICE}`, { next: priced ? null : 'price_offer' })
+    if (HOW.test(text)) return reply(priced || sawOffer ? HOW_AGAIN : `${HOW_AGAIN}\n${OFFER_PRICE}`, { next: priced ? null : sawOffer ? asked : 'price_offer' })
     if (SEE.test(text)) return reply(SAMPLE, { next: asked })
 
     if (YES.test(words)) {
@@ -246,7 +250,11 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         const given = childNameIn(text)
         if (given) {
             name = given
-            return reply([`איזה שם יפה, ${given} 🤍`, howItWorks(given), OFFER_PRICE].join('\n\n'), { next: 'price_offer' })
+            const hello = [`איזה שם יפה, ${given} 🤍`, howItWorks(given)]
+            // The price is on the picture already: straight on to the choice between the two ways.
+            return sawOffer
+                ? reply([...hello, OPTIONS, WHICH_WAY].join('\n\n'), { next: 'option', saidPrice: true })
+                : reply([...hello, OFFER_PRICE].join('\n\n'), { next: 'price_offer' })
         }
     }
     if (asked === 'event') {
@@ -255,7 +263,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         if (eventTypeOf(text) || DATED.test(text)) return reply(['איזה כיף 🤍', howItWorks(name), OFFER_PRICE].join('\n\n'), { next: 'price_offer' })
     }
     if (DATED.test(text) && !QUESTION.test(text)) {
-        return priced ? reply('מעולה 🙂 אם תרצו לשאול משהו, אני כאן.')
+        return priced || sawOffer ? reply('מעולה 🙂 אם תרצו לשאול משהו, אני כאן.', { next: priced ? null : asked })
             : reply(`מעולה 🙂 ${OFFER_PRICE}`, { next: 'price_offer' })
     }
     if (String(text).trim() === '?') return reply('אני כאן 🤍 מה תרצו לדעת?', { next: asked })

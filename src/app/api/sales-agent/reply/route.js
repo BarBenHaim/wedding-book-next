@@ -900,6 +900,8 @@ export async function POST(req) {
         let turn = taliTurn({ lead, text, adHeadline: body.referral?.headline })
         if (turn.miss) turn = await answerMiss({ turn, lead, text, settings, deadlineAtMs: providerDeadlineAtMs, todayISO: todayISO() })
         const photos = turn.picture ? taliPriceParts(custom, eventId) : []
+        // A picture that did not go out was not seen: she still offers the price later.
+        const tali = turn.picture && !photos.length ? { ...turn.tali, shown: lead.tali?.shown === true } : turn.tali
         const parsed = {
             malformed: false,
             messages: turn.message ? [turn.message] : [],
@@ -912,7 +914,7 @@ export async function POST(req) {
             eventType: turn.eventType,
             eventDate: null,
             celebrantName: turn.celebrantName,
-            tali: turn.tali,
+            tali,
             callbackPromised: null,
             followUpAt: null,
         }

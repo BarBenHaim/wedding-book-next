@@ -25,6 +25,8 @@ already mid-chat stay where they were. To switch it off, remove the variable and
 - The offer picture: an upload in `sales_media` under `tali_price_options`. It goes after the bar mitzvah opening
   and with the price message, to bar mitzvah leads only and only while the launch price holds (25.12, the owner:
   no photos of other books after the opening). Without it, text only.
+- Whoever got that picture is never asked «רוצים שאשלח לכם את המחיר?» (26.12, the owner): after the child's name she
+  goes straight to the two ways. Leads who got no picture (bat mitzvah, other events) are still asked.
 
 ## 23.12 — an existing customer gets one link, `/manage/<token>`
 
