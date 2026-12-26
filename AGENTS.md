@@ -25,8 +25,12 @@ already mid-chat stay where they were. To switch it off, remove the variable and
 - The offer picture: an upload in `sales_media` under `tali_price_options`. It goes after the bar mitzvah opening
   and with the price message, to bar mitzvah leads only and only while the launch price holds (25.12, the owner:
   no photos of other books after the opening). Without it, text only.
-- Whoever got that picture is never asked «רוצים שאשלח לכם את המחיר?» (26.12, the owner): after the child's name she
-  goes straight to the two ways. Leads who got no picture (bat mitzvah, other events) are still asked.
+- Whoever got that picture is never asked «רוצים שאשלח לכם את המחיר?» (26.12, the owner): after the date (or a name,
+  from a lead already asked for it) she goes straight to the two ways. Leads who got no picture (bat mitzvah, other
+  events) are still asked.
+- The bar/bat mitzvah opening explains how it works and asks for the date, not the child's name (27.12, the owner);
+  no name is asked in the chat. A date gets the two ways and the three week rule, also when the question was sent by
+  hand (`ASKED_WHEN`) to a lead whose saved question is still the name. A month or a time is never saved as a name.
 
 ## 23.12 — an existing customer gets one link, `/manage/<token>`
 

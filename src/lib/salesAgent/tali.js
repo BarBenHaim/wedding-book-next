@@ -33,13 +33,21 @@ const AFTER_PAY = name => `אחרי התשלום הקישור לספר${name ? `
 const pay = offer => `להזמנה ותשלום מאובטח:\n${offer.link}`
 
 const WAYS_LINE = 'אפשר לקבל אותו כבר באירוע, או אחריו, עם מעמדי "ברכו את" על השולחנות.'
+const HOW_LINE = 'איך זה עובד: האורחים סורקים QR או פותחים קישור, כותבים ברכה ומעלים תמונה מהטלפון.'
+// 27.12.2026, the owner: asking the child's name gave the lead nothing. The opening explains and
+// asks for the date; no name is asked in the chat (the shop's order form asks it).
+const WHEN_QUESTION = { bar: 'מתי בר המצווה?', bat: 'מתי בת המצווה?' }
+// Also reads the question when a person sent it by hand, outside this flow.
+const ASKED_WHEN = /מתי (?:בר המצווה|בת המצווה|החאלקה)\?/
 const OPENINGS = {
-    bar: [CONGRATS, `${INTRO}. כל הברכות והתמונות מהבר מצווה נכנסות לספר מודפס בכריכה קשה, שנשאר אצלכם לתמיד.\n${WAYS_LINE}`, SAMPLE, 'איך קוראים לבן?'],
-    bat: [CONGRATS, `${INTRO}. כל הברכות והתמונות מהבת מצווה נכנסות לספר מודפס בכריכה קשה, שנשאר אצלכם לתמיד.\n${WAYS_LINE}`, SAMPLE, 'איך קוראים לבת?'],
+    bar: [CONGRATS, `${INTRO}. כל הברכות והתמונות מהבר מצווה נכנסות לספר מודפס בכריכה קשה, שנשאר אצלכם לתמיד.\n${WAYS_LINE}`, HOW_LINE, SAMPLE, WHEN_QUESTION.bar],
+    bat: [CONGRATS, `${INTRO}. כל הברכות והתמונות מהבת מצווה נכנסות לספר מודפס בכריכה קשה, שנשאר אצלכם לתמיד.\n${WAYS_LINE}`, HOW_LINE, SAMPLE, WHEN_QUESTION.bat],
     general: [CONGRATS, `${INTRO}. האורחים סורקים QR באירוע, כותבים ברכה ומעלים תמונה, ואתם מקבלים הכל בספר מודפס בכריכה קשה.`, SAMPLE, 'איזה אירוע אתם חוגגים, ומתי?'],
 }
 
 const OFFER_PRICE = 'רוצים שאשלח לכם את המחיר ומה כלול?'
+// What the date decides between the two ways (the three weeks are TIMING_LINE's).
+const DATE_FIT = 'כדי שהספר יגיע לפני החגיגה, כדאי לסגור את הברכות כשלושה שבועות לפני. אם זה צפוף, או שתרצו שהאורחים יכתבו בחגיגה עצמה, מתאימה אפשרות 2.'
 const WHICH_WAY = 'איזו אפשרות מתאימה לכם?'
 const howItWorks = name => [
     'ככה זה עובד:',
@@ -108,6 +116,11 @@ const WHAT_IN = /מה\s+(?:זה\s+)?(?:כולל|כלול|מקבלים)/
 const BY_WHEN = /עד\s+מתי.*להזמין/
 const AT_EVENT = /(?<![א-ת])(?:[שו]?ה?ספר|יגיע|מגיע|להגיע)(?![א-ת]).*(?:באירוע|בחגיגה|לפני)|(?:באירוע|בחגיגה|לפני\s+האירוע).*(?<![א-ת])(?:[שו]?ה?ספר|יגיע|מגיע)(?![א-ת])|כמה\s+זמן|מתי\s+(?:זה\s+)?(?:מגיע|יגיע)|מתי\s+(?:אני\s+)?(?:מקבל|אקבל)/
 const DATED = /\d{1,2}[./]\d{1,2}|(?<![א-ת])[בה]?(?:ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|תשרי|חשוון|כסלו|טבת|שבט|אדר|ניסן|אייר|סיוון|תמוז|אלול)(?![א-ת])|בעוד\s|(?:בשבוע|בחודש|בשנה)\s+הבא/
+// A time, in words that are never a child's name.
+const TIME_PHRASE = /\d{1,2}\s*[./]\s*\d{1,2}|(?<![א-ת])(?:[בהלמ]{0,2}(?:ינואר|פברואר|מרץ|מרס|ספטמבר|אוקטובר|נובמבר|דצמבר|אוגוסט)|[בל](?:אפריל|מאי|יוני|יולי|אדר|ניסן|אייר|סיוון|סיון|תמוז|אלול|תשרי|חשוון|חשון|כסלו|טבת|שבט|קיץ|חורף|אביב|סתיו|פסח|סוכות|שבועות|חנוכה|פורים)|(?:אחרי|לפני|סביב)\s+(?:ה)?(?:פסח|סוכות|שבועות|חנוכה|פורים|חגים|קיץ|חורף)|בעוד|(?:שבוע|חודש|שנה)\s+(?:הבאה?|הקרובה?)|(?:ימים|שבועות|חודשים|שבועיים|חודשיים)|עוד\s+(?:שבוע|חודש|שנה)|בחגים|מחר|בקרוב|הקרוב|ביום\s+(?:ראשון|שני|שלישי|רביעי|חמישי|שישי))(?![א-ת])/
+// A month or a season that is also a name: a time only when the date was asked.
+const TIME_OR_NAME = /^(?:ה)?(?:אדר(?:\s+[אב])?|ניסן|אייר|סיוון|סיון|תמוז|אלול|תשרי|חשוון|כסלו|טבת|שבט|אפריל|מאי|יוני|יולי|קיץ|חורף|אביב|סתיו)(?![א-ת])/
+const NOT_SET = /עוד\s+(?:לא|אין)|לא\s+(?:יודע(?:ים|ת)?|סגרנו|נקבע)|אין\s+(?:עדיין\s+|עוד\s+)?תאריך|(?<![א-ת])טרם(?![א-ת])/
 const PREFILL = /^\s*מעניין\s+אותי\s+ספר\s+ברכות/
 const QUESTION = /\?|^\s*(?:ו)?(?:מה|איך|האם|אפשר|יש|כמה|מתי|איפה|למה|אתם|זה)(?![א-ת])/
 
@@ -127,6 +140,7 @@ export function childNameIn(text) {
         .replace(/^(?:קוראים (?:לו|לה|לבן|לבת|לילד|לילדה)|שמו|שמה|השם (?:שלו |שלה )?(?:הוא )?|זה)\s*/, '')
         .replace(/\s*[\p{Extended_Pictographic}️]+$/u, '').trim()
     if (!name || name.length > 20 || !NAME.test(name) || /^(.)\1+$/.test(name)) return null
+    if (TIME_PHRASE.test(name)) return null
     return name.split(' ').some(word => NOT_A_NAME.has(word) || NOT_A_NAME_HERE.has(word)) ? null : name
 }
 
@@ -150,6 +164,9 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     const kind = isNew ? firstMessageKind(text, adHeadline) : kindOfLead(lead)
     const eventType = kind === 'bar' || kind === 'bat' ? `${kind}_mitzvah` : eventTypeOf(text) || null
     const childOf = kind === 'bat' ? 'לבת' : 'לבן'
+    // The open question is the date: asked here, or by hand in the last thing said to them.
+    const dateAsked = asked === 'date' || ASKED_WHEN.test(said.at(-1) || '')
+    const whenQuestion = WHEN_QUESTION[kind] || WHEN_QUESTION.bar
     const stands = hasStands(eventType || lead.eventType)
 
     const reply = (message, { stage = 'engaged', next = null, saidPrice = false, opening = null, toTeam = null, pause = false, waiting = false, miss = false, picture = false } = {}) => ({
@@ -221,7 +238,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     if (isNew) {
         const which = kind === 'bar' || kind === 'bat' ? kind : 'general'
         return reply(OPENINGS[which].join('\n\n'), {
-            next: which === 'general' ? 'event' : 'name',
+            next: which === 'general' ? 'event' : 'date',
             opening: which === 'general' ? null : which,
             // 25.12.2026, the owner: the offer goes after the opening, not photos of other books.
             picture: offerPicture(eventType),
@@ -230,7 +247,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
 
     // A second tap on the ad's button: the open question again.
     if (PREFILL.test(text)) {
-        return reply(asked === 'name' ? `איך קוראים ${childOf}?` : asked === 'event' ? 'איזה אירוע אתם חוגגים, ומתי?' : `אני כאן 🤍\n${SAMPLE}`, { next: asked })
+        return reply(asked === 'date' && kind ? whenQuestion : asked === 'name' ? `איך קוראים ${childOf}?` : asked === 'event' ? 'איזה אירוע אתם חוגגים, ומתי?' : `אני כאן 🤍\n${SAMPLE}`, { next: asked })
     }
     if (THINKING.test(text)) return reply(`בטח, קחו את הזמן 🤍\nשולחת לכם את הדמו לדפדוף בינתיים:\n${DEMO.link}\nאם תרצו לשאול משהו, אני כאן.`)
     if (SIZE.test(text)) return reply('הספר בגודל 22×22 ס״מ, בכריכה קשה.', { next: asked })
@@ -246,6 +263,16 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         if (asked === 'price_offer') return price()
     }
     if (words === 'לא') return reply('אין בעיה 🤍 אם תרצו לשאול משהו, אני כאן.')
+    // The answer to «מתי?», also from a lead whose saved question is still the name: the date
+    // decides between the two ways, and no name is read into it.
+    const unset = dateAsked && NOT_SET.test(text)
+    const timed = TIME_PHRASE.test(text) || (dateAsked && (DATED.test(text) || TIME_OR_NAME.test(words)))
+    if (stands && (dateAsked || asked === 'name') && !text.includes('?') && (unset || timed)) {
+        const opener = unset ? 'אין בעיה 🙂' : 'מעולה 🙂'
+        return priced || sawOffer
+            ? reply([opener, OPTIONS, DATE_FIT, WHICH_WAY].join('\n\n'), { next: 'option', saidPrice: true })
+            : reply([opener, TIMING_LINE, OFFER_PRICE].join('\n\n'), { next: 'price_offer' })
+    }
     if (asked === 'name' && !GREETING.test(words) && !onlyAck(words)) {
         const given = childNameIn(text)
         if (given) {
@@ -259,7 +286,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     }
     if (asked === 'event') {
         const which = firstMessageKind(text)
-        if (which === 'bar' || which === 'bat') return reply(`מזל טוב! 🤍 איך קוראים ${which === 'bar' ? 'לבן' : 'לבת'}?`, { next: 'name' })
+        if (which === 'bar' || which === 'bat') return reply(`מזל טוב! 🤍 ${WHEN_QUESTION[which]}`, { next: 'date' })
         if (eventTypeOf(text) || DATED.test(text)) return reply(['איזה כיף 🤍', howItWorks(name), OFFER_PRICE].join('\n\n'), { next: 'price_offer' })
     }
     if (DATED.test(text) && !QUESTION.test(text)) {

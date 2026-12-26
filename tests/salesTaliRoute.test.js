@@ -396,19 +396,21 @@ describe('Tali sales flow', () => {
         expect(r.text).toContain('כאן טלי, העוזרת הדיגיטלית של Wedding Tales')
         expect(r.text).toContain('מהבר מצווה')
         expect(r.text).toContain(DEMO.link)
-        expect(r.text).toMatch(/איך קוראים לבן\?$/)
+        expect(r.text).toContain('סורקים QR')
+        expect(r.text).toMatch(/מתי בר המצווה\?$/)
+        expect(r.text).not.toContain('איך קוראים')
         expect(questions(r.text)).toBe(1)
         expect(r.text).not.toContain('₪')
         expect(r.text).toContain('מעמדי "ברכו את"')
         expect(r.body.shouldSend).toBe(true)
-        expect(r.parsed.tali.asked).toBe('name')
+        expect(r.parsed.tali.asked).toBe('date')
         expect(mocks.callClaude).not.toHaveBeenCalled()
         clean(r.text)
     })
     it('opens a bat mitzvah chat for a daughter', async () => {
         const r = await say('מעניין אותי ספר ברכות לבת מצווה')
         expect(r.text).toContain('מהבת מצווה')
-        expect(r.text).toMatch(/איך קוראים לבת\?$/)
+        expect(r.text).toMatch(/מתי בת המצווה\?$/)
         clean(r.text)
     })
     it('opens any other chat with the general words', async () => {
@@ -626,9 +628,9 @@ describe('Tali sales flow', () => {
         const r = await say('עד מתי אפשר להזמין?', known({}))
         expect(r.text).not.toContain(PAY)
     })
-    it('asks the name again on a second tap of the ad button', async () => {
-        const r = await say('מעניין אותי ספר ברכות לבר מצווה', { ...known({ asked: 'name' }), eventType: 'bar_mitzvah' })
-        expect(r.text).toBe('איך קוראים לבן?')
+    it('asks the date again on a second tap of the ad button', async () => {
+        const r = await say('מעניין אותי ספר ברכות לבר מצווה', { ...known({ asked: 'date' }), eventType: 'bar_mitzvah' })
+        expect(r.text).toBe('מתי בר המצווה?')
         expect(r.body.handoff).toBe(false)
     })
     it.each(['שבוע טוב', 'תודה לך', 'אה אוקיי', 'ממש יפה'])('answers %s without telling the team', async words => {
@@ -654,7 +656,7 @@ describe('Tali sales flow', () => {
         const { buildExchangePatch } = await vi.importActual('@/lib/salesAgent/leads')
         let state = fresh
         const chat = []
-        for (const words of ['מעניין אותי ספר ברכות לבר מצווה', 'איתי', 'כן', 'כן']) {
+        for (const words of ['מעניין אותי ספר ברכות לבר מצווה', 'בפברואר', 'כן', 'כן']) {
             const r = await say(words, state)
             chat.push(r.text)
             const { patch } = buildExchangePatch({ phone: '972500000000', incomingText: words, parsed: r.parsed, followUpAt: null, isNew: state === fresh })
@@ -663,9 +665,9 @@ describe('Tali sales flow', () => {
                 turns: [...state.turns, { role: 'user', text: words }, { role: 'assistant', text: r.text }],
             }
         }
-        expect(chat[0]).toContain('איך קוראים לבן?')
-        expect(chat[1]).toContain('איזה שם יפה, איתי')
-        expect(chat[2]).toContain('עם השם של איתי')
+        expect(chat[0]).toContain('מתי בר המצווה?')
+        expect(chat[1]).toContain('כשלושה שבועות לפני')
+        expect(chat[2]).toContain(OFFER.line)
         expect(chat[3]).toContain('מעולה')
         chat.forEach(clean)
     })
@@ -759,15 +761,15 @@ describe('Tali sales flow', () => {
         mocks.listMedia.mockResolvedValue([pictureRow])
         const opened = await say('מעניין אותי ספר ברכות לבר מצווה')
         expect(opened.body.openingMediaCount).toBe(1)
-        const named = await say('איתי', barLead(opened.parsed.tali))
-        expect(named.text).not.toContain(OFFERED)
-        const chosen = await say('2', barLead(named.parsed.tali))
+        const dated = await say('ב12 למרץ', barLead(opened.parsed.tali))
+        expect(dated.text).not.toContain(OFFERED)
+        const chosen = await say('2', barLead(dated.parsed.tali))
         expect(chosen.text).toContain('מעמדי "ברכו את" על השולחנות')
         expect(chosen.text).toContain(PAY)
         expect(chosen.parsed.stage).toBe('ready_to_pay')
         vi.useRealTimers()
     })
-    it.each(['איך זה עובד?', '12.5'])('does not offer the price after the picture, on %s', async words => {
+    it.each(['איך זה עובד?'])('does not offer the price after the picture, on %s', async words => {
         const r = await say(words, barLead({ asked: 'name', shown: true }))
         expect(r.text).toBeTruthy()
         expect(r.text).not.toContain(OFFERED)
@@ -778,9 +780,66 @@ describe('Tali sales flow', () => {
         const opened = await say('מעניין אותי ספר ברכות לבר מצווה')
         expect(opened.body.openingMediaCount).toBe(0)
         expect(opened.parsed.tali.shown).toBe(false)
-        const named = await say('איתי', barLead(opened.parsed.tali))
-        expect(named.text).toContain(OFFERED)
+        const dated = await say('בפברואר', barLead(opened.parsed.tali))
+        expect(dated.text).toContain(OFFERED)
         vi.useRealTimers()
+    })
+    const WHEN_REPLIES = ['בפברואר', '15.2', 'ב12 למרץ', 'בעוד חודשיים', 'עוד שלושה חודשים', 'אחרי פסח', 'בקיץ', 'כו באדר', 'בחודש הבא', 'ניסן']
+    const expectTwoWays = r => {
+        expect(r.text).toContain('1. הספר מוכן לאירוע')
+        expect(r.text).toContain('כשלושה שבועות לפני')
+        expect(r.text).toMatch(/איזו אפשרות מתאימה לכם\?$/)
+        expect(r.text).not.toContain('שם יפה')
+        expect(r.text).not.toContain('₪')
+        expect(questions(r.text)).toBe(1)
+        expect(r.parsed.celebrantName).toBeFalsy()
+        expect(r.parsed.tali.asked).toBe('option')
+        expect(r.body.notifyOwner).toBeFalsy()
+        clean(r.text)
+    }
+    it.each(WHEN_REPLIES)('answers the date %s with what fits it', async words => {
+        const r = await say(words, barLead({ asked: 'date', shown: true }))
+        expect(r.text).toContain('מעולה')
+        expectTwoWays(r)
+    })
+    // Leads already holding the name question, sent the date question by hand through the outbox.
+    const sentByHand = text => ({ ...barLead({ asked: 'name', shown: true }), turns: [{ role: 'assistant', text }] })
+    it.each([
+        ['מתי בר המצווה? אגיד לכם איזו אפשרות הכי מתאימה לתאריך.', 'בפברואר'],
+        ['מתי בר המצווה? אגיד לכם איזו אפשרות הכי מתאימה לתאריך.', 'אביב'],
+        ['מתי החאלקה?', 'בעוד חודש'],
+    ])('reads the answer to a hand sent "%s" as a date: %s', async (question, words) => {
+        expectTwoWays(await say(words, sentByHand(question)))
+    })
+    it.each(['בפברואר', 'בעוד חודשיים', 'אדר ב הקרוב'])('never saves %s as the name of a lead still asked for it', async words => {
+        const r = await say(words, barLead({ asked: 'name', shown: true }))
+        expect(r.text).not.toContain('שם יפה')
+        expect(r.parsed.celebrantName).toBeFalsy()
+    })
+    it.each(['יוני', 'ניסן', 'אביב'])('still takes %s for a name when the name was asked', async words => {
+        const r = await say(words, barLead({ asked: 'name', shown: true }))
+        expect(r.text).toContain(`איזה שם יפה, ${words}`)
+    })
+    it('answers a date that is not set yet without pressing', async () => {
+        const r = await say('עוד לא יודעים', barLead({ asked: 'date', shown: true }))
+        expect(r.text).toContain('אין בעיה')
+        expectTwoWays(r)
+    })
+    it('offers the price after the date when no picture showed it', async () => {
+        const r = await say('בפברואר', barLead({ asked: 'date' }))
+        expect(r.text).toContain('14 ימי עסקים')
+        expect(r.text).toContain(OFFERED)
+        expect(r.parsed.tali.asked).toBe('price_offer')
+        clean(r.text)
+    })
+    it.each(['תשלחו לי קישור לתשלום', 'כמה זה עולה ב15.2?'])('still answers %s while the date is asked', async words => {
+        const r = await say(words, barLead({ asked: 'date', shown: true }))
+        expect(r.text).toContain(PAY)
+    })
+    it('asks for the date, not the name, after the general question', async () => {
+        const r = await say('בר מצווה', known({ asked: 'event' }))
+        expect(r.text).toContain('מתי בר המצווה?')
+        expect(r.parsed.tali.asked).toBe('date')
     })
     it('keeps the price picture out of the library the other bot picks from', async () => {
         const { mergeMedia } = await vi.importActual('@/lib/salesAgent/mediaLibrary')
