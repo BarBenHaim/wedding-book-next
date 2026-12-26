@@ -23,9 +23,9 @@ export const PAGE_THEMES = Object.freeze([
         label: 'ירושלים',
         eventTypes: Object.freeze(['bar_mitzvah', 'twins_bar_mitzvah']),
         files: Object.freeze({ photoOverlay: '/themes/pages/t1-jerusalem-photo.webp', blessingPage: '/themes/pages/t1-jerusalem-words.webp', coverOverlay: '/themes/pages/t1-jerusalem-cover.webp' }),
-        photoWindow: rect(15.15, 20.33, 84.85, 72.09),
-        textArea: rect(8, 14, 72, 66),
-        cover: Object.freeze({ photoZone: rect(9.09, 4.07, 90.99, 56.78), titleZone: rect(10, 60, 90, 90), layout: 'below', eventLine: 'בר מצווה' }),
+        photoWindow: rect(12.76, 22.41, 87.16, 70.89),
+        textArea: rect(8, 13, 80, 60),
+        cover: Object.freeze({ photoZone: rect(1.12, 0, 91.15, 58.61), titleZone: rect(28, 61, 90, 91), layout: 'below', eventLine: 'בר מצווה' }),
         colors: Object.freeze({ text: '#1F2E5A', accent: '#B8923A' }),
         paper: '#F9F2E3',
     }),
@@ -46,9 +46,9 @@ export const PAGE_THEMES = Object.freeze([
         label: 'שיש ורוד',
         eventTypes: Object.freeze(['wedding']),
         files: Object.freeze({ photoOverlay: '/themes/pages/t3-blush-marble-photo.webp', blessingPage: '/themes/pages/t3-blush-marble-words.webp', coverOverlay: '/themes/pages/t3-blush-marble-cover.webp' }),
-        photoWindow: rect(11.08, 16.99, 89.15, 78.79),
-        textArea: rect(9, 14, 76, 80),
-        cover: Object.freeze({ photoZone: rect(33.65, 0, 100, 100), titleZone: rect(3, 19, 31, 81), layout: 'side', eventLine: null }),
+        photoWindow: rect(10.05, 17.62, 90.03, 76.16),
+        textArea: rect(8, 14, 78, 78),
+        cover: Object.freeze({ photoZone: rect(38.84, 0, 100, 100), titleZone: rect(3, 22, 35, 76), layout: 'side', eventLine: null }),
         colors: Object.freeze({ text: '#5A3B2E', accent: '#B8923A' }),
         paper: '#FEFAF3',
     }),
@@ -98,6 +98,24 @@ export function coverText({ theme, names = '', coverTitle = '', coverSubtitle = 
         name: typedName || String(names || '').trim(),
         line: typedLine || (locale === 'he' ? theme?.cover?.eventLine || null : null),
     }
+}
+
+/**
+ * The lines the name is set in. On a cover whose title sits in a narrow column beside the photo, a name of
+ * two or more words goes on two lines, split at the space nearest its middle, so it can be set large; on any
+ * other cover it stays on one line (namedCover.nameLines still breaks a very long one).
+ */
+export function coverNameLines(name, layout) {
+    const text = String(name || '').trim()
+    if (!text) return []
+    if (layout !== 'side') return [text]
+    const spaces = []
+    for (let i = 0; i < text.length; i += 1) if (/\s/.test(text[i])) spaces.push(i)
+    if (!spaces.length) return [text]
+    const middle = text.length / 2
+    let at = spaces[0]
+    for (const s of spaces) if (Math.abs(s - middle) < Math.abs(at - middle)) at = s
+    return [text.slice(0, at).trim(), text.slice(at + 1).trim()]
 }
 
 /**

@@ -9,7 +9,7 @@
 // Solid colours only: the print exports go through html2canvas, which cannot draw gradient-filled lettering.
 
 import { frankRuhl, heebo } from '@/app/fonts'
-import { windowPhotoBox, coverText } from '@/lib/pageThemes'
+import { windowPhotoBox, coverText, coverNameLines } from '@/lib/pageThemes'
 import { nameLines, nameSize } from '@/lib/namedCover'
 
 const PREFIX_PERCENT = 3.1 // % of the cover's width
@@ -26,8 +26,11 @@ export default function ThemedCover({ theme, names, styleSettings, scaledWidth, 
     const px = pct => (pct / 100) * scaledWidth
     const accent = theme.colors.accent
 
-    const namePercent = t.name ? nameSize(t.name, 'classic', NAME_MAX_PERCENT, zoneW * 0.94) : 0
-    const oneLine = nameLines(t.name) === 1
+    // a narrow side column sets a two-word name on two lines, each as large as the column allows
+    const lines = coverNameLines(t.name, cover.layout)
+    const longest = lines.reduce((a, b) => (Array.from(b).length > Array.from(a).length ? b : a), '')
+    const namePercent = longest ? nameSize(longest, 'classic', NAME_MAX_PERCENT, zoneW * 0.94) : 0
+    const oneLine = lines.length > 1 || nameLines(t.name) === 1
     const imgX = styleSettings.coverImageX || 50
     const imgY = styleSettings.coverImageY || 50
 
@@ -96,7 +99,7 @@ export default function ThemedCover({ theme, names, styleSettings, scaledWidth, 
                                 ...(oneLine ? { whiteSpace: 'nowrap' } : { maxWidth: '100%' }),
                             }}
                         >
-                            {t.name}
+                            {lines.length > 1 ? lines.map(l => <div key={l} style={{ whiteSpace: 'nowrap' }}>{l}</div>) : t.name}
                         </h1>
                     )}
                     {t.line && (

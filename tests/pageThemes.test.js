@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync } from 'fs'
 import {
-    PAGE_THEMES, themeById, themeForEvent, themeValues, textBoxPadding, estimateBlessing, BLESSING_SAMPLES, SAMPLE_SENTENCES, windowPhotoBox, validTextBox, coverText,
+    PAGE_THEMES, themeById, themeForEvent, themeValues, textBoxPadding, estimateBlessing, BLESSING_SAMPLES, SAMPLE_SENTENCES, windowPhotoBox, validTextBox, coverText, coverNameLines,
 } from '@/lib/pageThemes'
 import { applyPresetClean, CANONICAL_STYLE_DEFAULTS } from '@/lib/bookDesignSchema'
 import { expandBookPages } from '@/lib/bookPages'
@@ -190,6 +190,23 @@ describe('the cover of a theme', () => {
         const t = themeById('t1-jerusalem')
         expect(coverText({ theme: t, names: '' }).name).toBe('')
         expect(coverText({ theme: t }).prefix).toBe('ספר הברכות של')
+    })
+})
+
+describe('the name on a side cover', () => {
+    it('puts a two-word name on two lines, so it can be set large in a narrow column', () => {
+        expect(coverNameLines('יעל ודניאל', 'side')).toEqual(['יעל', 'ודניאל'])
+    })
+
+    it('splits a longer name at the space nearest its middle', () => {
+        expect(coverNameLines('שקד ודור כהן', 'side')).toEqual(['שקד ודור', 'כהן'])
+        expect(coverNameLines('Dana & Tom', 'side')).toEqual(['Dana', '& Tom'])
+    })
+
+    it('keeps a one-word name, an empty name and every name on a cover with the title below on one line', () => {
+        expect(coverNameLines('אליה', 'side')).toEqual(['אליה'])
+        expect(coverNameLines('', 'side')).toEqual([])
+        expect(coverNameLines('יעל ודניאל', 'below')).toEqual(['יעל ודניאל'])
     })
 })
 
