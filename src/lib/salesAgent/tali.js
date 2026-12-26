@@ -267,11 +267,13 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     // decides between the two ways, and no name is read into it.
     const unset = dateAsked && NOT_SET.test(text)
     const timed = TIME_PHRASE.test(text) || (dateAsked && (DATED.test(text) || TIME_OR_NAME.test(words)))
-    if (stands && (dateAsked || asked === 'name') && !text.includes('?') && (unset || timed)) {
+    // Whoever already has the payment link is not walked back to the choice.
+    const linked = said.some(line => /add-to-cart=|checkout-link/.test(line))
+    if (stands && !linked && (dateAsked || asked === 'name') && !text.includes('?') && (unset || timed)) {
         const opener = unset ? 'אין בעיה 🙂' : 'מעולה 🙂'
         return priced || sawOffer
             ? reply([opener, OPTIONS, DATE_FIT, WHICH_WAY].join('\n\n'), { next: 'option', saidPrice: true })
-            : reply([opener, TIMING_LINE, OFFER_PRICE].join('\n\n'), { next: 'price_offer' })
+            : reply([opener, said.some(line => line.includes(TIMING_LINE)) ? null : TIMING_LINE, OFFER_PRICE].filter(Boolean).join('\n\n'), { next: 'price_offer' })
     }
     if (asked === 'name' && !GREETING.test(words) && !onlyAck(words)) {
         const given = childNameIn(text)

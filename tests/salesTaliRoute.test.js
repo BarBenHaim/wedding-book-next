@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEMO } from '@/lib/salesAgent/catalog'
 import { MITZVAH_OFFER } from '@/lib/salesAgent/mitzvahTrack'
+import { TIMING_LINE } from '@/lib/salesAgent/mitzvah'
 import { INBOUND_HEARTBEAT_BUDGET_MS } from '@/lib/salesAgent/circuitBreaker'
 
 const mocks = vi.hoisted(() => ({
@@ -835,6 +836,20 @@ describe('Tali sales flow', () => {
     it.each(['תשלחו לי קישור לתשלום', 'כמה זה עולה ב15.2?'])('still answers %s while the date is asked', async words => {
         const r = await say(words, barLead({ asked: 'date', shown: true }))
         expect(r.text).toContain(PAY)
+    })
+    // «מתי האירוע?» also closes the answer to how long it takes.
+    const afterTiming = tali => ({ ...barLead({ asked: 'date', ...tali }), turns: [{ role: 'assistant', text: `${TIMING_LINE}\nמתי האירוע?` }] })
+    it('does not repeat the timing to whoever just heard it', async () => {
+        const r = await say('במרץ', afterTiming({}))
+        expect(r.text).not.toContain('14 ימי עסקים')
+        expect(r.text).toContain(OFFERED)
+    })
+    it('does not ask a lead who already got the payment link to choose again', async () => {
+        const chose = { role: 'assistant', text: `מעולה\n\n${PAY}` }
+        const lead = afterTiming({ priced: true })
+        const r = await say('במרץ', { ...lead, turns: [chose, ...lead.turns] })
+        expect(r.text).not.toContain('איזו אפשרות')
+        expect(r.text).toContain('מעולה')
     })
     it('asks for the date, not the name, after the general question', async () => {
         const r = await say('בר מצווה', known({ asked: 'event' }))
