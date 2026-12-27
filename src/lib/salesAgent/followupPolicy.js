@@ -31,6 +31,7 @@
 // And the stage sets the floor. A nudge the morning after a price was
 // quoted is pressure; the same nudge three days later is service.
 
+import { onFreeRoad } from '@/lib/payAtEnd'
 import { addDaysISO } from './prompt'
 import { followUpEvidence } from './followupEvidence'
 import { isTestPhone } from './leadsCore'
@@ -221,6 +222,7 @@ export function isInsideWhatsAppWindow(lead, nowMs = Date.now()) {
 }
 
 export function isDueFollowUpCandidate(lead, todayISO, nowMs = Date.now()) {
+    if (onFreeRoad(lead)) return false
     if (!lead?.followUpAt || !todayISO || lead.followUpAt > todayISO) return false
     if (isTestPhone(lead.phone)) return false
     if (lead.customerDeferred === true && (!lead.customerCallbackAt || lead.customerCallbackAt > todayISO)) return false

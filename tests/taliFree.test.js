@@ -5,6 +5,10 @@ import { openForLead } from '../src/lib/salesAgent/taliFreeRun'
 import { dueMilestone, TALI_TEMPLATES } from '../src/lib/salesAgent/taliMilestones'
 import { openLeadBook } from '../src/lib/server/openLeadBook'
 import { offersPrint, shortOf } from '../src/lib/printPayment'
+import { isLeadBook } from '../src/lib/payAtEnd'
+import { nudgeBlock } from '../src/lib/salesAgent/leadNudgeCore'
+import { reviewBlock } from '../src/lib/salesAgent/leadReviewCore'
+import { isDueFollowUpCandidate } from '../src/lib/salesAgent/followupPolicy'
 
 vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {}, adminAuth: {}, adminStorage: {} }))
 
@@ -63,9 +67,10 @@ describe('the free road in the chat', () => {
             open: async () => ({ weddingId: 'w1', slug: 'abc', priceLocked: 792 }),
             link: async () => 'https://app.weddingtales.co.il/manage/t',
         })
-        expect(done.message).toContain('/w/abc\n')
-        expect(done.message).toContain('/w/abc/share')
+        expect(done.photo.caption).toContain('/w/abc')
+        expect(done.photo.caption).not.toContain('/manage/')
         expect(done.message).toContain('/manage/t')
+        expect(done.message).not.toContain('/w/abc')
         expect(done.tali).toMatchObject({ bookId: 'w1', priceLocked: 792 })
         const failed = await openForLead(wanted, '972500000000', { open: async () => { throw new Error('x') }, link: vi.fn() })
         expect(failed).toMatchObject({ handoff: true, stage: 'handoff' })
@@ -99,6 +104,25 @@ describe('the book itself', () => {
         const book = db.data.get(`weddings/${first.weddingId}`)
         expect(book).toMatchObject({ plan: 'free', ownerId: null, ownerEmail: null, celebrantName: 'נועם', openedBy: 'tali' })
         expect(book.coverDesign.coverTitle).toBe('נועם')
+    })
+
+    it('takes up only a book she opened herself', async () => {
+        const db = fakeDb()
+        db.data.set('weddings/hers', { openedBy: 'tali', slug: 'h', price_locked: 792 })
+        db.data.set('weddings/paid', { slug: 'p', paymentStage: 'paid' })
+        const found = id => async () => ({ weddingId: id, why: undefined })
+        expect(await openLeadBook('0500000000', wanted, { db, match: found('hers') })).toMatchObject({ weddingId: 'hers', created: false })
+        expect(await openLeadBook('0500000000', wanted, { db, match: found('paid') })).toBeNull()
+    })
+
+    it('keeps its owner a lead until it is paid, with none of the older follow-ups', () => {
+        expect(isLeadBook({ openedBy: 'tali' })).toBe(true)
+        expect(isLeadBook({ openedBy: 'tali', paymentStage: 'paid' })).toBe(false)
+        expect(isLeadBook({})).toBe(false)
+        const lead = { tali: { flow: 'free' } }
+        expect(nudgeBlock(lead, { nowMs: NOW, sinceMs: 1 })).not.toBeNull()
+        expect(reviewBlock(lead, { nowMs: NOW })).not.toBeNull()
+        expect(isDueFollowUpCandidate(lead, '2026-12-27', NOW)).toBe(false)
     })
 
     it('is left to a person when the number has several books', async () => {

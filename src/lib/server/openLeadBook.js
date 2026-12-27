@@ -26,7 +26,11 @@ export async function openLeadBook(rawPhone, { name, eventType, weddingDate }, {
 
     const found = await match(phone, { db })
     if (found.why === 'several') return null
-    if (found.weddingId) return { ...bookOf(await books.doc(found.weddingId).get()), created: false }
+    if (found.weddingId) {
+        // only one she opened herself: another book on the number may be paid for, or another child's
+        const book = await books.doc(found.weddingId).get()
+        return book.data()?.openedBy === 'tali' ? { ...bookOf(book), created: false } : null
+    }
 
     const lock = db.collection(LEAD_BOOKS).doc(createHash('sha256').update(phone).digest('hex'))
     const ref = books.doc()

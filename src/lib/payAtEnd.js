@@ -12,3 +12,9 @@ export const PRINT_MIN_BLESSINGS = 10
 export const printPriceOf = (wedding, nowMs = Date.now()) => (Number(wedding?.price_locked) > 0 ? Number(wedding.price_locked) : printPrice(nowMs))
 
 export const enoughToPrint = (wedding, blessings) => blessings >= (Number(wedding?.price_locked) > 0 ? PRINT_MIN_BLESSINGS : 1)
+
+/** A book Tali opened that was not paid for: its owner is still a lead. */
+export const isLeadBook = wedding => wedding?.openedBy === 'tali' && wedding?.paymentStage !== 'paid'
+
+/** A lead on the free road gets none of the older follow-ups: they were written for a lead with no book. */
+export const onFreeRoad = lead => lead?.tali?.flow === 'free'

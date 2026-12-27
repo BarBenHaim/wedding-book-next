@@ -224,7 +224,7 @@ export default function PortalApp() {
             ? { key: 'pay', cta: 'לתשלום היתרה', title: `משלמים את היתרה${balanceDue ? ` (${balanceDue} ₪)` : ''} ומדפיסים`, note: 'רק כשהספר מוכן ואתם מרוצים ממנו. אחרי התשלום הוא יוצא לדפוס.', done: false, href: balanceCheckoutUrl(weddingId), mark: 'balance_click' }
             : stage === 'paid'
                 ? { key: 'pay', title: w?.plan === 'free' ? 'התשלום התקבל' : 'היתרה שולמה', note: 'הספר יוצא לדפוס ומגיע עד הבית.', done: true, go: () => setTab('book') }
-                : isFreeBook(w) && !enoughToPrint(w, blessings)
+                : isFreeBook(w) && w.price_locked && !enoughToPrint(w, blessings)
                 ? { key: 'pay', title: `${PRINT_STEP} (${printPriceOf(w)} ₪)`, note: `אפשר להדפיס מ־${PRINT_MIN_BLESSINGS} ברכות.`, done: false, go: () => setTab('share') }
                 : isFreeBook(w)
                 ? { key: 'pay', cta: 'לתשלום והדפסה', title: `${PRINT_STEP} (${printPriceOf(w)} ₪)`, note: 'כשהספר מוכן ואתם מרוצים ממנו. כריכה קשה ומשלוח עד הבית כלולים.', done: false, href: printCheckoutUrl(weddingId), mark: 'balance_click' }

@@ -4,11 +4,13 @@ import { openLeadBook } from '@/lib/server/openLeadBook'
 
 const site = () => (process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il').replace(/\/$/, '')
 
-export const openedMessage = ({ name, slug, manage }) => [
+// Two bubbles, so that forwarding the invitation never carries the manage link with it: the cover
+// with the guests' link under it is made to be passed on, the words are the owner's alone.
+export const invitation = ({ name, slug }) => `נשמח שתכתבו ברכה ותוסיפו תמונה לספר של ${name} 💛\n${site()}/w/${slug}`
+export const openedMessage = ({ name, manage }) => [
     `הספר של ${name} פתוח 🎉 בחינם.`,
-    `הקישור לאורחים:\n${site()}/w/${slug}`,
-    `לשליחה לאורחים בלחיצה אחת, עם הודעה מוכנה:\n${site()}/w/${slug}/share`,
-    manage ? `הניהול של הספר, רק בשבילכם (לא להעביר הלאה):\n${manage}` : null,
+    'ההודעה עם הכריכה היא לאורחים: להעביר אותה כמו שהיא.',
+    manage ? `הניהול של הספר, רק בשבילכם (את ההודעה הזו לא להעביר):\n${manage}` : null,
 ].filter(Boolean).join('\n\n')
 
 export async function openForLead(turn, phone, { open = openLeadBook, link = manageLinkOrNone } = {}) {
@@ -28,11 +30,12 @@ export async function openForLead(turn, phone, { open = openLeadBook, link = man
         console.warn('[tali] free book not opened', error?.code || 'UNKNOWN')
     }
     if (!book) return toPerson('טלי: לפתוח ספר ביד, הפתיחה האוטומטית לא הצליחה')
-    const manage = await link(book.weddingId, 'bot')
+    const manage = await link(book.weddingId, 'bot', { byPhone: true })
     return {
         ...turn,
         open: null,
-        message: openedMessage({ name: turn.open.name, slug: book.slug, manage }),
+        message: openedMessage({ name: turn.open.name, manage }),
+        photo: { name: turn.open.name, eventType: turn.open.eventType, caption: invitation({ name: turn.open.name, slug: book.slug }) },
         teamNote: manage ? null : 'טלי: נפתח ספר בלי קישור ניהול, לשלוח ביד',
         tali: { ...turn.tali, bookId: book.weddingId, priceLocked: book.priceLocked },
     }

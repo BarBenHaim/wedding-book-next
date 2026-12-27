@@ -901,7 +901,9 @@ export async function POST(req) {
     const hers = !!lead.tali || (lead.isNew === true && lead.hasPriorConversation !== true)
     if (taliOn() && hers && settings.mode === 'full_sales' && messageType === 'text' && text) {
         // 27.12.2026: with TALI_PAY_AT_END a new bar or bat mitzvah lead gets a free book instead.
-        const free = payAtEndOn() && (lead.tali?.flow === 'free' || startsFree({ lead, text, adHeadline: body.referral?.headline }))
+        const free = lead.tali?.flow === 'free'
+            ? payAtEndOn() || !!lead.tali.bookId
+            : payAtEndOn() && startsFree({ lead, text, adHeadline: body.referral?.headline })
         let turn = (free ? taliFreeTurn : taliTurn)({ lead, text, adHeadline: body.referral?.headline })
         if (turn.open) turn = await openForLead(turn, phone)
         if (turn.miss) turn = await answerMiss({ turn, lead, text, settings, deadlineAtMs: providerDeadlineAtMs, todayISO: todayISO() })
