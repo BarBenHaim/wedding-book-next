@@ -119,3 +119,15 @@ describe('the owner screen of a Numa book', () => {
         expect(other).not.toHaveProperty('screens')
     })
 })
+
+describe('what the Numa owner screen reads', () => {
+    it('is in the answers the manage link gives', async () => {
+        const { publicManageEntry } = await import('@/lib/manageLinks')
+        const { homeView } = await import('@/lib/ownerHome')
+        const entry = publicManageEntry({ id: 'e1', name: 'אבא', text: 'מזל טוב', imageUrl: 'https://x.invalid/a.jpg' })
+        expect(entry).toMatchObject({ id: 'e1', kind: null, name: 'אבא', text: 'מזל טוב', imageUrl: 'https://x.invalid/a.jpg' })
+        const home = homeView('w1', { screens: 'numa', eventType: 'bat_mitzvah', brideName: 'נועה', weddingDate: '2027-05-01' }, 1)
+        expect(home.wedding).toMatchObject({ id: 'w1', eventType: 'bat_mitzvah' })
+        expect(home.sign.weddingDate).toBe('2027-05-01')
+    })
+})

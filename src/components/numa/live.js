@@ -22,8 +22,8 @@ export const liveApi = {
 
     /** 'saved', 'pending' (slow line, still on its way) or 'failed'. */
     async sendBlessing(weddingId, { name, text, file }) {
-        const [{ genId }, { createGuestEditToken }, { sendBlessing }] = await Promise.all([
-            import('@/lib/offlineQueue'), import('@/lib/guestEditCapability'), import('@/lib/firstBlessing'),
+        const [{ enqueue, genId }, { createGuestEditToken }, { sendBlessing }, { uploadQueuedEntry }] = await Promise.all([
+            import('@/lib/offlineQueue'), import('@/lib/guestEditCapability'), import('@/lib/firstBlessing'), import('@/lib/uploadEntry'),
         ])
         let image = file || null
         if (file) {
@@ -37,7 +37,17 @@ export const liveApi = {
         }
         const entry = { id: genId(), editToken: createGuestEditToken(), weddingId, name, text, image }
         // a photo takes longer than the words alone
-        return sendBlessing(entry, { budgetMs: image ? 30_000 : 8_000 })
+        let kept = false, error = null
+        const how = await sendBlessing(entry, {
+            budgetMs: image ? 30_000 : 8_000,
+            keep: async e => { await enqueue(e); kept = true },
+            upload: async e => {
+                try { await uploadQueuedEntry(e) } catch (err) { error = err; throw err }
+            },
+        })
+        // what the phone kept goes out later by itself: asking the guest to send again would put it in twice
+        const refused = /permission|unauthor/i.test(error?.message || '')
+        return how === 'failed' && kept && !refused ? 'pending' : how
     },
 
     /** Sends what an earlier visit could not. */

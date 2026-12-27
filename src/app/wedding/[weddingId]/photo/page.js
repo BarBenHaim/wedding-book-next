@@ -306,6 +306,7 @@ export default function TextPage() {
                 year={String(numa.weddingDate || '').slice(0, 4) || '2027'}
                 coverNode={<NumaBookCover book={{ wedding: numa, title: coverName(numa), cover: numa.coverDesign }} small />}
                 photoRequired={numa.photoRequired === true}
+                maxChars={Number(numa.blessingMaxChars) || undefined}
             />
         )
     }
