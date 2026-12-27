@@ -237,7 +237,7 @@ export default function OrdersScreen({ api = adminApi }) {
         if (!out) return
         setReview(null)
         setTyped('')
-        setDone(out.order.test ? `הזמנת הבדיקה ${out.order.purchaseNumber} נשלחה לספק, בלי קבצים.` : `ההזמנה ${out.order.purchaseNumber} נשלחה לספק.`)
+        setDone(out.order.test ? `הזמנת הבדיקה ${out.order.purchaseNumber} נשלחה לספק, עם הקבצים, ומסומנת לא להדפסה.` : `ההזמנה ${out.order.purchaseNumber} נשלחה לספק.`)
         await load()
     }
 
@@ -663,7 +663,7 @@ export default function OrdersScreen({ api = adminApi }) {
 
                                 <label className={p.note} style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
                                     <input type='checkbox' checked={isTest} onChange={event => { setIsTest(event.target.checked); setReview(null); setTyped('') }} />
-                                    <span>הזמנת בדיקה: ההזמנה נוצרת אצל הספק בלי שהוא מוריד את הקבצים, ולא נחשבת כהזמנה של הספר</span>
+                                    <span>הזמנת בדיקה: נשלחת לספק עם כל הנתונים והקבצים, מסומנת לא להדפיס ולא לחייב, ולא נחשבת כהזמנה של הספר</span>
                                 </label>
                                 <div className={p.actions}>
                                     <button type='button' className={p.button} data-primary onClick={check} disabled={Boolean(busy)}>
@@ -689,7 +689,7 @@ export default function OrdersScreen({ api = adminApi }) {
                                         <pre className={p.json}>{JSON.stringify(review.payload, null, 2)}</pre>
                                         {!blocked && (
                                             <div className={p.confirm}>
-                                                <p>{review.test ? 'זו הזמנת בדיקה: היא תיווצר אצל הספק בלי קבצים, ואי אפשר לבטל אותה מכאן. כדאי להודיע להם שזו בדיקה.' : 'זו הזמנה אמיתית אצל הספק ואי אפשר לבטל אותה מכאן.'} כדי לשלוח, מקלידים את מספר ההזמנה: <code>{review.purchaseNumber}</code></p>
+                                                <p>{review.test ? 'זו הזמנת בדיקה: היא תיווצר אצל הספק עם הקבצים, ואי אפשר לבטל אותה מכאן. כדאי להודיע להם שזו בדיקה ולא להדפיס.' : 'זו הזמנה אמיתית אצל הספק ואי אפשר לבטל אותה מכאן.'} כדי לשלוח, מקלידים את מספר ההזמנה: <code>{review.purchaseNumber}</code></p>
                                                 <input dir='ltr' value={typed} onChange={event => setTyped(event.target.value)} aria-label='מספר ההזמנה לאישור' style={{ minHeight: 42, padding: '0 12px', fontSize: 16, borderRadius: 11, border: '1px solid #c9ab76' }} />
                                                 <div className={p.actions}>
                                                     <button type='button' className={p.button} data-danger onClick={send} disabled={Boolean(busy) || typed.trim() !== review.purchaseNumber || !data?.configured || Boolean(review.files?.expiring)}>

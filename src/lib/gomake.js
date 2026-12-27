@@ -179,7 +179,9 @@ const isHttps = value => {
 // meant to be sent when it is empty. One book type and one line per order: the
 // design variants (`workTypes`) are not used, because the guide does not say which
 // file belongs to which variant.
-// `test` is the handler's own flag (never the form's): the supplier is told not to download the files.
+// `test` is the handler's own flag (never the form's). A test order goes with everything a real one has:
+// by the guide `isForTesting: true` stops the file download, so the supplier saw an order with no files.
+// It stays false, and the order says in words that it is not to be printed.
 export function buildOrder(input, { clientCode = '', purchaseNumber, test = false } = {}) {
     const problems = []
     const bad = (field, message) => problems.push({ field, message })
@@ -221,11 +223,12 @@ export function buildOrder(input, { clientCode = '', purchaseNumber, test = fals
     const number = purchaseNumber || purchaseNumberFor(String(input?.weddingId || ''))
     const title = text(input?.title, 80)
     const workName = title ? `ספר ברכות — ${title}` : 'ספר ברכות'
+    const mark = test ? 'הזמנת בדיקה - לא להדפיס ולא לחייב' : ''
     const payload = {
         clientCode: String(clientCode || ''),
         clientName: GOMAKE_CLIENT_NAME,
         purchaseNumber: number,
-        notes: text(input?.notes, 500),
+        notes: text([mark, input?.notes].filter(Boolean).join('. '), 500),
         addressCity: city,
         addressStreet: street,
         addressHomeNumber: homeNumber,
@@ -238,7 +241,7 @@ export function buildOrder(input, { clientCode = '', purchaseNumber, test = fals
         items: [{
             key: itemKeyFor(number),
             productId: GOMAKE_PRODUCTS[input?.bookType] || '',
-            workName,
+            workName: test ? `בדיקה - לא להדפיס: ${workName}` : workName,
             quantity,
             internalPagesNumber: pages,
             ...(width !== null && height !== null ? { width, height } : {}),
@@ -250,7 +253,7 @@ export function buildOrder(input, { clientCode = '', purchaseNumber, test = fals
             workTypes: [{ name: workName, quantity }],
             coverPdfUrl: null,
             internalPagesPdfUrl: null,
-            isForTesting: test === true,
+            isForTesting: false,
         }],
     }
     return { payload, problems }
@@ -409,8 +412,9 @@ export function createGoMakeHandlers(deps) {
                 ...input,
                 bookType: files.bookType,
                 pages: files.pages,
-                coverPdfUrl: files.cover.link,
-                internalPagesPdfUrl: files.interior.link,
+                // The links end in .pdf, as every link in the guide's example does.
+                coverPdfUrl: `${files.cover.link}/cover.pdf`,
+                internalPagesPdfUrl: `${files.interior.link}/pages.pdf`,
                 ...(files.size ? { width: files.size.w, height: files.size.h } : {}),
                 // The copies are printed inside the PDFs (the supplier's mark), so the order says the same number.
                 ...(files.copies ? { quantity: files.copies } : {}),

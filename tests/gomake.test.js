@@ -316,9 +316,12 @@ describe('create', () => {
 describe('a test order', () => {
     const TEST = 'WT-abcDEF123456-TEST'
 
-    it('is the only order that says isForTesting, and a plain order never does', () => {
+    it('goes with the files like a real one, and says in words not to print it', () => {
         expect(buildOrder(valid(), { clientCode: '90001' }).payload.items[0].isForTesting).toBe(false)
-        expect(buildOrder(valid(), { clientCode: '90001', test: true }).payload.items[0].isForTesting).toBe(true)
+        const test = buildOrder(valid(), { clientCode: '90001', test: true }).payload
+        expect(test.items[0].isForTesting).toBe(false) // true stops the supplier's file download
+        expect(test.notes).toContain('לא להדפיס')
+        expect(test.items[0].workName).toContain('לא להדפיס')
         expect(buildOrder(valid({ test: true }), { clientCode: '90001' }).payload.items[0].isForTesting).toBe(false) // only the handler's own flag counts
     })
 
@@ -327,7 +330,7 @@ describe('a test order', () => {
         const out = await create(handlers, { test: true, confirm: TEST })
         expect(out.order).toMatchObject({ status: 'created', purchaseNumber: TEST, test: true })
         expect(client.createOrder.mock.calls[0][0]).toMatchObject({ purchaseNumber: TEST })
-        expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({ isForTesting: true, key: itemKeyFor(TEST) })
+        expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({ isForTesting: false, key: itemKeyFor(TEST) })
         expect([...store.values()][0].test).toBe(true)
     })
 
@@ -354,7 +357,7 @@ describe('a test order', () => {
         await create(handlers) // a real one first
         const out = await handlers.preview({ ...valid(), test: true })
         expect(out.purchaseNumber).toBe(TEST)
-        expect(out.payload.items[0].isForTesting).toBe(true)
+        expect(out.payload.items[0].isForTesting).toBe(false)
         expect(out.previous).toEqual([])
     })
 })
@@ -501,7 +504,7 @@ describe('an event with files kept by the print window', () => {
         const { payload, problems } = await handlers.preview(valid({ bookType: 'hard', pages: 40, coverPdfUrl: '', internalPagesPdfUrl: '' }))
         expect(problems).toEqual([])
         expect(payload.items[0]).toMatchObject({
-            fileUrls: ['https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1', 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2'],
+            fileUrls: ['https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1/cover.pdf', 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2/pages.pdf'],
             internalPagesNumber: 36,
             productId: GOMAKE_PRODUCTS.flat,
         })
@@ -511,7 +514,7 @@ describe('an event with files kept by the print window', () => {
         const { handlers, client, store } = withFiles()
         await create(handlers, { coverPdfUrl: 'https://elsewhere.example/c.pdf', pages: 40, bookType: 'hard' })
         expect(client.createOrder.mock.calls[0][0].items[0]).toMatchObject({
-            fileUrls: ['https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1', 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2'],
+            fileUrls: ['https://app.test/api/print-download/aaaaaaaaaaaaaaaaaaaaaaa1/cover.pdf', 'https://app.test/api/print-download/bbbbbbbbbbbbbbbbbbbbbbb2/pages.pdf'],
             internalPagesNumber: 36,
             productId: GOMAKE_PRODUCTS.flat,
         })
