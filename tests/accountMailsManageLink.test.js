@@ -61,6 +61,8 @@ describe('a change of owner', () => {
             delete store.book.ownerPhoneUnconfirmed
             await move({ notify: false })
             expect(store.book).toMatchObject({ ownerPhone: '0500000001', ownerPhoneUnconfirmed: true })
+            // the new owner's address is not written on the book, which anyone can read
+            expect(store.book.ownerEmail).toBe('DELETE')
         }
     })
 

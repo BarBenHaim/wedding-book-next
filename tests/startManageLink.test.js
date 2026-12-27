@@ -45,6 +45,8 @@ describe('a book opened at /start', () => {
         expect(body.links.guest).toContain('/w/')
         expect(made.link).toHaveBeenCalledWith('w1', expect.objectContaining({ by: 'start' }))
         expect(JSON.stringify(made.doc)).not.toContain('/manage/')
+        // the owner's e-mail is not on the book, which anyone can read
+        expect(made.doc).not.toHaveProperty('ownerEmail')
     })
 
     it('sends one e-mail with one link of the book, and the app tip', async () => {
