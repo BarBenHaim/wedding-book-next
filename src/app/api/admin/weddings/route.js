@@ -321,6 +321,9 @@ export async function PATCH(req) {
 
             if (key === 'ownerPhone') {
                 const t = typeof v === 'string' ? v.trim() : ''
+                // An empty box clears the number only when that is asked for: the phone app reads the
+                // book itself, which holds no number, and sends its empty box along with every save.
+                if (!t && patch.ownerPhoneClear !== true) continue
                 clean[key] = t || null
                 // Indexed twin for the /portal phone-login lookup — lets the
                 // route use a real Firestore query instead of a full scan.

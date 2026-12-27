@@ -75,6 +75,22 @@ describe('admin wedding payment reconciliation', () => {
         })
     })
 
+    it('keeps a saved number apart from the book, which anyone can read', async () => {
+        await PATCH(request({ weddingId: 'wed-test-one', patch: { ownerPhone: '0500000007' } }))
+        expect(harness.contacts.get('wed-test-one')).toMatchObject({ ownerPhone: '0500000007' })
+        const written = harness.setCalls.find(call => call.id === 'wed-test-one').value
+        expect(written).toMatchObject({ ownerPhone: 'DELETE', phoneNormalized: 'DELETE' })
+        expect(JSON.stringify(written)).not.toContain('500000007')
+    })
+
+    it('does not clear a number for an empty box, only when asked to', async () => {
+        const save = patch => PATCH(request({ weddingId: 'wed-test-one', patch }))
+        await save({ ownerPhone: '', ownerEmail: 'a@example.test' })
+        expect(harness.contacts.has('wed-test-one')).toBe(false)
+        await save({ ownerPhone: '', ownerPhoneClear: true })
+        expect(harness.contacts.get('wed-test-one')).toMatchObject({ ownerPhone: '' })
+    })
+
     describe('the phone of a book that changed owner', () => {
         const save = async patch => (await PATCH(request({ weddingId: 'wed-test-one', patch }))).json()
         const mark = () => harness.weddings.get('wed-test-one').ownerPhoneUnconfirmed

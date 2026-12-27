@@ -33,7 +33,7 @@ async function order(event) {
         status: 'processing',
         total: '190',
         currency: 'ILS',
-        billing: { email: 'buyer@example.test', first_name: 'Test', last_name: 'Buyer' },
+        billing: { email: 'buyer@example.test', first_name: 'Test', last_name: 'Buyer', phone: '0500000003' },
         meta_data: [{ key: 'wt_event', value: event }, { key: 'wt_name1', value: 'רות' }],
     })
     const signature = createHmac('sha256', 'hook-test').update(Buffer.from(body)).digest('base64')
@@ -51,6 +51,14 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('the event a paid order opens', () => {
+    it('keeps the buyer\'s number apart from the book, which anyone can read', async () => {
+        await order('birthday')
+
+        expect(store.sets.find(s => s.path === 'wedding_contacts/7001').value).toEqual({ ownerPhone: '0500000003' })
+        const onBook = store.sets.filter(s => s.path === 'weddings/7001')
+        expect(JSON.stringify(onBook)).not.toContain('0500000003')
+    })
+
     it('opens a birthday on the page where the guest writes straight into the book', async () => {
         const wedding = await order('birthday')
 
