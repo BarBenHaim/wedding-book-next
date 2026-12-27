@@ -103,6 +103,9 @@ describe('the book itself', () => {
         expect(second).toMatchObject({ created: false, weddingId: first.weddingId, priceLocked: 792 })
         const book = db.data.get(`weddings/${first.weddingId}`)
         expect(book).toMatchObject({ plan: 'free', ownerId: null, ownerEmail: null, celebrantName: 'נועם', openedBy: 'tali' })
+        // the number is the lead's, and is not on the book that anyone can read
+        expect(book).not.toHaveProperty('ownerPhone')
+        expect(db.data.get(`wedding_contacts/${first.weddingId}`)).toEqual({ ownerPhone: '972500000000' })
         expect(book.coverDesign.coverTitle).toBe('נועם')
     })
 

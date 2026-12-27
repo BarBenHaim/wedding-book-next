@@ -1,6 +1,7 @@
 // The free book a lead gets in the chat: the lead's own number is its owner, no account, no e-mail and
 // no password. One book per number, however many times the same message arrives: the number's own
 // record (`tali_books`, closed to every client by the rules) is written with the book in one step.
+import { CONTACTS } from './ownerContacts'
 import { createHash, randomUUID } from 'crypto'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebaseAdmin'
@@ -38,7 +39,6 @@ export async function openLeadBook(rawPhone, { name, eventType, weddingDate }, {
     const doc = {
         ...buildWeddingDoc(check.value),
         openedBy: 'tali',
-        ownerPhone: phone,
         price_locked: printPrice(nowMs),
         createdAt: FieldValue.serverTimestamp(),
         slug: generateSlug(),
@@ -55,6 +55,7 @@ export async function openLeadBook(rawPhone, { name, eventType, weddingDate }, {
             if (book.exists) return { ...bookOf(book), created: false }
         }
         tx.set(ref, doc)
+        tx.set(db.collection(CONTACTS).doc(ref.id), { ownerPhone: phone })
         tx.set(lock, { weddingId: ref.id, createdAt: FieldValue.serverTimestamp() })
         return { weddingId: ref.id, slug: doc.slug, priceLocked: doc.price_locked, created: true }
     })

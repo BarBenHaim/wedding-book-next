@@ -839,7 +839,7 @@ describe('a lead who owns a book by phone only', () => {
     it('reads the books once, as owner phones, in the way the customers screen joins them', async () => {
         const snapshot = { docs: [{ data: () => ({ ownerPhone: '0501110001', amountPaid: 690 }) }, { data: () => ({ ownerPhone: '0501110002', createdVia: 'self_serve' }) }, { data: () => ({ ownerPhone: '' }) }, { data: () => ({}) }] }
         const select = vi.fn(() => ({ get: async () => snapshot }))
-        const phones = await readBookPhones({ collection: name => (name === 'weddings' ? { select } : null) })
+        const phones = await readBookPhones({ collection: name => (name === 'weddings' ? { select } : { get: async () => ({ docs: [] }) }) })
         expect(select).toHaveBeenCalledTimes(1)
         expect([...phones]).toEqual(['972501110001'])
         expect([...phones.open]).toEqual(['972501110002'])
@@ -850,12 +850,13 @@ describe('a lead who owns a book by phone only', () => {
         const book = new Proxy({}, { get: (_target, key) => { read.add(key); return key === 'createdVia' ? 'self_serve' : undefined } })
         expect(isOpenBook(book, '2026-12-01')).toBe(true)
         const select = vi.fn(() => ({ get: async () => ({ docs: [] }) }))
-        await readBookPhones({ collection: () => ({ select }) })
+        await readBookPhones({ collection: () => ({ select, get: async () => ({ docs: [] }) }) })
         expect(select.mock.calls[0]).toEqual(expect.arrayContaining([...read, 'ownerPhone']))
     })
 
     it('reads the event day against the time of the run', async () => {
-        const db = { collection: () => ({ select: () => ({ get: async () => ({ docs: [{ data: () => ({ ownerPhone: '0501110001', createdVia: 'self_serve', weddingDate: '2026-12-01' }) }] }) }) }) }
+        const books = { select: () => ({ get: async () => ({ docs: [{ data: () => ({ ownerPhone: '0501110001', createdVia: 'self_serve', weddingDate: '2026-12-01' }) }] }) }), get: async () => ({ docs: [] }) }
+        const db = { collection: () => books }
         expect((await readBookPhones(db, { nowMs: now })).open.size).toBe(1)
         expect((await readBookPhones(db, { nowMs: now + DAY })).has('972501110001')).toBe(true)
     })

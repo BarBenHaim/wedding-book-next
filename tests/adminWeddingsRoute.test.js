@@ -13,11 +13,18 @@ const harness = vi.hoisted(() => {
             setCalls.push({ id, value, options })
         }),
     })
+    const contacts = new Map()
+    const contact = id => ({
+        get: async () => ({ exists: contacts.has(id), data: () => contacts.get(id) }),
+        set: async value => { contacts.set(id, { ...contacts.get(id), ...value }) },
+    })
     return {
         weddings, setCalls, verifyIdToken, reconcileWeddingSale,
-        db: { collection: vi.fn(() => ({ doc: ref })) },
+        contacts,
+        db: { collection: vi.fn(name => ({ doc: name === 'wedding_contacts' ? contact : ref })) },
         reset() {
             weddings.clear()
+            contacts.clear()
             setCalls.length = 0
             verifyIdToken.mockClear()
             reconcileWeddingSale.mockReset()
@@ -35,7 +42,7 @@ vi.mock('@/lib/salesAgent/weddingSalesReconciliation', () => ({
     reconcileWeddingSale: harness.reconcileWeddingSale,
 }))
 vi.mock('@/lib/salesAgent/leads', () => ({ closeLeadOnPurchase: vi.fn() }))
-vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'SERVER_TIME' } }))
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'SERVER_TIME', delete: () => 'DELETE' } }))
 
 import { PATCH } from '@/app/api/admin/weddings/route'
 

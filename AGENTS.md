@@ -3210,3 +3210,9 @@ The guest page default is still 210 (`blessingMaxChars`); a lead who asks for mo
 - A price answer carries `WHAT_YOU_GET` once. A lead who read the two ways after the child's name
   (`SAID_WHAT`) is not told it again. No price in any of these answers unless it was asked.
 - Not claimed anywhere: a live view of the book as blessings arrive (nothing in the code listens live).
+
+## 27.12: no phone number on a book document
+A book document is readable by anyone. Owner and shipping phones live in `wedding_contacts/{weddingId}`
+(server and admin only), through `src/lib/server/ownerContacts.js`: join with `withContact`, find a number's
+books with `booksOfPhone`, never write `ownerPhone` to `weddings`. Old books keep theirs until
+`scripts/move-owner-phones.mjs` runs, which is only after this is live, and only with Bar's yes.

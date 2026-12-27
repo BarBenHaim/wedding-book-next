@@ -22,6 +22,7 @@ vi.mock('@/lib/firebaseAdmin', () => {
             collection: name => ({
                 doc: id => ref(`${name}/${id}`),
                 select: () => ({ get: async () => ({ docs: [...mocks.docs.keys()].filter(path => path.startsWith(`${name}/`)).map(snap) }) }),
+                get: async () => ({ docs: [...mocks.docs.keys()].filter(path => path.startsWith(`${name}/`)).map(snap) }),
                 where: () => ({ limit: () => ({ get: async () => ({
                     docs: [...mocks.docs.keys()].filter(path => path.startsWith(`${name}/`)).map(snap),
                 }) }) }),

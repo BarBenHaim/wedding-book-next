@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { FieldValue } from 'firebase-admin/firestore'
+import { saveContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebaseAdmin'
 import nodemailer from 'nodemailer'
@@ -226,7 +228,6 @@ export async function POST(req) {
                 city: shippingAddress.city,
                 postcode: shippingAddress.postcode,
                 countryCode: shippingAddress.countryCode,
-                phone: shippingAddress.phone || null,
                 email: shippingAddress.email || null,
             },
             contentUrl,
@@ -237,8 +238,10 @@ export async function POST(req) {
             currency: costEstimate?.currency ?? 'USD',
         }
 
+        // the number is kept apart from the book, which anyone can read
+        await saveContact(weddingId, { shippingPhone: shippingAddress.phone || null })
         await adminDb.collection('weddings').doc(weddingId).set(
-            { printOrder: printOrderData },
+            { printOrder: { ...printOrderData, shippingAddress: { ...printOrderData.shippingAddress, phone: FieldValue.delete() } } },
             { merge: true }
         )
 

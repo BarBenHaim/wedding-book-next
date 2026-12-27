@@ -3,6 +3,7 @@ export const runtime = 'nodejs'
 export const fetchCache = 'force-no-store'
 export const preferredRegion = 'iad1'
 
+import { noPublicPhone, saveContact } from '@/lib/server/ownerContacts'
 import { eventDisplayTitle } from '@/lib/onboarding'
 import { orderEventDetails, balanceTarget } from '@/lib/orderEventDetails'
 import { eventSignUrl } from '@/lib/eventLinks'
@@ -238,7 +239,6 @@ export async function POST(req) {
                     ownerId: userRecord.uid, // הקישור החשוב ללקוח במערכת
                     ownerEmail: email,
                     ownerName: name || null,
-                    ownerPhone: (billing?.phone || '').trim(),
                     amountPaid: body?.total ?? null,
                     currency: body?.currency ?? null,
                     createdAt: FieldValue.serverTimestamp(),
@@ -268,6 +268,9 @@ export async function POST(req) {
                 },
                 { merge: true },
             )
+            // the number is kept apart from the book, which anyone can read
+            await saveContact(weddingId, { ownerPhone: (billing?.phone || '').trim() }, { db })
+            await db.collection('weddings').doc(weddingId).set(noPublicPhone(), { merge: true })
 
             console.log('💾 Wedding created →', weddingId)
 

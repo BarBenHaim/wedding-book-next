@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const fetchCache = 'force-no-store'
 
+import { CONTACTS, noPublicPhone, readContact, readContacts, saveContact, withContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebaseAdmin'
 import { normalizeEventType, normalizeThemeColor } from '@/lib/eventTypes'
@@ -42,11 +43,11 @@ export async function GET(req) {
     if (!admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     try {
-        const snapshot = await adminDb.collection('weddings').get()
+        const [snapshot, contacts] = await Promise.all([adminDb.collection('weddings').get(), readContacts()])
 
         const weddings = await Promise.all(
             snapshot.docs.map(async doc => {
-                const data = doc.data()
+                const data = withContact(doc.data(), contacts.get(doc.id))
 
                 let greetingsCount = 0
                 try {
@@ -463,9 +464,15 @@ export async function PATCH(req) {
         // After a change of owner, another number is the new owner's. The same one is only when the admin says
         // so: the event editor may send it along with any other field.
         const confirmed = Boolean(clean.phoneNormalized) && ownerPhoneUnconfirmed(snap.data())
-            && (patch.ownerPhoneConfirmed === true || clean.phoneNormalized !== phoneKey(snap.data().ownerPhone))
+            && (patch.ownerPhoneConfirmed === true || clean.phoneNormalized !== phoneKey(withContact(snap.data(), await readContact(weddingId)).ownerPhone))
         if (confirmed) clean.ownerPhoneUnconfirmed = false
-        await ref.set({ ...clean, updatedAt: FieldValue.serverTimestamp() }, { merge: true })
+        // the number is kept apart from the book, which anyone can read
+        let write = clean
+        if (Object.prototype.hasOwnProperty.call(clean, 'ownerPhone')) {
+            await saveContact(weddingId, { ownerPhone: clean.ownerPhone || '', phoneNormalized: clean.phoneNormalized })
+            write = { ...clean, ...noPublicPhone() }
+        }
+        await ref.set({ ...write, updatedAt: FieldValue.serverTimestamp() }, { merge: true })
 
         // A design change says nothing about a payment, and the viewer sends one
         // for every slider move: leave the sales lead alone.
@@ -473,7 +480,7 @@ export async function PATCH(req) {
         let reconciliation = 'not_applicable'
         if (!designOnly) try {
             const complete = await ref.get()
-            const result = await reconcileWeddingSale(weddingId, complete.data() || {}, { closeLeadOnPurchase })
+            const result = await reconcileWeddingSale(weddingId, withContact(complete.data() || {}, await readContact(weddingId)), { closeLeadOnPurchase })
             if (result.action === 'closed') reconciliation = 'closed'
         } catch {
             reconciliation = 'deferred'
@@ -509,6 +516,7 @@ export async function DELETE(req) {
 
         // Delete the wedding document itself
         batch.delete(adminDb.collection('weddings').doc(weddingId))
+        batch.delete(adminDb.collection(CONTACTS).doc(weddingId))
 
         // Clean up related locks/raw data
         const lockRef = adminDb.collection('ordersLocks').doc(weddingId)

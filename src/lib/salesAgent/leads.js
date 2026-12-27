@@ -16,6 +16,7 @@
 // window mid-negotiation; the CRM fields carry the durable memory, so
 // what matters survives being trimmed.
 
+import { booksOfPhone } from '@/lib/server/ownerContacts'
 import { isLeadBook } from '@/lib/payAtEnd'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -1452,8 +1453,7 @@ export async function findCustomerByPhone(rawPhone) {
     if (!intl || intl.length < 11) return null
     const variants = phoneVariants(intl)
     try {
-        const snap = await adminDb.collection('weddings').where('ownerPhone', 'in', variants).limit(5).get()
-        const doc = snap.docs.find(found => !isLeadBook(found.data()))
+        const doc = (await booksOfPhone(variants)).find(found => !isLeadBook(found.data()))
         if (!doc) return null
         const d = doc.data() || {}
         return { weddingId: doc.id, ownerName: d.ownerName || null, ownerEmail: d.ownerEmail || null }

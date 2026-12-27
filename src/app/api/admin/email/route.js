@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
+import { noPublicPhone, readContact, saveContact, withContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import { adminAuth, adminDb } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -265,7 +266,7 @@ export async function POST(req) {
                 if (!body.weddingId || typeof body.weddingId !== 'string') return NextResponse.json({ error: 'Missing weddingId' }, { status: 400 })
                 const snap = await adminDb.collection('weddings').doc(body.weddingId).get()
                 if (!snap.exists) return NextResponse.json({ error: 'Event not found' }, { status: 404 })
-                const wedding = { id: snap.id, ...snap.data() }
+                const wedding = { id: snap.id, ...withContact(snap.data(), await readContact(snap.id)) }
                 const extra = { noteLine: noteLine(body.note) }
                 const to = (wedding.ownerEmail || wedding.email || '').trim()
                 if (op === 'quickSend' && !to) return NextResponse.json({ error: 'לאירוע אין כתובת מייל' }, { status: 400 })
@@ -295,8 +296,9 @@ export async function POST(req) {
             case 'setPhone': {
                 if (!body.weddingId) return NextResponse.json({ error: 'Missing weddingId' }, { status: 400 })
                 const ownerPhone = (body.phone || '').toString().trim()
+                await saveContact(body.weddingId, { ownerPhone })
                 await adminDb.collection('weddings').doc(body.weddingId)
-                    .set({ ownerPhone, ...(ownerPhone ? { ownerPhoneUnconfirmed: false } : {}) }, { merge: true })
+                    .set({ ...noPublicPhone(), ...(ownerPhone ? { ownerPhoneUnconfirmed: false } : {}) }, { merge: true })
                 return NextResponse.json({ ok: true })
             }
             default:

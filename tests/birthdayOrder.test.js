@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const store = vi.hoisted(() => ({ sets: [], mails: [] }))
 vi.mock('nodemailer', () => ({ default: { createTransport: () => ({ sendMail: async mail => { store.mails.push(mail) } }) } }))
-vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'now', arrayUnion: (...v) => v } }))
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'now', arrayUnion: (...v) => v, delete: () => 'DELETE' } }))
 vi.mock('@/lib/salesAgent/leads', () => ({ closeLeadOnPurchase: async () => {} }))
 vi.mock('@/lib/firebaseAdmin', () => {
     const none = { exists: false, data: () => undefined }
@@ -17,7 +17,7 @@ vi.mock('@/lib/firebaseAdmin', () => {
     })
     const collection = name => {
         const query = { limit: () => query, get: async () => ({ empty: true, docs: [] }) }
-        return { doc: id => doc(`${name}/${id}`), where: () => query }
+        return { doc: id => doc(`${name}/${id}`), where: () => query, get: query.get }
     }
     return {
         adminDb: { collection, runTransaction: async fn => fn({ get: async () => none, set: () => {} }) },
