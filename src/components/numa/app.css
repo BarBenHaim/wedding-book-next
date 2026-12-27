@@ -72,7 +72,7 @@
 .numa-app .addph b{display:block}
 .numa-app .addph span{color:var(--mute);font-size:14px}
 .numa-app .count{font-size:13px;color:var(--mute);text-align:left;margin-top:6px}
-.numa-app .page{background:#fff;border-radius:4px;box-shadow:0 24px 40px -24px rgba(15,27,69,.5);display:grid;grid-template-columns:1fr 1fr;aspect-ratio:2/1.15;overflow:hidden}
+.numa-app .page{background:#fff;border-radius:4px;box-shadow:0 24px 40px -24px rgba(15,27,69,.5);display:grid;grid-template-columns:1fr 1fr;aspect-ratio:2/1.15;overflow:clip}
 .numa-app .page .ph{background:#ddd center/cover}
 .numa-app .page .tx{padding:7% 8%;display:flex;flex-direction:column;justify-content:center;gap:6px}
 .numa-app .page .tx p{margin:0;font-weight:700;color:var(--ink);font-size:clamp(12px,3.4vw,16px);line-height:1.4}
@@ -118,6 +118,33 @@
 .numa-app .more{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;font-weight:700;font-size:15px}
 .numa-app .more a{color:var(--royal);text-underline-offset:4px}
 .numa-app .addph input{display:none}
-.numa-app .page .tx{overflow:auto}
+/* A page is never shorter than its words: it grows, and a long blessing sits under its photo. */
+.numa-app .page.long{grid-template-columns:1fr;aspect-ratio:auto}
+.numa-app .page.long .ph{aspect-ratio:2/1.15}
+.numa-app .page.long .tx{padding:6% 8% 7%;text-align:center;align-items:center}
+.numa-app .page .tx p{overflow-wrap:anywhere}
 /* The guest screen sits on the book's own address, where the site's bar is drawn: it covers the whole screen. */
 .numa-app.full{position:fixed;inset:0;z-index:60;overflow-y:auto}
+/* The blessings page of the manage link. */
+.numa-app .top a.round{text-decoration:none}
+.numa-app .total{font-weight:900;color:var(--royal)}
+.numa-app .card .main{display:flex;gap:12px;align-items:flex-start}
+.numa-app .card .shot{width:88px;height:88px;flex:none;border-radius:12px;overflow:hidden;background:var(--bg2)}
+.numa-app .card .shot img{width:100%;height:100%;object-fit:cover}
+.numa-app .card .words,.numa-app .card .edit{flex:1}
+.numa-app .card h3{font-size:18px}
+.numa-app .card h3 em{font-style:normal;font-size:12px;background:var(--bg2);color:var(--royal);border-radius:99px;padding:2px 9px;margin-inline-start:8px}
+.numa-app .card p{margin:4px 0 0;font-size:15px;color:var(--mute);line-height:1.45;overflow-wrap:anywhere}
+.numa-app .card .edit .pill{height:48px;font-size:17px}
+.numa-app .card .edit .area{font-size:16px;margin-top:8px}
+.numa-app .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-weight:800}
+.numa-app .acts>button,.numa-app .goneRow button{min-height:40px;padding:0 15px;border-radius:999px;border:2px solid #e7d6b3;background:#fff;color:var(--royal);font-weight:800;font-size:14px;cursor:pointer}
+.numa-app .acts>button.on{background:var(--royal);border-color:var(--royal);color:#fff}
+.numa-app .acts>button.danger{background:#a3261b;border-color:#a3261b;color:#fff}
+.numa-app .place{display:flex;align-items:center;gap:6px;margin-inline-start:auto;color:var(--royal)}
+.numa-app .place .round{width:40px;height:40px;background:var(--bg)}
+.numa-app .blank{display:flex;align-items:center;justify-content:space-between;gap:10px;border:2px dashed #e1c995;font-weight:700;color:var(--mute)}
+.numa-app .goneRow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.numa-app .goneRow span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mute);font-size:14px}
+.numa-app .goneRow span b{color:var(--ink)}
+.numa-app .retry{border:0;background:none;text-decoration:underline;font-weight:800;color:var(--royal);cursor:pointer}

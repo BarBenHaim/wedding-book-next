@@ -33,6 +33,7 @@
 //
 // Pure helpers only — the route does the I/O, and the tests run here.
 
+import { resolveEntryPhoto } from './entryPhoto'
 import { normalizeBlessFor } from './twins'
 
 export const MANAGE_SCOPE = 'manage'
@@ -276,6 +277,16 @@ export function publicManageEntry(entry) {
         timestamp: Number.isFinite(entry.timestamp) ? entry.timestamp : null,
         orderIndex: Number.isInteger(entry.orderIndex) ? entry.orderIndex : null,
     }
+}
+
+const millis = t => (t?.toDate ? t.toDate().getTime() : Number.isFinite(t) ? t : null)
+
+/** What was taken out through a manage link and can still be put back, newest first. `docs` are the trash pages. */
+export function removedEntries(docs) {
+    return docs
+        .filter(doc => doc.deletedVia === 'manage-link')
+        .sort((a, b) => (millis(b.deletedAt) || 0) - (millis(a.deletedAt) || 0))
+        .map(doc => publicManageEntry(resolveEntryPhoto({ ...doc, timestamp: millis(doc.timestamp) })))
 }
 
 // The WhatsApp message the admin sends with the link.

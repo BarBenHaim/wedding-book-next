@@ -23,6 +23,20 @@ const read = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || fre
 const write = state => { try { sessionStorage.setItem(KEY, JSON.stringify(state)) } catch {} }
 const done = async more => ({ ok: true, status: 200, ...more })
 
+// the same pretend book, asked the way the blessings page asks
+export async function previewRequest(_, payload) {
+    const s = read()
+    const answer = more => ({ ok: true, status: 200, json: async () => ({ ok: true, ...more }) })
+    if (!payload) return answer({ wedding: { id: 'preview', screens: 'numa', eventType: 'bar_mitzvah' }, entries: s.entries, removed: [...s.out].reverse() })
+    const { action, entryId } = payload
+    const api = previewApi()
+    if (action === 'delete') await api.hide(null, entryId)
+    if (action === 'undoDelete') await api.unhide(null, entryId)
+    if (action === 'edit') write({ ...s, entries: s.entries.map(e => (e.id === entryId ? { ...e, name: payload.name, text: payload.text } : e)) })
+    if (action === 'order') write({ ...s, entries: payload.order.map(id => s.entries.find(e => e.id === id)).filter(Boolean) })
+    return answer({})
+}
+
 export const previewApi = price => ({
     openBook: () => done({ weddingId: 'preview', guestPath: '/numa/preview/guest', managePath: '/numa/preview/book' }),
     keepPhone: () => done(),

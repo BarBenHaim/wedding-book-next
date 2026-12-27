@@ -18,7 +18,7 @@ otherwise. A book with `screens: 'numa'` (also the ones Tali opens) gets `compon
 `components/numa/MyBook` on its manage link (`?classic=1` shows the old screen). A book opened on the web has no owner and
 no verified phone (`wedding_contacts.unverifiedPhone`): the bot does not know it. Nothing sends messages from these screens.
 Look at them without a database: `node scripts/numa-dev.mjs` (made-up settings, real keys blanked), then
-`http://localhost:3217/numa` and `/numa/preview/open|guest|book` (the preview is not in production builds).
+`http://localhost:3217/numa` and `/numa/preview/open|guest|book|blessings` (the preview is not in production builds).
 Design source: Drive «WT landing Numa 27.12».
 
 ## 27.12: open free, pay at the end (`TALI_PAY_AT_END`, OFF, bar and bat mitzvah only)
