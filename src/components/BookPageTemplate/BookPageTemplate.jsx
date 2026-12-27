@@ -506,6 +506,10 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
                                     : 'center',
                             zIndex: 5,
                             position: 'relative',
+                            // The photo box must never be squeezed by the flex column: it shrank while the photo
+                            // kept its size, so a long blessing was drawn over it and the fit check above saw
+                            // a page that fits. The squeeze ladder is what makes the photo smaller.
+                            flexShrink: 0,
                         }}
                     />
                 )
