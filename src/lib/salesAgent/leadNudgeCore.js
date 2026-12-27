@@ -9,6 +9,8 @@ import { isTestPhone } from './leadsCore'
 
 const HOUR_MS = 3600 * 1000
 export const NUDGE_MIN_IDLE_MS = 3 * HOUR_MS
+// Anything we sent this long after their message was not the reply to it.
+const UNPROMPTED_AFTER_MS = 60 * 60 * 1000
 // WhatsApp takes free text for 24 hours from the lead's last message; stop an
 // hour early so a slow run never lands outside it.
 export const NUDGE_MAX_IDLE_MS = 23 * HOUR_MS
@@ -53,6 +55,11 @@ export function nudgeBlock(lead, { nowMs, sinceMs, ownerPhone }) {
     const lastFromLead = [...turns].reverse().find(turn => turn?.role === 'user')
     if (!lastFromLead) return 'no-message'
     if (turns.at(-1)?.role !== 'assistant') return 'waiting-for-us'
+    // One unprompted message for each silence: a lead who was already written to after their last
+    // message (not the answer to it) is not written to again (27.12: two follow-ups in 83 minutes).
+    const heardMs = msOf(lastFromLead.at)
+    const after = turns.slice(turns.lastIndexOf(lastFromLead) + 1)
+    if (heardMs != null && after.some(turn => msOf(turn?.at) - heardMs > UNPROMPTED_AFTER_MS)) return 'already-followed-up'
     const words = String(lastFromLead.text || '').trim()
     if (OPT_OUT.test(words) || LATER.test(words) || LEAVE_ALONE.has(detectSalesIntent(words, lead))) return 'said-no'
     const lastMs = msOf(lead.lastInboundAt)

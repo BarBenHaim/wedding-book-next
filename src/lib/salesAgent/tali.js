@@ -100,6 +100,8 @@ const PAY_MEANS = /בתשלומים|(?<![א-ת])ב?ביט(?![א-ת])|פייבו�
 // Extra copies, and limits on pages, are not promised by the one price.
 const EXTRAS = /עותק|ספר(?:ים)?\s+נוס[ףפ]|עוד\s+ספר|(?:\d+|שני|כמה)\s+ספרים/
 const LIMITS = /להוסיף\s+עמודים|מוגבל|הגבלה|כמה\s+(?:עמודים|דפים)/
+// «זה אותו מחיר ל30 עמודים?» is a yes-or-no, not a request for the price list again (27.12).
+const SAME_PRICE = /(?:אותו\s+(?:ה)?מחיר|(?:ה)?מחיר\s+(?:הוא\s+)?אותו)[^?]*(?:עמודים|דפים|ברכות)/
 const STANDS_IN = /כולל|כלול|בתוספת|עולה|מקבלים/
 const STANDS = /מעמד|פוסטר|(?<![א-ת])ה?(?:שלט|עמדה)(?![א-ת])/
 const ORDER = /איך\s+(?:מזמינים|משלמים|מתקדמים|עושים\s+את\s+זה|סוגרים)|(?:רוצ(?:ה|ים)|אשמח|נשמח)\s+(?:להזמין|לשלם)|^\s*להזמין\s*$|(?<![א-ת])(?:בואו\s+נתקדם|נתקדם|אלך\s+על)(?![א-ת])|(?:תשלחי?|תשלחו|שלחו|שלחי)\s+(?:לי\s+)?(?:את\s+ה)?קישור|קישור\s+(?:ל|ה)?(?:תשלום|הזמנה)/
@@ -220,6 +222,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     if (PAY_MEANS.test(text)) return team('אבדוק את זה עם הצוות ונחזור אליכם כאן.', 'שואלים על אמצעי תשלום או חשבונית')
     if (EXTRAS.test(text)) return team(checking, 'שואלים על עותקים, עמודים או תוספות')
     if (LIMITS.test(text)) return reply(PAGES_FACT, { next: asked })
+    if (priced && SAME_PRICE.test(text)) return reply(`כן, אותו מחיר 🙂 ${PAGES_FACT}`, { next: asked })
     if (STANDS.test(text) && !PRICE.test(text)) {
         if (stands && STANDS_IN.test(text)) return reply('כן 🤍 המחיר כולל 12 מעמדי "ברכו את" עם QR לשולחנות.', { next: asked })
         return team(`לגבי המעמדים אני בודקת עם ${OWNER}, ונחזור אליכם כאן.`, 'שואלים על מעמדים או שלט')
@@ -229,7 +232,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     if (EXPENSIVE.test(text)) {
         return reply([
             'מבינה לגמרי 🤍',
-            `ב-${offer.price} ₪ מקבלים ספר מודפס בכריכה קשה, ${stands ? '12 מעמדים לשולחנות, ' : ''}עיצוב ומשלוח. ומה שנשאר ממנו הוא מה שכל האורחים כתבו ${name ? `ל${name}` : 'לכם'}, במקום אחד.`,
+            `ב-${offer.price} ₪ מקבלים ספר מודפס בכריכה קשה, ${stands ? '12 מעמדי "ברכו את" לשולחנות, ' : ''}עיצוב ומשלוח. ומה שנשאר ממנו הוא מה שכל האורחים כתבו ${name ? `ל${name}` : 'לכם'}, במקום אחד.`,
             'מה מתאים לכם?',
         ].join('\n'), { stage: 'objection', saidPrice: true })
     }

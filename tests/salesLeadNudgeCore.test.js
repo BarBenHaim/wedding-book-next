@@ -114,3 +114,15 @@ describe('the owner preview word', () => {
         expect(isNudgePreviewCommand('')).toBe(false)
     })
 })
+
+describe('one unprompted message for each silence', () => {
+    const asked = { role: 'user', text: 'מעניין אותי ספר ברכות', at: now - 20 * H }
+    const answered = { role: 'assistant', text: 'מתי האירוע?', at: now - 20 * H + 5000 }
+    it('lets the follow-up go after the answer alone', () => {
+        expect(block({ turns: [asked, answered], lastInboundAt: stamp(now - 20 * H) })).toBeNull()
+    })
+    it('holds it when we already wrote to them on our own', () => {
+        const ours = { role: 'assistant', text: 'רק שיהיה ברור איך זה עובד', at: now - 80 * 60 * 1000 }
+        expect(block({ turns: [asked, answered, ours], lastInboundAt: stamp(now - 20 * H) })).toBe('already-followed-up')
+    })
+})

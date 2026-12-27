@@ -926,3 +926,16 @@ describe('Tali sales flow', () => {
         expect(nudgeBlock({ ...quiet, tali: { waiting: true } }, { nowMs: Date.now(), sinceMs: 1 })).toBe('waiting-for-team')
     })
 })
+
+describe('the same price for more pages', () => {
+    const lead = { turns: [{ role: 'assistant', text: 'ב-792 ₪ כולל משלוח' }], tali: { seen: true, priced: true, asked: 'option' }, eventType: 'bar_mitzvah' }
+    it('is answered yes, without the price list again', () => {
+        const turn = taliTurn({ lead, text: 'זה אותו מחיר ל30 עמודים?', nowMs: Date.parse('2026-12-27T10:00:00+02:00') })
+        expect(turn.message).toContain('כן, אותו מחיר')
+        expect(turn.message).not.toContain('שתי אפשרויות')
+    })
+    it('does not call the stands a bare number that reads as pages', () => {
+        const turn = taliTurn({ lead, text: 'המחיר יקר לי', nowMs: Date.parse('2026-12-27T10:00:00+02:00') })
+        expect(turn.message).toContain('12 מעמדי "ברכו את"')
+    })
+})
