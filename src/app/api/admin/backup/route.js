@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { readContacts, withContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebaseAdmin'
 import { isSuperAdmin } from '@/lib/superAdmin'
@@ -22,7 +23,7 @@ export async function GET(req) {
 
     try {
         // Fetch all weddings with their full data + entries
-        const weddingsSnap = await adminDb.collection('weddings').get()
+        const [weddingsSnap, contacts] = await Promise.all([adminDb.collection('weddings').get(), readContacts()])
 
         const backup = {
             exportedAt: new Date().toISOString(),
@@ -35,7 +36,7 @@ export async function GET(req) {
         }
 
         for (const doc of weddingsSnap.docs) {
-            const data = doc.data()
+            const data = withContact(doc.data(), contacts.get(doc.id))
 
             // Fetch all entries for this wedding
             const entriesSnap = await adminDb

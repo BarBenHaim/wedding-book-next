@@ -228,6 +228,7 @@ export async function POST(req) {
                 city: shippingAddress.city,
                 postcode: shippingAddress.postcode,
                 countryCode: shippingAddress.countryCode,
+                phone: shippingAddress.phone || null,
                 email: shippingAddress.email || null,
             },
             contentUrl,
@@ -238,10 +239,10 @@ export async function POST(req) {
             currency: costEstimate?.currency ?? 'USD',
         }
 
-        // the number is kept apart from the book, which anyone can read
-        await saveContact(weddingId, { shippingPhone: shippingAddress.phone || null })
+        // the address, e-mail and number are kept apart from the book, which anyone can read
+        await saveContact(weddingId, { shipping: printOrderData.shippingAddress })
         await adminDb.collection('weddings').doc(weddingId).set(
-            { printOrder: { ...printOrderData, shippingAddress: { ...printOrderData.shippingAddress, phone: FieldValue.delete() } } },
+            { printOrder: { ...printOrderData, shippingAddress: FieldValue.delete() } },
             { merge: true }
         )
 

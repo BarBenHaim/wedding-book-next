@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-import { noPublicPhone, readContact, saveContact, withContact } from '@/lib/server/ownerContacts'
+import { noPublic, readContact, saveContact, withContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import { adminAuth, adminDb } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -298,7 +298,7 @@ export async function POST(req) {
                 const ownerPhone = (body.phone || '').toString().trim()
                 await saveContact(body.weddingId, { ownerPhone })
                 await adminDb.collection('weddings').doc(body.weddingId)
-                    .set({ ...noPublicPhone(), ...(ownerPhone ? { ownerPhoneUnconfirmed: false } : {}) }, { merge: true })
+                    .set({ ...noPublic('ownerPhone'), ...(ownerPhone ? { ownerPhoneUnconfirmed: false } : {}) }, { merge: true })
                 return NextResponse.json({ ok: true })
             }
             default:

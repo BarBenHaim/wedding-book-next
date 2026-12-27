@@ -5,7 +5,7 @@ const LINK = `https://app.weddingtales.co.il/manage/${'T'.repeat(43)}`
 const store = vi.hoisted(() => ({ order: [], book: null, users: {}, link: vi.fn(), revoke: vi.fn(), mails: [] }))
 vi.mock('@/lib/server/ownerLink', () => ({ ownerManageLink: store.link, revokeManageLinks: store.revoke }))
 vi.mock('nodemailer', () => ({ default: { createTransport: () => ({ sendMail: async mail => { store.mails.push(mail) } }) } }))
-vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'NOW', arrayUnion: (...v) => v } }))
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'NOW', arrayUnion: (...v) => v, delete: () => 'DELETE' } }))
 vi.mock('@/lib/superAdmin', () => ({ isSuperAdmin: () => true }))
 vi.mock('@/lib/firebaseAdmin', () => {
     const none = { limit: () => ({ get: async () => ({ empty: true }) }) }
@@ -15,7 +15,7 @@ vi.mock('@/lib/firebaseAdmin', () => {
             getUserByEmail: async email => { if (!store.users[email]) throw Object.assign(new Error('none'), { code: 'auth/user-not-found' }); return store.users[email] },
             createUser: async () => ({ uid: 'fresh' }),
         },
-        adminDb: { collection: () => ({
+        adminDb: { collection: name => (name === 'wedding_contacts' ? { doc: () => ({ get: async () => ({ exists: false }), set: async () => {} }) } : {
             where: () => none,
             doc: () => ({ id: 'w1', get: async () => ({ exists: Boolean(store.book), data: () => store.book }), set: async value => { store.order.push('moved'); store.book = { ...store.book, ...value } } }),
         }) },

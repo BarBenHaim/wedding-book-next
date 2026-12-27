@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const fetchCache = 'force-no-store'
 
-import { CONTACTS, noPublicPhone, readContact, readContacts, saveContact, withContact } from '@/lib/server/ownerContacts'
+import { CONTACTS, noPublic, readContact, readContacts, saveContact, withContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebaseAdmin'
 import { normalizeEventType, normalizeThemeColor } from '@/lib/eventTypes'
@@ -309,6 +309,8 @@ export async function PATCH(req) {
 
             if (key === 'ownerEmail') {
                 const t = typeof v === 'string' ? v.trim().toLowerCase() : ''
+                // as the phone: the phone app sends its empty box along
+                if (!t && patch.ownerEmailClear !== true) continue
                 clean[key] = t || null
                 continue
             }
@@ -469,11 +471,16 @@ export async function PATCH(req) {
         const confirmed = Boolean(clean.phoneNormalized) && ownerPhoneUnconfirmed(snap.data())
             && (patch.ownerPhoneConfirmed === true || clean.phoneNormalized !== phoneKey(withContact(snap.data(), await readContact(weddingId)).ownerPhone))
         if (confirmed) clean.ownerPhoneUnconfirmed = false
-        // the number is kept apart from the book, which anyone can read
+        // the number and the e-mail are kept apart from the book, which anyone can read
+        const has = field => Object.prototype.hasOwnProperty.call(clean, field)
+        const kept = {
+            ...(has('ownerPhone') ? { ownerPhone: clean.ownerPhone || '', phoneNormalized: clean.phoneNormalized } : {}),
+            ...(has('ownerEmail') ? { ownerEmail: clean.ownerEmail || '' } : {}),
+        }
         let write = clean
-        if (Object.prototype.hasOwnProperty.call(clean, 'ownerPhone')) {
-            await saveContact(weddingId, { ownerPhone: clean.ownerPhone || '', phoneNormalized: clean.phoneNormalized })
-            write = { ...clean, ...noPublicPhone() }
+        if (Object.keys(kept).length) {
+            await saveContact(weddingId, kept)
+            write = { ...clean, ...noPublic(...['ownerPhone', 'ownerEmail'].filter(has)) }
         }
         await ref.set({ ...write, updatedAt: FieldValue.serverTimestamp() }, { merge: true })
 

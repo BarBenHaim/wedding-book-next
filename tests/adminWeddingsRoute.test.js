@@ -86,7 +86,9 @@ describe('admin wedding payment reconciliation', () => {
     it('does not clear a number for an empty box, only when asked to', async () => {
         const save = patch => PATCH(request({ weddingId: 'wed-test-one', patch }))
         await save({ ownerPhone: '', ownerEmail: 'a@example.test' })
-        expect(harness.contacts.has('wed-test-one')).toBe(false)
+        expect(harness.contacts.get('wed-test-one')).toEqual({ ownerEmail: 'a@example.test' })
+        await save({ ownerEmail: '', ownerName: 'x' })
+        expect(harness.contacts.get('wed-test-one')).toEqual({ ownerEmail: 'a@example.test' })
         await save({ ownerPhone: '', ownerPhoneClear: true })
         expect(harness.contacts.get('wed-test-one')).toMatchObject({ ownerPhone: '' })
     })

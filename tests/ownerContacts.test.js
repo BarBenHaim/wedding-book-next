@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/firebaseAdmin', () => ({ adminDb: {} }))
 
-import { booksOfPhone, noPublicPhone, withContact } from '@/lib/server/ownerContacts'
+import { booksOfPhone, noPublic, withContact } from '@/lib/server/ownerContacts'
 
 const fakeDb = data => ({
     collection: name => {
@@ -38,9 +38,10 @@ describe('the books of a number', () => {
         expect((await booksOfPhone(variants, { db })).map(book => book.id)).toEqual(['both'])
     })
 
-    it('puts both numbers back where the server reads them, and takes the owner\'s off a book write', () => {
-        const book = withContact({ printOrder: { shippingAddress: { city: 'x' } } }, { ownerPhone: phone, shippingPhone: '0500000002' })
-        expect(book).toEqual({ ownerPhone: phone, printOrder: { shippingAddress: { city: 'x', phone: '0500000002' } } })
-        expect(Object.keys(noPublicPhone())).toEqual(['ownerPhone', 'phoneNormalized'])
+    it('puts the details back where the server reads them, and takes them off a book write', () => {
+        const shipping = { city: 'x', phone: '0500000002' }
+        const book = withContact({ printOrder: { luluStatus: 'CREATED' } }, { ownerPhone: phone, ownerEmail: 'a@example.test', shipping })
+        expect(book).toEqual({ ownerPhone: phone, ownerEmail: 'a@example.test', printOrder: { luluStatus: 'CREATED', shippingAddress: shipping } })
+        expect(Object.keys(noPublic('ownerPhone', 'ownerEmail'))).toEqual(['ownerPhone', 'phoneNormalized', 'ownerEmail'])
     })
 })

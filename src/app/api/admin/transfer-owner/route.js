@@ -10,6 +10,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { noPublic, readContact, saveContact, withContact } from '@/lib/server/ownerContacts'
 import { randomBytes } from 'crypto'
 import { NextResponse } from 'next/server'
 import nodemailer from 'nodemailer'
@@ -55,7 +56,7 @@ export async function POST(req) {
         const ref = adminDb.collection('weddings').doc(weddingId)
         const snap = await ref.get()
         if (!snap.exists) return fail(404, 'not-found')
-        const w = snap.data() || {}
+        const w = withContact(snap.data() || {}, await readContact(weddingId))
 
         // ── 1. The account for the new email ─────────────────────────
         let user = null
@@ -82,16 +83,20 @@ export async function POST(req) {
         }
 
         // ── 3. Move the event, keep where it came from ───────────────
+        // who owns it and who did are kept apart from the book, which anyone can read
+        await saveContact(weddingId, {
+            ownerEmail: email,
+            previousOwners: FieldValue.arrayUnion(
+                previousOwnerRecord({ ownerId: w.ownerId, ownerEmail: w.ownerEmail || w.email }, new Date().toISOString(), admin.email),
+            ),
+        })
         await ref.set(
             {
                 ownerId: user.uid,
-                ownerEmail: email,
+                ...noPublic('ownerEmail'),
                 ownerChangedAt: FieldValue.serverTimestamp(),
                 // The phone is still the old owner's: no link goes by it (lib/manageLinks.js).
                 ownerPhoneUnconfirmed: true,
-                previousOwners: FieldValue.arrayUnion(
-                    previousOwnerRecord({ ownerId: w.ownerId, ownerEmail: w.ownerEmail || w.email }, new Date().toISOString(), admin.email),
-                ),
             },
             { merge: true },
         )

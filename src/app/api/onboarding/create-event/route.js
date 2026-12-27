@@ -22,6 +22,7 @@ export const runtime = 'nodejs'
 //     big for Firestore, so it's uploaded to Storage here and only its
 //     download URL lands on coverDesign.coverImage.
 
+import { saveContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import crypto from 'crypto'
 import nodemailer from 'nodemailer'
@@ -273,7 +274,10 @@ export async function POST(req) {
                 console.warn('[onboarding] cover look upload failed (non-fatal):', lookErr?.message || lookErr)
             }
         }
-        await ref.set(doc)
+        // the owner's e-mail is kept apart from the book, which anyone can read
+        const { ownerEmail, ...book } = doc
+        await saveContact(ref.id, { ownerEmail: ownerEmail || '' }, { db })
+        await ref.set(book)
 
         // No blessing is written for the team: a book opens with the guests' blessings only. A greeting to the owner
         // belongs in the personal area and the welcome mail, never in the book (it was a page that counted as one).

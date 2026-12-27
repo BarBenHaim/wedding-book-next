@@ -51,12 +51,13 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('the event a paid order opens', () => {
-    it('keeps the buyer\'s number apart from the book, which anyone can read', async () => {
+    it('keeps the buyer\'s number and e-mail apart from the book, which anyone can read', async () => {
         await order('birthday')
 
-        expect(store.sets.find(s => s.path === 'wedding_contacts/7001').value).toEqual({ ownerPhone: '0500000003' })
+        expect(store.sets.find(s => s.path === 'wedding_contacts/7001').value).toEqual({ ownerPhone: '0500000003', ownerEmail: 'buyer@example.test' })
         const onBook = store.sets.filter(s => s.path === 'weddings/7001')
         expect(JSON.stringify(onBook)).not.toContain('0500000003')
+        expect(JSON.stringify(onBook)).not.toContain('buyer@example.test')
     })
 
     it('opens a birthday on the page where the guest writes straight into the book', async () => {

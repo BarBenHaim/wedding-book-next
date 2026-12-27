@@ -11,7 +11,7 @@ vi.mock('@/lib/firebaseAdmin', () => {
     const ref = { id: 'w1', set: async d => { made.doc = d }, collection: () => ({ add: async () => {} }) }
     const weddings = { doc: () => ref, where: () => ({ get: async () => ({ docs: [], size: 0 }), limit: () => ({ get: async () => ({ empty: true }) }) }) }
     return {
-        adminDb: { collection: name => (name === 'weddings' ? weddings : { doc: () => ({ get: async () => ({ exists: false }) }) }) },
+        adminDb: { collection: name => (name === 'weddings' ? weddings : { doc: () => ({ get: async () => ({ exists: false }), set: async () => {} }) }) },
         adminAuth: { verifyIdToken: async () => ({ uid: 'u1', email: 'owner@example.test' }) },
         adminStorage: {},
     }

@@ -213,19 +213,17 @@ export async function POST(req) {
             }
         }
 
-        // the copy keeps the source's numbers, apart from the book, which anyone can read
-        const { ownerPhone, printOrder } = withContact(src, await readContact(sourceId))
-        const shippingPhone = printOrder?.shippingAddress?.phone
-        delete newData.ownerPhone
-        delete newData.phoneNormalized
-        if (newData.printOrder?.shippingAddress) {
-            const { phone: _phone, ...address } = newData.printOrder.shippingAddress
-            newData.printOrder = { ...newData.printOrder, shippingAddress: address }
+        // the copy keeps the source's details, apart from the book, which anyone can read
+        const { ownerPhone, ownerEmail, printOrder } = withContact(src, await readContact(sourceId))
+        const shipping = printOrder?.shippingAddress
+        for (const field of ['ownerPhone', 'phoneNormalized', 'ownerEmail', 'previousOwners']) delete newData[field]
+        if (newData.printOrder) {
+            const { shippingAddress: _address, ...order } = newData.printOrder
+            newData.printOrder = order
         }
+        const kept = { ...(ownerPhone ? { ownerPhone } : {}), ...(ownerEmail ? { ownerEmail } : {}), ...(shipping ? { shipping } : {}) }
+        if (Object.keys(kept).length) await saveContact(newWeddingId, kept)
         await newRef.set(newData)
-        if (ownerPhone || shippingPhone) {
-            await saveContact(newWeddingId, { ...(ownerPhone ? { ownerPhone } : {}), ...(shippingPhone ? { shippingPhone } : {}) })
-        }
 
         // Copy every entry (blessing + photo). Each entry's image is copied
         // to the new event's Storage folder; all other fields (name, text,

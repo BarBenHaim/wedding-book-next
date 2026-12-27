@@ -36,8 +36,9 @@ export async function openLeadBook(rawPhone, { name, eventType, weddingDate }, {
     const lock = db.collection(LEAD_BOOKS).doc(createHash('sha256').update(phone).digest('hex'))
     const ref = books.doc()
     const viewerToken = randomUUID()
+    const { ownerEmail: _none, ...built } = buildWeddingDoc(check.value)
     const doc = {
-        ...buildWeddingDoc(check.value),
+        ...built,
         openedBy: 'tali',
         price_locked: printPrice(nowMs),
         createdAt: FieldValue.serverTimestamp(),

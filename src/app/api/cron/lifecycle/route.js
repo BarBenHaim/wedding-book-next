@@ -14,6 +14,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 120
 
+import { readContacts, withContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import nodemailer from 'nodemailer'
 import { adminDb as db } from '@/lib/firebaseAdmin'
@@ -96,12 +97,13 @@ export async function GET(req) {
 
         const snap = await db.collection('weddings').where('createdAt', '>=', Timestamp.fromMillis(LIFECYCLE_START_MS)).get()
         const transporter = dry ? null : nodemailer.createTransport({ service: 'gmail', auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASS } })
+        const contacts = await readContacts({ db })
         const quiet = []
         const overdue = []
         const today = israelDate(now)
 
         for (const doc of snap.docs) {
-            const w = doc.data()
+            const w = withContact(doc.data(), contacts.get(doc.id))
             if (w.createdVia !== 'order') continue
             out.checked++
             const createdMs = w.createdAt?.toMillis ? w.createdAt.toMillis() : 0
