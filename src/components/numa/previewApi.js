@@ -46,7 +46,6 @@ export const previewApi = price => ({
         cover: numaCover({}, 'sky', 'איתי'),
         guestPath: '/numa/preview/guest',
         minPrint: 10,
-        listPrice: 990,
         print: read().entries.length >= 10 ? { price, url: '#payment' } : null,
     }),
     entries: () => done({ entries: read().entries }),

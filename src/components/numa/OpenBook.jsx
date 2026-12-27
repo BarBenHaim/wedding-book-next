@@ -158,7 +158,7 @@ export default function OpenBook({ price, api = liveApi, bookPath }) {
                         <button className='btn' type='button' disabled={busy || needsName} onClick={next}>
                             {busy ? 'פותחים את הספר…' : step === 3 ? 'לראות את הספר' : 'המשך'}
                         </button>
-                        <small>{step === 3 ? (price ? `מחיר ההשקה ${price} ₪ נשמר לספר הזה.` : `${eventLabel(data.eventType)} · משלמים בסוף.`) : SMALL[step]}</small>
+                        <small>{step === 3 ? (price ? `המחיר ${price} ₪ נשמר לספר הזה.` : `${eventLabel(data.eventType)} · משלמים בסוף.`) : SMALL[step]}</small>
                     </div>
                 </section>
             </div>

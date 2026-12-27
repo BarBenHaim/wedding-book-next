@@ -2,7 +2,7 @@
 // she asks the name, shows the cover with it, asks the date and opens the book free. Money is spoken
 // of only when asked, in the owner's words. Link only: no printed code and nothing for the tables.
 // Pure: taliFreeRun.js opens the book, the reply route sends and saves.
-import { PRINT_LAUNCH_ENDS_MS, PRINT_LAUNCH_PRICE, PRINT_LIST_PRICE } from '@/lib/onboarding'
+import { PAY_AT_END_PRICE } from '@/lib/onboarding'
 import { DEMO } from './catalog'
 import { firstMessageKind } from './mitzvahTrack'
 import {
@@ -18,11 +18,8 @@ const dateQuestion = kind => `מתי ${EVENT[kind]}? אם עוד לא סגרתם
 const HOW_IT_WORKS = 'איך זה עובד: שולחים לאורחים קישור, כל אחד כותב ברכה ומעלה תמונה מהטלפון, והכל נאסף לספר מודפס בכריכה קשה.'
 
 /** The price, as the owner worded it. A book already open keeps its own. */
-export const freePriceLine = ({ locked = null, nowMs = Date.now() } = {}) => {
-    const later = !locked && nowMs < PRINT_LAUNCH_ENDS_MS
-    const amount = locked || (later ? PRINT_LAUNCH_PRICE : PRINT_LIST_PRICE)
-    return `פותחים בחינם, ומשלמים רק כשהספר מלא וראית אותו: ${amount} ₪${later ? ` עד 31.1 (אחר כך ${PRINT_LIST_PRICE} ₪)` : ''}. כריכה קשה ומשלוח עד הבית.`
-}
+export const freePriceLine = ({ locked = null } = {}) =>
+    `פותחים בחינם, ומשלמים רק כשהספר מלא וראית אותו: ${locked || PAY_AT_END_PRICE} ₪. כריכה קשה ומשלוח עד הבית.`
 
 const kindOf = eventType => (eventType === 'bar_mitzvah' ? 'bar' : eventType === 'bat_mitzvah' ? 'bat' : null)
 
@@ -81,11 +78,11 @@ export function taliFreeTurn({ lead = {}, text = '', adHeadline = '', nowMs = Da
         { toTeam: `טלי: ${reason}`, pause, waiting: true },
     )
     const checking = `אני בודקת את זה עם ${OWNER}, ונחזור אליכם כאן.`
-    const price = lead_ => ({ ...reply(`${lead_}${freePriceLine({ locked: state.priceLocked, nowMs })}${again}`), tali: { ...reply('').tali, priced: true } })
+    const price = lead_ => ({ ...reply(`${lead_}${freePriceLine({ locked: state.priceLocked })}${again}`), tali: { ...reply('').tali, priced: true } })
 
     if (isNew) {
         const greeting = `היי, מזל טוב! 🤍\n${INTRO}. כל הברכות והתמונות מ${EVENT[kind]} נכנסות לספר מודפס, ופותחים אותו בחינם.`
-        const body = PRICE.test(text) ? `${greeting}\n\n${freePriceLine({ nowMs })}` : greeting
+        const body = PRICE.test(text) ? `${greeting}\n\n${freePriceLine()}` : greeting
         return reply(`${body}\n\n${NAME_QUESTION[kind]}`, { next: 'name' })
     }
 

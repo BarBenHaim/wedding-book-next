@@ -8,7 +8,6 @@ import { LOOKS, TONES, lookCover, looksFor, wearCover } from './coverLooks'
 import { signGuestLink } from './eventLinks'
 import { isOwnEventPhotoUrl } from './manageLinks'
 import { isNumaBook } from './numa'
-import { PRINT_LIST_PRICE } from './onboarding'
 import { PRINT_MIN_BLESSINGS, printPriceOf } from './payAtEnd'
 import { lookNames } from './ownerLook'
 import { balanceCheckoutUrl, offersPrint, printCheckoutUrl } from './printPayment'
@@ -65,7 +64,6 @@ export function homeView(weddingId, wedding, blessings) {
         ...(isNumaBook(w) ? {
             screens: w.screens,
             minPrint: Number(w.price_locked) > 0 ? PRINT_MIN_BLESSINGS : 1,
-            listPrice: PRINT_LIST_PRICE,
             paid: w.paymentStage === 'paid',
         } : {}),
     }

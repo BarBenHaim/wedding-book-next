@@ -33,7 +33,7 @@ import { adminDb as db, adminAuth, adminStorage } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
 import { generateSlug } from '@/lib/generateSlug'
 import { isSuperAdmin } from '@/lib/superAdmin'
-import { printPrice, validateNewEvent, buildWeddingDoc, eventDisplayTitle, FREE_EVENT_LIMIT, MAX_EVENTS_PER_USER, isFreePlan, coverWithPhoto } from '@/lib/onboarding'
+import { PAY_AT_END_PRICE, validateNewEvent, buildWeddingDoc, eventDisplayTitle, FREE_EVENT_LIMIT, MAX_EVENTS_PER_USER, isFreePlan, coverWithPhoto } from '@/lib/onboarding'
 import { applyPresetClean } from '@/lib/bookDesignSchema'
 import { payAtEndOn } from '@/lib/payAtEnd'
 import { startCover } from '@/lib/namedCover'
@@ -184,8 +184,8 @@ export async function POST(req) {
                 { token: viewerToken, issuedAt: new Date().toISOString(), issuedBy: 'onboarding' },
             ],
         }
-        // With TALI_PAY_AT_END a bar or bat mitzvah book keeps the price of the day it was opened.
-        if (payAtEndOn() && /_mitzvah$/.test(check.value.eventType)) doc.price_locked = printPrice()
+        // With TALI_PAY_AT_END a bar or bat mitzvah book keeps its price on it.
+        if (payAtEndOn() && /_mitzvah$/.test(check.value.eventType)) doc.price_locked = PAY_AT_END_PRICE
         // Which ad this book came from, when the start page knew.
         Object.assign(doc, utmFields(body.utm))
         if (design) {

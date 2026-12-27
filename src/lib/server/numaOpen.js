@@ -7,7 +7,7 @@ import { createHash, randomUUID } from 'crypto'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { generateSlug } from '@/lib/generateSlug'
-import { buildWeddingDoc, printPrice, validateNewEvent } from '@/lib/onboarding'
+import { buildWeddingDoc, PAY_AT_END_PRICE, validateNewEvent } from '@/lib/onboarding'
 import { BLESSING_MAX, NAME_MAX, SCREENS, mobileNumber, numaCover } from '@/lib/numa'
 import { coverName } from '@/lib/namedCover'
 import { saveContact } from './ownerContacts'
@@ -38,7 +38,7 @@ export async function openWebBook(input, { db = adminDb, address = '', nowMs = D
         ...built,
         openedBy: 'web',
         screens: SCREENS,
-        price_locked: printPrice(nowMs),
+        price_locked: PAY_AT_END_PRICE,
         blessingMaxChars: BLESSING_MAX,
         coverDesign: numaCover(built.bookDesign, input?.cover, title),
         createdAt: FieldValue.serverTimestamp(),

@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'crypto'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { generateSlug } from '@/lib/generateSlug'
-import { buildWeddingDoc, printPrice, validateNewEvent } from '@/lib/onboarding'
+import { buildWeddingDoc, PAY_AT_END_PRICE, validateNewEvent } from '@/lib/onboarding'
 import { startCover } from '@/lib/namedCover'
 import { SCREENS } from '@/lib/numa'
 import { normalizePhone } from '@/lib/salesAgent/agent'
@@ -42,7 +42,7 @@ export async function openLeadBook(rawPhone, { name, eventType, weddingDate }, {
         ...built,
         openedBy: 'tali',
         screens: SCREENS,
-        price_locked: printPrice(nowMs),
+        price_locked: PAY_AT_END_PRICE,
         createdAt: FieldValue.serverTimestamp(),
         slug: generateSlug(),
         digitalTokens: [viewerToken],

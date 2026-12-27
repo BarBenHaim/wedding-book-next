@@ -1,10 +1,10 @@
 // /numa, the new landing page. It promises "pay at the end", so it exists only while TALI_PAY_AT_END is on.
 import { notFound } from 'next/navigation'
 import Landing from '@/components/numa/Landing'
-import { PRINT_LIST_PRICE, printPrice } from '@/lib/onboarding'
+import { PAY_AT_END_PRICE } from '@/lib/onboarding'
 import { payAtEndOn } from '@/lib/payAtEnd'
 
-// the price changes on a date, and the flag is read when the page is asked for
+// the flag is read when the page is asked for
 export const dynamic = 'force-dynamic'
 
 export const metadata = {
@@ -16,5 +16,5 @@ export const metadata = {
 
 export default function NumaPage() {
     if (!payAtEndOn()) notFound()
-    return <Landing price={printPrice()} listPrice={PRINT_LIST_PRICE} />
+    return <Landing price={PAY_AT_END_PRICE} />
 }

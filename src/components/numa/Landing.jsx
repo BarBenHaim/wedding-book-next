@@ -1,6 +1,6 @@
 'use client'
 
-// /numa, one to one with the approved prototype. Prices and the launch date come from the server.
+// /numa, one to one with the approved prototype. The price comes from the server.
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useRef } from 'react'
@@ -19,15 +19,12 @@ const FAQ = [
     ['מה עם התמונות שלנו?', 'הן משמשות רק לספר שלכם ולא מתפרסמות בשום מקום.'],
 ]
 
-export default function Landing({ price, listPrice, openPath = '/numa/open' }) {
+export default function Landing({ price, openPath = '/numa/open' }) {
     const root = useRef(null)
     useEffect(() => startStory(root.current, openPath), [openPath])
-    const launch = price < listPrice
-    const was = launch ? <s>מ־1.2 {listPrice} ₪</s> : null
 
     return (
         <div className={`${numaFont.variable} numa`} ref={root} dir='rtl'>
-            {launch && <p className='promo' style={{ margin: 0 }}>מחיר השקה למי שפותחים ספר עד 31.1</p>}
             <header><a className='logo' href='#top'>Wedding <i>Tales</i></a><a className='menu' href='#price'>המחיר</a></header>
 
             <section className='story' id='top'>
@@ -54,7 +51,7 @@ export default function Landing({ price, listPrice, openPath = '/numa/open' }) {
                             <h1 id='h1'>כל מי שאוהב אותו. בספר אחד.</h1>
                             <input className='pill' id='n1' maxLength={18} autoComplete='off' placeholder='איך קוראים לחוגג?' aria-label='השם לכריכה' />
                             <a className='btn' data-open href={openPath} style={{ marginTop: 10 }}>לפתוח את הספר של <span className='nmv'>איתי</span></a>
-                            <p className='price'>כריכה קשה <b>{price} ₪</b> {was} · משלמים בסוף</p>
+                            <p className='price'>כריכה קשה <b>{price} ₪</b> · משלמים בסוף</p>
                             <p className='anchors'><a href='#inside'>מה בפנים</a><a href='#price'>המחיר</a><a href='#how'>איך זה עובד</a></p>
                         </div>
                         <div className='caps' id='caps' aria-live='polite'>
@@ -73,13 +70,13 @@ export default function Landing({ price, listPrice, openPath = '/numa/open' }) {
                 <h2>ספר אחד. הכל בפנים.</h2>
                 <div className='offer'>
                     <div className='row'>
-                        <h3>הספר המודפס {launch && <em>מחיר השקה</em>}</h3>
+                        <h3>הספר המודפס</h3>
                         <a className='go' data-open href={openPath} aria-label='לפתוח ספר'>←</a>
-                        <div className='p'>{price} ₪{was}</div>
+                        <div className='p'>{price} ₪</div>
                         <p className='d'>כריכה קשה 22×22, עמוד לכל אורח, ומשלוח עד הבית.</p>
                     </div>
                 </div>
-                <p className='fine'>פותחים בחינם. משלמים רק כשהספר מלא ואהבתם.{launch && ' מי שפותח עד 31.1 שומר את המחיר, גם אם האירוע אחר כך.'}</p>
+                <p className='fine'>פותחים בחינם. משלמים רק כשהספר מלא ואהבתם.</p>
             </section>
 
             <section className='band' id='inside' style={{ paddingTop: 20 }}>
@@ -131,7 +128,7 @@ export default function Landing({ price, listPrice, openPath = '/numa/open' }) {
                 <div className='in'>
                     <input className='pill' id='n2' maxLength={18} autoComplete='off' placeholder='השם לכריכה' aria-label='השם לכריכה' />
                     <a className='btn' data-open id='barBtn' href={openPath}>לפתוח את הספר</a>
-                    <p className='price'>כריכה קשה <b>{price} ₪</b> {was}<span className='ps'> · משלמים בסוף</span></p>
+                    <p className='price'>כריכה קשה <b>{price} ₪</b><span className='ps'> · משלמים בסוף</span></p>
                 </div>
             </div>
         </div>

@@ -27,7 +27,8 @@ With the flag `true` (and Tali on), a new bar/bat mitzvah lead goes to `salesAge
 with the name (`/api/og/name-cover`), date, then a free book on the lead's number (`server/openLeadBook.js`, one
 per number, `tali_books`). Price only when asked, the owner's words; `price_locked` on the book; print from 10
 blessings. No QR, stands, deposit or shop link in this flow. It asks the name again (the 27.12 «no name asked»
-rule holds only with the flag off). Before switching on: the shop must charge a locked 792 after 31.1; the m1-m5
+rule holds only with the flag off). 28.12, the owner: the price of this road is a flat 490 (`PAY_AT_END_PRICE`), with no launch price or 31.1 date.
+Before switching on: the shop must charge the 490 locked on the book (today it charges its own price); the m1-m5
 messages (`salesAgent/taliMilestones.js`) have no sender and no approved template.
 
 ## 24.12 — Tali answers new leads (`TALI_FLOW_ENABLED`)

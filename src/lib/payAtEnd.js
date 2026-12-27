@@ -1,6 +1,6 @@
 // "Open free, pay at the end" for bar and bat mitzvah (the owner, 27.12.2026). Off unless
 // TALI_PAY_AT_END is 'true'. One product, the printed book. The price is fixed on the day the book
-// is opened and kept on it (`price_locked`), however late the event is.
+// is opened (PAY_AT_END_PRICE) and kept on it (`price_locked`), even if the price changes later.
 import { printPrice } from './onboarding'
 
 export const payAtEndOn = () => process.env.TALI_PAY_AT_END === 'true'
