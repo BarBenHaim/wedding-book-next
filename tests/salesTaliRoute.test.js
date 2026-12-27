@@ -939,3 +939,38 @@ describe('the same price for more pages', () => {
         expect(turn.message).toContain('12 מעמדי "ברכו את"')
     })
 })
+
+// ── Open free, pay at the end (27.12.2026) ───────────────────────────
+describe('Tali with TALI_PAY_AT_END', () => {
+    beforeEach(() => { process.env.TALI_FLOW_ENABLED = 'true'; prepareDecisionPath() })
+    afterEach(() => { delete process.env.TALI_FLOW_ENABLED; delete process.env.TALI_PAY_AT_END })
+    const FIRST = 'מעניין אותי ספר ברכות לבר מצווה'
+
+    it('changes nothing while the flag is off', async () => {
+        const r = await say(FIRST)
+        expect(r.parsed.tali.flow).toBeUndefined()
+        expect(r.text).toMatch(/מתי בר המצווה\?$/)
+    })
+
+    it('asks a new bar mitzvah lead for the name, with no price and no code to scan', async () => {
+        process.env.TALI_PAY_AT_END = 'true'
+        const r = await say(FIRST)
+        expect(r.parsed.tali).toMatchObject({ flow: 'free', asked: 'name' })
+        expect(r.text).toContain('איך קוראים לבן?')
+        expect(r.text).not.toMatch(/₪|QR|ברקוד|checkout/)
+    })
+
+    it('sends the cover with the name as the picture', async () => {
+        process.env.TALI_PAY_AT_END = 'true'
+        const r = await say('נועם', known({ flow: 'free', kind: 'bar', asked: 'name' }))
+        expect(r.body.sendImage).toContain('/api/og/name-cover?name=')
+        expect(r.body.openingSequenceParts.map(part => part.kind)).toEqual(['text', 'image'])
+        expect(r.parsed.tali).toMatchObject({ asked: 'date', name: 'נועם' })
+    })
+
+    it('leaves a lead who is already in the other script there', async () => {
+        process.env.TALI_PAY_AT_END = 'true'
+        const r = await say('כמה זה עולה?', known({ seen: true, asked: 'date' }))
+        expect(r.parsed.tali.flow).toBeUndefined()
+    })
+})

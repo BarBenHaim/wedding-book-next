@@ -1,0 +1,14 @@
+// "Open free, pay at the end" for bar and bat mitzvah (the owner, 27.12.2026). Off unless
+// TALI_PAY_AT_END is 'true'. One product, the printed book. The price is fixed on the day the book
+// is opened and kept on it (`price_locked`), however late the event is.
+import { printPrice } from './onboarding'
+
+export const payAtEndOn = () => process.env.TALI_PAY_AT_END === 'true'
+
+// Fewer blessings than this and a book opened in this way is not offered for print.
+export const PRINT_MIN_BLESSINGS = 10
+
+/** What this book pays to print: the price locked on it, else today's. */
+export const printPriceOf = (wedding, nowMs = Date.now()) => (Number(wedding?.price_locked) > 0 ? Number(wedding.price_locked) : printPrice(nowMs))
+
+export const enoughToPrint = (wedding, blessings) => blessings >= (Number(wedding?.price_locked) > 0 ? PRINT_MIN_BLESSINGS : 1)

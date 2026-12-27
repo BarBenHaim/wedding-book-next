@@ -62,6 +62,12 @@ const nextConfig = {
     // Vercel, /public is served by the CDN but NOT copied into the function: without this list the
     // render fails and every link falls back to the app's own card.
     outputFileTracingIncludes: {
+        'src/app/api/og/name-cover/route': [
+            './public/fonts/Heebo-Black.ttf',
+            './public/fonts/Heebo-Bold.ttf',
+            './public/fonts/FrankRuhlLibre-Bold.ttf',
+            './public/fonts/SuezOne-Regular.otf',
+        ],
         'src/app/api/og/[weddingId]/route': [
             './public/fonts/Heebo-Black.ttf',
             './public/fonts/Heebo-Bold.ttf',

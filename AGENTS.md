@@ -11,6 +11,15 @@ the ones that touch what you are about to change.
 
 ---
 
+## 27.12: open free, pay at the end (`TALI_PAY_AT_END`, OFF, bar and bat mitzvah only)
+
+With the flag `true` (and Tali on), a new bar/bat mitzvah lead goes to `salesAgent/taliFree.js`: name, the cover
+with the name (`/api/og/name-cover`), date, then a free book on the lead's number (`server/openLeadBook.js`, one
+per number, `tali_books`). Price only when asked, the owner's words; `price_locked` on the book; print from 10
+blessings. No QR, stands, deposit or shop link in this flow. It asks the name again (the 27.12 «no name asked»
+rule holds only with the flag off). Before switching on: the shop must charge a locked 792 after 31.1; the m1-m5
+messages (`salesAgent/taliMilestones.js`) have no sender and no approved template.
+
 ## 24.12 — Tali answers new leads (`TALI_FLOW_ENABLED`)
 
 With the Vercel variable `TALI_FLOW_ENABLED=true`, a new lead (and any lead with `lead.tali`) is answered by טלי,
