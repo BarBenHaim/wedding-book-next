@@ -185,6 +185,7 @@ export default function Header() {
     if (adminShell(pathname) && (!authChecked || userIsSuperAdmin)) return null
     if (pathname === '/start' || pathname === '/my' || pathname === '/app' || pathname === '/login' || pathname === '/enter' || pathname?.startsWith('/arrange/')) return null
     if (pathname?.startsWith('/manage/')) return null
+    if (pathname === '/numa' || pathname?.startsWith('/numa/')) return null
 
     return (
         <>

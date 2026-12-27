@@ -28,6 +28,10 @@ import { frankRuhl } from '@/app/fonts'
 import { isBookVariant, thanksLookParam } from '@/lib/bookWrite'
 import { keepSent } from '@/lib/justSent'
 import BookWrite from './BookWrite'
+import NumaGuest from '@/components/numa/Guest'
+import NumaBookCover from '@/components/numa/BookCover'
+import { isNumaBook } from '@/lib/numa'
+import { coverName } from '@/lib/namedCover'
 import { panelRect, fitScale } from '@/lib/framedPanel'
 import { isTwinsEvent, twinNames, normalizeBlessFor, joinTwinNames } from '@/lib/twins'
 
@@ -163,6 +167,8 @@ export default function TextPage() {
     // (resolved lazily, only when the guest opens the preview).
     const [bookDoc, setBookDoc] = useState(null)
     const [loaded, setLoaded] = useState(false)
+    // a book with the Numa screens (lib/numa) has its own guest screen
+    const [numa, setNuma] = useState(null)
 
     // Personalised invite state — when the guest lands with ?g=<guestId>
     // (via the WhatsApp shoot mode's wa.me link), we prefill their name
@@ -225,6 +231,7 @@ export default function TextPage() {
                 if (cancelled) return
                 if (snap.exists()) {
                     const data = snap.data()
+                    if (isNumaBook(data)) setNuma(data)
                     setLocale(normalizeLocale(data.locale))
                     if (data.eventType) setEventType(data.eventType)
                     // The URL wins, so the preview also works on an
@@ -288,6 +295,19 @@ export default function TextPage() {
         // Same brand book-loader as the route-level loading.js, so the
         // route → fetch handoff is seamless (no spinner-swap flash).
         return <BookLoader label='עוד רגע…' />
+    }
+
+    if (numa) {
+        return (
+            <NumaGuest
+                weddingId={weddingId}
+                title={coverName(numa)}
+                eventType={numa.eventType}
+                year={String(numa.weddingDate || '').slice(0, 4) || '2027'}
+                coverNode={<NumaBookCover book={{ wedding: numa, title: coverName(numa), cover: numa.coverDesign }} small />}
+                photoRequired={numa.photoRequired === true}
+            />
+        )
     }
 
     return (

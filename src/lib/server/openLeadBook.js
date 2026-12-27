@@ -8,6 +8,7 @@ import { adminDb } from '@/lib/firebaseAdmin'
 import { generateSlug } from '@/lib/generateSlug'
 import { buildWeddingDoc, printPrice, validateNewEvent } from '@/lib/onboarding'
 import { startCover } from '@/lib/namedCover'
+import { SCREENS } from '@/lib/numa'
 import { normalizePhone } from '@/lib/salesAgent/agent'
 import { matchBookOfPhone } from './ownerLink'
 
@@ -40,6 +41,7 @@ export async function openLeadBook(rawPhone, { name, eventType, weddingDate }, {
     const doc = {
         ...built,
         openedBy: 'tali',
+        screens: SCREENS,
         price_locked: printPrice(nowMs),
         createdAt: FieldValue.serverTimestamp(),
         slug: generateSlug(),

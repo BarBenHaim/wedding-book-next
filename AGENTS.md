@@ -11,6 +11,15 @@ the ones that touch what you are about to change.
 
 ---
 
+## 27.12: the Numa screens (`/numa`, same flag)
+
+With `TALI_PAY_AT_END=true`, `/numa` (landing) and `/numa/open` (opening a book, `server/numaOpen.js`) exist; both 404
+otherwise. A book with `screens: 'numa'` (also the ones Tali opens) gets `components/numa/Guest` on its guest address and
+`components/numa/MyBook` on its manage link (`?classic=1` shows the old screen). A book opened on the web has no owner and
+no verified phone (`wedding_contacts.unverifiedPhone`): the bot does not know it. Nothing sends messages from these screens.
+Look at them without a database: `npm run dev`, then `/numa/preview/open|guest|book` (not in production builds).
+Design source: Drive «WT landing Numa 27.12».
+
 ## 27.12: open free, pay at the end (`TALI_PAY_AT_END`, OFF, bar and bat mitzvah only)
 
 With the flag `true` (and Tali on), a new bar/bat mitzvah lead goes to `salesAgent/taliFree.js`: name, the cover

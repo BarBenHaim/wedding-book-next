@@ -106,3 +106,16 @@ describe('the small rules of the screens', () => {
         expect(guestInvite({ name: 'תמר', eventType: 'bat_mitzvah', link: 'L' })).toContain('לכבוד הבת מצווה')
     })
 })
+
+describe('the owner screen of a Numa book', () => {
+    it('gets its own facts, and another book gets none of them', async () => {
+        const { homeView } = await import('@/lib/ownerHome')
+        const numa = homeView('w1', { screens: 'numa', price_locked: 792, eventType: 'bar_mitzvah', brideName: 'איתי' }, 3)
+        expect(numa.screens).toBe('numa')
+        expect(numa.minPrint).toBe(10)
+        expect(numa.paid).toBe(false)
+        expect(numa.print).toBe(null)
+        const other = homeView('w2', { eventType: 'bar_mitzvah', brideName: 'איתי' }, 3)
+        expect(other).not.toHaveProperty('screens')
+    })
+})

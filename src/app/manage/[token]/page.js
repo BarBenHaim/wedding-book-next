@@ -19,6 +19,8 @@ import defaultStyle from '@/app/wedding/[weddingId]/viewer/defaultStyle'
 import { heeboDisplay } from '@/app/fonts'
 import { eventImagePath } from '@/lib/eventImageRules'
 import { storage } from '@/lib/firebaseClient'
+import MyBook from '@/components/numa/MyBook'
+import NumaBookCover from '@/components/numa/BookCover'
 import css from './home.module.css'
 
 // Straight to storage, which takes pictures from anyone into an event's folder. The other road
@@ -96,6 +98,12 @@ export default function BookHome() {
     }, [])
 
     if (status === 'loading') return <BookLoader />
+
+    // a Numa book has its own screen; the link's other screens, and ?classic=1, are the ones every book has
+    if (status === 'ready' && book.screens === 'numa' && !new URLSearchParams(window.location.search).get('classic')) {
+        const classicPath = `/manage/${encodeURIComponent(token)}`
+        return <MyBook token={token} classicPath={classicPath} coverNode={b => <NumaBookCover book={b} />} />
+    }
 
     if (status !== 'ready') {
         return (
