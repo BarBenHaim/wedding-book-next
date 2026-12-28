@@ -103,7 +103,7 @@ export async function GET(req) {
     // ── the whole table ──────────────────────────────────────────────
     let raw
     try {
-        raw = await listLeads({ limit: 500 })
+        raw = await listLeads({ limit: null })
     } catch {
         console.error('[sales-leads] list failed')
         return NextResponse.json({ error: 'list-failed' }, { status: 500 })
@@ -238,7 +238,7 @@ export async function DELETE(req) {
     let phones = []
     if (body?.testOnly === true) {
         try {
-            phones = (await listLeads({ limit: 500 })).map(l => l.phone).filter(isTestPhone)
+            phones = (await listLeads({ limit: null })).map(l => l.phone).filter(isTestPhone)
         } catch {
             console.error('[sales-leads] test sweep failed')
             return NextResponse.json({ error: 'list-failed' }, { status: 500 })

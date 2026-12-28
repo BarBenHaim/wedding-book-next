@@ -3048,7 +3048,7 @@ describe('the bar mitzvah track, as sent', () => {
         expect(result.body.sendImage).toBe('https://app.weddingtales.co.il/first-reply/bar_mitzvah_noam.jpg')
         expect(caption).toContain('https://app.weddingtales.co.il/demo')
         // 13.12: one easy question, the son's name, and it closes the message.
-        expect(caption.endsWith('\n\nאיך קוראים לבן? שלחו שם, ונכין לכם כריכה ומעמד "ברכו את" לדוגמה, בלי עלות.')).toBe(true)
+        expect(caption.endsWith('\n\nאיך קוראים לבן? שלחו שם, ותקבלו כאן את הכריכה עם השם, בלי עלות.')).toBe(true)
         expect(caption).not.toMatch(/מתי האירוע|תמונה של/)
         expect(caption).not.toMatch(/₪|690|990|\/start/)
         expect(result.body.sendText).toBe('')
@@ -3106,7 +3106,7 @@ describe('the bar mitzvah track, as sent', () => {
 
         const result = await post(inbound({ text: 'מעניין אותי ספר ברכות לבת מצווה' }))
 
-        expect(result.body.sendImageCaption).toContain('איך קוראים לבת? שלחו שם, ונכין לכם כריכה ומעמד "ברכו את" לדוגמה, בלי עלות.')
+        expect(result.body.sendImageCaption).toContain('איך קוראים לבת? שלחו שם, ותקבלו כאן את הכריכה עם השם, בלי עלות.')
     })
 
     it('without a sample to offer, the date stays the closing question', async () => {
@@ -3208,7 +3208,7 @@ describe('the bar mitzvah track, as sent', () => {
         // 14.12 the reply to the name spelled out the two ways; since 23.12 the opening does, so it only
         // asks which suits them.
         const LINK_ONLY = 'מקבלים קישור לשיתוף, ואליו כולם מעלים ברכות ותמונות לספר. בנוסף יש אזור אישי, שבו מנהלים את הברכות ובוחרים את עיצוב הספר. אחרי זה הספר מודפס ומגיע עד הבית 📖'
-        const answer = 'איזה כיף 🙂 נכין לכם כריכה ומעמד "ברכו את איתמר" לדוגמה ונשלח לכאן.\n\nמה מתאים לכם יותר: הספר כבר באירוע, או אחריו, עם המעמדים?\n\nמתי האירוע?'
+        const answer = 'איזה כיף 🙂 ככה הכריכה של איתמר יכולה להיראות.\n\nמה מתאים לכם יותר: הספר כבר באירוע, או אחריו, עם המעמדים?\n\nמתי האירוע?'
 
         it('opens the request, tells the owner and answers in fixed words', async () => {
             await real(waiting)
@@ -3219,7 +3219,10 @@ describe('the bar mitzvah track, as sent', () => {
 
             expect(mocks.requestNameSample).toHaveBeenCalledWith(expect.objectContaining({ phone: 'test-phone-token', childName: 'איתמר' }))
             expect(mocks.notifyOwnerOfPhoto).toHaveBeenCalledWith(expect.stringMatching(/שם לדוגמה של כריכה ושלט[\s\S]*איתמר/))
+            // The words and the picture they speak of, on the same turn (28.12.2026).
             expect(result.body.send).toEqual([answer])
+            expect(result.body.sendImage).toContain('/api/og/name-cover?name=')
+            expect(result.body.openingMedia1Url).toBe(result.body.sendImage)
             expect(result.body.handoff).toBe(false)
         })
 
@@ -3232,7 +3235,7 @@ describe('the bar mitzvah track, as sent', () => {
             const result = await post(inbound({ text: name }))
 
             expect(mocks.requestNameSample).toHaveBeenCalledWith(expect.objectContaining({ childName: name }))
-            expect(result.body.send.join(' ')).toContain(`ברכו את ${name}`)
+            expect(result.body.send.join(' ')).toContain(`הכריכה של ${name}`)
         })
 
         // 14.12: a kindergarten age came in through the bar mitzvah ad and was carried on as one.
@@ -3243,7 +3246,7 @@ describe('the bar mitzvah track, as sent', () => {
 
             const result = await post(inbound({ text: 'נדב, חוגג 4' }))
 
-            expect(result.body.send.join('\n')).toContain('מזל טוב ליום ההולדת 🎉 נעצב לכם דוגמה של שלט "ברכו את נדב"')
+            expect(result.body.send.join('\n')).toContain('מזל טוב ליום ההולדת 🎉 ככה הכריכה של נדב יכולה להיראות')
             expect(result.body.send.join('\n')).toContain(LINK_ONLY)
             expect(result.body.send.join('\n')).not.toContain('מעמדי')
             expect(mocks.completeSuccessfulExchange.mock.calls.at(-1)[0].exchange.parsed.eventType).toBe('birthday')

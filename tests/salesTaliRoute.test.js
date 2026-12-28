@@ -392,70 +392,118 @@ describe('Tali sales flow', () => {
     beforeEach(() => { process.env.TALI_FLOW_ENABLED = 'true'; prepareDecisionPath() })
     afterEach(() => { delete process.env.TALI_FLOW_ENABLED })
 
-    it('opens a bar mitzvah chat as the digital assistant, with one question', async () => {
+    it('opens a bar mitzvah chat short and warm, with one question for the name and the date', async () => {
         const r = await say('מעניין אותי ספר ברכות לבר מצווה')
-        expect(r.text).toContain('כאן טלי, העוזרת הדיגיטלית של Wedding Tales')
-        expect(r.text).toContain('מהבר מצווה')
-        expect(r.text).toContain(DEMO.link)
-        expect(r.text).toContain('סורקים QR')
-        expect(r.text).toMatch(/מתי בר המצווה\?$/)
-        expect(r.text).not.toContain('איך קוראים')
+        expect(r.text).toBe([
+            'היי, מזל טוב! 🤍',
+            'כאן טלי, העוזרת הדיגיטלית של Wedding Tales. כל הברכות והתמונות מהבר מצווה נכנסות לספר שנשאר אצלכם לתמיד.',
+            'איך קוראים לבן, ומתי בר המצווה?\nאכין לכם מיד את הכריכה עם השם שלו.',
+        ].join('\n\n'))
         expect(questions(r.text)).toBe(1)
-        expect(r.text).not.toContain('₪')
-        expect(r.text).toContain('מעמדי "ברכו את"')
         expect(r.body.shouldSend).toBe(true)
-        expect(r.parsed.tali.asked).toBe('date')
+        expect(r.body.openingMediaCount).toBe(0)
+        expect(r.parsed.tali.asked).toBe('details')
         expect(mocks.callClaude).not.toHaveBeenCalled()
         clean(r.text)
     })
     it('opens a bat mitzvah chat for a daughter', async () => {
         const r = await say('מעניין אותי ספר ברכות לבת מצווה')
         expect(r.text).toContain('מהבת מצווה')
-        expect(r.text).toMatch(/מתי בת המצווה\?$/)
+        expect(r.text).toContain('איך קוראים לבת, ומתי בת המצווה?')
         clean(r.text)
     })
     it('opens any other chat with the general words', async () => {
         const r = await say('היי')
-        expect(r.text).toContain('סורקים QR')
         expect(r.text).toMatch(/איזה אירוע אתם חוגגים, ומתי\?$/)
+        expect(r.text).not.toContain('₪')
         clean(r.text)
     })
-    // 25.12.2026, the owner: after the opening goes the offer picture, not the three book photos.
-    const openingUploads = [
-        ...[1, 2, 3].map(i => ({ key: `first_card_photo_${i}`, url: `https://x.test/${i}.jpg`, caption: '', kind: 'image' })),
-        { key: 'tali_price_options', url: 'https://x.test/offer.png', caption: '', kind: 'image' },
-    ]
-    const openingOn = async (words, when = '2027-01-15T12:00:00+02:00') => {
-        vi.useFakeTimers({ toFake: ['Date'] })
-        vi.setSystemTime(new Date(when))
-        mocks.listMedia.mockResolvedValue(openingUploads)
-        const r = await say(words)
-        vi.useRealTimers()
-        return r
-    }
-    it('sends the offer picture after the bar mitzvah words, and not the book photos', async () => {
-        const r = await openingOn('מעניין אותי ספר ברכות לבר מצווה')
-        expect(r.body.openingSequenceParts.map(p => p.kind)).toEqual(['text', 'image'])
-        expect(r.body.openingMediaCount).toBe(1)
-        expect(r.body.openingMedia1Url).toBe('https://x.test/offer.png')
-        expect(r.body.openingMedia2Url).toBeFalsy()
+    // 28.12.2026: the first message the bot could not read (a button tap, an unsupported type).
+    it('says so and asks one question when the first message could not be read', async () => {
+        const r = await say('', fresh, { messageType: 'unsupported', providerType: 'unsupported' })
+        expect(r.text).toContain('לא נפתחה אצלי')
+        expect(r.text).toContain('איזה אירוע אתם חוגגים')
+        clean(r.text)
     })
+    const coverOf = r => r.body.openingSequenceParts.filter(p => p.kind === 'image')
+    const barLeadAsked = async () => (await say('מעניין אותי ספר ברכות לבר מצווה')).parsed.tali
     it.each([
-        ['a bat mitzvah, the picture shows a boy', 'מעניין אותי ספר ברכות לבת מצווה', undefined],
-        ['an unknown event', 'היי', undefined],
-        ['a bar mitzvah after the launch price ended', 'מעניין אותי ספר ברכות לבר מצווה', '2027-02-01T00:00:00+02:00'],
-    ])('opens with words only for %s', async (label, words, when) => {
-        const r = await openingOn(words, when)
-        expect(r.body.openingMediaCount).toBe(0)
-        expect(r.body.openingMedia1Url).toBeFalsy()
-        expect(r.text).toContain('מזל טוב')
+        'עידו 14.3', 'עידו, 14/3/27', '14.3 עידו', 'עידו בפברואר', 'עידו ב12 למרץ', 'קוראים לו עידו ובר המצווה ב-14.3',
+        'עידו\nאחרי פסח', 'היי, עידו. עוד לא סגרנו תאריך', 'עידו כו באדר',
+    ])('sends the cover with the name and no price on «%s»', async words => {
+        const tali = await barLeadAsked()
+        const r = await say(words, barLead({ ...tali }))
+        expect(coverOf(r)).toHaveLength(1)
+        expect(r.body.openingMedia1Url).toContain('/api/og/name-cover?')
+        expect(decodeURIComponent(r.body.openingMedia1Url)).toContain('עידו')
+        expect(r.text).toContain('ככה הכריכה של עידו')
+        expect(r.text).not.toContain('₪')
+        expect(r.text).not.toContain(PAY)
+        expect(r.parsed.celebrantName).toBe('עידו')
+        expect(r.parsed.tali.asked).toBe('option')
+        expect(questions(r.text)).toBe(1)
+        clean(r.text)
     })
-    it('answers the name with how it works and offers the price, when the picture was not sent', async () => {
-        const r = await say('קוראים לו איתי', known({ asked: 'name' }))
-        expect(r.text).toContain('איזה שם יפה, איתי')
-        expect(r.text).toMatch(/רוצים שאשלח לכם את המחיר ומה כלול\?$/)
+    it('sends the cover on a name alone and asks the date, then does not send it twice', async () => {
+        const named = await say('איתי', barLead(await barLeadAsked()))
+        expect(coverOf(named)).toHaveLength(1)
+        expect(named.text).toContain('מתי בר המצווה?')
+        const dated = await say('בפברואר', barLead(named.parsed.tali))
+        expect(coverOf(dated)).toHaveLength(0)
+        expect(dated.text).toContain('1. הספר מוכן לאירוע')
+        expect(dated.text).not.toContain('₪')
+    })
+    it('asks the name on a date alone, and remembers the date', async () => {
+        const dated = await say('14.3', barLead(await barLeadAsked()))
+        expect(dated.text).toContain('איך קוראים לבן?')
+        const named = await say('איתי', barLead(dated.parsed.tali))
+        expect(coverOf(named)).toHaveLength(1)
+        expect(named.parsed.tali.asked).toBe('option')
+        expect(named.text).not.toContain('מתי בר המצווה')
+    })
+    it('asks again rather than putting a month on the cover', async () => {
+        const r = await say('ניסן', barLead(await barLeadAsked()))
+        expect(coverOf(r)).toHaveLength(0)
+        expect(r.parsed.celebrantName).toBeFalsy()
+        const again = await say('ניסן', barLead(r.parsed.tali))
+        expect(coverOf(again)).toHaveLength(1)
+    })
+    it.each(['נשמע מעניין', 'תשלחו פרטים', 'עוד לא יודעים', 'יש לנו בן'])('never draws «%s» on a cover', async words => {
+        const r = await say(words, barLead(await barLeadAsked()))
+        expect(coverOf(r)).toHaveLength(0)
+        expect(r.parsed.celebrantName).toBeFalsy()
+    })
+    it('never promises the cover without carrying it', async () => {
+        const tali = await barLeadAsked()
+        for (const words of ['עידו', 'כמה זה עולה?', 'אפשר לראות דוגמה?', 'זה יקר לי', '14.3', 'איך זה עובד?', 'כן', '2']) {
+            const r = await say(words, barLead({ ...tali, name: words === 'עידו' ? null : 'עידו' }))
+            if (/ככה הכריכה/.test(r.text)) expect(coverOf(r), words).toHaveLength(1)
+        }
+    })
+    it('frames the price as a gift when it is asked', async () => {
+        const r = await say('כמה זה עולה?', barLead({ name: 'איתי', sampled: true }))
+        expect(r.text).toMatch(/^זו מתנה שנשארת לאיתי/)
+        expect(r.text).toContain(OFFER.line)
+    })
+    it('keeps the payment link until the price was said', async () => {
+        const r = await say('2', barLead({ asked: 'option', sampled: true, name: 'איתי' }))
+        expect(r.text).not.toContain('₪')
+        expect(r.text).not.toContain(PAY)
+    })
+    it.each(['זה קצת יקר לי, יש משהו שאפשר להוזיל?', 'יקר, יש הנחה?'])('answers the worry and not only the discount on «%s»', async words => {
+        const r = await say(words, barLead({ priced: true, name: 'איתי', sampled: true }))
+        expect(r.text).toContain('מבינה לגמרי')
+        expect(r.text).toContain('זו מתנה שנשארת לאיתי')
+        expect(r.text).toContain('אבדוק עם הצוות')
+        expect(r.text).not.toMatch(/אין הנחות|יש הנחה|מקדמה|בחינם/)
+        expect(r.body.notifyOwner).toBeTruthy()
+        expect(r.parsed.stage).toBe('objection')
+    })
+    it('answers a name that follows a greeting of an older script with the cover', async () => {
+        const r = await say('קוראים לו איתי', barLead({ asked: 'name' }))
+        expect(r.text).toContain('ככה הכריכה של איתי')
+        expect(r.body.openingMediaCount).toBe(1)
         expect(r.parsed.celebrantName).toBe('איתי')
-        expect(r.parsed.tali.asked).toBe('price_offer')
         clean(r.text)
     })
     it('gives the price with both ways, the link and one question, after a yes', async () => {
@@ -657,7 +705,7 @@ describe('Tali sales flow', () => {
         const { buildExchangePatch } = await vi.importActual('@/lib/salesAgent/leads')
         let state = fresh
         const chat = []
-        for (const words of ['מעניין אותי ספר ברכות לבר מצווה', 'בפברואר', 'כן', 'כן']) {
+        for (const words of ['מעניין אותי ספר ברכות לבר מצווה', 'איתי, בפברואר', 'כמה זה עולה?', 'איך מזמינים?']) {
             const r = await say(words, state)
             chat.push(r.text)
             const { patch } = buildExchangePatch({ phone: '972500000000', incomingText: words, parsed: r.parsed, followUpAt: null, isNew: state === fresh })
@@ -667,7 +715,7 @@ describe('Tali sales flow', () => {
             }
         }
         expect(chat[0]).toContain('מתי בר המצווה?')
-        expect(chat[1]).toContain('כשלושה שבועות לפני')
+        expect(chat[1]).toContain('ככה הכריכה של איתי')
         expect(chat[2]).toContain(OFFER.line)
         expect(chat[3]).toContain('מעולה')
         chat.forEach(clean)
@@ -727,64 +775,24 @@ describe('Tali sales flow', () => {
     it('does not send the same picture to one lead twice', async () => {
         at('2027-01-15T12:00:00+02:00')
         mocks.listMedia.mockResolvedValue([pictureRow])
-        const opened = await say('מעניין אותי ספר ברכות לבר מצווה')
-        expect(opened.body.openingMediaCount).toBe(1)
-        const asked = await say('כמה זה עולה?', barLead(opened.parsed.tali))
-        expect(asked.text).toContain('₪')
-        expect(asked.body.openingMediaCount).toBe(0)
-        const priced = await say('כמה זה עולה?', barLead({}))
+        const priced = await say('כמה זה עולה?', barLead({ sampled: true }))
+        expect(priced.body.openingMediaCount).toBe(1)
         const again = await say('כמה זה עולה?', barLead(priced.parsed.tali))
         expect(again.body.openingMediaCount).toBe(0)
         vi.useRealTimers()
     })
-    // 26.12.2026, the owner: the offer picture already states the price, so nobody who got it
-    // is asked whether to send it.
+    it('takes the name asked for right after a price with its link', async () => {
+        const priced = await say('כמה זה עולה?', barLead({ asked: 'details' }))
+        const named = await say('עידו', { ...barLead(priced.parsed.tali), turns: [{ role: 'assistant', text: priced.text }] })
+        expect(named.text).toContain('ככה הכריכה של עידו')
+        expect(named.body.openingMedia1Url).toContain('/api/og/name-cover?')
+    })
+    it('sends their own cover with a price asked before it went', async () => {
+        const r = await say('כמה זה עולה?', barLead({ name: 'איתי' }))
+        expect(r.body.openingMedia1Url).toContain('/api/og/name-cover?')
+        expect(r.body.openingMediaCount).toBe(1)
+    })
     const OFFERED = 'רוצים שאשלח'
-    it('goes from the name straight to the two ways when the picture showed the price', async () => {
-        const r = await say('קוראים לו איתי', barLead({ asked: 'name', shown: true }))
-        expect(r.text).toContain('איזה שם יפה, איתי')
-        expect(r.text).toContain('ככה זה עובד:')
-        expect(r.text).toContain('1. הספר מוכן לאירוע')
-        expect(r.text).toContain('2. מברכים באירוע')
-        expect(r.text).toMatch(/איזו אפשרות מתאימה לכם\?$/)
-        expect(r.text).not.toContain(OFFERED)
-        expect(r.text).not.toContain('₪')
-        expect(r.text).not.toContain(PAY)
-        expect(questions(r.text)).toBe(1)
-        expect(r.parsed.tali).toEqual(expect.objectContaining({ asked: 'option', priced: true, name: 'איתי' }))
-        expect(r.parsed.stage).toBe('engaged')
-        expect(r.body.notifyOwner).toBeFalsy()
-        expect(r.body.openingMediaCount).toBe(0)
-        clean(r.text)
-    })
-    it('walks a chat from the picture to the payment link without offering the price', async () => {
-        at('2027-01-15T12:00:00+02:00')
-        mocks.listMedia.mockResolvedValue([pictureRow])
-        const opened = await say('מעניין אותי ספר ברכות לבר מצווה')
-        expect(opened.body.openingMediaCount).toBe(1)
-        const dated = await say('ב12 למרץ', barLead(opened.parsed.tali))
-        expect(dated.text).not.toContain(OFFERED)
-        const chosen = await say('2', barLead(dated.parsed.tali))
-        expect(chosen.text).toContain('מעמדי "ברכו את" על השולחנות')
-        expect(chosen.text).toContain(PAY)
-        expect(chosen.parsed.stage).toBe('ready_to_pay')
-        vi.useRealTimers()
-    })
-    it.each(['איך זה עובד?'])('does not offer the price after the picture, on %s', async words => {
-        const r = await say(words, barLead({ asked: 'name', shown: true }))
-        expect(r.text).toBeTruthy()
-        expect(r.text).not.toContain(OFFERED)
-        expect(r.parsed.tali.asked).toBe('name')
-    })
-    it('still offers the price when the picture could not be sent', async () => {
-        at('2027-01-15T12:00:00+02:00')
-        const opened = await say('מעניין אותי ספר ברכות לבר מצווה')
-        expect(opened.body.openingMediaCount).toBe(0)
-        expect(opened.parsed.tali.shown).toBe(false)
-        const dated = await say('בפברואר', barLead(opened.parsed.tali))
-        expect(dated.text).toContain(OFFERED)
-        vi.useRealTimers()
-    })
     const WHEN_REPLIES = ['בפברואר', '15.2', 'ב12 למרץ', 'בעוד חודשיים', 'עוד שלושה חודשים', 'אחרי פסח', 'בקיץ', 'כו באדר', 'בחודש הבא', 'ניסן']
     const expectTwoWays = r => {
         expect(r.text).toContain('1. הספר מוכן לאירוע')
@@ -828,7 +836,7 @@ describe('Tali sales flow', () => {
     })
     it.each(['יוני', 'ניסן', 'אביב'])('still takes %s for a name when the name was asked', async words => {
         const r = await say(words, barLead({ asked: 'name', shown: true }))
-        expect(r.text).toContain(`איזה שם יפה, ${words}`)
+        expect(r.text).toContain(`ככה הכריכה של ${words}`)
     })
     it('answers a date that is not set yet without pressing', async () => {
         const r = await say('עוד לא יודעים', barLead({ asked: 'date', shown: true }))
@@ -862,8 +870,8 @@ describe('Tali sales flow', () => {
     })
     it('asks for the date, not the name, after the general question', async () => {
         const r = await say('בר מצווה', known({ asked: 'event' }))
-        expect(r.text).toContain('מתי בר המצווה?')
-        expect(r.parsed.tali.asked).toBe('date')
+        expect(r.text).toContain('איך קוראים לבן, ומתי בר המצווה?')
+        expect(r.parsed.tali.asked).toBe('details')
     })
     it('keeps the price picture out of the library the other bot picks from', async () => {
         const { mergeMedia } = await vi.importActual('@/lib/salesAgent/mediaLibrary')
@@ -914,7 +922,7 @@ describe('Tali sales flow', () => {
     })
     it('takes a name that follows a greeting', async () => {
         const r = await say('היי, איתי', known({ asked: 'name' }))
-        expect(r.text).toContain('שם יפה, איתי')
+        expect(r.text).toContain('ככה הכריכה של איתי')
     })
     it('answers a page limit with what the shop publishes', async () => {
         const r = await say('זה מוגבל במספר עמודים?', known({}))

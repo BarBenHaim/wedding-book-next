@@ -30,7 +30,7 @@ const CHILD_NAME = { bar: ['לבן'], bat: ['לבת'], both: ['לילד'] }
 export function withSampleQuestion(text, kind) {
     const [child] = CHILD_NAME[kind] || CHILD_NAME.both
     const words = text.endsWith(DATE_LINE) ? text.slice(0, -DATE_LINE.length).trimEnd() : text
-    const question = `איך קוראים ${child}? שלחו שם, ונכין לכם כריכה ומעמד "ברכו את" לדוגמה, בלי עלות.`
+    const question = `איך קוראים ${child}? שלחו שם, ותקבלו כאן את הכריכה עם השם, בלי עלות.`
     return [words, question].filter(Boolean).join('\n\n')
 }
 // Asked together with the price. No sign here: at a synagogue there is none to scan.
@@ -91,11 +91,11 @@ export const HOW_AGAIN = [
 ].join('\n')
 // «Before the event?», «how long ahead?»: answered on its own, with no price in it.
 export const TIMING_LINE = 'אפשר לפני ואפשר אחרי: שולחים את הקישור כבר עכשיו, והברכות מגיעות עד שסוגרים אותן. מרגע שסוגרים, ההדפסה והמשלוח לוקחים עד 14 ימי עסקים, אז כדאי לסגור כשלושה שבועות לפני האירוע.'
-// The answer to the child's name. No time is promised for the sample: the owner approves every sample before it goes.
+// The answer to the child's name. It goes with the cover itself (api/og/name-cover), so nothing is promised for later.
 export const nameReceived = (name, askDate, birthday = false, chosen = false) => [
     birthday
-        ? `מזל טוב ליום ההולדת 🎉 נעצב לכם דוגמה של שלט "ברכו את ${name}" ונשלח אותה לכאן.`
-        : `איזה כיף 🙂 נכין לכם כריכה ומעמד "ברכו את ${name}" לדוגמה ונשלח לכאן.`,
+        ? `מזל טוב ליום ההולדת 🎉 ככה הכריכה של ${name} יכולה להיראות.`
+        : `איזה כיף 🙂 ככה הכריכה של ${name} יכולה להיראות.`,
     birthday ? BIRTHDAY_HOW : chosen ? '' : 'מה מתאים לכם יותר: הספר כבר באירוע, או אחריו, עם המעמדים?',
     askDate ? DATE_LINE : '',
 ].filter(Boolean).join('\n\n')

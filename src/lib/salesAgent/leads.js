@@ -1498,7 +1498,10 @@ export async function deleteLeads(phones = []) {
 // `withTurns` keeps the conversation on each lead, for a caller whose rules read the lead's own words
 // (the digest's owner-waiting block). Everyone else gets the light shape: a count, no text.
 export async function listLeads({ limit = 500, withTurns = false } = {}) {
-    const snap = await adminDb.collection(COLLECTION).limit(limit).get()
+    // limit: null reads them all. A limit takes the first by document id, which is the phone
+    // number, so the same numbers (055, 058) are always the ones left out.
+    const collection = adminDb.collection(COLLECTION)
+    const snap = await (limit ? collection.limit(limit) : collection).get()
     return snap.docs.map(doc => {
         const { turns, ...rest } = doc.data() || {}
         return {

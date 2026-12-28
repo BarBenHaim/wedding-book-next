@@ -34,3 +34,14 @@ export function taliPriceParts(uploads = [], eventId = '') {
         }]
         : []
 }
+
+// The cover with the child's name on it, drawn by /api/og/name-cover (27.12.2026).
+export function nameCoverParts({ name, eventType, caption = '' } = {}, eventId = '') {
+    const base = (process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il').replace(/\/$/, '')
+    return [{
+        partId: createHash('sha256').update(`opening:${eventId}:cover`).digest('hex').slice(0, 32),
+        order: 2, key: 'tali_name_cover', mediaKey: 'tali_name_cover', kind: 'image',
+        url: `${base}/api/og/name-cover?${new URLSearchParams({ name, event: eventType })}`,
+        caption, demoEvidence: false,
+    }]
+}

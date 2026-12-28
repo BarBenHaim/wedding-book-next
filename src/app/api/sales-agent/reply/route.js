@@ -54,7 +54,7 @@ import { parseInboundBody, isUnreadableInbound, QUIET_INBOUND_TYPES } from '@/li
 import { resolveSource } from '@/lib/salesAgent/attribution'
 import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
 import * as mz from '@/lib/salesAgent/mitzvah'
-import { openingPhotoParts, taliPriceParts } from '@/lib/salesAgent/openingPhotos'
+import { nameCoverParts, openingPhotoParts, taliPriceParts } from '@/lib/salesAgent/openingPhotos'
 import { taliOn, taliTurn } from '@/lib/salesAgent/tali'
 import { mailTaliAlert } from '@/lib/salesAgent/taliMail'
 import { answerMiss } from '@/lib/salesAgent/taliModel'
@@ -897,9 +897,9 @@ export async function POST(req) {
     // (a sign sample asked for, a price already told) stays with it.
     const hers = !!lead.tali || (lead.isNew === true && lead.hasPriorConversation !== true)
     if (taliOn() && hers && settings.mode === 'full_sales' && messageType === 'text' && text) {
-        let turn = taliTurn({ lead, text, adHeadline: body.referral?.headline })
+        let turn = taliTurn({ lead, text, adHeadline: body.referral?.headline, unheard: !!heard })
         if (turn.miss) turn = await answerMiss({ turn, lead, text, settings, deadlineAtMs: providerDeadlineAtMs, todayISO: todayISO() })
-        const photos = turn.picture ? taliPriceParts(custom, eventId) : []
+        const photos = turn.photo ? nameCoverParts(turn.photo, eventId) : turn.picture ? taliPriceParts(custom, eventId) : []
         // A picture that did not go out was not seen: she still offers the price later.
         const tali = turn.picture && !photos.length ? { ...turn.tali, shown: lead.tali?.shown === true } : turn.tali
         const parsed = {
@@ -1753,6 +1753,7 @@ export async function POST(req) {
 
     // The child's name alone opens a sign sample (13.12.2026). The words that promise it go out only
     // once the request is saved. A message that also asks something keeps the answer it got.
+    let nameCover = null
     const childName = parsed.noReply === true ? null
         : nameForSample({ lead, incomingText: text, celebrantName: parsed.celebrantName })
     if (childName) {
@@ -1771,7 +1772,9 @@ export async function POST(req) {
                 && !(lead.turns || []).some(turn => String(turn.text || '').includes('מתי האירוע'))
             const chosen = (lead.turns || []).some(turn => turn.role === 'user' && chosenWay(turn.text))
             parsed.messages = [nameReceived(childName, askDate, otherAge, chosen)]
-            parsed.image = null
+            // What those words show goes out with them (28.12.2026): 22 samples were promised and 8 sent.
+            nameCover = nameCoverParts({ name: childName, eventType: parsed.eventType || lead.eventType }, eventId)[0]
+            parsed.image = nameCover.key
         }
     }
 
@@ -1819,7 +1822,8 @@ export async function POST(req) {
 
     // Resolved AFTER both guards and the deterministic opening sequence,
     // or the selected asset could never reach the existing Make branch.
-    const media = openingPhotos.length
+    if (nameCover) parsed.image = nameCover.key
+    const media = nameCover ? { ...nameCover } : openingPhotos.length
         ? openingPhotos[0]
         : card
             ? { url: card.url, caption: card.text, kind: 'image' }

@@ -47,7 +47,7 @@ describe('the opening', () => {
 
     it('ends on the name, for a cover and a stand, when the sample is offered', () => {
         const text = withSampleQuestion(opening(), 'bar')
-        expect(text.endsWith(`${DEMO.link}\n\nאיך קוראים לבן? שלחו שם, ונכין לכם כריכה ומעמד "ברכו את" לדוגמה, בלי עלות.`)).toBe(true)
+        expect(text.endsWith(`${DEMO.link}\n\nאיך קוראים לבן? שלחו שם, ותקבלו כאן את הכריכה עם השם, בלי עלות.`)).toBe(true)
         expect(text).not.toContain('מתי האירוע?')
     })
 
@@ -146,7 +146,7 @@ describe('an answer to "when do you want the book"', () => {
 describe('the answers that follow it', () => {
     it('the reply to the name promises the cover and stand, asks which way if unanswered, then the date', () => {
         expect(nameReceived('איתמר', true)).toBe([
-            'איזה כיף 🙂 נכין לכם כריכה ומעמד "ברכו את איתמר" לדוגמה ונשלח לכאן.',
+            'איזה כיף 🙂 ככה הכריכה של איתמר יכולה להיראות.',
             'מה מתאים לכם יותר: הספר כבר באירוע, או אחריו, עם המעמדים?',
             'מתי האירוע?',
         ].join('\n\n'))
