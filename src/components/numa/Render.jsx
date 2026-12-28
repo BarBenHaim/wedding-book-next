@@ -13,10 +13,15 @@ import { bakeLook } from '@/lib/coverBake'
 import { lookCover } from '@/lib/coverLooks'
 import { COVERS, numaCover } from '@/lib/numa'
 import { previewApi } from './previewApi'
+import { BUILTIN_PRESETS, resolvePreset } from '@/lib/studioPresets'
+import { applyPresetClean } from '@/lib/bookDesignSchema'
+import { expandBookPages } from '@/lib/bookPages'
 
 const SIDE = 600
 const wedding = { eventType: 'bar_mitzvah' }
 const design = { ...defaultStyle, ...autoBookDesign('bar_mitzvah') }
+// the Jerusalem page theme, put on the way the design strip puts it on
+const themed = { ...defaultStyle, ...applyPresetClean(resolvePreset(BUILTIN_PRESETS.find(p => p.id === 'system_theme_t1-jerusalem')).values) }
 
 export default function Render() {
     const [entries, setEntries] = useState([])
@@ -47,6 +52,14 @@ export default function Render() {
                     <BookPageTemplate entry={entry} styleSettings={design} scaledWidth={SIDE} scaledHeight={SIDE} />
                 </div>
             ))}
+            {/* the same blessings in the theme, paged the way the viewer pages them */}
+            {expandBookPages(entries, themed).filter(e => !e._divider).map((entry, i) => (
+                <div key={`theme-${entry.id}-${entry._split}`} id={`theme-${i + 1}`} data-split={entry._split || ''} data-name={entry.name || ''} style={{ width: SIDE, height: SIDE }}>
+                    <BookPageTemplate entry={entry} styleSettings={themed} scaledWidth={SIDE} scaledHeight={SIDE} />
+                </div>
+            ))}
+            {/* one blessing on one page in the theme, as the guest and manage screens would draw it */}
+            {entries[0] && <div id='theme-single' style={{ width: SIDE, height: SIDE }}><BookPageTemplate entry={entries[0]} styleSettings={themed} scaledWidth={SIDE} scaledHeight={SIDE} /></div>}
         </div>
     )
 }

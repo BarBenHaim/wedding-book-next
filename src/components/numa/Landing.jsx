@@ -21,13 +21,14 @@ const ART = '/numa/art'
 const SAMPLE_NAME = 'נועם'
 const PHOTO = 'photo'
 
+// Six pages of the Jerusalem theme as the viewer pages them: each blessing's words, then its photo.
 const LEAVES = [
-    { alt: 'עמוד בספר: ברכה ותמונה מאמא ואבא', title: 'כל אורח, עמוד משלו.', text: 'שם, תמונה וברכה. ככה זה מודפס.' },
-    { alt: 'עמוד בספר: ברכה ותמונה מסבתא רחל', title: 'סבתא כתבה.', text: 'והמילים שלה נשארות.' },
-    { alt: 'עמוד בספר: ברכה ותמונה מסבא יוסף', title: 'סבא התרגש.', text: 'גם זה נכנס לספר.' },
-    { alt: 'עמוד בספר: ברכה ותמונה מהאחות', title: 'האחות הגדולה.', text: 'כותבים מהטלפון, בלי אפליקציה.' },
-    { alt: 'עמוד בספר: ברכה ותמונה מהחבר', title: 'החבר מהגן.', text: 'גם מי שלא הגיע, כותב מרחוק.' },
-    { alt: 'עמוד בספר: ברכה ותמונה מהקבוצה', title: 'והוא יגדל.', text: 'המילים נשארות בגיל הזה.' },
+    { alt: 'עמוד בספר: הברכה של אמא ואבא', title: 'אמא ואבא כתבו.', text: 'הברכה מקבלת עמוד משלה.' },
+    { alt: 'עמוד בספר: התמונה של אמא ואבא עם נועם', title: 'והתמונה מולה.', text: 'עמוד שלם, בתוך שער ירושלמי.' },
+    { alt: 'עמוד בספר: הברכה של סבתא רחל', title: 'סבתא כתבה.', text: 'והמילים שלה נשארות.' },
+    { alt: 'עמוד בספר: התמונה של סבתא רחל עם נועם', title: 'והחיבוק.', text: 'כותבים מהטלפון, בלי אפליקציה.' },
+    { alt: 'עמוד בספר: הברכה של סבא יוסף', title: 'סבא התרגש.', text: 'גם מי שלא הגיע, כותב מרחוק.' },
+    { alt: 'עמוד בספר: התמונה של סבא יוסף עם נועם', title: 'והוא יגדל.', text: 'המילים נשארות בגיל הזה.' },
 ]
 
 const STEPS = [
@@ -106,14 +107,14 @@ export default function Landing({ price, openPath = '/numa/open' }) {
             <section className='story' id='inside' aria-label='דפדוף בספר'>
                 <div className='stage'>
                     <div className='caps' aria-live='polite'>
-                        <div className='cap on'><b>פותחים את הספר.</b><span>ככה נראים העמודים המודפסים.</span></div>
+                        <div className='cap on'><b>פותחים את הספר.</b><span>העמודים בעיצוב ירושלים.</span></div>
                         {LEAVES.map(l => <div className='cap' key={l.title}><b>{l.title}</b><span>{l.text}</span></div>)}
                     </div>
                     <div className='flip'>
                         <div className='leaf' style={{ zIndex: LEAVES.length + 1 }}><SampleCover look={look} name={shown} /></div>
                         {LEAVES.map((l, i) => (
                             <div className='leaf' key={l.title} style={{ zIndex: LEAVES.length - i }}>
-                                <img src={`${REAL}/page-${i + 1}.webp`} alt={l.alt} width='900' height='900' />
+                                <img src={`${REAL}/theme-${i + 1}.webp`} alt={l.alt} width='900' height='900' />
                             </div>
                         ))}
                     </div>

@@ -24,6 +24,10 @@ Design source: Drive «WT landing Numa 27.12».
 never drawings. The landing's pictures of pages and phone screens (`public/numa/real/`) are captures of
 `/numa/preview/render|open|guest|book|blessings` (made-up child «נועם»); capture them again when those screens change.
 `cover-photo.jpg` is the photo cover's art without the name. `screen-cover-choice.webp` is the live cover chooser.
+The landing's page flip is `theme-1..6.webp`: the Jerusalem page theme (`lib/pageThemes.js`), paged by `expandBookPages`.
+New `/numa` books still open in `autoBookDesign`; the theme is the owner's choice to make. Before making it the default:
+the Numa screens draw one page per blessing (a themed page then shows the photo without the words), and `wearCover`
+does not clear `coverTheme` (it would override the cover chosen at opening).
 `public/numa/art/` was drawn with gpt-image-2 from the real renders; read its Hebrew letter by letter before replacing.
 
 ## 27.12: open free, pay at the end (`TALI_PAY_AT_END`, OFF, bar and bat mitzvah only)
