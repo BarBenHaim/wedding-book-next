@@ -28,7 +28,7 @@ describe('the free road in the chat', () => {
 
     it('asks the name, shows the cover, asks the date and then opens the book', () => {
         const first = turn(FIRST)
-        expect(first.message).toContain('איך קוראים לבן?')
+        expect(first.message).toContain('איך קוראים לבן, ומתי בר המצווה?')
         expect(first.message).not.toContain('₪')
         const named = turn('נועם', first.tali)
         expect(named.photo).toEqual({ name: 'נועם', eventType: 'bar_mitzvah' })
@@ -36,6 +36,23 @@ describe('the free road in the chat', () => {
         const dated = turn('ב-14.3', named.tali)
         expect(dated.open).toEqual({ name: 'נועם', eventType: 'bar_mitzvah', weddingDate: '2027-03-14' })
         expect(turn('עוד לא סגרנו', named.tali).open.weddingDate).toBeNull()
+    })
+
+    it('opens the free book at once when one answer holds the name and the date', () => {
+        const both = turn('עידו, 14.3', turn(FIRST).tali)
+        expect(both.open).toEqual({ name: 'עידו', eventType: 'bar_mitzvah', weddingDate: '2027-03-14' })
+        const dateFirst = turn('14.3', turn(FIRST).tali)
+        expect(dateFirst.message).toContain('איך קוראים לבן?')
+        expect(turn('עידו', dateFirst.tali).open).toEqual({ name: 'עידו', eventType: 'bar_mitzvah', weddingDate: '2027-03-14' })
+    })
+
+    it('answers «יקר» with paying only at the end, and promises no discount', () => {
+        const named = turn('נועם', turn(FIRST).tali)
+        const dear = turn('זה קצת יקר לי, יש משהו שאפשר להוזיל?', named.tali)
+        expect(dear.message).toContain('מבינה לגמרי')
+        expect(dear.message).toContain('משלמים רק בסוף')
+        expect(dear.message).toContain('אבדוק עם הצוות')
+        expect(dear.teamNote || dear.handoffReason).toBeTruthy()
     })
 
     it('says the price only when asked, in the owner\'s words', () => {
