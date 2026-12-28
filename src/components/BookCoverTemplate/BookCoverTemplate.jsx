@@ -8,6 +8,8 @@ import { fallbackCoverTexture } from '@/lib/defaultCovers'
 import { ISLAND, islandBaseline, lookNamePlace, nameLines, nameRoom, nameSize } from '@/lib/namedCover'
 import { frontOf } from '@/lib/coverLooks'
 import { frankRuhl, heeboDisplay, suezOne } from '@/app/fonts'
+import { themeById } from '@/lib/pageThemes'
+import ThemedCover from './ThemedCover'
 
 // A cover that carries the person's name (lib/namedCover.js). Solid colours only: the print
 // exports go through html2canvas, which cannot draw lettering filled with a gradient.
@@ -135,6 +137,20 @@ export default function BookCoverTemplate({ wedding, styleSettings: savedStyle, 
     // The event-type default cover art carries the cover by itself; text
     // renders ONLY if the owner explicitly typed a title/subtitle in the
     // cover designer. buildDefaultCoverContent stays for reference/reuse.
+    // A page theme dresses the whole cover: the painted cover, the photo melting into it and the title.
+    // Nothing else on this template reads a hook below this line, so returning here is safe.
+    const coverTheme = themeById(styleSettings.coverTheme)
+    if (coverTheme?.cover) {
+        return (
+            <ThemedCover
+                theme={coverTheme}
+                names={buildDefaultCoverContent(wedding)?.coverSubtitle || ''}
+                styleSettings={styleSettings}
+                scaledWidth={scaledWidth}
+                scaledHeight={scaledHeight}
+            />
+        )
+    }
     const effectiveTitle = styleSettings.coverTitle || ''
     const effectiveSubtitle = styleSettings.coverSubtitle || ''
 

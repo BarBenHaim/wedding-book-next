@@ -27,6 +27,7 @@ import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'fi
 import { getAuth } from 'firebase/auth'
 import { db, storage, app as firebaseApp } from './firebaseClient'
 import { applyPresetClean } from './bookDesignSchema'
+import { PAGE_THEMES, themeValues } from './pageThemes'
 
 // ── Server-routed studio writes ──────────────────────────────────────
 // The studio's mutating ops (save preset, delete preset, hide static
@@ -373,6 +374,18 @@ export const BUILTIN_PRESETS = [
             frameId: null,
         },
     },
+
+    // ─── Designed page themes (25.12.2026) ───────────────────────────
+    // A photo page with a painted opening and a calm words page facing it, one look per occasion.
+    // Pictures, coordinates and colours live in pageThemes.js.
+    ...PAGE_THEMES.map(t => ({
+        id: `system_theme_${t.id}`,
+        name: t.label,
+        ownerType: 'system',
+        preview: t.paper,
+        eventTypes: [...t.eventTypes],
+        values: themeValues(t.id),
+    })),
 ]
 
 // Expand a preset's stable keys to the runtime shape the renderer +
