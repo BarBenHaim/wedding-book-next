@@ -370,7 +370,7 @@ beforeEach(async () => {
     ;({ POST } = await import('@/app/api/sales-agent/reply/route'))
 })
 
-import { taliOffer, taliTurn } from '@/lib/salesAgent/tali'
+import { detailsIn, taliOffer, taliTurn } from '@/lib/salesAgent/tali'
 
 // ── Tali (24.12.2026) ────────────────────────────────────────────────
 const OFFER = taliOffer()
@@ -472,6 +472,30 @@ describe('Tali sales flow', () => {
         const r = await say(words, barLead(await barLeadAsked()))
         expect(coverOf(r)).toHaveLength(0)
         expect(r.parsed.celebrantName).toBeFalsy()
+    })
+    it.each(['אשמח לפרטים', 'תשלחו פרטים', 'נשמע מעניין', 'מה זה?', 'כן', '👍', 'אוקיי'])(
+        'explains in a line and asks again on «%s», without the team', async words => {
+            for (const asked of ['details', 'name', 'option']) {
+                const r = await say(words, barLead({ asked, sampled: asked === 'option', name: asked === 'option' ? 'עידו' : null }))
+                expect(r.text, asked).toContain('בקצרה:')
+                expect(r.text, asked).toContain(DEMO.link)
+                expect(r.text, asked).toMatch(/קוראים לבן|איך נוח לכם/)
+                expect(r.body.notifyOwner, asked).toBeFalsy()
+                expect(r.parsed.tali.asked).toBe(asked)
+            }
+        })
+    it.each([
+        ['בן', 'בן'], ['שלו', 'שלו'], ['יהונתן דוד', 'יהונתן דוד'], ['הבן שלנו עידו', 'עידו'], ['עידו, חוגגים במרץ', 'עידו'],
+        ['האירוע ב-14.3, עידו', 'עידו'], ['עידו והאירוע במרץ', 'עידו'], ['השם שלו עידו', 'עידו'], ['אורי! 14.3', 'אורי'],
+        ['בר, 14.3', 'בר'], ['שמו נועם והתאריך 14.3', 'נועם'], ['חוגגים בשבת', null], ['יש לנו בן', null],
+        ['האירוע במרץ', null], ['לא יודעים עדיין', null], ['בעוד חודשיים', null], ['תודה רבה', null],
+    ])('reads the name in «%s»', (words, name) => {
+        expect(detailsIn(words, 'details').name).toBe(name)
+    })
+    it('asks the name again when a few words held none', async () => {
+        const r = await say('חוגגים בקרוב מאוד', barLead(await barLeadAsked()))
+        expect(r.text).toContain('איך קוראים לבן')
+        expect(r.body.openingMediaCount).toBe(0)
     })
     it('never promises the cover without carrying it', async () => {
         const tali = await barLeadAsked()
@@ -716,6 +740,9 @@ describe('Tali sales flow', () => {
         }
         expect(chat[0]).toContain('מתי בר המצווה?')
         expect(chat[1]).toContain('ככה הכריכה של איתי')
+        // what was saved between turns, so the cover is not drawn twice
+        expect(state.tali.sampled).toBe(true)
+        expect(chat.slice(2).join(' ')).not.toContain('ככה הכריכה')
         expect(chat[2]).toContain(OFFER.line)
         expect(chat[3]).toContain('מעולה')
         chat.forEach(clean)
@@ -899,11 +926,16 @@ describe('Tali sales flow', () => {
         '{"reply":"אבדוק ואחזור אליכם."}',
         '{"reply":"אעביר את זה לבר."}',
         '{"reply":"הצוות שלנו יעזור בזה."}',
+        '{"reply":"נשלח לכם דוגמה של הכריכה."}',
     ])('keeps the team answer when the model says %s', async answer => {
         mocks.callClaude.mockResolvedValue({ text: answer, usage: null, model: 'test' })
         const r = await say('אפשר ברכה באנגלית?', known({}))
         expect(r.text).toContain('אני בודקת את זה עם בר מהצוות')
         expect(r.body.notifyOwner).toBeTruthy()
+    })
+    it('lets the model say the book is sent home', async () => {
+        mocks.callClaude.mockResolvedValue({ text: '{"reply":"כן, הספר נשלח עד הבית."}', usage: null, model: 'test' })
+        expect((await say('ומה עם המשלוח לצפון?', known({}))).text).toBe('כן, הספר נשלח עד הבית.')
     })
     it('lets the model speak of a bar mitzvah', async () => {
         mocks.callClaude.mockResolvedValue({ text: '{"reply":"זה מתאים לבר ובת מצווה."}', usage: null, model: 'test' })

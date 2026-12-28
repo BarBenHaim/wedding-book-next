@@ -52,6 +52,8 @@ const OPENINGS = {
     bat: opening('bat'),
     general: [CONGRATS, `${INTRO}. כל הברכות והתמונות נכנסות לספר מודפס שנשאר אצלכם לתמיד.`, 'איזה אירוע אתם חוגגים, ומתי?'],
 }
+const INTERESTED = /^(?:(?:כן|אוקיי|אוקי|סבבה|מעניין|נשמע (?:מעניין|טוב|מגניב|יפה)|(?:אשמח|נשמח)(?: (?:לפרטים|לשמוע|לדעת|לקבל פרטים))?(?: נוספים)?|(?:תשלחו|שלחו|אפשר)(?: לי| לנו)? (?:פרטים|מידע)(?: נוספים)?|פרטים|מה זה|מגניב|וואו|יפה|אהבתי|בטח|בבקשה) ?)*$/
+const IN_SHORT = 'בקצרה: האורחים פותחים קישור, כותבים ברכה ומעלים תמונה מהטלפון, והכל נכנס לספר מודפס.'
 /** The words that go with the cover; said only on a turn that carries it. */
 export const coverWords = name => `איזה שם יפה 🤍 ככה הכריכה של ${name} יכולה להיראות.`
 const HOW_TO_GET_IT = 'איך נוח לכם שהספר יגיע: לפני האירוע, או אחריו, עם מעמדי "ברכו את" על השולחנות?'
@@ -163,17 +165,22 @@ export function childNameIn(text) {
 // ── «עידו, 14.3»: the answer to the opening's question ──────────────
 const MONTH = '(?:ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר|תשרי|חשוון|חשון|כסלו|טבת|שבט|אדר(?:\\s+[אב](?![א-ת]))?|ניסן|אייר|סיוון|סיון|תמוז|אלול)'
 const AROUND_THE_NAME = [
-    /\d{1,2}\s*[./-]\s*\d{1,2}(?:\s*[./-]\s*\d{2,4})?/g,
+    /(?:(?<![א-ת])ו?[בלה]-?\s*)?\d{1,2}\s*[./-]\s*\d{1,2}(?:\s*[./-]\s*\d{2,4})?/g,
     new RegExp(`(?<![א-ת])(?:ב-?|ל-?)?(?:\\d{1,2}\\s*(?:ב|ל)?-?|[א-ת]{0,2}["'׳״][א-ת]?\\s*(?:ב|ל)?-?|(?:[א-ט]|[י-ל][א-ט]?)\\s+ב-?)${MONTH}(?![א-ת])(?:\\s*\\d{4})?`, 'g'),
     /(?<![א-ת])(?:ו)?(?:ב|ל|ה)?(?:בר|בת)[\s-]*ה?מצו+ה(?![א-ת])/g,
+    /(?<![א-ת])ו?(?:ה|ב|ל)?(?:אירוע|חוגגים|נחגוג|חוגג|חוגגת|שבת|תאריך|מסיבה|מסיבת|עלייה לתורה|עליה לתורה)(?![א-ת])/g,
+    /(?<![א-ת])ו?ה?(?:בן|בת|ילד|ילדה)\s+(?:שלי|שלנו)(?![א-ת])/g,
     /(?:עוד\s+)?(?:לא|אין)\s+(?:יודע(?:ים|ת)?|סגרנו|נקבע|קבענו|תאריך)(?:\s+(?:עדיין|תאריך))?|עוד\s+(?:לא|אין)(?![א-ת])|(?<![א-ת])(?:עדיין|טרם)(?![א-ת])/g,
     /(?<![א-ת])ו?(?:קוראים\s+(?:לו|לה|לבן|לבת|לילד|לילדה)|שמו|שמה|השם(?:\s+(?:שלו|שלה))?(?:\s+הוא)?|הבן\s+שלי|הבת\s+שלי|בתאריך|בערך)(?![א-ת])/g,
     new RegExp(TIME_PHRASE.source, 'g'),
     /^\s*(?:היי|הי|שלום|בוקר טוב|ערב טוב)(?![א-ת])/g,
 ]
+// Names that are also everyday words: taken only as the whole answer to the name.
+const A_NAME_ALONE = new Set(['בן', 'שלו'])
+
 // Words left over from a time or from small talk: none of them is put on a cover.
 const NEVER_ON_A_COVER = new Set(('אחד שתיים שתי שלוש שלושה ארבע ארבעה חמש חמישה שש שישה שבע שבעה שמונה תשע תשעה עשר עשרה '
-    + 'נשמע מעניין שלחו תשלחו דוגמה אהבתי קודם בעצם לנו אני אנחנו יש אין בן הבן הבת שלי שלנו שלו שלה מתי ב ה ו של הוא היא').split(' '))
+    + 'מאוד ממש בערך אולי כנראה אז כבר רק נשמע מעניין שלחו תשלחו דוגמה אהבתי קודם בעצם לנו אני אנחנו יש אין בן הבן הבת שלי שלנו שלו שלה מתי ב ה ו של הוא היא').split(' '))
 
 /** { name, timed, ambiguous }: what of the two the message holds. A doubtful word is no name,
  *  unless only the name was asked («asked»). */
@@ -185,11 +192,13 @@ export function detailsIn(text, asked = null) {
     if (TIME_OR_NAME.test(bare(raw)) && bare(raw).split(' ').length === 1) {
         return asked === 'name' ? { name: bare(raw), timed: false, ambiguous: false } : { name: null, timed: false, ambiguous: true }
     }
+    if (asked && A_NAME_ALONE.has(bare(raw))) return { name: bare(raw), timed: false, ambiguous: false }
     const rest = AROUND_THE_NAME.reduce((left, pattern) => left.replace(pattern, ' , '), raw)
     const name = rest.split(/[,.;!\n|/()]+/)
         .map(part => part.trim().replace(/^(?:זה|הוא|היא)\s+/, ''))
         .filter(part => part && part.split(/\s+/).length <= 2 && !part.split(/\s+/).some(word => NEVER_ON_A_COVER.has(word)))
         .map(childNameIn)
+        .map(found => found && found.length > 1 && !found.endsWith('-') ? found : null)
         .find(found => found && !onlyAck(found) && !GREETING.test(found)) || null
     return { name, timed, ambiguous: false }
 }
@@ -321,6 +330,12 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         })
     }
 
+    // A nod or «ספרו עוד» while a question is open: one line, the sample book, the question again.
+    const plain = String(text).replace(/[\p{Extended_Pictographic}️\u200d?!.,]/gu, ' ').replace(/\s+/g, ' ').trim()
+    if (mitzvah && ['details', 'name', 'date', 'option'].includes(asked) && INTERESTED.test(plain) && !((priced || asked === 'price_offer') && YES.test(words))) {
+        const question = again || (asked === 'date' ? WHEN_QUESTION[mitzvah] : HOW_TO_GET_IT)
+        return reply([IN_SHORT, SAMPLE, question].join('\n\n'), { next: asked })
+    }
     // A second tap on the ad's button: the open question again.
     if (PREFILL.test(text)) {
         return reply(again ? again : asked === 'date' && kind ? whenQuestion : asked === 'name' ? `איך קוראים ${childOf}?` : asked === 'event' ? 'איזה אירוע אתם חוגגים, ומתי?' : `אני כאן 🤍\n${SAMPLE}`, { next: asked })
@@ -350,7 +365,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     const linked = said.some(line => /add-to-cart=|checkout-link/.test(line))
     // Unless the name is what was asked: «כמה עולה?» first, then «עידו».
     if (mitzvah && awaiting && (!linked || ['details', 'name'].includes(asked)) && !text.includes('?')) {
-        const found = detailsIn(text, asked)
+        const found = detailsIn(text, ['details', 'name'].includes(asked) ? asked : null)
         // A name is read only while the name is the open question: never off an answer to «מתי?».
         const naming = asked === 'details' || (asked === 'name' && !dateAsked)
         if (found.ambiguous && naming) {
@@ -396,6 +411,10 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     if (String(text).trim() === '?') return reply('אני כאן 🤍 מה תרצו לדעת?', { next: asked })
     if (GREETING.test(words)) return reply(`היי 🤍 אני כאן. ${again || 'איך אפשר לעזור?'}`, { next: asked })
     if (onlyAck(words)) return reply('בשמחה 🤍 אם תרצו לשאול משהו, אני כאן.', { next: asked })
+    // A few words that held no name, while the name is what was asked: ask it again.
+    if (mitzvah && again && !sampled && !QUESTION.test(text) && words.split(' ').length <= 3) {
+        return reply(`${again} אכין לכם מיד את הכריכה עם השם.`, { next: asked, miss: true })
+    }
 
     return QUESTION.test(text)
         ? team(checking, 'שאלה שאין לה תשובה מוכנה', false, true)
