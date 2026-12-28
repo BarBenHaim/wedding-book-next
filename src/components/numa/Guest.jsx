@@ -14,7 +14,7 @@ import './app.css'
 
 const NOT_SENT = 'הברכה לא נשלחה. בדקו את החיבור ונסו שוב, הכל נשאר כאן.'
 
-export default function Guest({ weddingId, title, eventType, year = '2027', cover = 'sky', coverNode = null, photoRequired = false, maxChars = BLESSING_MAX, api = liveApi }) {
+export default function Guest({ weddingId, title, eventType, year = '2027', cover = 'jerusalem', coverNode = null, design = null, photoRequired = false, maxChars = BLESSING_MAX, api = liveApi }) {
     const [name, setName] = useState('')
     const [text, setText] = useState('')
     const [photo, setPhoto] = useState(null) // { file, url }
@@ -69,7 +69,7 @@ export default function Guest({ weddingId, title, eventType, year = '2027', cove
             <div className='app'>
                 <section className='view on'>
                     <div className='ghead'>
-                        {coverNode || <Cover cover={cover} name={title} eventType={eventType} year={year} className='sm' />}
+                        {coverNode || <Cover cover={cover} name={title} eventType={eventType} className='sm' />}
                         <div><p>ספר הברכות של</p><h3>{title}</h3><p>{eventLabel(eventType)} · {year}</p></div>
                     </div>
                     <div className='body'>
@@ -79,7 +79,7 @@ export default function Guest({ weddingId, title, eventType, year = '2027', cove
                                     <h2>{sent.pending ? 'הברכה בדרך לספר.' : 'תודה! הברכה בספר.'}</h2>
                                     <p className='lead'>{sent.pending ? 'החיבור חלש. השאירו את העמוד פתוח עוד רגע.' : 'ככה העמוד שלכם ייראה:'}</p>
                                 </div>
-                                <div style={{ marginTop: 16 }}><BlessingPage entry={sent.entry} /></div>
+                                <div style={{ marginTop: 16 }}><BlessingPage entry={sent.entry} design={design} eventType={eventType} /></div>
                                 <button className='btn ghost' type='button' style={{ marginTop: 18 }} onClick={again}>לכתוב עוד ברכה</button>
                                 <p className='note'>רוצים ספר כזה לאירוע שלכם? <a href='/numa' style={{ color: 'var(--royal)', fontWeight: 800 }}>פותחים בחינם</a></p>
                             </>

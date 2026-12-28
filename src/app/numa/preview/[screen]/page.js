@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import Preview from '@/components/numa/Preview'
 import { PAY_AT_END_PRICE } from '@/lib/onboarding'
 
-const SCREENS = ['open', 'guest', 'book', 'blessings']
+const SCREENS = ['open', 'guest', 'book', 'blessings', 'render']
 
 export default async function NumaPreviewPage({ params }) {
     const { screen } = await params

@@ -31,7 +31,7 @@ function fakeDb(seed = {}) {
     }
 }
 
-const ask = (over = {}) => ({ name: 'איתי', eventType: 'bar_mitzvah', cover: 'night', weddingDate: '2027-03-14', ...over })
+const ask = (over = {}) => ({ name: 'איתי', eventType: 'bar_mitzvah', cover: 'gold-night', weddingDate: '2027-03-14', ...over })
 const books = db => [...db.data].filter(([path]) => path.startsWith('weddings/')).map(([, value]) => value)
 
 describe('opening a book on the site, with no account', () => {
@@ -44,7 +44,7 @@ describe('opening a book on the site, with no account', () => {
         expect(book.ownerId).toBeNull()
         expect(book).not.toHaveProperty('ownerEmail')
         expect(book).not.toHaveProperty('ownerPhone')
-        expect(book.coverDesign.coverTexture).toBe('/numa/covers/night.jpg')
+        expect(book.coverDesign.coverTexture).toBe('/covers/looks/gold-night.jpg')
         expect(isNumaBook(book)).toBe(true)
     })
 
@@ -95,10 +95,10 @@ describe('the small rules of the screens', () => {
         expect(mobileNumber('03-5000000')).toBeNull()
     })
 
-    it('knows which of the three covers a book still wears', () => {
-        expect(wornCover(numaCover({ fontClass: 'x' }, 'cream', 'תמר'))).toBe('cream')
+    it('knows which of the offered covers a book still wears', () => {
+        expect(wornCover(numaCover({ fontClass: 'x' }, 'olive', 'תמר'))).toBe('olive')
         expect(wornCover({ coverTexture: '/covers/named/bar_mitzvah.webp' })).toBeNull()
-        expect(numaCover({ coverImage: 'https://x/y.jpg' }, 'sky', 'תמר').coverImage).toBe('')
+        expect(numaCover({ coverImage: 'https://x/y.jpg' }, 'jerusalem', 'תמר').coverImage).toBe('')
     })
 
     it('writes the invitation with the link and the event', () => {

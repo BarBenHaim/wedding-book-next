@@ -94,7 +94,7 @@ export default function MyBook({ token, coverNode, api = liveApi, classicPath })
                     <a className='btn wa' style={{ marginTop: 12 }} href={share()} target='_blank' rel='noopener noreferrer' onClick={() => api.stamp(book.wedding.id, 'link_shared')}>לשלוח לאורחים בוואטסאפ</a>
 
                     <div className='viewer'>
-                        {page === 0 ? <div className='cvslide'>{coverNode(book)}</div> : <BlessingPage key={entry.id} entry={entry} />}
+                        {page === 0 ? <div className='cvslide'>{coverNode(book)}</div> : <BlessingPage key={entry.id} entry={entry} design={book.bookDesign} eventType={book.wedding.eventType} />}
                     </div>
                     <div className='navs'>
                         <button className='round' type='button' aria-label='העמוד הקודם' disabled={page === 0} onClick={() => setAt(page - 1)}>→</button>
@@ -104,7 +104,7 @@ export default function MyBook({ token, coverNode, api = liveApi, classicPath })
                     {entry && !book.paid && <div className='hide'><button type='button' disabled={busy} onClick={hide}>להוריד את הברכה הזאת מהספר</button></div>}
                     {gone && <div className='hide'><button type='button' disabled={busy} onClick={putBack}>הברכה{gone.name ? ` של ${gone.name}` : ''} ירדה. להחזיר?</button></div>}
                     <div className='thumbs' role='tablist' aria-label='עמודי הספר'>
-                        <button type='button' className='cv' aria-label='כריכה' aria-current={page === 0} onClick={() => setAt(0)} />
+                        <button type='button' className='cv' aria-label='כריכה' aria-current={page === 0} style={book.cover?.coverTexture ? { backgroundImage: `url("${book.cover.coverTexture}")` } : undefined} onClick={() => setAt(0)} />
                         {entries.map((e, i) => (
                             <button key={e.id} type='button' aria-label={`עמוד ${i + 1}, ${e.name}`} aria-current={page === i + 1} style={e.imageUrl ? { backgroundImage: `url("${e.imageUrl}")` } : undefined} onClick={() => setAt(i + 1)}>
                                 {!e.imageUrl && <span className='x'>טקסט</span>}

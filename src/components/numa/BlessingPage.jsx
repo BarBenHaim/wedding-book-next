@@ -1,19 +1,19 @@
-// One blessing as a page of the book, in the screens' own drawing. The printed page is the book's design
-// (lib/onboarding.buildWeddingDoc), which "לראות את הספר המעוצב" opens.
+'use client'
 
-const LONG = 110
+// One blessing as a page of the book: the printed page itself, drawn by the book's template in the book's
+// design. A book opened here starts in the house design of its event (lib/autoDesign).
 
-export default function BlessingPage({ entry }) {
-    const words = (
-        <div className='tx'><p>{entry.text}</p><b>{entry.name}</b></div>
-    )
-    if (!entry.imageUrl) return <div className='page nopic'>{words}</div>
-    // beside a photo there is room for a few lines; more than that goes under it
-    const long = (entry.text || '').length > LONG || (entry.text || '').split('\n').length > 5
+import { useMemo } from 'react'
+import Fit from './Fit'
+import BookPageTemplate from '@/components/BookPageTemplate/BookPageTemplate'
+import defaultStyle from '@/app/wedding/[weddingId]/viewer/defaultStyle'
+import { autoBookDesign } from '@/lib/autoDesign'
+
+export default function BlessingPage({ entry, design, eventType = 'bar_mitzvah' }) {
+    const settings = useMemo(() => ({ ...defaultStyle, ...(design || autoBookDesign(eventType)) }), [design, eventType])
     return (
-        <div className={long ? 'page long' : 'page'}>
-            <div className='ph' style={{ backgroundImage: `url("${entry.imageUrl}")` }} />
-            {words}
-        </div>
+        <Fit className='page'>
+            {(w, h) => <BookPageTemplate entry={entry} styleSettings={settings} scaledWidth={w} scaledHeight={h} />}
+        </Fit>
     )
 }

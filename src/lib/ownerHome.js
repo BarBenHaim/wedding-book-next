@@ -63,6 +63,8 @@ export function homeView(weddingId, wedding, blessings) {
         // the Numa screens (lib/numa), for the books that wear them
         ...(isNumaBook(w) ? {
             screens: w.screens,
+            // the design the pages are printed in, for the page by page view
+            bookDesign: w.bookDesign || null,
             minPrint: Number(w.price_locked) > 0 ? PRINT_MIN_BLESSINGS : 1,
             paid: w.paymentStage === 'paid',
         } : {}),

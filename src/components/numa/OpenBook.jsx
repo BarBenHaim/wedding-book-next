@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { numaFont } from './font'
 import Cover from './Cover'
 import { liveApi } from './live'
-import { COVERS, EVENTS, NAME_MAX, eventLabel, guestInvite, keepLink, mobileNumber } from '@/lib/numa'
+import { COVERS, EVENTS, NAME_MAX, coversFor, eventLabel, guestInvite, keepLink, mobileNumber } from '@/lib/numa'
 import './app.css'
 
 const KEEP = 'numa_book'
@@ -15,7 +15,7 @@ const SMALL = ['בחינם. בלי מייל ובלי סיסמה.', 'אפשר ל�
 
 export default function OpenBook({ price, api = liveApi, bookPath }) {
     const [step, setStep] = useState(0)
-    const [data, setData] = useState({ name: '', name2: '', eventType: 'bar_mitzvah', cover: 'sky', weddingDate: '' })
+    const [data, setData] = useState({ name: '', name2: '', eventType: 'bar_mitzvah', cover: 'jerusalem', weddingDate: '' })
     const [book, setBook] = useState(null)
     const [kept, setKept] = useState(null) // the book opened on this device before
     const [busy, setBusy] = useState(false)
@@ -28,7 +28,6 @@ export default function OpenBook({ price, api = liveApi, bookPath }) {
     const typed = data.name.trim()
     const title = wedding && data.name2.trim() ? `${typed} ו${data.name2.trim()}` : typed
     const shown = title || 'איתי'
-    const year = data.weddingDate ? data.weddingDate.slice(0, 4) : '2027'
     const set = patch => setData(d => ({ ...d, ...patch }))
     const say = text => { setToast(text); setTimeout(() => setToast(''), 2600) }
 
@@ -87,7 +86,7 @@ export default function OpenBook({ price, api = liveApi, bookPath }) {
         window.open(keepLink(number, shown, manageUrl), '_blank', 'noopener')
     }
 
-    const cover = <Cover cover={data.cover} name={shown} eventType={data.eventType} year={year} sample={data.cover === 'sky'} />
+    const cover = <Cover cover={data.cover} name={shown} eventType={data.eventType} />
 
     return (
         <div className={`${numaFont.variable} numa-app`} dir='rtl'>
@@ -107,7 +106,7 @@ export default function OpenBook({ price, api = liveApi, bookPath }) {
                                 <input className='pill' maxLength={NAME_MAX} autoComplete='off' placeholder={wedding ? 'שם ראשון' : 'השם לכריכה'} aria-label='השם לכריכה' style={{ marginTop: 14 }} value={data.name} onChange={e => set({ name: e.target.value })} />
                                 {wedding && <input className='pill' maxLength={NAME_MAX} autoComplete='off' placeholder='שם שני' aria-label='השם השני לכריכה' style={{ marginTop: 10 }} value={data.name2} onChange={e => set({ name2: e.target.value })} />}
                                 <div className='chips' role='group' aria-label='סוג האירוע'>
-                                    {EVENTS.map(e => <button key={e.id} type='button' aria-pressed={e.id === data.eventType} onClick={() => set({ eventType: e.id })}>{e.label}</button>)}
+                                    {EVENTS.map(e => <button key={e.id} type='button' aria-pressed={e.id === data.eventType} onClick={() => set({ eventType: e.id, cover: coversFor(e.id)[0] })}>{e.label}</button>)}
                                 </div>
                                 {kept?.managePath && <p className='note'>כבר פתחתם ספר{kept.title ? ` של ${kept.title}` : ''}? <a href={kept.managePath}><b>לספר שלכם</b></a></p>}
                             </>
@@ -115,12 +114,12 @@ export default function OpenBook({ price, api = liveApi, bookPath }) {
                         {step === 1 && (
                             <>
                                 <h2>איזו כריכה?</h2>
-                                <p className='lead'>אפשר לשנות עד ההדפסה.</p>
+                                <p className='lead'>אפשר להחליף עד ההדפסה, וגם לשים תמונה על הכריכה.</p>
                                 {cover}
                                 <div className='designs' role='group' aria-label='עיצוב הכריכה'>
-                                    {Object.entries(COVERS).map(([id, c]) => (
+                                    {coversFor(data.eventType).map(id => (
                                         <button key={id} type='button' aria-pressed={id === data.cover} onClick={() => set({ cover: id })}>
-                                            <i style={{ backgroundColor: c.base, backgroundImage: id === 'sky' ? 'url(/numa/img/v4-hero-cut.png)' : 'none' }} />{c.label}
+                                            <Cover cover={id} name={shown} eventType={data.eventType} className='tile' />{COVERS[id].label}
                                         </button>
                                     ))}
                                 </div>
