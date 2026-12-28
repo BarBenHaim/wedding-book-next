@@ -11,6 +11,19 @@ the ones that touch what you are about to change.
 
 ---
 
+## 28.12: the opening asks name and date, and the cover goes before any price (live)
+
+The two commits of `fix/tali-opening-dropoff`, cherry-picked onto `main` without pay-at-end. On that branch
+the rest of the stack (`/numa`, `taliFree`, owner-contact moves) is still not merged.
+
+- Opening (bar/bat): greeting, one product line, «איך קוראים לבן, ומתי בר המצווה?». No picture and no price.
+- `detailsIn` (tali.js) reads name and date from one answer. The turn with the name carries `/api/og/name-cover`.
+- A price is said only when asked (`taliOffer`: 792 until 31.1, then 990). «יקר» is answered; a discount stays the team's.
+- The admin lead screen reads all leads. Digest, follow-ups and cron status still stop at 500: do not widen them
+  without the owner's yes, it would message leads never messaged before.
+
+---
+
 ## 24.12 — Tali answers new leads (`TALI_FLOW_ENABLED`)
 
 With the Vercel variable `TALI_FLOW_ENABLED=true`, a new lead (and any lead with `lead.tali`) is answered by טלי,
