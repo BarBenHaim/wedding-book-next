@@ -33,7 +33,7 @@ import { auth, db } from '@/lib/firebaseClient'
 import { recallUtm, trackBookOpened } from '@/lib/startMeasure'
 import { setExpiryWeek } from '@/lib/sessionExpiry'
 import { collection, getDocs, query, where } from 'firebase/firestore'
-import { PUBLIC_EVENT_TYPES, EVENT_TYPE_META, validateNewEvent, eventDisplayTitle, throwawayPassword, printPrice, printRequestLink } from '@/lib/onboarding'
+import { PUBLIC_EVENT_TYPES, EVENT_TYPE_META, validateNewEvent, eventDisplayTitle, throwawayPassword, printRequestLink } from '@/lib/onboarding'
 import { logEvent } from '@/lib/logEvent'
 import { heeboDisplay } from '@/app/fonts'
 import { bakeCoverPhoto } from '@/lib/coverPhotoBake'
@@ -44,6 +44,7 @@ import useCoverLook from './useCoverLook'
 import BookCoverTemplate from '@/components/BookCoverTemplate/BookCoverTemplate'
 import StartBless from './StartBless'
 import StartDone from './StartDone'
+import { newBookPrice } from '@/lib/payAtEnd'
 import CoverPicker from './CoverPicker'
 import './start-glass.css'
 
@@ -120,7 +121,7 @@ function weddingTitle(w) {
     return (w.celebrantNameHe || w.celebrantName || '').trim() || 'האירוע שלי'
 }
 
-export default function StartWizard() {
+export default function StartWizard({ payAtEnd = false }) {
     const router = useRouter()
     const [step, setStep] = useState(0)
     const [data, setData] = useState({
@@ -664,7 +665,7 @@ export default function StartWizard() {
                                 onRemove={removePhoto}
                             />
                             {photoErr && <div className='wtg-box is-error' role='alert'>{photoErr}</div>}
-                            <p className='wts-free'>ספר מודפס בכריכה קשה: {printPrice()} ₪, רק אם תרצו</p>
+                            <p className='wts-free'>ספר מודפס בכריכה קשה: {newBookPrice(data.eventType, payAtEnd)} ₪, רק אם תרצו</p>
                         </div>
                     </form>
                 )}
@@ -697,6 +698,7 @@ export default function StartWizard() {
                             copied={copied === 'guest'}
                             onCopy={() => copy('guest', created.links?.guest)}
                             payHref={PAY_LINK_BASIS || printRequestLink(doneTitle)}
+                            price={created.printPrice}
                         />
                     </main>
                 )}

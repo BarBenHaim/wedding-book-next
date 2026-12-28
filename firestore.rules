@@ -54,7 +54,9 @@ service cloud.firestore {
       // Only the owning couple can update their own wedding doc.
       // Creation/deletion happens via the admin API only.
       allow update: if isOwner(resource.data.ownerId)
-                    && request.resource.data.ownerId == resource.data.ownerId; // can't reassign ownership
+                    && request.resource.data.ownerId == resource.data.ownerId // can't reassign ownership
+                    // nor set their own price: the shop charges by it (api/print-price)
+                    && request.resource.data.get('price_locked', null) == resource.data.get('price_locked', null);
       allow create, delete: if false;
 
       // ─── /weddings/{wid}/entries/{eid} ──────────────────────────

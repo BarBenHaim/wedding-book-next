@@ -44,7 +44,8 @@ describe('the offer on the thank-you page', () => {
         expect(he.thanks.pitchPriceFree).toContain('{price} ₪')
         expect(he.thanks.pitchPrice).not.toMatch(/\d{3} ₪/)
         expect(he.thanks.pitchPriceFree).not.toMatch(/\d{3} ₪/)
-        expect(thanks).toContain("t('pitchPriceFree', { price: printPrice() })")
+        expect(thanks).toContain("t('pitchPriceFree', { price: nextPrice })")
+        expect(thanks).toContain('useNextBookPrice(weddingId)')
         // the other languages still go to the sales page and quote its terms
         expect(en.thanks.pitchPrice).toContain('90')
         expect(en.thanks.pitchPrice).toContain('600')

@@ -11,8 +11,9 @@ export const isFreeBook = wedding => isFreePlan(wedding) && wedding.paymentStage
 // carries its own button. An empty book is not asked to pay.
 export const offersPrint = (wedding, blessings) => isFreeBook(wedding) && wedding.paymentStage !== 'paid' && enoughToPrint(wedding, blessings)
 
-export const printCheckoutUrl = weddingId =>
-    `${balanceCheckoutUrl(weddingId)}&wt_full=1`
+// wt_lock=1 tells the shop to ask the app for the price locked on the book before it charges.
+export const printCheckoutUrl = (weddingId, wedding) =>
+    `${balanceCheckoutUrl(weddingId)}&wt_full=1${Number(wedding?.price_locked) > 0 ? '&wt_lock=1' : ''}`
 
 // The rest of a deposit.
 export const balanceCheckoutUrl = weddingId =>

@@ -14,7 +14,7 @@ const WhatsApp = () => (
     </svg>
 )
 
-export default function StartDone({ title, blessed, links = {}, wedding, inApp, onApp, onShare, onManage, copied, onCopy, payHref }) {
+export default function StartDone({ title, blessed, links = {}, wedding, inApp, onApp, onShare, onManage, copied, onCopy, payHref, price }) {
     const [sent, setSent] = useState(false)
 
     function share() {
@@ -78,7 +78,7 @@ export default function StartDone({ title, blessed, links = {}, wedding, inApp, 
                         </>
                     )}
                     <p className='wtg-note'>
-                        רוצים אותו מודפס, בכריכה קשה עד הבית? {printPrice()} ₪.{' '}
+                        רוצים אותו מודפס, בכריכה קשה עד הבית? {price || printPrice()} ₪.{' '}
                         <a href={payHref} target='_blank' rel='noopener noreferrer'>דברו איתנו</a>
                     </p>
                 </div>

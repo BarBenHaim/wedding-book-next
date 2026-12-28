@@ -2,6 +2,7 @@
 // Server shell (SEO metadata) around the client wizard.
 import StartWizard from './StartWizard'
 import StartMeasure from './StartMeasure'
+import { payAtEndOn } from '@/lib/payAtEnd'
 
 export const metadata = {
     title: 'פתיחת ספר ברכות בחינם — Wedding Tales',
@@ -28,7 +29,7 @@ export default function StartPage() {
                 <link key={look} rel='preload' as='image' href={`/covers/samples/${look}.jpg`} />
             ))}
             <StartMeasure />
-            <StartWizard />
+            <StartWizard payAtEnd={payAtEndOn()} />
         </>
     )
 }

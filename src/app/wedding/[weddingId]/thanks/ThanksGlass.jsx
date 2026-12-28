@@ -12,7 +12,6 @@ import GlassBackdrop from '@/components/GlassStage/GlassBackdrop'
 import { pageStands } from '@/lib/glassGeometry'
 import { DEMO_CHAT_URL } from '@/lib/demoBook'
 import CoverFan from './CoverFan'
-import { printPrice } from '@/lib/onboarding'
 import css from './thanks-glass.module.css'
 
 const BookSheet = lazy(() => import('../photo/BookSheet'))
@@ -41,6 +40,7 @@ const WhatsApp = () => (
 )
 
 export default function ThanksGlass({
+    nextPrice,
     t, locale = 'he', who = '', bookDoc = null, entry = null, noPhoto = false,
     status, arrived, pendingCount, onCheck,
     shareHref, onCopy, linkCopied, writeHref, guestCount = 0, sampleBook = '',
@@ -227,7 +227,7 @@ export default function ThanksGlass({
                         <h2>{t('glassBookTitle')}</h2>
                         <CoverFan />
                         <p>{t('pitchBody')}</p>
-                        <p className={css.price}>{locale === 'he' ? t('pitchPriceFree', { price: printPrice() }) : t('pitchPrice')}</p>
+                        <p className={css.price}>{locale === 'he' ? t('pitchPriceFree', { price: nextPrice }) : t('pitchPrice')}</p>
                         <a className={css.main} href={pitchHref} target='_blank' rel={pitchRel}>{t('pitchCta')}</a>
                     </div>
                     {/* eslint-disable-next-line @next/next/no-img-element */}

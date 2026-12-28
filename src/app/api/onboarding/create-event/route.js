@@ -35,7 +35,7 @@ import { generateSlug } from '@/lib/generateSlug'
 import { isSuperAdmin } from '@/lib/superAdmin'
 import { PAY_AT_END_PRICE, validateNewEvent, buildWeddingDoc, eventDisplayTitle, FREE_EVENT_LIMIT, MAX_EVENTS_PER_USER, isFreePlan, coverWithPhoto } from '@/lib/onboarding'
 import { applyPresetClean } from '@/lib/bookDesignSchema'
-import { payAtEndOn } from '@/lib/payAtEnd'
+import { payAtEndOn, printPriceOf } from '@/lib/payAtEnd'
 import { startCover } from '@/lib/namedCover'
 
 const MAX_DESIGN_BYTES = 8000
@@ -342,7 +342,7 @@ export async function POST(req) {
         }
 
         console.log('🎉 Self-serve event created →', ref.id, 'by', email || uid)
-        return NextResponse.json({ weddingId: ref.id, slug, viewerToken, links })
+        return NextResponse.json({ weddingId: ref.id, slug, viewerToken, links, printPrice: printPriceOf(doc) })
     } catch (err) {
         console.error('❌ onboarding/create-event failed:', err)
         return NextResponse.json({ error: 'internal', message: 'משהו השתבש — נסו שוב עוד רגע' }, { status: 500 })
