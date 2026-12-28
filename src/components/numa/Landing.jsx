@@ -1,14 +1,48 @@
 'use client'
 
-// /numa, one to one with the approved prototype. The price comes from the server.
+// /numa: the book first. The covers are drawn by the book's own cover template, the pages and the phone screens
+// are photographs of the real ones (scripts in /numa/preview), and everybody in them is made up. The three
+// pictures with words inside were drawn with gpt-image-2 from those renders. The price comes from the server.
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useRef } from 'react'
-import { numaFont } from './font'
+import { useEffect, useRef, useState } from 'react'
+import { assistant, gveretLevin, suezOne } from '@/app/fonts'
+import Fit from './Fit'
+import Cover from './Cover'
+import BookCoverTemplate from '@/components/BookCoverTemplate/BookCoverTemplate'
+import defaultStyle from '@/app/wedding/[weddingId]/viewer/defaultStyle'
+import { lookCover } from '@/lib/coverLooks'
+import { COVERS, EVENTS, NAME_MAX, coversFor } from '@/lib/numa'
 import { startStory } from './storyScroll'
 import './landing.css'
 
-const IMG = '/numa/img'
+const REAL = '/numa/real'
+const ART = '/numa/art'
+const SAMPLE_NAME = 'נועם'
+const PHOTO = 'photo'
+
+const LEAVES = [
+    { alt: 'עמוד בספר: ברכה ותמונה מאמא ואבא', title: 'כל אורח, עמוד משלו.', text: 'שם, תמונה וברכה. ככה זה מודפס.' },
+    { alt: 'עמוד בספר: ברכה ותמונה מסבתא רחל', title: 'סבתא כתבה.', text: 'והמילים שלה נשארות.' },
+    { alt: 'עמוד בספר: ברכה ותמונה מסבא יוסף', title: 'סבא התרגש.', text: 'גם זה נכנס לספר.' },
+    { alt: 'עמוד בספר: ברכה ותמונה מהאחות', title: 'האחות הגדולה.', text: 'כותבים מהטלפון, בלי אפליקציה.' },
+    { alt: 'עמוד בספר: ברכה ותמונה מהחבר', title: 'החבר מהגן.', text: 'גם מי שלא הגיע, כותב מרחוק.' },
+    { alt: 'עמוד בספר: ברכה ותמונה מהקבוצה', title: 'והוא יגדל.', text: 'המילים נשארות בגיל הזה.' },
+]
+
+const STEPS = [
+    { mark: 'א', title: 'פותחים ספר', text: 'שם, כריכה ותאריך. בחינם, בלי מייל ובלי סיסמה.', shots: [['screen-open-name', 'מסך פתיחת הספר: כותבים את שם החוגג']] },
+    { mark: 'ב', title: 'שולחים קישור אחד', text: 'כל אחד כותב ומעלה תמונה, ומיד רואה את העמוד שלו.', shots: [['screen-guest-write', 'המסך של האורח: כותבים ברכה ומוסיפים תמונה'], ['screen-guest-done', 'אחרי השליחה: העמוד של האורח בספר']] },
+    { mark: 'ג', title: 'רואים הכל, ורק אז משלמים', text: 'מדפדפים, מתקנים טעות, מורידים ברכה. מ־10 ברכות מאשרים להדפסה.', shots: [['screen-book-page', 'מסך הספר שלכם: מדפדפים עמוד אחר עמוד'], ['screen-blessings', 'מסך הברכות: מתקנים, מחליפים תמונה ומורידים']] },
+]
+
+const PROMISES = [
+    ['share', 'קישור אחד לכולם', 'שולחים בוואטסאפ, כותבים מהטלפון.'],
+    ['edit', 'אתם העורכים', 'ברכה לא מתאימה? יורדת בלחיצה, לפני ההדפסה.'],
+    ['pay', 'משלמים בסוף', 'מ־10 ברכות, אחרי שראיתם את כל הספר.'],
+    ['home', 'עד הבית', 'בערך 14 ימי עסקים מהאישור.'],
+]
+
 const FAQ = [
     ['צריך להוריד אפליקציה?', 'לא. שולחים קישור בוואטסאפ, וכל אחד כותב ומעלה תמונה מהטלפון.'],
     ['ומה עם סבא וסבתא?', 'מישהו מהמשפחה כותב בשבילם, או מצלם ברכה שכתבו ביד. גם היא נכנסת לספר.'],
@@ -19,116 +53,157 @@ const FAQ = [
     ['מה עם התמונות שלנו?', 'הן משמשות רק לספר שלכם ולא מתפרסמות בשום מקום.'],
 ]
 
+/** A cover with the typed name on it: the photo one, or one a new book can open with. */
+function SampleCover({ look, name }) {
+    if (look !== PHOTO) return <Cover cover={look} name={name} eventType='bar_mitzvah' />
+    const settings = { ...defaultStyle, ...lookCover({ look: 'bleed', tone: 'night', name, art: `${REAL}/cover-photo.jpg`, withPhoto: true }) }
+    return (
+        <Fit className='cover' role='img' aria-label={`כריכה לדוגמה עם תמונה, ${name}`}>
+            {(w, h) => <BookCoverTemplate wedding={{ eventType: 'bar_mitzvah' }} styleSettings={settings} scaledWidth={w} scaledHeight={h} />}
+        </Fit>
+    )
+}
+
+function NameField({ name, setName, go, placeholder }) {
+    return <input className='field' maxLength={NAME_MAX} autoComplete='off' placeholder={placeholder} aria-label='השם לכריכה' value={name}
+        onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') window.location.assign(go) }} />
+}
+
 export default function Landing({ price, openPath = '/numa/open' }) {
     const root = useRef(null)
-    useEffect(() => startStory(root.current, openPath), [openPath])
+    const [name, setName] = useState('')
+    const [look, setLook] = useState(PHOTO)
+    const [event, setEvent] = useState('bar_mitzvah')
+    useEffect(() => startStory(root.current), [])
+
+    const typed = name.trim()
+    const shown = typed || SAMPLE_NAME
+    const go = typed ? `${openPath}?name=${encodeURIComponent(typed)}` : openPath
+    const fonts = { '--display': suezOne.style.fontFamily, '--hand': gveretLevin.style.fontFamily, '--body': assistant.style.fontFamily }
 
     return (
-        <div className={`${numaFont.variable} numa`} ref={root} dir='rtl'>
-            <header><a className='logo' href='#top'>Wedding <i>Tales</i></a><a className='menu' href='#price'>המחיר</a></header>
+        <div className='numa' ref={root} dir='rtl' style={fonts}>
+            <header>
+                <a className='logo' href='#top'><img src='/logo-wt.png' alt='Wedding Tales' width='640' height='106' /></a>
+                <a className='to-price' href='#price'>{price} ₪ · משלמים בסוף</a>
+            </header>
 
-            <section className='story' id='top'>
-                <div className='stage' id='stage'>
-                    <div className='media' id='media'>
-                        <div className='frame' id='frame'>
-                            <img src={`${IMG}/v4-hero.jpg`} alt='ילד בבר מצווה צוחק, עטוף בטלית, מול שמיים כחולים' />
-                            <div className='tag'><span id='tagEv'>ספר הברכות · בר מצווה</span><span>2027</span></div>
-                            <div className='nm' id='nm'>איתי</div>
-                            <img src={`${IMG}/v4-hero-cut.png`} alt='' id='cut' />
-                            <div className='bub' id='bub'>סבתא כתבה שלושה עמודים.</div>
-                            <div className='spine' id='spine' />
-                            <span className='sample' id='sample'>תמונה לדוגמה</span>
-                        </div>
-                        <div className='pages'>
-                            <p className='snote' id='snote'>ספר לדוגמה. בספר שלכם, התמונות והמילים של האורחים שלכם.</p>
-                            <div className='sp' data-k='0'><img src={`${IMG}/v4-spread1.jpg`} alt='ספר פתוח: סבתא ונכד בצד אחד, ברכה בצד השני' /></div>
-                            <div className='sp' data-k='1'><img src={`${IMG}/v4-spread2.jpg`} alt='ספר פתוח: תמונות של אורחים, ו-128 ברכות' /></div>
-                        </div>
+            <section className='hero' id='top'>
+                <h1><img src={`${ART}/title.webp`} alt='כל מי שאוהב אותו. בספר אחד.' width='1100' height='523' /></h1>
+                <p className='sub'>ספר ברכות מודפס לבר מצווה, לבת מצווה ולחתונה</p>
+                <div className='book'><SampleCover look={look} name={shown} /></div>
+                <div className='looks' role='group' aria-label='עיצוב הכריכה'>
+                    {[PHOTO, ...coversFor('bar_mitzvah')].map(id => (
+                        <button key={id} type='button' aria-pressed={look === id} onClick={() => setLook(id)}>{id === PHOTO ? 'עם תמונה' : COVERS[id].label}</button>
+                    ))}
+                </div>
+                <NameField name={name} setName={setName} go={go} placeholder='איך קוראים לחוגג?' />
+                <a className='btn' data-open href={go}>לפתוח את הספר של {shown}</a>
+                <p className='price'>כריכה קשה <b>{price} ₪</b> · משלמים בסוף</p>
+                <p className='hand'>{look === PHOTO ? 'את התמונה מוסיפים אחרי שפותחים.' : 'ככה הספר נפתח, ותמונה מוסיפים כשרוצים.'}</p>
+            </section>
+
+            <section className='story' id='inside' aria-label='דפדוף בספר'>
+                <div className='stage'>
+                    <div className='caps' aria-live='polite'>
+                        <div className='cap on'><b>פותחים את הספר.</b><span>ככה נראים העמודים המודפסים.</span></div>
+                        {LEAVES.map(l => <div className='cap' key={l.title}><b>{l.title}</b><span>{l.text}</span></div>)}
                     </div>
-                    <div className='dock'>
-                        <div className='intro'>
-                            <p className='eyebrow'>ספר ברכות · בר מצווה, בת מצווה וחתונה</p>
-                            <h1 id='h1'>כל מי שאוהב אותו. בספר אחד.</h1>
-                            <input className='pill' id='n1' maxLength={18} autoComplete='off' placeholder='איך קוראים לחוגג?' aria-label='השם לכריכה' />
-                            <a className='btn' data-open href={openPath} style={{ marginTop: 10 }}>לפתוח את הספר של <span className='nmv'>איתי</span></a>
-                            <p className='price'>כריכה קשה <b>{price} ₪</b> · משלמים בסוף</p>
-                            <p className='anchors'><a href='#inside'>מה בפנים</a><a href='#price'>המחיר</a><a href='#how'>איך זה עובד</a></p>
+                    <div className='flip'>
+                        <div className='leaf' style={{ zIndex: LEAVES.length + 1 }}><SampleCover look={look} name={shown} /></div>
+                        {LEAVES.map((l, i) => (
+                            <div className='leaf' key={l.title} style={{ zIndex: LEAVES.length - i }}>
+                                <img src={`${REAL}/page-${i + 1}.webp`} alt={l.alt} width='900' height='900' />
+                            </div>
+                        ))}
+                    </div>
+                    <p className='sample'>ספר לדוגמה. נועם והאורחים בדויים.</p>
+                </div>
+            </section>
+
+            <section className='how' id='how'>
+                <h2>פותחים בחינם.<br />משלמים בסוף.</h2>
+                {STEPS.map(s => (
+                    <article className='step' key={s.mark}>
+                        <header><i>{s.mark}</i><h3>{s.title}</h3></header>
+                        <p>{s.text}</p>
+                        <div className={`phones n${s.shots.length}`}>
+                            {s.shots.map(([file, alt]) => <figure className='phone' key={file}><img src={`${REAL}/${file}.webp`} alt={alt} loading='lazy' width='600' height='1200' /></figure>)}
                         </div>
-                        <div className='caps' id='caps' aria-live='polite'>
-                            <div className='cap' data-c='0'><b>השם, על הכריכה.</b><span>כותבים שם, והוא כבר שם.</span></div>
-                            <div className='cap' data-c='1'><b>ומשפט אחד מכם.</b><span>על הכריכה, ליד התמונה.</span></div>
-                            <div className='cap' data-c='2'><b>כריכה קשה. ספר אמיתי.</b><span>22×22, נייר עבה, משלוח עד הבית.</span></div>
-                            <div className='cap' data-c='3'><b>כל אורח, עמוד משלו.</b><span>ברכה ותמונה מהטלפון, בלי אפליקציה.</span></div>
-                            <div className='cap' data-c='4'><b>128 ברכות. ספר אחד.</b><span>גם מי שלא הגיע, כותב מרחוק.</span></div>
-                            <div className='cap' data-c='5'><b>הוא יגדל. המילים נשארות.</b><span>רואים את כל הספר לפני שמשלמים.</span></div>
-                        </div>
+                    </article>
+                ))}
+            </section>
+
+            <section className='covers' id='covers'>
+                <h2>איזו כריכה שלכם?</h2>
+                <div className='looks' role='group' aria-label='סוג האירוע'>
+                    {EVENTS.map(e => <button key={e.id} type='button' aria-pressed={event === e.id} onClick={() => setEvent(e.id)}>{e.label}</button>)}
+                </div>
+                <div className='shelf'>
+                    {coversFor(event).map(id => (
+                        <figure key={id}><Cover cover={id} name={shown} eventType={event} /><figcaption>{COVERS[id].label}</figcaption></figure>
+                    ))}
+                </div>
+                <div className='own'>
+                    <figure className='phone'><img src={`${REAL}/screen-cover-choice.webp`} alt='מסך בחירת הכריכה: תמונה משלכם, מסגרת וצבע' loading='lazy' width='600' height='1298' /></figure>
+                    <div>
+                        <h3>ותמונה משלכם על הכריכה</h3>
+                        <p>אחרי שפותחים, מעלים תמונה ובוחרים איך היא תשב: מלאה, בעיגול, בקשת או לפני השם.</p>
                     </div>
                 </div>
             </section>
 
-            <section className='band' id='price'>
-                <h2>ספר אחד. הכל בפנים.</h2>
-                <div className='offer'>
-                    <div className='row'>
-                        <h3>הספר המודפס</h3>
-                        <a className='go' data-open href={openPath} aria-label='לפתוח ספר'>←</a>
-                        <div className='p'>{price} ₪</div>
-                        <p className='d'>כריכה קשה 22×22, עמוד לכל אורח, ומשלוח עד הבית.</p>
-                    </div>
+            <section className='promises'>
+                {PROMISES.map(([icon, title, text]) => (
+                    <div key={icon}><img src={`${ART}/icon-${icon}.webp`} alt='' loading='lazy' width='300' height='300' /><h3>{title}</h3><p>{text}</p></div>
+                ))}
+            </section>
+
+            <section className='price-card' id='price'>
+                <div className='plate'>
+                    <p className='hand'>ספר אחד. הכל בפנים.</p>
+                    <b className='sum'>{price} ₪</b>
+                    <ul>
+                        <li>כריכה קשה, 22×22</li>
+                        <li>עמוד לכל אורח</li>
+                        <li>משלוח עד הבית</li>
+                        <li>משלמים רק אחרי שראיתם הכל</li>
+                    </ul>
+                    <a className='btn' data-open href={go}>לפתוח את הספר בחינם</a>
                 </div>
-                <p className='fine'>פותחים בחינם. משלמים רק כשהספר מלא ואהבתם.</p>
             </section>
 
-            <section className='band' id='inside' style={{ paddingTop: 20 }}>
-                <h2>ככה זה נראה ביד.</h2>
-                <div className='show'>
-                    <div className='big'><img src={`${IMG}/v4-hands.jpg`} alt='ספר ברכות בכריכה קשה בידיים של אמא' /></div>
-                    <div className='two'><img src={`${IMG}/v4-spread1.jpg`} alt='' /><img src={`${IMG}/v4-spread2.jpg`} alt='' /></div>
+            <section className='art'>
+                <img src={`${ART}/gift.webp`} alt='סבתא קושרת סרט על ספר הברכות. על הפתק: מתנה מכל מי שאוהב אותך' loading='lazy' width='1100' height='1375' />
+                <div>
+                    <h2>פותחים ספר במתנה?</h2>
+                    <p>סבא וסבתא או החברים פותחים את הספר ושולחים לכולם. המשפחה מקבלת אותו מלא.</p>
+                    <a className='btn' data-open href={go}>לפתוח ספר במתנה</a>
                 </div>
-                <p className='note' style={{ marginTop: 10 }}>תמונות לדוגמה. בספר שלכם, התמונות והמילים של האורחים שלכם.</p>
             </section>
 
-            <section className='band' id='how' style={{ paddingTop: 20 }}>
-                <h2>רואים לפני שמדפיסים.</h2>
-                <p className='lead'>פותחים בחינם. משלמים רק אחרי שראיתם את כל הספר.</p>
-                <ul className='prom'>
-                    <li><b>קישור אחד בוואטסאפ</b><span>שולחים לכולם, כותבים מהטלפון</span></li>
-                    <li><b>ברכה לא מתאימה?</b><span>יורדת בלחיצה, לפני ההדפסה</span></li>
-                    <li><b>משלמים בסוף</b><span>מ־10 ברכות, אחרי שראיתם הכל</span></li>
-                    <li><b>משלוח עד הבית</b><span>בערך 14 ימי עסקים מהאישור</span></li>
-                </ul>
-                <p className='ask'>יש שאלה? <a href='#faq'>התשובות כאן למטה</a></p>
+            <section className='art night'>
+                <img src={`${ART}/night.webp`} alt='האירוע נגמר בלילה. הספר נשאר.' loading='lazy' width='1100' height='1375' />
+                <div>
+                    <p>ופותחים אותו שוב בכל יום הולדת.</p>
+                    <a className='btn gold' data-open href={go}>לפתוח את הספר של {shown}</a>
+                </div>
             </section>
 
-            <section className='gift'>
-                <h2>פותחים ספר במתנה?</h2>
-                <p>סבא וסבתא או החברים פותחים את הספר ושולחים לכולם. המשפחה מקבלת אותו מלא, עם הברכות של כל מי שאוהב אותם.</p>
-                <a className='btn' data-open href={openPath}>לפתוח ספר במתנה</a>
-                <small>משלמים רק בסוף, כשהספר מלא ומוכן להדפסה.</small>
-            </section>
-
-            <section className='home'>
-                <img src={`${IMG}/v4-home.jpg`} alt='אמא ובנה מדפדפים בספר הברכות בבית' />
-                <div><h2>האירוע נגמר בלילה אחד.</h2><p>הספר נשאר על המדף, ופותחים אותו שוב בכל יום הולדת.</p></div>
-            </section>
-
-            <section className='band' id='faq'>
+            <section className='faq' id='faq'>
                 <h2>שאלות ותשובות</h2>
-                <div style={{ marginTop: 18 }}>
-                    {FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
-                </div>
+                {FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
             </section>
 
             <footer>
-                <a className='logo' href='#top'>Wedding <i>Tales</i></a>
+                <a className='logo' href='#top'><img src='/brand/logo-on-dark.png' alt='Wedding Tales' loading='lazy' /></a>
                 <p><a href='/terms'>תקנון</a> · <a href='/privacy'>פרטיות</a></p>
             </footer>
 
-            <div className='bar' id='bar'>
+            <div className='bar'>
                 <div className='in'>
-                    <input className='pill' id='n2' maxLength={18} autoComplete='off' placeholder='השם לכריכה' aria-label='השם לכריכה' />
-                    <a className='btn' data-open id='barBtn' href={openPath}>לפתוח את הספר</a>
-                    <p className='price'>כריכה קשה <b>{price} ₪</b><span className='ps'> · משלמים בסוף</span></p>
+                    <NameField name={name} setName={setName} go={go} placeholder='השם לכריכה' />
+                    <a className='btn' data-open href={go}>לפתוח את הספר</a>
                 </div>
             </div>
         </div>

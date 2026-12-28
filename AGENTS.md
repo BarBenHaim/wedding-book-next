@@ -20,6 +20,11 @@ no verified phone (`wedding_contacts.unverifiedPhone`): the bot does not know it
 Look at them without a database: `node scripts/numa-dev.mjs` (made-up settings, real keys blanked), then
 `http://localhost:3217/numa` and `/numa/preview/open|guest|book|blessings` (the preview is not in production builds).
 Design source: Drive «WT landing Numa 27.12».
+28.12, the owner: everything shown must look like the product. Covers are `BookCoverTemplate` and pages `BookPageTemplate`,
+never drawings. The landing's pictures of pages and phone screens (`public/numa/real/`) are captures of
+`/numa/preview/render|open|guest|book|blessings` (made-up child «נועם»); capture them again when those screens change.
+`cover-photo.jpg` is the photo cover's art without the name. `screen-cover-choice.webp` is the live cover chooser.
+`public/numa/art/` was drawn with gpt-image-2 from the real renders; read its Hebrew letter by letter before replacing.
 
 ## 27.12: open free, pay at the end (`TALI_PAY_AT_END`, OFF, bar and bat mitzvah only)
 
