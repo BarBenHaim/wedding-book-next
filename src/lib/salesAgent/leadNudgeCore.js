@@ -2,6 +2,7 @@
 // after our answer hears from us once, inside WhatsApp's 24 hours. Pure rules;
 // the sending is in leadNudge.js. The older follow-up ladder stays off.
 
+import { onFreeRoad } from '@/lib/payAtEnd'
 import { DEMO, FREE_START, startsFree } from './catalog'
 import { detectSalesIntent, freeLinkSent, pricesStated } from './decisionPolicy'
 import { isMitzvahLead } from './mitzvahTrack'
@@ -37,6 +38,7 @@ export function nudgeBlock(lead, { nowMs, sinceMs, ownerPhone }) {
     const createdMs = msOf(lead.createdAt)
     if (!sinceMs || createdMs == null || createdMs < sinceMs) return 'before-start'
     if (lead.nudge) return 'already-nudged'
+    if (onFreeRoad(lead)) return 'free-road'
     // What the smart reviews know (leadReviewCore.js) holds here too, also when they are switched back off.
     if (lead.reviewHold || lead.review?.hold) return 'hold'
     if (lead.reviewOptedOutAtMs || lead.review?.optedOut === true) return 'opted-out'

@@ -7,7 +7,8 @@
 import { LOOKS, TONES, lookCover, looksFor, wearCover } from './coverLooks'
 import { signGuestLink } from './eventLinks'
 import { isOwnEventPhotoUrl } from './manageLinks'
-import { printPrice } from './onboarding'
+import { isNumaBook } from './numa'
+import { PRINT_MIN_BLESSINGS, printPriceOf } from './payAtEnd'
 import { lookNames } from './ownerLook'
 import { balanceCheckoutUrl, offersPrint, printCheckoutUrl } from './printPayment'
 
@@ -54,11 +55,19 @@ export function homeView(weddingId, wedding, blessings) {
             guestLink: signGuestLink(weddingId, w),
             artUrl: typeof w.posterArt?.url === 'string' ? w.posterArt.url : '',
         },
-        print: offersPrint(w, blessings) ? { price: printPrice(), url: printCheckoutUrl(weddingId) } : null,
+        print: offersPrint(w, blessings) ? { price: printPriceOf(w), url: printCheckoutUrl(weddingId) } : null,
         balance: w.paymentStage === 'deposit' ? { due: Number(w.balanceDue) > 0 ? Number(w.balanceDue) : null, url: balanceCheckoutUrl(weddingId) } : null,
         // the cover window is written in Hebrew only
         canChangeCover: !w.locale || w.locale === 'he',
         canUndoCover: w.coverDesignPrevious !== undefined,
+        // the Numa screens (lib/numa), for the books that wear them
+        ...(isNumaBook(w) ? {
+            screens: w.screens,
+            // the design the pages are printed in, for the page by page view
+            bookDesign: w.bookDesign || null,
+            minPrint: Number(w.price_locked) > 0 ? PRINT_MIN_BLESSINGS : 1,
+            paid: w.paymentStage === 'paid',
+        } : {}),
     }
 }
 

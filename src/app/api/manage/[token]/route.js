@@ -1,7 +1,8 @@
 // /api/manage/[token] — the no-login API behind the owner's one link.
 //
 //   GET ?home=1 → what the home screen shows (lib/ownerHome), and bookPath
-//   GET   → { ok, wedding: { id, title, eventType }, entries: [...] }
+//   GET   → { ok, wedding: { id, title, eventType }, entries: [...], removed: [...] }
+//         removed: what was taken out through a manage link, newest first
 //   GET ?photos=1 → the same, plus removedPages: photo-only pages in the
 //         trash, for the photos-only page (/manage/[token]/photos)
 //   POST  { action, ... } → { ok, ... }
@@ -47,6 +48,7 @@ import {
     isOwnEventPhotoUrl,
     publicManageEntry,
     publicRemovedPage,
+    removedEntries,
     planPhotoRemoval,
     planPhotoReturn,
     TRASH_SUBCOLLECTION,
@@ -109,6 +111,11 @@ async function loadRemovedPages(weddingId) {
         .filter(Boolean)
         .sort((a, b) => b.at - a.at)
         .map(({ at, ...page }) => page)
+}
+
+async function loadRemoved(weddingId) {
+    const qs = await adminDb.collection('weddings').doc(weddingId).collection(TRASH_SUBCOLLECTION).get()
+    return removedEntries(qs.docs.map(d => ({ ...d.data(), id: d.id })))
 }
 
 // Entry → trash, in one batch, so a page is never gone without a copy.
@@ -200,11 +207,14 @@ export async function GET(req, { params }) {
                 id: weddingId,
                 title: titleOf(w),
                 eventType: w.eventType || null,
+                // the Numa books have their own look on the blessings page
+                screens: w.screens === 'numa' ? 'numa' : undefined,
                 // Twins: both names, so each card can say who it is for.
                 celebrantName: w.eventType === 'twins_bar_mitzvah' ? w.celebrantName || '' : undefined,
                 celebrantName2: w.eventType === 'twins_bar_mitzvah' ? w.celebrantName2 || '' : undefined,
             },
             entries: entries.map(publicManageEntry),
+            removed: await loadRemoved(weddingId),
             removedPages,
         })
     } catch (err) {

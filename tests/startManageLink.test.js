@@ -11,7 +11,7 @@ vi.mock('@/lib/firebaseAdmin', () => {
     const ref = { id: 'w1', set: async d => { made.doc = d }, collection: () => ({ add: async () => {} }) }
     const weddings = { doc: () => ref, where: () => ({ get: async () => ({ docs: [], size: 0 }), limit: () => ({ get: async () => ({ empty: true }) }) }) }
     return {
-        adminDb: { collection: name => (name === 'weddings' ? weddings : { doc: () => ({ get: async () => ({ exists: false }) }) }) },
+        adminDb: { collection: name => (name === 'weddings' ? weddings : { doc: () => ({ get: async () => ({ exists: false }), set: async () => {} }) }) },
         adminAuth: { verifyIdToken: async () => ({ uid: 'u1', email: 'owner@example.test' }) },
         adminStorage: {},
     }
@@ -45,6 +45,8 @@ describe('a book opened at /start', () => {
         expect(body.links.guest).toContain('/w/')
         expect(made.link).toHaveBeenCalledWith('w1', expect.objectContaining({ by: 'start' }))
         expect(JSON.stringify(made.doc)).not.toContain('/manage/')
+        // the owner's e-mail is not on the book, which anyone can read
+        expect(made.doc).not.toHaveProperty('ownerEmail')
     })
 
     it('sends one e-mail with one link of the book, and the app tip', async () => {

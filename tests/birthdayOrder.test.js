@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const store = vi.hoisted(() => ({ sets: [], mails: [] }))
 vi.mock('nodemailer', () => ({ default: { createTransport: () => ({ sendMail: async mail => { store.mails.push(mail) } }) } }))
-vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'now', arrayUnion: (...v) => v } }))
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'now', arrayUnion: (...v) => v, delete: () => 'DELETE' } }))
 vi.mock('@/lib/salesAgent/leads', () => ({ closeLeadOnPurchase: async () => {} }))
 vi.mock('@/lib/firebaseAdmin', () => {
     const none = { exists: false, data: () => undefined }
@@ -17,7 +17,7 @@ vi.mock('@/lib/firebaseAdmin', () => {
     })
     const collection = name => {
         const query = { limit: () => query, get: async () => ({ empty: true, docs: [] }) }
-        return { doc: id => doc(`${name}/${id}`), where: () => query }
+        return { doc: id => doc(`${name}/${id}`), where: () => query, get: query.get }
     }
     return {
         adminDb: { collection, runTransaction: async fn => fn({ get: async () => none, set: () => {} }) },
@@ -33,7 +33,7 @@ async function order(event) {
         status: 'processing',
         total: '190',
         currency: 'ILS',
-        billing: { email: 'buyer@example.test', first_name: 'Test', last_name: 'Buyer' },
+        billing: { email: 'buyer@example.test', first_name: 'Test', last_name: 'Buyer', phone: '0500000003' },
         meta_data: [{ key: 'wt_event', value: event }, { key: 'wt_name1', value: 'רות' }],
     })
     const signature = createHmac('sha256', 'hook-test').update(Buffer.from(body)).digest('base64')
@@ -51,6 +51,15 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('the event a paid order opens', () => {
+    it('keeps the buyer\'s number and e-mail apart from the book, which anyone can read', async () => {
+        await order('birthday')
+
+        expect(store.sets.find(s => s.path === 'wedding_contacts/7001').value).toEqual({ ownerPhone: '0500000003', ownerEmail: 'buyer@example.test' })
+        const onBook = store.sets.filter(s => s.path === 'weddings/7001')
+        expect(JSON.stringify(onBook)).not.toContain('0500000003')
+        expect(JSON.stringify(onBook)).not.toContain('buyer@example.test')
+    })
+
     it('opens a birthday on the page where the guest writes straight into the book', async () => {
         const wedding = await order('birthday')
 

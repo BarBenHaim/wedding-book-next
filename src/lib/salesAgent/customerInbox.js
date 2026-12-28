@@ -4,6 +4,7 @@
 //
 // Nothing here logs a phone number or message text.
 
+import { booksOfPhone } from '@/lib/server/ownerContacts'
 import crypto from 'node:crypto'
 import { after } from 'next/server'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -64,8 +65,7 @@ const firebaseDeps = {
     async findWeddings(phone) {
         const variants = phoneVariants(phone)
         if (!variants.length) return []
-        const snap = await adminDb.collection('weddings').where('ownerPhone', 'in', variants).limit(5).get()
-        return snap.docs.map(doc => ({ weddingId: doc.id, ownerName: doc.data()?.ownerName || null }))
+        return (await booksOfPhone(variants)).slice(0, 5).map(doc => ({ weddingId: doc.id, ownerName: doc.data()?.ownerName || null }))
     },
     async getLeadStage(phone) {
         const snap = await adminDb.collection('sales_leads').doc(phone).get()

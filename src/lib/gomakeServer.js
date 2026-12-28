@@ -7,6 +7,7 @@
 // Orders are kept in `gomakeOrders`. No client rule opens that collection, so it is
 // reachable through the Admin SDK only (this file and nothing in the browser).
 
+import { readContacts, withContact } from '@/lib/server/ownerContacts'
 import { randomBytes } from 'node:crypto'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebaseAdmin'
@@ -54,9 +55,9 @@ export function gomakeHandlers(env = process.env) {
         // The events of the grid: newest first, with what each card shows (its name, the day, how many
         // blessings it holds, and the cover drawn by the same pieces the owner's own screens use).
         listEvents: async () => {
-            const snap = await adminDb.collection('weddings').orderBy('createdAt', 'desc').limit(120).get()
+            const [snap, contacts] = await Promise.all([adminDb.collection('weddings').orderBy('createdAt', 'desc').limit(120).get(), readContacts()])
             return Promise.all(snap.docs.map(async doc => {
-                const w = doc.data()
+                const w = withContact(doc.data(), contacts.get(doc.id))
                 let blessings = null
                 try {
                     blessings = (await doc.ref.collection('entries').count().get()).data().count

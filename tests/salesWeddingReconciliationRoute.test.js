@@ -7,7 +7,8 @@ const harness = vi.hoisted(() => {
         rows,
         closeLeadOnPurchase,
         db: {
-            collection: vi.fn(() => ({
+            collection: vi.fn(name => ({
+                get: async () => ({ docs: [] }),
                 limit: vi.fn(() => ({
                     get: vi.fn(async () => ({
                         docs: rows.map(row => ({ id: row.id, data: () => row.data })),

@@ -1,6 +1,7 @@
 // The facts about every customer that the board and the follow-up sender read.
 // Server only.
 
+import { booksOfPhone, readContact, readContacts, withContact } from '@/lib/server/ownerContacts'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { isPausedForHuman } from '@/lib/salesAgent/leadsCore'
@@ -35,7 +36,7 @@ export function isOpenItemFor(item, weddingId, phone) {
 }
 
 export async function closeOpenRequests(weddingId) {
-    const wedding = (await adminDb.collection('weddings').doc(weddingId).get()).data()
+    const wedding = withContact((await adminDb.collection('weddings').doc(weddingId).get()).data(), await readContact(weddingId))
     let phone = mobileOf(wedding?.ownerPhone)
     if (!phone) {
         const lead = await adminDb.collection('sales_leads').where('weddingId', '==', weddingId).limit(1).get()
@@ -55,10 +56,10 @@ export async function optOutCustomer(phone) {
     const variants = phoneVariants(phone)
     if (!variants.length) return 0
     const [books, lead] = await Promise.all([
-        adminDb.collection('weddings').where('ownerPhone', 'in', variants).limit(10).get(),
+        booksOfPhone(variants),
         adminDb.collection('sales_leads').doc(phone).get(),
     ])
-    const ids = new Set(books.docs.map(doc => doc.id))
+    const ids = new Set(books.map(doc => doc.id))
     if (lead.data()?.weddingId) ids.add(String(lead.data().weddingId))
     if (!ids.size) return 0
     const batch = adminDb.batch()
@@ -91,11 +92,12 @@ async function readSends() {
 
 // `leads` may be passed by a caller that has read them already.
 export async function loadCustomerBooks({ withEntries = true, leads: preloaded } = {}) {
-    const [books, leadDocs, inbox, sends] = await Promise.all([
+    const [books, leadDocs, inbox, sends, contacts] = await Promise.all([
         adminDb.collection('weddings').get(),
         preloaded ? null : adminDb.collection('sales_leads').select('weddingId', 'human', 'humanSince', 'turns').get(),
         adminDb.collection('customer_inbox').where('status', '==', 'new').get(),
         readSends(),
+        readContacts(),
     ])
     const leads = preloaded || leadDocs.docs.map(doc => ({ phone: doc.id, ...doc.data() }))
     const leadByPhone = new Map(leads.map(lead => [lead.phone, lead]))
@@ -103,7 +105,7 @@ export async function loadCustomerBooks({ withEntries = true, leads: preloaded }
     const open = inbox.docs.map(doc => doc.data())
 
     return Promise.all(books.docs.map(async doc => {
-        const w = { id: doc.id, ...doc.data() }
+        const w = { id: doc.id, ...withContact(doc.data(), contacts.get(doc.id)) }
         const lead = leadByPhone.get(mobileOf(w.ownerPhone)) || leadByBook.get(doc.id)
         const phone = mobileOf(w.ownerPhone) || mobileOf(lead?.phone)
         const message = (lead?.turns || []).filter(turn => turn.role === 'user' && turn.text).at(-1)

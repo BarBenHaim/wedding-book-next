@@ -26,6 +26,7 @@
 
 import EntryPhoto from '../EntryPhoto/EntryPhoto'
 import { pageScale } from '@/lib/pageGeometry'
+import { windowPhotoBox } from '@/lib/pageThemes'
 import { getBlessingText } from '@/lib/normalizeText'
 
 export default function WindowPageLayout({
@@ -37,6 +38,9 @@ export default function WindowPageLayout({
     const { w, h } = pageScale(scaledWidth, scaledHeight)
     const overlay = styleSettings.windowOverlayUrl || null
     const hasImage = Boolean(entry.imageUrl)
+    // A themed design says where its opening is; the photo is cover-fitted into that rectangle. Every
+    // older window design has no rectangle and keeps the photo on the whole page.
+    const photoBox = windowPhotoBox(styleSettings.windowRect)
 
     // The name is optional here and off by default. On a split entry the
     // blessing — and with it the signature — lives on the facing page,
@@ -55,7 +59,7 @@ export default function WindowPageLayout({
             }}
         >
             {hasImage && (
-                <div style={{ position: 'absolute', inset: 0 }}>
+                <div style={{ position: 'absolute', left: `${photoBox.left}%`, top: `${photoBox.top}%`, width: `${photoBox.width}%`, height: `${photoBox.height}%` }}>
                     <EntryPhoto
                         src={entry.imageUrl}
                         // Always cover: a full-bleed page with letterbox

@@ -13,8 +13,8 @@ the ones that touch what you are about to change.
 
 ## 28.12: the opening asks name and date, and the cover goes before any price (live)
 
-The two commits of `fix/tali-opening-dropoff`, cherry-picked onto `main` without pay-at-end. On that branch
-the rest of the stack (`/numa`, `taliFree`, owner-contact moves) is still not merged.
+From `fix/tali-opening-dropoff`. The rest of that stack (`/numa`, `taliFree`, owner-contact moves) was merged
+later on 28.12, with `TALI_PAY_AT_END` off.
 
 - Opening (bar/bat): greeting, one product line, «איך קוראים לבן, ומתי בר המצווה?». No picture and no price.
 - `detailsIn` (tali.js) reads name and date from one answer. The turn with the name carries `/api/og/name-cover`.
@@ -23,6 +23,34 @@ the rest of the stack (`/numa`, `taliFree`, owner-contact moves) is still not me
   without the owner's yes, it would message leads never messaged before.
 
 ---
+## 27.12: the Numa screens (`/numa`, same flag)
+
+With `TALI_PAY_AT_END=true`, `/numa` (landing) and `/numa/open` (opening a book, `server/numaOpen.js`) exist; both 404
+otherwise. A book with `screens: 'numa'` (also the ones Tali opens) gets `components/numa/Guest` on its guest address and
+`components/numa/MyBook` on its manage link (`?classic=1` shows the old screen). A book opened on the web has no owner and
+no verified phone (`wedding_contacts.unverifiedPhone`): the bot does not know it. Nothing sends messages from these screens.
+Look at them without a database: `node scripts/numa-dev.mjs` (made-up settings, real keys blanked), then
+`http://localhost:3217/numa` and `/numa/preview/open|guest|book|blessings` (the preview is not in production builds).
+Design source: Drive «WT landing Numa 27.12».
+28.12, the owner: everything shown must look like the product. Covers are `BookCoverTemplate` and pages `BookPageTemplate`,
+never drawings. The landing's pictures of pages and phone screens (`public/numa/real/`) are captures of
+`/numa/preview/render|open|guest|book|blessings` (made-up child «נועם»); capture them again when those screens change.
+`cover-photo.jpg` is the photo cover's art without the name. `screen-cover-choice.webp` is the live cover chooser.
+The landing's page flip is `theme-1..6.webp`: the Jerusalem page theme (`lib/pageThemes.js`), paged by `expandBookPages`.
+New `/numa` books still open in `autoBookDesign`; the theme is the owner's choice to make. Before making it the default:
+the Numa screens draw one page per blessing (a themed page then shows the photo without the words), and `wearCover`
+does not clear `coverTheme` (it would override the cover chosen at opening).
+`public/numa/art/` was drawn with gpt-image-2 from the real renders; read its Hebrew letter by letter before replacing.
+
+## 27.12: open free, pay at the end (`TALI_PAY_AT_END`, OFF, bar and bat mitzvah only)
+
+With the flag `true` (and Tali on), a new bar/bat mitzvah lead goes to `salesAgent/taliFree.js`: name, the cover
+with the name (`/api/og/name-cover`), date, then a free book on the lead's number (`server/openLeadBook.js`, one
+per number, `tali_books`). Price only when asked, the owner's words; `price_locked` on the book; print from 10
+blessings. No QR, stands, deposit or shop link in this flow. It asks the name again (the 27.12 «no name asked»
+rule holds only with the flag off). 28.12, the owner: the price of this road is a flat 490 (`PAY_AT_END_PRICE`), with no launch price or 31.1 date.
+Before switching on: the shop must charge the 490 locked on the book (today it charges its own price); the m1-m5
+messages (`salesAgent/taliMilestones.js`) have no sender and no approved template.
 
 ## 24.12 — Tali answers new leads (`TALI_FLOW_ENABLED`)
 
@@ -3214,3 +3242,10 @@ The guest page default is still 210 (`blessingMaxChars`); a lead who asks for mo
 - A price answer carries `WHAT_YOU_GET` once. A lead who read the two ways after the child's name
   (`SAID_WHAT`) is not told it again. No price in any of these answers unless it was asked.
 - Not claimed anywhere: a live view of the book as blessings arrive (nothing in the code listens live).
+
+## 27.12: no contact details on a book document
+A book document is readable by anyone. Owner phone and e-mail, the shipping address, e-mail and phone, and
+the previous owners live in `wedding_contacts/{weddingId}` (server and admin only), through
+`src/lib/server/ownerContacts.js`: join with `withContact`, find a number's books with `booksOfPhone`, never
+write these to `weddings`. Old books keep theirs until `scripts/move-owner-details.mjs` runs, which is only
+after this is live, and only with Bar's yes.

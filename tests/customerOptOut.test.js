@@ -5,8 +5,8 @@ vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () =
 vi.mock('@/lib/firebaseAdmin', () => ({
     adminDb: {
         collection: name => ({
-            where: () => ({ limit: () => ({ get: async () => ({ docs: state.byPhone.map(id => ({ id })) }) }) }),
-            doc: id => ({ path: `${name}/${id}`, get: async () => ({ data: () => state.lead }) }),
+            where: () => ({ get: async () => ({ docs: name === 'weddings' ? state.byPhone.map(id => ({ id, data: () => ({ ownerPhone: '972501234567' }) })) : [] }) }),
+            doc: id => ({ path: `${name}/${id}`, get: async () => ({ exists: name === 'sales_leads', data: () => (name === 'sales_leads' ? state.lead : undefined) }) }),
         }),
         batch: () => ({ set: (ref, data) => state.writes.push([ref.path, data]), commit: async () => {} }),
     },

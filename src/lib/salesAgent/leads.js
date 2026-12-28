@@ -15,7 +15,9 @@
 // to the model costs more every message and eventually blows the context
 // window mid-negotiation; the CRM fields carry the durable memory, so
 // what matters survives being trimmed.
-
+
+import { booksOfPhone } from '@/lib/server/ownerContacts'
+import { isLeadBook } from '@/lib/payAtEnd'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
 import crypto from 'node:crypto'
@@ -1451,9 +1453,8 @@ export async function findCustomerByPhone(rawPhone) {
     if (!intl || intl.length < 11) return null
     const variants = phoneVariants(intl)
     try {
-        const snap = await adminDb.collection('weddings').where('ownerPhone', 'in', variants).limit(1).get()
-        if (snap.empty) return null
-        const doc = snap.docs[0]
+        const doc = (await booksOfPhone(variants)).find(found => !isLeadBook(found.data()))
+        if (!doc) return null
         const d = doc.data() || {}
         return { weddingId: doc.id, ownerName: d.ownerName || null, ownerEmail: d.ownerEmail || null }
     } catch {

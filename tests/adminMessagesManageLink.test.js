@@ -2,10 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const LINK = `https://app.weddingtales.co.il/manage/${'T'.repeat(43)}`
-const store = vi.hoisted(() => ({ books: {}, link: vi.fn(), mails: [], writes: [] }))
+const store = vi.hoisted(() => ({ books: {}, link: vi.fn(), mails: [], writes: [], contacts: [] }))
 vi.mock('@/lib/server/ownerLink', () => ({ ownerManageLink: store.link }))
 vi.mock('nodemailer', () => ({ default: { createTransport: () => ({ sendMail: async mail => { store.mails.push(mail) } }) } }))
-vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'NOW', arrayUnion: (...v) => v } }))
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'NOW', arrayUnion: (...v) => v, delete: () => 'DELETE' } }))
 vi.mock('@/lib/superAdmin', () => ({ isSuperAdmin: () => true }))
 vi.mock('@/lib/firebaseAdmin', () => ({
     adminAuth: { verifyIdToken: async () => ({ email: 'admin@example.test' }) },
@@ -15,7 +15,7 @@ vi.mock('@/lib/firebaseAdmin', () => ({
             add: async value => { store.writes.push(value) },
             doc: id => ({
                 get: async () => ({ id, exists: name === 'weddings' && Boolean(store.books[id]), data: () => store.books[id] }),
-                set: async value => { store.writes.push(value) },
+                set: async value => { (name === 'wedding_contacts' ? store.contacts : store.writes).push(value) },
             }),
         }),
     },
@@ -97,7 +97,9 @@ describe('a book that changed owner', () => {
         expect(text + waLink).not.toContain('manage')
         await op({ op: 'setPhone', weddingId: 'w1', phone: ' ' })
         await op({ op: 'setPhone', weddingId: 'w1', phone: '0500000009' })
-        expect(store.writes).toEqual([{ ownerPhone: '' }, { ownerPhone: '0500000009', ownerPhoneUnconfirmed: false }])
+        // the number is kept apart, and none is left on the public book
+        expect(store.contacts).toEqual([{ ownerPhone: '' }, { ownerPhone: '0500000009' }])
+        expect(store.writes).toEqual([{ ownerPhone: 'DELETE', phoneNormalized: 'DELETE' }, { ownerPhone: 'DELETE', phoneNormalized: 'DELETE', ownerPhoneUnconfirmed: false }])
     })
 })
 

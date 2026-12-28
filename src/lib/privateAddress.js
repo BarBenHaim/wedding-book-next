@@ -3,7 +3,8 @@
 // next.config also sends these pages with a Referrer-Policy that keeps the path to ourselves.
 
 // /admin too: its messages to an owner are ready to send with the link inside.
-const KEY_PATH = '^\\/(manage|arrange|admin)(\\/|$)'
+// /numa/open too: the screen that opens a book shows its link.
+const KEY_PATH = '^\\/(manage|arrange|admin|numa\\/open)(\\/|$)'
 
 // Clarity's own loader, behind that check. It runs in the browser before anything of Clarity's is loaded.
 // Moving inside the app from a page that already has it must be a full page load (openPath below, StartWizard).

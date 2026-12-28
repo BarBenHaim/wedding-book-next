@@ -87,6 +87,7 @@ function fakeDb(leads = [], settings, books = []) {
         collection: name => ({
             doc: id => ref(`${name}/${id}`),
             select: () => ({ get: async () => ({ docs: inCollection(name).map(snap) }) }),
+            get: async () => ({ docs: inCollection(name).map(snap) }),
             where: (field, op, values) => ({ limit: () => ({ get: async () => ({
                 docs: [...docs.keys()].filter(path => path.startsWith(`${name}/`))
                     .filter(path => op === 'in' && values.includes(field.split('.').reduce((v, k) => v?.[k], docs.get(path))))

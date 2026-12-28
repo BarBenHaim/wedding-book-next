@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => {
     const db = {
         collection: name => ({
             doc: id => ref(`${name}/${id}`),
+            get: async () => ({ docs: [...docs.entries()].filter(([key]) => key.startsWith(`${name}/`)).map(([key, value]) => ({ id: key.slice(name.length + 1), data: () => value })) }),
             select: () => ({
                 get: async () => {
                     if (mocks.booksDown.value) throw new Error('unavailable')

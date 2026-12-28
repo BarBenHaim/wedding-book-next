@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const store = vi.hoisted(() => ({ docs: {}, mails: [], link: null, existing: [] }))
 vi.mock('nodemailer', () => ({ default: { createTransport: () => ({ sendMail: async mail => { store.mails.push(mail) } }) } }))
-vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'now', arrayUnion: (...v) => v } }))
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'now', arrayUnion: (...v) => v, delete: () => 'DELETE' } }))
 vi.mock('@/lib/salesAgent/leads', () => ({ closeLeadOnPurchase: async () => {} }))
 vi.mock('@/lib/server/ownerLink', () => ({ ownerManageLink: (...args) => store.link(...args) }))
 vi.mock('@/lib/firebaseAdmin', () => {

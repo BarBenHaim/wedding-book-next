@@ -636,6 +636,7 @@ function EventTypeEditor({ wedding, onSave }) {
         patch.adminNotes = draft.adminNotes
         patch.ownerName = draft.ownerName
         if (phoneEdited || phoneConfirmed) patch.ownerPhone = draft.ownerPhone
+        if (phoneEdited && !draft.ownerPhone.trim()) patch.ownerPhoneClear = true
         if (phoneConfirmed) patch.ownerPhoneConfirmed = true
         // ownerEmail is NOT sent from here: it moves only together with
         // the login (ownerId), through OwnerTransferPanel. A stale draft

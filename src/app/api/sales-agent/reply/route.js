@@ -56,6 +56,9 @@ import { BUSINESS, MEDIA, recordedEvent } from '@/lib/salesAgent/catalog'
 import * as mz from '@/lib/salesAgent/mitzvah'
 import { nameCoverParts, openingPhotoParts, taliPriceParts } from '@/lib/salesAgent/openingPhotos'
 import { taliOn, taliTurn } from '@/lib/salesAgent/tali'
+import { payAtEndOn } from '@/lib/payAtEnd'
+import { startsFree, taliFreeTurn } from '@/lib/salesAgent/taliFree'
+import { openForLead } from '@/lib/salesAgent/taliFreeRun'
 import { mailTaliAlert } from '@/lib/salesAgent/taliMail'
 import { answerMiss } from '@/lib/salesAgent/taliModel'
 import { chosenWay, firstMessageKind, isMitzvahLead, nameReceived, offerForNewLead, statesOtherAge, withSampleQuestion } from '@/lib/salesAgent/mitzvah'
@@ -897,7 +900,12 @@ export async function POST(req) {
     // (a sign sample asked for, a price already told) stays with it.
     const hers = !!lead.tali || (lead.isNew === true && lead.hasPriorConversation !== true)
     if (taliOn() && hers && settings.mode === 'full_sales' && messageType === 'text' && text) {
-        let turn = taliTurn({ lead, text, adHeadline: body.referral?.headline, unheard: !!heard })
+        // 27.12.2026: with TALI_PAY_AT_END a new bar or bat mitzvah lead gets a free book instead.
+        const free = lead.tali?.flow === 'free'
+            ? payAtEndOn() || !!lead.tali.bookId
+            : payAtEndOn() && startsFree({ lead, text, adHeadline: body.referral?.headline })
+        let turn = (free ? taliFreeTurn : taliTurn)({ lead, text, adHeadline: body.referral?.headline, unheard: !!heard })
+        if (turn.open) turn = await openForLead(turn, phone)
         if (turn.miss) turn = await answerMiss({ turn, lead, text, settings, deadlineAtMs: providerDeadlineAtMs, todayISO: todayISO() })
         const photos = turn.photo ? nameCoverParts(turn.photo, eventId) : turn.picture ? taliPriceParts(custom, eventId) : []
         // A picture that did not go out was not seen: she still offers the price later.

@@ -12,12 +12,12 @@ vi.mock('@/lib/firebaseAdmin', () => {
         adminAuth: { verifyIdToken: async () => ({ uid: 'u1', email: 'owner@example.com' }) },
         adminStorage: {},
         adminDb: {
-            collection: () => ({
+            collection: name => ({
                 where: () => ({ ...none, limit: () => none }),
                 doc: () => ({
                     ...none,
                     id: 'w1',
-                    set: async d => { saved.push(d) },
+                    set: async d => { if (name === 'weddings') saved.push(d) },
                     collection: () => ({ add: async () => {} }),
                 }),
             }),

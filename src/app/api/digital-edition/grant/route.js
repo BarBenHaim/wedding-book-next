@@ -18,6 +18,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { readContact, withContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import { adminDb, adminAuth } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -54,7 +55,7 @@ export async function POST(req) {
     if (!wedSnap.exists) {
         return NextResponse.json({ error: 'Wedding not found' }, { status: 404 })
     }
-    const wed = wedSnap.data() || {}
+    const wed = withContact(wedSnap.data() || {}, await readContact(weddingId))
     const ownerEmail = (wed.ownerEmail || wed.email || '').trim()
 
     // ─── Generate + persist the token ───────────────────────────────

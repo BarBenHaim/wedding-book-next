@@ -14,6 +14,7 @@
 //   emailAutomations/{id} event-relative rules (X days before/after)
 //   emailLog/{id}         audit + dedup (automations use a deterministic id)
 
+import { readContacts, withContact } from '@/lib/server/ownerContacts'
 import nodemailer from 'nodemailer'
 import { buildShareCopy } from '@/lib/shareCopy'
 import { lookNames } from '@/lib/ownerLook'
@@ -196,8 +197,8 @@ function wrapHtml(bodyHtml) {
 // ─── Recipients ──────────────────────────────────────────────────────
 // segment = { type, n?, eventType?, ids? }
 export async function resolveWeddings(segment) {
-    const snap = await adminDb.collection('weddings').get()
-    let list = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => emailOf(w))
+    const [snap, contacts] = await Promise.all([adminDb.collection('weddings').get(), readContacts()])
+    let list = snap.docs.map(d => ({ id: d.id, ...withContact(d.data(), contacts.get(d.id)) })).filter(w => emailOf(w))
     const today = todayISO()
     const type = segment?.type || 'all'
     switch (type) {

@@ -11,7 +11,7 @@ vi.mock('@/lib/firebaseAdmin', () => {
     }
     return {
         adminDb: {
-            collection: name => (name === 'weddings' ? weddings : { doc: () => ({ get: async () => ({ exists: false }) }) }),
+            collection: name => (name === 'weddings' ? weddings : { doc: () => ({ get: async () => ({ exists: false }), set: async () => {} }) }),
         },
         adminAuth: { verifyIdToken: async () => ({ uid: 'u1', email: 'look@example.com' }) },
         adminStorage: {

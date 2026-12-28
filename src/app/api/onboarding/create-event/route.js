@@ -22,6 +22,7 @@ export const runtime = 'nodejs'
 //     big for Firestore, so it's uploaded to Storage here and only its
 //     download URL lands on coverDesign.coverImage.
 
+import { saveContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import crypto from 'crypto'
 import nodemailer from 'nodemailer'
@@ -32,8 +33,9 @@ import { adminDb as db, adminAuth, adminStorage } from '@/lib/firebaseAdmin'
 import { FieldValue } from 'firebase-admin/firestore'
 import { generateSlug } from '@/lib/generateSlug'
 import { isSuperAdmin } from '@/lib/superAdmin'
-import { validateNewEvent, buildWeddingDoc, eventDisplayTitle, FREE_EVENT_LIMIT, MAX_EVENTS_PER_USER, isFreePlan, coverWithPhoto } from '@/lib/onboarding'
+import { PAY_AT_END_PRICE, validateNewEvent, buildWeddingDoc, eventDisplayTitle, FREE_EVENT_LIMIT, MAX_EVENTS_PER_USER, isFreePlan, coverWithPhoto } from '@/lib/onboarding'
 import { applyPresetClean } from '@/lib/bookDesignSchema'
+import { payAtEndOn } from '@/lib/payAtEnd'
 import { startCover } from '@/lib/namedCover'
 
 const MAX_DESIGN_BYTES = 8000
@@ -182,6 +184,8 @@ export async function POST(req) {
                 { token: viewerToken, issuedAt: new Date().toISOString(), issuedBy: 'onboarding' },
             ],
         }
+        // With TALI_PAY_AT_END a bar or bat mitzvah book keeps its price on it.
+        if (payAtEndOn() && /_mitzvah$/.test(check.value.eventType)) doc.price_locked = PAY_AT_END_PRICE
         // Which ad this book came from, when the start page knew.
         Object.assign(doc, utmFields(body.utm))
         if (design) {
@@ -270,7 +274,10 @@ export async function POST(req) {
                 console.warn('[onboarding] cover look upload failed (non-fatal):', lookErr?.message || lookErr)
             }
         }
-        await ref.set(doc)
+        // the owner's e-mail is kept apart from the book, which anyone can read
+        const { ownerEmail, ...book } = doc
+        await saveContact(ref.id, { ownerEmail: ownerEmail || '' }, { db })
+        await ref.set(book)
 
         // No blessing is written for the team: a book opens with the guests' blessings only. A greeting to the owner
         // belongs in the personal area and the welcome mail, never in the book (it was a page that counted as one).

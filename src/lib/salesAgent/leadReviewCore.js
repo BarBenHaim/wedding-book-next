@@ -8,6 +8,7 @@
 // reviewSends [{ atMs, kind }], reviewOptedOutAtMs, reviewHold, reviewReleasedAtMs, and review { status, sentAtMs,
 // optedOut, whenMs, leadDateMs, createdAtMs, plannedAtMs, approvedAtMs, answeredAtMs, cancelledAtMs, hold }.
 
+import { onFreeRoad } from '@/lib/payAtEnd'
 import { eventDay } from '../journeyStage'
 import { normalizePhone } from './agent'
 import { sendableNow } from './followupPolicy'
@@ -173,6 +174,7 @@ export function reviewBlock(lead, { nowMs, ownerPhone, bookPhones } = {}) {
     if (isTestPhone(lead.phone) || (ownerPhone && normalizePhone(lead.phone) === normalizePhone(ownerPhone))) return 'owner'
     if (lead.paymentVerified === true) return 'paid'
     if (lead.weddingId || lead.customerSource) return 'customer'
+    if (onFreeRoad(lead)) return 'free-road'
     if (bookPhones?.has(normalizePhone(lead.phone))) return 'customer-linked'
     if (CLOSED_STAGES.has(lead.stage)) return 'closed'
 

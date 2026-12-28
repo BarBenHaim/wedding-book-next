@@ -6,6 +6,7 @@ export const fetchCache = 'force-no-store'
 // Give the function generous headroom.
 export const maxDuration = 300
 
+import { readContact, saveContact, withContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import crypto from 'crypto'
 import { adminDb, adminAuth, adminStorage } from '@/lib/firebaseAdmin'
@@ -212,6 +213,16 @@ export async function POST(req) {
             }
         }
 
+        // the copy keeps the source's details, apart from the book, which anyone can read
+        const { ownerPhone, ownerEmail, printOrder } = withContact(src, await readContact(sourceId))
+        const shipping = printOrder?.shippingAddress
+        for (const field of ['ownerPhone', 'phoneNormalized', 'ownerEmail', 'previousOwners']) delete newData[field]
+        if (newData.printOrder) {
+            const { shippingAddress: _address, ...order } = newData.printOrder
+            newData.printOrder = order
+        }
+        const kept = { ...(ownerPhone ? { ownerPhone } : {}), ...(ownerEmail ? { ownerEmail } : {}), ...(shipping ? { shipping } : {}) }
+        if (Object.keys(kept).length) await saveContact(newWeddingId, kept)
         await newRef.set(newData)
 
         // Copy every entry (blessing + photo). Each entry's image is copied

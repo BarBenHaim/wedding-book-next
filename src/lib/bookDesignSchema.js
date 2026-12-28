@@ -122,6 +122,11 @@ export const CANONICAL_STYLE_DEFAULTS = {
     // drawn OVER the photo and the picture shows through the hole.
     windowOverlayUrl: null,
     windowShowName: false,
+    // Where the photo is drawn under the overlay's opening, { x0, y0, x1, y1 } in % of the page.
+    // null = the photo fills the whole page (every window design made before page themes).
+    windowRect: null,
+    // A page theme's cover (src/lib/pageThemes.js): the id of the theme whose painted cover is drawn, null = none.
+    coverTheme: null,
     windowNameBottom: 6, // % of page height
     windowNameColor: null,
     photoFrameSlice: null, // % of the uploaded artwork that is border
@@ -137,6 +142,9 @@ export const CANONICAL_STYLE_DEFAULTS = {
     textLineHeight: 1.5,
 
     // ── Page box ─────────────────────────────────────────────────────
+    // The words page's own margins { top, right, bottom, left } in % of the page edge, for a background
+    // that leaves a calm area which is not centred (page themes). null = pagePadding on every side.
+    textBox: null,
     pagePadding: 4, // % of page height
     borderRadius: 0, // % of page width
 

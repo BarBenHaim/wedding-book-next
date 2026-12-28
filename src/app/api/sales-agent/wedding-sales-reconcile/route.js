@@ -3,6 +3,7 @@ export const runtime = 'nodejs'
 export const fetchCache = 'force-no-store'
 export const maxDuration = 30
 
+import { readContacts, withContact } from '@/lib/server/ownerContacts'
 import crypto from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { adminAuth, adminDb } from '@/lib/firebaseAdmin'
@@ -46,11 +47,11 @@ export async function POST(req) {
     if (!['dry', 'apply'].includes(mode)) return NextResponse.json({ error: 'INVALID_MODE' }, { status: 400 })
 
     try {
-        const snapshot = await adminDb.collection('weddings').limit(MAX_WEDDINGS).get()
+        const [snapshot, contacts] = await Promise.all([adminDb.collection('weddings').limit(MAX_WEDDINGS).get(), readContacts()])
         const summary = emptySummary()
         for (const document of snapshot.docs) {
             summary.scanned += 1
-            const wedding = document.data() || {}
+            const wedding = withContact(document.data() || {}, contacts.get(document.id))
             const sale = classifyWeddingSale(document.id, wedding)
             if (sale.kind === 'linked_woocommerce') {
                 summary.linkedWoo += 1

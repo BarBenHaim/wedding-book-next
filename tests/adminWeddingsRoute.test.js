@@ -13,11 +13,18 @@ const harness = vi.hoisted(() => {
             setCalls.push({ id, value, options })
         }),
     })
+    const contacts = new Map()
+    const contact = id => ({
+        get: async () => ({ exists: contacts.has(id), data: () => contacts.get(id) }),
+        set: async value => { contacts.set(id, { ...contacts.get(id), ...value }) },
+    })
     return {
         weddings, setCalls, verifyIdToken, reconcileWeddingSale,
-        db: { collection: vi.fn(() => ({ doc: ref })) },
+        contacts,
+        db: { collection: vi.fn(name => ({ doc: name === 'wedding_contacts' ? contact : ref })) },
         reset() {
             weddings.clear()
+            contacts.clear()
             setCalls.length = 0
             verifyIdToken.mockClear()
             reconcileWeddingSale.mockReset()
@@ -35,7 +42,7 @@ vi.mock('@/lib/salesAgent/weddingSalesReconciliation', () => ({
     reconcileWeddingSale: harness.reconcileWeddingSale,
 }))
 vi.mock('@/lib/salesAgent/leads', () => ({ closeLeadOnPurchase: vi.fn() }))
-vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'SERVER_TIME' } }))
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'SERVER_TIME', delete: () => 'DELETE' } }))
 
 import { PATCH } from '@/app/api/admin/weddings/route'
 
@@ -66,6 +73,24 @@ describe('admin wedding payment reconciliation', () => {
         await expect(response.json()).resolves.toEqual({
             success: true, updated: ['ownerName'], reconciliation: 'closed',
         })
+    })
+
+    it('keeps a saved number apart from the book, which anyone can read', async () => {
+        await PATCH(request({ weddingId: 'wed-test-one', patch: { ownerPhone: '0500000007' } }))
+        expect(harness.contacts.get('wed-test-one')).toMatchObject({ ownerPhone: '0500000007' })
+        const written = harness.setCalls.find(call => call.id === 'wed-test-one').value
+        expect(written).toMatchObject({ ownerPhone: 'DELETE', phoneNormalized: 'DELETE' })
+        expect(JSON.stringify(written)).not.toContain('500000007')
+    })
+
+    it('does not clear a number for an empty box, only when asked to', async () => {
+        const save = patch => PATCH(request({ weddingId: 'wed-test-one', patch }))
+        await save({ ownerPhone: '', ownerEmail: 'a@example.test' })
+        expect(harness.contacts.get('wed-test-one')).toEqual({ ownerEmail: 'a@example.test' })
+        await save({ ownerEmail: '', ownerName: 'x' })
+        expect(harness.contacts.get('wed-test-one')).toEqual({ ownerEmail: 'a@example.test' })
+        await save({ ownerPhone: '', ownerPhoneClear: true })
+        expect(harness.contacts.get('wed-test-one')).toMatchObject({ ownerPhone: '' })
     })
 
     describe('the phone of a book that changed owner', () => {

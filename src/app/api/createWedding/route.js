@@ -3,6 +3,7 @@ export const runtime = 'nodejs'
 export const fetchCache = 'force-no-store'
 export const preferredRegion = 'iad1'
 
+import { readContact, saveContact, withContact } from '@/lib/server/ownerContacts'
 import { eventDisplayTitle } from '@/lib/onboarding'
 import { orderEventDetails, balanceTarget } from '@/lib/orderEventDetails'
 import { eventSignUrl } from '@/lib/eventLinks'
@@ -122,7 +123,7 @@ export async function POST(req) {
                     }
                     // And the customer: paying the balance should answer itself.
                     try {
-                        const w = snap.data() || {}
+                        const w = withContact(snap.data() || {}, await readContact(balanceFor, { db }))
                         if (w.ownerEmail) {
                             const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il'
                             const token = signEnterToken(w.ownerId, { secret: enterSecret() })
@@ -161,7 +162,7 @@ export async function POST(req) {
             const doc0 = existing.docs[0]
             if (needsWelcomeResume(lockBefore, doc0.data())) {
                 try {
-                    await resumeWelcome({ weddingId: doc0.id, wedding: doc0.data(), body, orderId, lockRef })
+                    await resumeWelcome({ weddingId: doc0.id, wedding: withContact(doc0.data(), await readContact(doc0.id, { db })), body, orderId, lockRef })
                     return NextResponse.json({ success: true, resumed: true, weddingId: doc0.id })
                 } catch (err) {
                     await markFailed(lockRef, orderId, err, 'welcome e-mail (resume)')
@@ -228,6 +229,9 @@ export async function POST(req) {
 
             const details = orderEventDetails(body)
 
+            // the buyer's details are kept apart from the book, which anyone can read; written first, so that
+            // a delivery that dies half way is resumed with them
+            await saveContact(weddingId, { ownerPhone: (billing?.phone || '').trim(), ownerEmail: email }, { db })
             await db.collection('weddings').doc(weddingId).set(
                 {
                     // Provenance, written at the door. Before this a paid
@@ -236,9 +240,7 @@ export async function POST(req) {
                     // other path forgets to set it.
                     createdVia: 'order',
                     ownerId: userRecord.uid, // הקישור החשוב ללקוח במערכת
-                    ownerEmail: email,
                     ownerName: name || null,
-                    ownerPhone: (billing?.phone || '').trim(),
                     amountPaid: body?.total ?? null,
                     currency: body?.currency ?? null,
                     createdAt: FieldValue.serverTimestamp(),

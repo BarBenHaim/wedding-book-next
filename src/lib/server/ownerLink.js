@@ -4,6 +4,7 @@
 // Whoever holds the link can edit and delete the book without a password. So it goes only to the owner's
 // own number or e-mail, and any doubt means no link. Never log a token or an address made of one.
 
+import { booksOfPhone } from './ownerContacts'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { ARRANGE_LINKS_COLLECTION, isArrangeLinkActive, isArrangeTokenShape, newArrangeToken } from '@/lib/arrangeLinks'
@@ -103,8 +104,7 @@ export async function matchBookOfPhone(rawPhone, { db = adminDb } = {}) {
     const phone = normalizePhone(rawPhone)
     const variants = phoneVariants(phone)
     if (!variants.length) return { weddingId: null, why: 'none' }
-    const found = await db.collection('weddings').where('ownerPhone', 'in', variants).get()
-    const books = found.docs.filter(doc => doc.data().isDemo !== true && doc.data().createdVia !== 'demo')
+    const books = (await booksOfPhone(variants, { db })).filter(doc => doc.data().isDemo !== true && doc.data().createdVia !== 'demo')
     const foreign = books.every(doc => !manageLinkFits(doc.data()))
     if (books.length > 1) return { weddingId: null, why: 'several', foreign }
     if (!books.length || normalizePhone(books[0].data().ownerPhone) !== phone) return { weddingId: null, why: 'none' }

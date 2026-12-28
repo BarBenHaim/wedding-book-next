@@ -57,6 +57,8 @@ export default function SlugRedirect() {
                 // straight to the form.
                 const direct =
                     goTarget === 'photo' ||
+                    // a Numa book has one guest screen
+                    data.screens === 'numa' ||
                     (!isTwinsEvent(data.eventType) && getSubmissions(weddingId).length === 0)
                 // The welcome page logs the scan itself; going past it, we do.
                 if (direct) logEvent(weddingId, 'scan')

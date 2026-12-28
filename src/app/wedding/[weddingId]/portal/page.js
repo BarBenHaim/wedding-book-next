@@ -18,7 +18,8 @@ import { Heebo } from 'next/font/google'
 import GlassBackdrop from '@/components/GlassStage/GlassBackdrop'
 import useGlassStage from '@/components/GlassStage/useGlassStage'
 import { stageWord } from '@/lib/glassGeometry'
-import { printPrice, PRINT_STEP } from '@/lib/onboarding'
+import { PRINT_STEP } from '@/lib/onboarding'
+import { enoughToPrint, PRINT_MIN_BLESSINGS, printPriceOf } from '@/lib/payAtEnd'
 import { balanceCheckoutUrl, isFreeBook, offersPrint, printCheckoutUrl } from '@/lib/printPayment'
 import { realEntries, shareDone, designDone } from '@/lib/portalProgress'
 import '@/components/GlassStage/glass-chrome.css'
@@ -223,8 +224,10 @@ export default function PortalApp() {
             ? { key: 'pay', cta: 'לתשלום היתרה', title: `משלמים את היתרה${balanceDue ? ` (${balanceDue} ₪)` : ''} ומדפיסים`, note: 'רק כשהספר מוכן ואתם מרוצים ממנו. אחרי התשלום הוא יוצא לדפוס.', done: false, href: balanceCheckoutUrl(weddingId), mark: 'balance_click' }
             : stage === 'paid'
                 ? { key: 'pay', title: w?.plan === 'free' ? 'התשלום התקבל' : 'היתרה שולמה', note: 'הספר יוצא לדפוס ומגיע עד הבית.', done: true, go: () => setTab('book') }
+                : isFreeBook(w) && w.price_locked && !enoughToPrint(w, blessings)
+                ? { key: 'pay', title: `${PRINT_STEP} (${printPriceOf(w)} ₪)`, note: `אפשר להדפיס מ־${PRINT_MIN_BLESSINGS} ברכות.`, done: false, go: () => setTab('share') }
                 : isFreeBook(w)
-                ? { key: 'pay', cta: 'לתשלום והדפסה', title: `${PRINT_STEP} (${printPrice()} ₪)`, note: 'כשהספר מוכן ואתם מרוצים ממנו. כריכה קשה ומשלוח עד הבית כלולים.', done: false, href: printCheckoutUrl(weddingId), mark: 'balance_click' }
+                ? { key: 'pay', cta: 'לתשלום והדפסה', title: `${PRINT_STEP} (${printPriceOf(w)} ₪)`, note: 'כשהספר מוכן ואתם מרוצים ממנו. כריכה קשה ומשלוח עד הבית כלולים.', done: false, href: printCheckoutUrl(weddingId), mark: 'balance_click' }
                 : { key: 'pay', cta: 'לאישור ההדפסה', title: 'מאשרים הדפסה', note: 'כשהספר מוכן, כותבים לנו והוא יוצא לדפוס.', done: false, href: 'https://wa.me/972515350253' },
     ]
     // the sign has no "done" of its own, so it never holds the list up
@@ -448,7 +451,7 @@ export default function PortalApp() {
                         <a
                             href={printCheckoutUrl(weddingId)} target='_blank' rel='noopener' onClick={() => stamp('balance_click')} className='wt-press'
                             style={{ ...card, borderRadius: 22, marginTop: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 48, padding: '8px 14px', textDecoration: 'none', fontSize: 15, fontWeight: 900, color: INK }}
-                        >{`${PRINT_STEP} (${printPrice()} ₪) ‹`}</a>
+                        >{`${PRINT_STEP} (${printPriceOf(w)} ₪) ‹`}</a>
                     )}
 
                     {/* ── Latest blessings: the real thing, right on the home screen ── */}

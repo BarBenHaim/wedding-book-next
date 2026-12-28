@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { saveContact } from '@/lib/server/ownerContacts'
 import { NextResponse } from 'next/server'
 import nodemailer from 'nodemailer'
 import { adminDb, adminAuth } from '@/lib/firebaseAdmin'
@@ -59,9 +60,10 @@ export async function POST(req) {
         if (!slugCheck.empty) slug = generateSlug()
 
         // --- 5. יצירת מסמך חתונה ---
+        // the e-mail is kept apart from the book, which anyone can read
+        await saveContact(weddingId, { ownerEmail: cleanEmail })
         await weddingRef.set({
             ownerId: userRecord.uid,
-            ownerEmail: cleanEmail,
             createdAt: FieldValue.serverTimestamp(),
             slug,
             ...newEventVariant(),
