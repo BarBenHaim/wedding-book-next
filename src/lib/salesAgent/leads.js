@@ -15,7 +15,7 @@
 // to the model costs more every message and eventually blows the context
 // window mid-negotiation; the CRM fields carry the durable memory, so
 // what matters survives being trimmed.
-
+
 import { booksOfPhone } from '@/lib/server/ownerContacts'
 import { isLeadBook } from '@/lib/payAtEnd'
 import { adminDb } from '@/lib/firebaseAdmin'
