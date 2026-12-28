@@ -148,7 +148,7 @@ export default function Landing({ price, openPath = '/numa/open' }) {
                     <figure className='phone'><img src={`${REAL}/screen-cover-choice.webp`} alt='מסך בחירת הכריכה: תמונה משלכם, מסגרת וצבע' loading='lazy' width='600' height='1298' /></figure>
                     <div>
                         <h3>ותמונה משלכם על הכריכה</h3>
-                        <p>אחרי שפותחים, מעלים תמונה ובוחרים איך היא תשב: מלאה, בעיגול, בקשת או לפני השם.</p>
+                        <p>אחרי שפותחים, מעלים תמונה ובוחרים איך היא תשב: מלאה, בעיגול, בקשת, או כשהשם מאחוריה.</p>
                     </div>
                 </div>
             </section>
