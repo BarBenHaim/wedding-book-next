@@ -30,7 +30,7 @@ import { buildCoverWrap } from '@/lib/picabookCover'
 import { measureAspect } from '@/lib/useImageAspect'
 import { spreadsOf } from '@/lib/printSpreads'
 import { buildPdf, measureJpeg } from '@/lib/printPdf'
-import { MAX_COPIES, markBox, markText } from '@/lib/printMark'
+import { MAX_COPIES, barcodeBox, markBox, markText } from '@/lib/printMark'
 import { bookLengthOf, choosePrintDefaults, printChecks, printVerdict, readPrintPrefs, savePrintPrefs } from '@/lib/printPlan'
 import {
     BOOK_TYPES, PAGE_MIN, PAGE_STEP, SUPPLIER, maxPagesFor, printSpec, sizeLabel, sizesFor, typeById,
@@ -78,6 +78,18 @@ function drawMark(ctx, text, box) {
     ctx.fillRect(box.right - width - pad, box.bottom - box.fontPx - pad, width + pad * 2, box.fontPx + pad * 2)
     ctx.fillStyle = '#111111'
     ctx.fillText(text, box.right, box.bottom)
+    ctx.restore()
+}
+
+// The same text as a Code 128, black on white, above it (the cover only).
+function drawBarcode(ctx, text, box) {
+    const code = barcodeBox(box, text)
+    if (!code) return
+    ctx.save()
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(code.x, code.y, code.width, code.height)
+    ctx.fillStyle = '#000000'
+    for (const bar of code.bars) ctx.fillRect(bar.x, code.y, bar.width, code.height)
     ctx.restore()
 }
 
@@ -669,7 +681,11 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                 wrapCanvas.width = wrap.width
                 wrapCanvas.height = wrap.height
                 wrapCanvas.getContext('2d').putImageData(new ImageData(wrap.data, wrap.width, wrap.height), 0, 0)
-                if (mark) drawMark(wrapCanvas.getContext('2d'), mark.text, markBox({ part: 'cover', width: wrap.width, height: wrap.height, geometry: spec.geometry, rtl }))
+                if (mark) {
+                    const box = markBox({ part: 'cover', width: wrap.width, height: wrap.height, geometry: spec.geometry, rtl })
+                    drawMark(wrapCanvas.getContext('2d'), mark.text, box)
+                    drawBarcode(wrapCanvas.getContext('2d'), mark.text, box)
+                }
                 const wrapJpeg = await canvasBlob(wrapCanvas)
                 coverPdf = await pdfBlob([{ data: wrapJpeg, widthCm: coverW, heightCm: coverH }], `${albumName} - כריכה`)
                 zip.file('cover.pdf', coverPdf)

@@ -5,8 +5,8 @@
 // On the cover it goes on the back cover at the lower right, away from the strip that folds over
 // the board; in the pages file, on the last page.
 import { describe, expect, it } from 'vitest'
-import { MARK_PREFIX, MAX_COPIES, markBox, markText, orderNumberDigits } from '@/lib/printMark'
-import { cmToPx, printSpec } from '@/lib/printSpecs'
+import { MARK_PREFIX, MAX_COPIES, barcodeBox, code128Values, code128Widths, markBox, markText, orderNumberDigits } from '@/lib/printMark'
+import { PRINT_SIZES, cmToPx, printSpec } from '@/lib/printSpecs'
 
 describe('the order number on our site', () => {
     it.each([['12355', '12355'], [12355, '12355'], ['  10001 ', '10001'], ['1', '1'], ['123456789', '123456789']])('reads %j as %s', (input, out) => {
@@ -88,5 +88,62 @@ describe('where the mark sits', () => {
 
     it('knows no other part', () => {
         expect(markBox({ part: 'spine', width: 100, height: 100 })).toBeNull()
+    })
+})
+
+// The supplier's word, 28.12.2026: a Code 128 of the full number, where the number is on the cover.
+describe('the barcode of the mark', () => {
+    it('is Code 128 set B: start, one symbol a character, the check symbol, stop', () => {
+        // "PJJ123C": the check value in set B is 55
+        expect(code128Values('PJJ123C')).toEqual([104, 48, 42, 42, 17, 18, 19, 35, 55, 106])
+    })
+
+    it('has 11 modules a symbol and 13 for the stop', () => {
+        const widths = code128Widths('Wd_10001_01_01_02')
+        expect(widths.reduce((a, b) => a + b, 0)).toBe(11 * 19 + 13)
+    })
+
+    it.each([[''], [null], ['שלום'], ['a\nb']])('has no barcode for %j', text => {
+        expect(code128Values(text)).toBeNull()
+        expect(code128Widths(text)).toBeNull()
+    })
+
+    const text = 'Wd_123456789_01_01_99' // the longest mark an order of one item can carry
+    const books = PRINT_SIZES.map(s => [s.type, `${s.w}x${s.h}`])
+
+    it.each(books)('on a %s %s cover: inside the back face, above the text, with quiet zones', (type, size) => {
+        const spec = printSpec({ type, size, pages: 40 })
+        for (const rtl of [true, false]) {
+            const box = markBox({ part: 'cover', geometry: spec.geometry, rtl })
+            const code = barcodeBox(box, text)
+            const g = spec.geometry
+            const faceLeft = rtl ? g.rightX : g.leftX
+            expect(code.x).toBeGreaterThan(faceLeft)
+            expect(code.x + code.width).toBeLessThan(faceLeft + g.face.width)
+            expect(code.y).toBeGreaterThan(g.face.top)
+            expect(code.y + code.height).toBeLessThanOrEqual(box.bottom - box.fontPx)
+            // whole pixels, a bar at least 0.25 mm, 10 clear modules at each side, 8 mm high
+            expect(code.modulePx).toBe(3)
+            expect(code.height).toBe(cmToPx(0.8))
+            expect(code.bars[0].x - code.x).toBe(10 * code.modulePx)
+            const last = code.bars.at(-1)
+            expect(code.x + code.width - (last.x + last.width)).toBe(10 * code.modulePx)
+            expect(code.bars.every(b => Number.isInteger(b.x) && Number.isInteger(b.width))).toBe(true)
+        }
+    })
+
+    // the back cover's address and copyright line sit in its middle, about 2.5 cm to each side
+    it.each(books.filter(([, size]) => size === '20x20' || size === '29x29'))('on a %s %s cover: clear of the words in the middle of the back', (type, size) => {
+        const spec = printSpec({ type, size, pages: 40 })
+        for (const rtl of [true, false]) {
+            const code = barcodeBox(markBox({ part: 'cover', geometry: spec.geometry, rtl }), 'Wd_10001_01_01_01')
+            const middle = (rtl ? spec.geometry.rightX : spec.geometry.leftX) + spec.geometry.face.width / 2
+            expect(code.x).toBeGreaterThan(middle + cmToPx(2.5))
+        }
+    })
+
+    it('is nothing when there is no box or no text', () => {
+        expect(barcodeBox(null, text)).toBeNull()
+        expect(barcodeBox({ right: 500, bottom: 500, fontPx: 35 }, '')).toBeNull()
     })
 })

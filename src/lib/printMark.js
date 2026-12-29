@@ -57,3 +57,66 @@ export function markBox({ part, width, height, geometry, rtl = true } = {}) {
     }
     return null
 }
+
+// ── the barcode ───────────────────────────────────────────────────────
+// The supplier's word, 28.12.2026: on the cover, where the order number is, also a Code 128 of the full
+// number. It encodes exactly the mark's text, so what a scanner reads is what a person reads under it.
+
+// The widths of bar, space, bar, space, bar, space of each symbol, by value (ISO/IEC 15417).
+// 104 is "start B", 106 the stop (one bar more).
+const CODE128 = (
+    '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 ' +
+    '123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 ' +
+    '232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 ' +
+    '313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 ' +
+    '111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 ' +
+    '111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 ' +
+    '114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'
+).split(' ')
+const START_B = 104
+const STOP = 106
+
+// Start, one symbol a character, the check symbol, stop. Printable ASCII only (set B); null otherwise.
+export function code128Values(text) {
+    if (typeof text !== 'string' || !/^[\x20-\x7e]+$/.test(text)) return null
+    const data = [...text].map(c => c.charCodeAt(0) - 32)
+    const check = data.reduce((sum, value, i) => sum + value * (i + 1), START_B) % 103
+    return [START_B, ...data, check, STOP]
+}
+
+// The widths in modules, bar first, then space and bar in turn.
+export function code128Widths(text) {
+    const values = code128Values(text)
+    return values ? values.flatMap(v => [...CODE128[v]].map(Number)) : null
+}
+
+// A bar is 3 whole pixels at 300 dpi (0.254 mm, the usual smallest; 4 reached over the address and
+// the copyright line in the middle of a 20x20 back cover), 8 mm high, with the
+// 10 clear modules a scanner needs at each side.
+const BAR_MODULE_PX = 3
+const BAR_QUIET = 10
+const BAR_HEIGHT_CM = 0.8
+
+/**
+ * The barcode above the mark's text, its white strip ending where the text ends (box, from markBox).
+ * @returns {null | {x, y, width, height, modulePx, bars: {x: number, width: number}[]}}
+ *   x, y, width, height are the white strip; each bar is as high as the strip.
+ */
+export function barcodeBox(box, text) {
+    const widths = box && code128Widths(text)
+    if (!widths) return null
+    const modulePx = BAR_MODULE_PX
+    const modules = widths.reduce((sum, w) => sum + w, 0) + BAR_QUIET * 2
+    const width = modules * modulePx
+    const height = cmToPx(BAR_HEIGHT_CM)
+    const x = Math.round(box.right) - width
+    // clear of the text's own white strip (its top is a font and a padding above the baseline)
+    const y = Math.round(box.bottom - box.fontPx * 1.7) - height
+    let at = x + BAR_QUIET * modulePx
+    const bars = []
+    widths.forEach((w, i) => {
+        if (i % 2 === 0) bars.push({ x: at, width: w * modulePx })
+        at += w * modulePx
+    })
+    return { x, y, width, height, modulePx, bars }
+}
