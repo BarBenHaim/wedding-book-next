@@ -15,7 +15,7 @@ html:has(.numa){scroll-padding-top:70px}
 .numa .hand{font-family:var(--hand),cursive;font-size:23px;line-height:1.2;color:var(--gold);text-align:center}
 
 .numa > header{position:sticky;top:0;z-index:40;height:60px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-inline:var(--edge);background:var(--paper);border-bottom:1px solid var(--line)}
-.numa .logo img:not(:where(.cover *,.page *)){height:22px;width:auto}
+.numa .logo img:not(:where(.cover *,.page *)){height:30px;width:auto}
 .numa .to-price{font-weight:700;font-size:15px;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}
 
 .numa .hero{display:flex;flex-direction:column;align-items:center;padding:6px var(--edge) 56px;text-align:center}
@@ -114,7 +114,7 @@ html:has(.numa){scroll-padding-top:70px}
 .numa details p:not(:where(.cover *,.page *)){margin-top:8px;color:var(--mute)}
 
 .numa footer{display:flex;flex-direction:column;align-items:center;gap:14px;background:var(--deep);color:#d9ddf5;padding:44px var(--edge) 120px;font-size:15px}
-.numa footer .logo img:not(:where(.cover *,.page *)){height:28px}
+.numa footer .logo img:not(:where(.cover *,.page *)){height:36px}
 
 .numa .bar{position:fixed;z-index:50;inset-inline:0;bottom:0;padding:10px var(--edge) calc(12px + env(safe-area-inset-bottom,0px));background:var(--paper);border-top:1px solid var(--gold);transform:translateY(120%);transition:transform .35s}
 .numa .bar.on{transform:none}

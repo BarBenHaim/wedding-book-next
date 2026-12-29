@@ -25,7 +25,7 @@ export default function AuthShell({ children, title, subtitle }) {
             <GlassBehind share={0.34} max={300} />
             <a href='https://weddingtales.co.il' aria-label='Wedding Tales' className='mb-9 block select-none no-underline'>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src='/brand/logo-on-dark.png' alt='Wedding Tales' width='278' height='46' className='block h-[42px] w-auto' />
+                <img src='/brand/logo-on-dark.png' alt='Wedding Tales' width='118' height='42' className='block h-[42px] w-auto' />
             </a>
             <main className='w-full max-w-[440px] rounded-[28px] bg-[#fffdf8] px-6 py-8 shadow-[0_30px_60px_-28px_rgba(40,24,4,.65)] sm:px-10'>
                 {title && <h1 className='m-0 text-center text-[28px] font-black leading-tight'>{title}</h1>}

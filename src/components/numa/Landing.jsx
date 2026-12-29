@@ -85,7 +85,7 @@ export default function Landing({ price, openPath = '/numa/open' }) {
     return (
         <div className='numa' ref={root} dir='rtl' style={fonts}>
             <header>
-                <a className='logo' href='#top'><img src='/logo-wt.png' alt='Wedding Tales' width='640' height='106' /></a>
+                <a className='logo' href='#top'><img src='/logo-wt.png' alt='Wedding Tales' width='640' height='228' /></a>
                 <a className='to-price' href='#price'>{price} ₪ · משלמים בסוף</a>
             </header>
 

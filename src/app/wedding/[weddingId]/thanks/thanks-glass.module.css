@@ -16,7 +16,7 @@
 
 .stage { position: relative; height: 100vh; height: 100dvh; min-height: 600px; overflow: hidden; overflow: clip; }
 .head { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: center; padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 0; }
-.head img { height: 24px; width: auto; filter: brightness(0) invert(1) drop-shadow(0 1px 6px rgba(10, 25, 60, .35)); }
+.head img { height: 32px; width: auto; filter: brightness(0) invert(1) drop-shadow(0 1px 6px rgba(10, 25, 60, .35)); }
 
 /* ── the guest's page, flying up onto the wall ───────── */
 .page {
