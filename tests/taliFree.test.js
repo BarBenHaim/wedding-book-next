@@ -58,9 +58,9 @@ describe('the free road in the chat', () => {
     it('says the price only when asked, in the owner\'s words', () => {
         const named = turn('נועם', turn(FIRST).tali)
         const price = turn('כמה זה עולה?', named.tali)
-        expect(price.message).toContain('פותחים בחינם, ומשלמים רק כשהספר מלא וראית אותו: 490 ₪. כריכה קשה ומשלוח עד הבית.')
+        expect(price.message).toContain('פותחים בחינם, ומשלמים רק כשהספר מלא וראית אותו: 690 ₪. כריכה קשה ומשלוח עד הבית.')
         expect(price.message).toContain('מתי הבר מצווה?')
-        expect(freePriceLine()).toContain('490 ₪.')
+        expect(freePriceLine()).toContain('690 ₪.')
         expect(freePriceLine({ locked: 792 })).toContain('792 ₪.')
     })
 
@@ -81,14 +81,14 @@ describe('the free road in the chat', () => {
     it('sends the links after the book exists, and hands to a person when it does not', async () => {
         const wanted = { message: '', open: { name: 'נועם', eventType: 'bar_mitzvah', weddingDate: null }, tali: { flow: 'free' } }
         const done = await openForLead(wanted, '972500000000', {
-            open: async () => ({ weddingId: 'w1', slug: 'abc', priceLocked: 490 }),
+            open: async () => ({ weddingId: 'w1', slug: 'abc', priceLocked: 690 }),
             link: async () => 'https://app.weddingtales.co.il/manage/t',
         })
         expect(done.photo.caption).toContain('/w/abc')
         expect(done.photo.caption).not.toContain('/manage/')
         expect(done.message).toContain('/manage/t')
         expect(done.message).not.toContain('/w/abc')
-        expect(done.tali).toMatchObject({ bookId: 'w1', priceLocked: 490 })
+        expect(done.tali).toMatchObject({ bookId: 'w1', priceLocked: 690 })
         const failed = await openForLead(wanted, '972500000000', { open: async () => { throw new Error('x') }, link: vi.fn() })
         expect(failed).toMatchObject({ handoff: true, stage: 'handoff' })
         expect(failed.message).not.toContain('http')
@@ -116,8 +116,8 @@ describe('the book itself', () => {
         const db = fakeDb()
         const first = await openLeadBook('0500000000', wanted, { db, match: none, nowMs: NOW })
         const second = await openLeadBook('+972500000000', wanted, { db, match: none, nowMs: LATER })
-        expect(first).toMatchObject({ created: true, priceLocked: 490 })
-        expect(second).toMatchObject({ created: false, weddingId: first.weddingId, priceLocked: 490 })
+        expect(first).toMatchObject({ created: true, priceLocked: 690 })
+        expect(second).toMatchObject({ created: false, weddingId: first.weddingId, priceLocked: 690 })
         const book = db.data.get(`weddings/${first.weddingId}`)
         expect(book).toMatchObject({ plan: 'free', ownerId: null, celebrantName: 'נועם', openedBy: 'tali' })
         expect(book).not.toHaveProperty('ownerEmail')
@@ -129,7 +129,7 @@ describe('the book itself', () => {
 
     it('takes up only a book she opened herself', async () => {
         const db = fakeDb()
-        db.data.set('weddings/hers', { openedBy: 'tali', slug: 'h', price_locked: 490 })
+        db.data.set('weddings/hers', { openedBy: 'tali', slug: 'h', price_locked: 690 })
         db.data.set('weddings/paid', { slug: 'p', paymentStage: 'paid' })
         const found = id => async () => ({ weddingId: id, why: undefined })
         expect(await openLeadBook('0500000000', wanted, { db, match: found('hers') })).toMatchObject({ weddingId: 'hers', created: false })
@@ -153,12 +153,12 @@ describe('the book itself', () => {
     })
 
     it('prints from ten blessings, at the price locked on it', () => {
-        const book = { plan: 'free', price_locked: 490 }
+        const book = { plan: 'free', price_locked: 690 }
         expect(offersPrint(book, 9)).toBe(false)
         expect(offersPrint(book, 10)).toBe(true)
         expect(offersPrint({ plan: 'free' }, 1)).toBe(true)
-        expect(shortOf(book, 490, LATER)).toBe(0)
-        expect(shortOf({ plan: 'free' }, 490, LATER)).toBe(500)
+        expect(shortOf(book, 690, LATER)).toBe(0)
+        expect(shortOf({ plan: 'free' }, 690, LATER)).toBe(300)
     })
 })
 

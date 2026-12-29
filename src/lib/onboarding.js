@@ -42,9 +42,9 @@ export const PRINT_LAUNCH_PRICE = 792
 export const PRINT_LAUNCH_ENDS_MS = Date.parse('2027-02-01T00:00:00+02:00')
 export const printPrice = (nowMs = Date.now()) => (nowMs < PRINT_LAUNCH_ENDS_MS ? PRINT_LAUNCH_PRICE : PRINT_LIST_PRICE)
 
-// «Open free, pay at the end» has one flat price (the owner, 28.12.2026): no launch price and no date.
+// «Open free, pay at the end» has one flat price (the owner, 29.12.2026; 490 on 28.12): no launch price and no date.
 // The shop plugin must charge it for a book that carries it, before the flag goes on.
-export const PAY_AT_END_PRICE = 490
+export const PAY_AT_END_PRICE = 690
 
 // "Talk to us" on the start page opens WhatsApp with this line. A book opened on the site
 // carries no phone number, so the line is how the bot knows not to sell them a book again.
