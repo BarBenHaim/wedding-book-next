@@ -521,7 +521,7 @@ export default function StartWizard({ payAtEnd = false }) {
             <div className='wts-screen' ref={stepRef}>
                 <header className='wts-top'>
                     <Link href='https://weddingtales.co.il' className='wtg-logo' aria-label='Wedding Tales'>
-                        <img src='/brand/logo.svg' alt='Wedding Tales' />
+                        <img src='/brand/logo-on-dark.png' alt='Wedding Tales' />
                     </Link>
                     {step === 0 && <Link href='/login' className='wtg-pill'>כניסה לחשבון</Link>}
                     {step === 1 && <button type='button' className='wtg-pill' onClick={() => { setErr(''); setStep(0) }}>→ חזרה</button>}

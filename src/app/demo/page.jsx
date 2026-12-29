@@ -39,7 +39,7 @@ export default function DemoPage() {
             <div className='wts-screen'>
                 <header className={`wts-top ${styles.top}`}>
                     <a href='https://weddingtales.co.il' className='wtg-logo' aria-label='Wedding Tales'>
-                        <img src='/brand/logo.svg' alt='Wedding Tales' />
+                        <img src='/brand/logo-on-dark.png' alt='Wedding Tales' />
                     </a>
                 </header>
 

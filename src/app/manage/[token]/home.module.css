@@ -24,8 +24,8 @@
 }
 
 .top img {
-    height: 24px;
-    filter: brightness(0) invert(1) drop-shadow(0 1px 8px rgba(10, 25, 60, 0.45));
+    height: 32px;
+    filter: drop-shadow(0 1px 8px rgba(10, 25, 60, 0.45));
 }
 
 .top h1 {
@@ -198,7 +198,7 @@
 /* a short phone: the buttons close up so the cover keeps its size */
 @media (max-height: 720px) {
     .top { gap: 6px; padding-top: calc(env(safe-area-inset-top) + 10px); }
-    .top img { height: 19px; }
+    .top img { height: 26px; }
     .top h1 { font-size: 20px; }
     .room { gap: 8px; }
     .change { min-height: 34px; }

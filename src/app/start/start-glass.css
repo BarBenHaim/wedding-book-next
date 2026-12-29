@@ -24,7 +24,7 @@
 .wtg :is(a, button):focus-visible, .wtg label:focus-within.wtg-mini, .wtg label:focus-within.wtg-add-photo { outline: 3px solid #ffd98a; outline-offset: 3px; }
 
 /* ── the pieces ──────────────────────────────────────────────── */
-.wtg .wtg-logo img { height: 40px; width: auto; display: block; filter: brightness(0) invert(1) drop-shadow(0 1px 8px rgba(10, 25, 60, .45)); }
+.wtg .wtg-logo img { height: 40px; width: auto; display: block; filter: drop-shadow(0 1px 8px rgba(10, 25, 60, .45)); }
 .wtg .wtg-pill {
     display: inline-flex; align-items: center; min-height: 40px; padding: 0 18px; border: 0; border-radius: 999px; color: #fff; font-size: 14px; font-weight: 700;
     background: rgba(30, 45, 80, .3); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6);

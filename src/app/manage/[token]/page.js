@@ -132,7 +132,7 @@ export default function BookHome() {
 
             <header className={css.top}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src='/brand/logo.svg' alt='Wedding Tales' />
+                <img src='/brand/logo-on-dark.png' alt='Wedding Tales' />
                 <h1>{book.title ? `הספר של ${book.title}` : 'הספר שלכם'}</h1>
             </header>
 

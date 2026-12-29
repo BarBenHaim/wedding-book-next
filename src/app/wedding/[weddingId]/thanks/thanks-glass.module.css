@@ -16,7 +16,7 @@
 
 .stage { position: relative; height: 100vh; height: 100dvh; min-height: 600px; overflow: hidden; overflow: clip; }
 .head { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: center; padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 0; }
-.head img { height: 32px; width: auto; filter: brightness(0) invert(1) drop-shadow(0 1px 6px rgba(10, 25, 60, .35)); }
+.head img { height: 32px; width: auto; filter: drop-shadow(0 1px 6px rgba(10, 25, 60, .35)); }
 
 /* ── the guest's page, flying up onto the wall ───────── */
 .page {
@@ -108,7 +108,7 @@
 .card p { font-size: 15px; line-height: 1.55; color: #eee0c4; text-wrap: balance; }
 .card .price { margin-top: 12px; padding: 11px 14px; border-radius: 18px; font-size: 14px; font-weight: 700; color: #ffe3a6; background: rgba(255, 217, 138, .13); box-shadow: inset 0 0 0 1px rgba(255, 217, 138, .28); }
 .root .card .main { margin-top: 12px; }
-.mark { height: 22px; width: auto; filter: brightness(0) invert(1); opacity: .6; }
+.mark { height: 28px; width: auto; opacity: .8; }
 
 @media (prefers-reduced-motion: reduce) {
     .page, .light, .bar i, .words, .actions, .more svg { animation: none; }

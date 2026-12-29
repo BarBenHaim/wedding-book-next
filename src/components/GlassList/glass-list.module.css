@@ -31,9 +31,9 @@
 }
 
 .head img {
-    height: 22px;
+    height: 30px;
     margin-inline-start: auto;
-    filter: brightness(0) invert(1) drop-shadow(0 1px 8px rgba(10, 25, 60, 0.45));
+    filter: drop-shadow(0 1px 8px rgba(10, 25, 60, 0.45));
 }
 
 .back {

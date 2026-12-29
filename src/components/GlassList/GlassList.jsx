@@ -40,7 +40,7 @@ export default function GlassList({ back, backLabel, title, sub, wide = false, c
                 <header className={css.head}>
                     {back && <a className={css.back} href={back}><ArrowRight size={17} aria-hidden='true' />{backLabel}</a>}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src='/brand/logo.svg' alt='Wedding Tales' />
+                    <img src='/brand/logo-on-dark.png' alt='Wedding Tales' />
                 </header>
                 <h1>{title}</h1>
                 {sub && <p className={css.sub}>{sub}</p>}
