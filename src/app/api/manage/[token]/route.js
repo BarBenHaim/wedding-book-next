@@ -30,6 +30,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { isSampleToken, sampleGet, samplePost } from '@/lib/manageSample'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebaseAdmin'
 import { resolveEntryPhoto } from '@/lib/entryPhoto'
@@ -186,6 +187,8 @@ function touch(link, field) {
 export async function GET(req, { params }) {
     try {
         const { token } = await params
+        // the made-up book, on a preview only (lib/manageSample)
+        if (isSampleToken(token)) return NextResponse.json(sampleGet(new URL(req.url).searchParams))
         const link = await loadLink(token)
         if (!link) return NOT_FOUND()
         const weddingId = link.data.weddingId
@@ -226,6 +229,7 @@ export async function GET(req, { params }) {
 export async function POST(req, { params }) {
     try {
         const { token } = await params
+        if (isSampleToken(token)) return NextResponse.json(samplePost(await req.json().catch(() => ({}))))
         const link = await loadLink(token)
         if (!link) return NOT_FOUND()
         const weddingId = link.data.weddingId
