@@ -1244,7 +1244,7 @@ function BookViewerInner({ onLocaleDiscovered }) {
                                 Was reversed before this fix. */}
                             <button
                                 onClick={() => flipRef.current?.pageFlip().flipNext()}
-                                aria-label='הבא'
+                                aria-label='הקודם'
                                 className={room.arrow}
                             >
                                 <svg viewBox='0 0 24 24' className='w-[18px] h-[18px]' fill='none' stroke='currentColor' strokeWidth={1.8}>
@@ -1253,7 +1253,7 @@ function BookViewerInner({ onLocaleDiscovered }) {
                             </button>
                             <button
                                 onClick={() => flipRef.current?.pageFlip().flipPrev()}
-                                aria-label='הקודם'
+                                aria-label='הבא'
                                 className={room.arrow}
                             >
                                 <svg viewBox='0 0 24 24' className='w-[18px] h-[18px]' fill='none' stroke='currentColor' strokeWidth={1.8}>
