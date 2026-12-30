@@ -31,8 +31,8 @@ function mountPortal() {
     const setW = vi.fn(value => { wedding = value })
     const fetch = vi.fn(async url => Response.json(url.startsWith('/api/entries') ? records : { wedding: { brideName: 'Dummy owner' } }))
     const onAuthStateChanged = vi.fn((_, listener) => { authListener = listener; return unsubscribe })
-    new Function('useEffect', 'onAuthStateChanged', 'auth', 'weddingId', 'setW', 'setEntries', 'window', 'document', 'fetch', effectSource)(
-        callback => { mount = callback }, onAuthStateChanged, auth, 'dummy-event', setW, setEntries, window, document, fetch,
+    new Function('useEffect', 'onAuthStateChanged', 'auth', 'weddingId', 'setW', 'setEntries', 'window', 'document', 'fetch', 'isSuperAdmin', effectSource)(
+        callback => { mount = callback }, onAuthStateChanged, auth, 'dummy-event', setW, setEntries, window, document, fetch, () => false,
     )
     const cleanup = mount()
     cleanups.push(cleanup)
