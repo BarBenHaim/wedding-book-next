@@ -292,7 +292,7 @@ export function recordFromOrder({ id, payload, input, by, now, orderId = null, t
         quantity: item.quantity,
         pages: item.internalPagesNumber,
         // a multi-book order: what each line is (no links), so the screen can say it
-        ...(payload.items.length > 1 ? { items: payload.items.map((line, i) => ({ bookType: input.items[i]?.bookType || null, quantity: line.quantity, pages: line.internalPagesNumber, workName: line.workName })) } : {}),
+        ...(payload.items.length > 1 ? { items: payload.items.map((line, i) => ({ bookType: input.items[i]?.bookType || null, quantity: line.quantity, pages: line.internalPagesNumber, workName: line.workName, ...(line.width && line.height ? { size: { w: line.width, h: line.height } } : {}) })) } : {}),
         city: payload.addressCity,
         ...(test ? { test: true } : {}),
         status: orderId ? 'created' : 'sending',

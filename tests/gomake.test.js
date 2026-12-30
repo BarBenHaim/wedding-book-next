@@ -674,6 +674,9 @@ describe('one order of several books (30.12, the owner)', () => {
         expect(sent.items[0].workTypes).toEqual([{ name: 'Wd_10006_01_04_01', quantity: 1 }])
         const record = [...store.values()][0]
         expect(record.items).toHaveLength(4)
+        expect(record.items.map(b => [b.bookType, b.workName, b.size?.w])).toEqual([
+            ['hard', 'Wd_10006_01_04_01', 20], ['hard', 'Wd_10006_02_04_01', 29], ['flat', 'Wd_10006_03_04_01', 20], ['flat', 'Wd_10006_04_04_01', 29],
+        ])
         expect(JSON.stringify(record)).not.toContain('print-download')
         expect(tagOrderFiles.mock.calls[0][0].ids).toHaveLength(8)
     })

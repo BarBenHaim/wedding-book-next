@@ -337,7 +337,17 @@ export default function OrdersScreen({ api = adminApi }) {
                             <tr key={order.id} data-tone={order.status === 'sending' ? 'soon' : order.status === 'failed' ? 'bad' : undefined}>
                                 <td>{order.title || order.weddingId}<small>{when(order.createdAt)}</small></td>
                                 <td>{order.purchaseNumber}{order.test && <span className={p.pill} data-tone='none'>בדיקה</span>}<small className={p.id}>{order.orderNumber ? `ספק: ${order.orderNumber}` : order.orderId || ''}</small></td>
-                                <td>{BOOK_TYPES.find(t => t.id === order.bookType)?.label || order.bookType}<small>{order.quantity} עותקים · {order.pages} עמודים · {order.city}</small></td>
+                                {Array.isArray(order.items) && order.items.length > 1 ? (
+                                    <td>
+                                        {order.items.length} ספרים בהזמנה אחת
+                                        {order.items.map((book, i) => (
+                                            <small key={book.workName || i}>{`${i + 1}/${order.items.length} ${BOOK_TYPES.find(t => t.id === book.bookType)?.label || book.bookType || ''}${book.size ? ` ${book.size.w}×${book.size.h}` : ''} · ${book.quantity} ${book.quantity === 1 ? 'עותק' : 'עותקים'} · ${book.pages} עמודים${book.workName ? ` · ${book.workName}` : ''}`}</small>
+                                        ))}
+                                        <small>{order.city}</small>
+                                    </td>
+                                ) : (
+                                    <td>{BOOK_TYPES.find(t => t.id === order.bookType)?.label || order.bookType}<small>{order.quantity} עותקים · {order.pages} עמודים · {order.city}</small></td>
+                                )}
                                 <td>
                                     {order.status === 'created' && (
                                         <div className={p.states}>
