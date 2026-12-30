@@ -10,7 +10,7 @@
 
 import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import Cropper from 'react-easy-crop'
-import { frankRuhl, heeboDisplay } from '@/app/fonts'
+import { frankRuhl, frankRuhlHeavy, heeboDisplay } from '@/app/fonts'
 import { countState, previewEntry, sendTap } from '@/lib/bookWrite'
 import css from './guest-write.module.css'
 
@@ -115,7 +115,18 @@ export default function BookWrite({
                 <header className={`${css.head} ${hasGreeting ? css.greeted : ''}`}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img className={css.logo} src='/brand/logo.svg' alt='Wedding Tales' />
-                    <h1>{title}</h1>
+                    <h1 aria-label={title}>
+                        {who ? (
+                            <>
+                                <span className={css.kicker}>{t('easyKicker')}</span>
+                                <span className={`${css.name} ${frankRuhlHeavy.className}`}>{who}</span>
+                            </>
+                        ) : (
+                            <span className={`${css.name} ${frankRuhlHeavy.className}`}>{t('easyTitle')}</span>
+                        )}
+                    </h1>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img className={css.divider} src='/guest/divider-gold.webp' alt='' aria-hidden='true' />
                     <p>{formCopy?.momentSubtitle || t('easyLead')}</p>
                     {twinsPicker && <div className={css.twins}>{twinsPicker}</div>}
                 </header>
@@ -222,6 +233,8 @@ export default function BookWrite({
 
                 {extra && <div className={css.extra}>{extra}</div>}
             </main>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className={css.skyline} src='/guest/skyline.webp' alt='' aria-hidden='true' />
 
             {previewOpen && (
                 <div className={css.sheetWrap} role='dialog' aria-modal='true' aria-label={t('easyPreview')} onClick={() => setPreviewOpen(false)}>

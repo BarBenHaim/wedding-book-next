@@ -33,6 +33,8 @@ export const assistant = Assistant({
 
 // פונטים עבריים יוקרתיים
 export const frankRuhl = Frank_Ruhl_Libre({ subsets: ['hebrew'], weight: ['400', '700'] })
+// the names on the guest's page, as heavy as on the covers
+export const frankRuhlHeavy = Frank_Ruhl_Libre({ subsets: ['hebrew', 'latin'], weight: '900' })
 export const secular = Secular_One({ subsets: ['hebrew'], weight: '400' })
 export const davidLibre = David_Libre({ subsets: ['hebrew'], weight: ['400', '700'] })
 export const heebo = Heebo({ subsets: ['hebrew'], weight: ['400', '700'] })
