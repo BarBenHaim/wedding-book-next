@@ -46,6 +46,15 @@ The owner: customers found the screens not intuitive, and there were too many ve
 - `/manage/sample` is a made-up book (lib/manageSample) on Vercel previews and `next dev` only.
 - Book opening stays where it is: after the deposit (checkout branch `feat/deposit-190-690`, not this one).
 
+## 30.12: the login e-mail carries the manage links (`/api/auth/enter-link`)
+
+The «send me a link» e-mail lists the account's own books (`ownerId`, at most 5), each with its name, its newest
+real blessings (no team blessing, no blank page) and its manage link, made with `manageLinkOrNone(id, 'login')`.
+It goes to the account's own address only, like the welcome e-mail. No book, or no link in time, keeps the
+one-hour sign-in link. Look and parts: `lib/emailBrand.js` (the welcome e-mail's frame).
+30.12, the owner: a book starts with its blessings, never with a default cover before the owner designs one,
+and he wants that everywhere in the product.
+
 ## 30.12: the welcome e-mail in the brand's look (branch `feat/email-tales-welcome`)
 
 `welcomeEmail.js` redrawn in parchment, navy and gold: `email/header-tales.jpg` (the Tales logo on the Jerusalem
