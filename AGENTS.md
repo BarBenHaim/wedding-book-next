@@ -11,6 +11,14 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.12: the welcome e-mail in the brand's look (branch `feat/email-tales-welcome`)
+
+`welcomeEmail.js` redrawn in parchment, navy and gold: `email/header-tales.jpg` (the Tales logo on the Jerusalem
+theme's watercolour), `olive.png`, `keepsake.jpg`, `logo-tales-light.png` on a navy footer. Same words, same links
+(the manage version still links only `/manage/<token>` and WhatsApp). All e-mail logos now load `email/logo-tales.png`:
+a new address, because mail clients cache a picture by address and `email/logo.png` kept showing the old wordmark.
+Waits for the owner's yes before merging to main.
+
 ## 28.12: the opening asks name and date, and the cover goes before any price (live)
 
 From `fix/tali-opening-dropoff`. The rest of that stack (`/numa`, `taliFree`, owner-contact moves) was merged
