@@ -368,7 +368,7 @@ export async function PATCH(req) {
 
             if (key === 'blessingMaxChars') {
                 const n = Number(v)
-                clean[key] = Number.isFinite(n) ? Math.max(50, Math.min(1200, Math.round(n))) : 210
+                clean[key] = Number.isFinite(n) ? Math.max(50, Math.min(1500, Math.round(n))) : 1500
                 continue
             }
 

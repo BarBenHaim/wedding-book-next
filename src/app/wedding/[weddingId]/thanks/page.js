@@ -56,8 +56,8 @@ export default function ThanksPage() {
                 if (snap.exists()) {
                     setLocale(normalizeLocale(snap.data().locale))
                     setEventType(String(snap.data().eventType || ''))
-                    const look = new URLSearchParams(window.location.search).get('dv') || snap.data().designVariant
-                    setGolden(isBookVariant(String(snap.data().eventType || ''), look))
+                    // one thank-you screen for every event, like the one blessing page (30.12)
+                    setGolden(isBookVariant(String(snap.data().eventType || '')))
                     const data = snap.data()
                     setBookDoc({ bookDesign: data.bookDesign, coverDesign: data.coverDesign, book: data.book, noPhotoCrop: data.noPhotoCrop, wedding: data })
                     setWho(stageWord(data, normalizeLocale(data.locale)))

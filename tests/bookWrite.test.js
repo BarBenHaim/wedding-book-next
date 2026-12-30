@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOOK_VARIANT, charactersLeft, filledParts, isBookVariant, newEventVariant, nextToFill, previewEntry, sendState, sendTap, stepAfter, thanksLookParam } from '@/lib/bookWrite'
+import { BOOK_VARIANT, charactersLeft, countState, filledParts, isBookVariant, newEventVariant, nextToFill, previewEntry, sendState, sendTap, stepAfter, thanksLookParam } from '@/lib/bookWrite'
 import { keepSent, sentPage } from '@/lib/justSent'
 import he from '@/i18n/messages/he.json'
 import en from '@/i18n/messages/en.json'
@@ -7,10 +7,11 @@ import es from '@/i18n/messages/es.json'
 import it_ from '@/i18n/messages/it.json'
 
 describe('writing straight onto the page of the book', () => {
-    it('is used only where an event asked for it', () => {
+    it('is the one guest page of every event, whatever look it saved before (30.12)', () => {
         expect(isBookVariant('bar_mitzvah', BOOK_VARIANT)).toBe(true)
         expect(isBookVariant('wedding', 'book')).toBe(true)
-        for (const variant of ['', undefined, null, 'night', 'dawn', 'romantic']) expect(isBookVariant('wedding', variant)).toBe(false)
+        for (const variant of ['', undefined, null, 'night', 'dawn', 'romantic']) expect(isBookVariant('wedding', variant)).toBe(true)
+        for (const type of ['birthday', 'bat_mitzvah', 'twins_bar_mitzvah', '']) expect(isBookVariant(type)).toBe(true)
     })
 
     it('never takes over a poker table, which has its own felt', () => {
@@ -67,6 +68,26 @@ describe('writing straight onto the page of the book', () => {
         for (const [lang, messages] of Object.entries({ he, en, es, it: it_ })) {
             for (const key of keys) expect(messages.photo[key], `${lang} ${key}`).toBeTruthy()
             expect(messages.photo.bookStarters.split('|').length, lang).toBeGreaterThanOrEqual(3)
+        }
+    })
+})
+
+describe('the live count under the blessing', () => {
+    it('counts up to the limit and warns near it', () => {
+        expect(countState('', 1500)).toEqual({ used: 0, left: 1500, level: 'ok' })
+        expect(countState('a'.repeat(1349), 1500).level).toBe('ok')
+        expect(countState('a'.repeat(1350), 1500)).toEqual({ used: 1350, left: 150, level: 'near' })
+        expect(countState('a'.repeat(1500), 1500)).toEqual({ used: 1500, left: 0, level: 'full' })
+        expect(countState('a'.repeat(1700), 1500)).toEqual({ used: 1500, left: 0, level: 'full' })
+        expect(countState(undefined, 1500).used).toBe(0)
+    })
+
+    it('has the words of the one-screen page in all four languages', () => {
+        const keys = ['easyTitle', 'easyTitleFor', 'easyLead', 'easyName', 'easyNamePlaceholder', 'easyTextPlaceholder', 'easyFull', 'easyNeedText',
+            'easyPhoto', 'easyOptional', 'easyRequired', 'easyFlip', 'easyRemovePhoto', 'easySend', 'easyPreview', 'easyPreviewClose']
+        for (const [lang, messages] of Object.entries({ he, en, es, it: it_ })) {
+            for (const key of keys) expect(messages.photo[key], `${lang} ${key}`).toBeTruthy()
+            expect(messages.photo.easyTitleFor, lang).toContain('{name}')
         }
     })
 })

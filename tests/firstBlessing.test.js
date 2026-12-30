@@ -16,8 +16,8 @@ describe('the entry that is written', () => {
     })
 
     it('stops at the length a guest has', () => {
-        expect(BLESSING_MAX).toBe(210)
-        expect(firstBlessingEntry({ weddingId: 'w1', name: '', text: 'א'.repeat(500) }).text).toHaveLength(210)
+        expect(BLESSING_MAX).toBe(1500)
+        expect(firstBlessingEntry({ weddingId: 'w1', name: '', text: 'א'.repeat(2000) }).text).toHaveLength(1500)
     })
 
     it('is not made out of nothing', () => {

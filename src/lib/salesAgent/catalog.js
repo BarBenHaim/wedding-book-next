@@ -147,9 +147,9 @@ const FREE_PRICE_FACT = `הספר המודפס עולה ${PACKAGES[0].price} ₪
 
 // What the shop publishes: unlimited blessings and photos, one page for every blessing.
 export const PAGES_FACT = 'אין מכסת עמודים: אוספים ברכות ותמונות בלי הגבלה, וכל ברכה מקבלת עמוד משלה.'
-// One photo per blessing. The length is blessingMaxChars, set per book from the admin (up to 900 and
-// more); the owner, 9.12: do not present it as a tight limit.
-export const BLESSING_FACT = 'אורך הברכה לא בעיה: אפשר להגדיל אותו בספר שלכם עד 900 תווים. בכל ברכה יש תמונה אחת, ולעוד תמונה שולחים ברכה נוספת.'
+// One photo per blessing. The length is one limit for every book, 1500 characters (lib/blessingLimit,
+// the owner 30.12); the owner, 9.12: do not present it as a tight limit.
+export const BLESSING_FACT = 'אורך הברכה לא בעיה: אפשר לכתוב עד 1500 תווים בברכה. בכל ברכה יש תמונה אחת, ולעוד תמונה שולחים ברכה נוספת.'
 // The owner, 9.12.2026: a chromo album, hard cover, square 22x22; 30x30 for +100 ₪. Said ONLY to whoever
 // asks about size, measures or paper quality, never offered.
 export const SIZE_UPGRADE = { size: '30x30', price: 100 }

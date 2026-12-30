@@ -11,6 +11,7 @@
 // This screen is purely additive — it never blocks adding NEW blessings; a
 // "write another blessing" link sits right on it.
 
+import { BLESSING_MAX_CHARS } from '@/lib/blessingLimit'
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -78,7 +79,8 @@ export default function EditBlessingPage() {
 
     const [status, setStatus] = useState('loading') // loading | ready | notfound | error
     const [locale, setLocale] = useState('he')
-    const [maxChars, setMaxChars] = useState(210)
+    // one limit for every event (lib/blessingLimit, 30.12)
+    const maxChars = BLESSING_MAX_CHARS
     const [name, setName] = useState('')
     const [text, setText] = useState('')
     const [imageUrl, setImageUrl] = useState(null) // current saved photo
@@ -105,7 +107,6 @@ export default function EditBlessingPage() {
                 if (wSnap.exists()) {
                     const w = wSnap.data()
                     setLocale(normalizeLocale(w.locale) || 'he')
-                    if (w.blessingMaxChars) setMaxChars(Number(w.blessingMaxChars) || 210)
                 }
                 if (!eSnap.exists()) {
                     setStatus('notfound')

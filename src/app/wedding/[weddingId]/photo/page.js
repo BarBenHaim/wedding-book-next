@@ -26,12 +26,9 @@ import BookLoader from '@/components/BookLoader/BookLoader'
 import LivePagePreviewButton from '@/components/LivePagePreview/LivePagePreviewButton'
 import { frankRuhl } from '@/app/fonts'
 import { isBookVariant, thanksLookParam } from '@/lib/bookWrite'
+import { ADMIN_BLESSING_MAX, blessingLimit } from '@/lib/blessingLimit'
 import { keepSent } from '@/lib/justSent'
 import BookWrite from './BookWrite'
-import NumaGuest from '@/components/numa/Guest'
-import NumaBookCover from '@/components/numa/BookCover'
-import { isNumaBook } from '@/lib/numa'
-import { coverName } from '@/lib/namedCover'
 import { panelRect, fitScale } from '@/lib/framedPanel'
 import { isTwinsEvent, twinNames, normalizeBlessFor, joinTwinNames } from '@/lib/twins'
 
@@ -98,8 +95,8 @@ export default function TextPage() {
     // PhotoApp to swap background, palette, and copy.
     const [designVariant, setDesignVariant] = useState('')
     const [recipients, setRecipients] = useState({ bride: '', groom: '', celebrant: '' })
-    // Per-event max blessing length (admin-settable, 210 default, up to 1200).
-    const [maxChars, setMaxChars] = useState(210)
+    // How long a blessing may be: one limit for every event (lib/blessingLimit, 30.12).
+    const maxChars = blessingLimit()
     // Per-event: the super-admin can require a photo with every blessing
     // (books built around the pictures). Off unless explicitly true.
     const [photoRequired, setPhotoRequired] = useState(false)
@@ -167,8 +164,6 @@ export default function TextPage() {
     // (resolved lazily, only when the guest opens the preview).
     const [bookDoc, setBookDoc] = useState(null)
     const [loaded, setLoaded] = useState(false)
-    // a book with the Numa screens (lib/numa) has its own guest screen
-    const [numa, setNuma] = useState(null)
 
     // Personalised invite state — when the guest lands with ?g=<guestId>
     // (via the WhatsApp shoot mode's wa.me link), we prefill their name
@@ -231,14 +226,12 @@ export default function TextPage() {
                 if (cancelled) return
                 if (snap.exists()) {
                     const data = snap.data()
-                    if (isNumaBook(data)) setNuma(data)
                     setLocale(normalizeLocale(data.locale))
                     if (data.eventType) setEventType(data.eventType)
                     // The URL wins, so the preview also works on an
                     // event that already has a design saved.
                     if (previewVariant) setDesignVariant(previewVariant)
                     else if (data.designVariant) setDesignVariant(data.designVariant)
-                    if (data.blessingMaxChars) setMaxChars(Number(data.blessingMaxChars) || 210)
                     setPhotoRequired(data.photoRequired === true)
                     setWholePhoto(keepsWholePhoto(data))
                     if (isTwinsEvent(data.eventType)) {
@@ -297,20 +290,8 @@ export default function TextPage() {
         return <BookLoader label='עוד רגע…' />
     }
 
-    if (numa) {
-        return (
-            <NumaGuest
-                weddingId={weddingId}
-                title={coverName(numa)}
-                eventType={numa.eventType}
-                year={String(numa.weddingDate || '').slice(0, 4) || '2027'}
-                coverNode={<NumaBookCover book={{ wedding: numa, title: coverName(numa), cover: numa.coverDesign }} small />}
-                design={numa.bookDesign}
-                photoRequired={numa.photoRequired === true}
-                maxChars={Number(numa.blessingMaxChars) || undefined}
-            />
-        )
-    }
+    // A Numa book used to get its own guest screen (components/numa/Guest). Since 30.12 every
+    // book has the one page below.
 
     return (
         <NextIntlClientProvider locale={locale} messages={getMessages(locale)}>
@@ -350,7 +331,7 @@ export default function TextPage() {
                 formCopy={formCopy}
                 guestDesign={guestDesign}
                 bookDoc={bookDoc}
-                maxChars={adminWriter ? Math.max(maxChars, 2600) : maxChars}
+                maxChars={adminWriter ? Math.max(maxChars, ADMIN_BLESSING_MAX) : maxChars}
                 locale={locale}
                 initialName={guestGreetingName}
                 guestId={guestId}
@@ -447,7 +428,7 @@ function PhotoApp({ eventType, designVariant, recipients, formCopy, guestDesign,
     const isPoker = eventType === 'poker'
     const isRomantic = eventType === 'wedding' && designVariant === 'romantic'
     // The page of the book itself is the form (lib/bookWrite).
-    const isBook = isBookVariant(eventType, designVariant)
+    const isBook = isBookVariant(eventType)
     const framedRef = useRef(null)
     const [framedBox, setFramedBox] = useState(null)
     // Page direction follows the event language: Hebrew is RTL, every

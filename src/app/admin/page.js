@@ -694,23 +694,8 @@ function EventTypeEditor({ wedding, onSave }) {
                 />
             </div>
 
-            {/* Max blessing length — per event. Higher limits make the
-                book page shrink the blessing font so it still fits with the photo. */}
-            <div className='mb-3'>
-                <label className='text-xs font-semibold text-[#7a6a52] mb-1 block'>אורך ברכה מקסימלי</label>
-                <select
-                    value={draft.blessingMaxChars}
-                    onChange={e => set('blessingMaxChars', Number(e.target.value))}
-                    className='w-full px-3 py-2.5 rounded-xl border border-[#ead9b3] text-sm text-[#3d3225] outline-none focus:border-[#AA8840] focus:ring-2 focus:ring-[#AA8840]/10 transition-all bg-white'
-                >
-                    <option value={210}>קצר — 210 תווים (ברירת מחדל)</option>
-                    <option value={400}>בינוני — 400 תווים</option>
-                    <option value={600}>ארוך — 600 תווים</option>
-                    <option value={900}>ארוך מאוד — 900 תווים</option>
-                    <option value={1200}>מקסימלי — 1200 תווים</option>
-                </select>
-                <p className='text-[10px] text-[#a89378] mt-1 leading-relaxed'>ככל שהמגבלה גבוהה יותר, הטקסט בספר יוקטן אוטומטית כדי להישאר קריא לצד התמונה.</p>
-            </div>
+            {/* Max blessing length: one limit for every event since 30.12 (lib/blessingLimit). */}
+            <p className='mb-3 text-xs text-[#7a6a52]'>אורך ברכה: עד 1500 תווים בכל האירועים, עם מונה לאורח.</p>
 
             {/* Photo required — for books built around the pictures, where a
                 text-only blessing would leave a hole in the book. Off by

@@ -8,7 +8,8 @@ export const SCREENS = 'numa'
 export const isNumaBook = wedding => wedding?.screens === SCREENS
 
 export const NAME_MAX = 18
-export const BLESSING_MAX = 400
+import { BLESSING_MAX_CHARS } from '@/lib/blessingLimit'
+export const BLESSING_MAX = BLESSING_MAX_CHARS
 
 export const EVENTS = Object.freeze([
     { id: 'bar_mitzvah', label: 'בר מצווה' },

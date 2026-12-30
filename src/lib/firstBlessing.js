@@ -5,7 +5,8 @@ import { enqueue, genId } from './offlineQueue'
 import { createGuestEditToken } from './guestEditCapability'
 
 // What a guest gets on a new book (the guest page's default).
-export const BLESSING_MAX = 210
+import { BLESSING_MAX_CHARS } from '@/lib/blessingLimit'
+export const BLESSING_MAX = BLESSING_MAX_CHARS
 const BUDGET_MS = 6000
 
 export function firstBlessingEntry({ weddingId, name, text }) {

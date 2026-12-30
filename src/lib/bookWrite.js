@@ -1,12 +1,13 @@
-// The "straight into the book" blessing page: the guest fills the page of the
-// book itself. Pure rules, so they are testable. An event gets it only by
-// asking for it (designVariant, or ?dv= for a one-off look); every new event
-// asks for it when it is created.
+// The guest's blessing page (photo/BookWrite.jsx). Pure rules, so they are testable.
+//
+// 30.12.2026, the owner: one simple system, not a design per event. Every event now gets this
+// one page, whatever `designVariant` or `guestDesign` it saved; the old looks (moment, romantic,
+// night, dawn and the studio presets) are no longer shown to guests. A poker table keeps its felt.
 
 export const BOOK_VARIANT = 'book'
 
-export function isBookVariant(eventType, designVariant) {
-    return designVariant === BOOK_VARIANT && eventType !== 'poker'
+export function isBookVariant(eventType) {
+    return eventType !== 'poker'
 }
 
 // What a new event adds for its guest page, however it was opened (an order, the
@@ -53,6 +54,15 @@ export function sendTap({ text, missingPhoto }) {
 
 export function charactersLeft(text, max) {
     return Math.max(0, max - (text || '').length)
+}
+
+// The live count under the blessing: how many were written, how many are left, and whether to
+// warn. 'near' from 90% of the limit, 'full' at the limit itself.
+export function countState(text, max) {
+    const used = Math.min((text || '').length, max)
+    const left = Math.max(0, max - used)
+    const level = left === 0 ? 'full' : used >= Math.ceil(max * 0.9) ? 'near' : 'ok'
+    return { used, left, level }
 }
 
 // The entry the book's own renderer draws, shaped as it will be saved.

@@ -40,7 +40,7 @@ describe('opening a book on the site, with no account', () => {
         const made = await openWebBook(ask(), { db, address: '1.2.3.4', nowMs: NOW })
         expect(made.ok).toBe(true)
         const [book] = books(db)
-        expect(book).toMatchObject({ plan: 'free', screens: 'numa', openedBy: 'web', price_locked: 690, celebrantName: 'איתי', weddingDate: '2027-03-14', blessingMaxChars: 400 })
+        expect(book).toMatchObject({ plan: 'free', screens: 'numa', openedBy: 'web', price_locked: 690, celebrantName: 'איתי', weddingDate: '2027-03-14', blessingMaxChars: 1500 })
         expect(book.ownerId).toBeNull()
         expect(book).not.toHaveProperty('ownerEmail')
         expect(book).not.toHaveProperty('ownerPhone')

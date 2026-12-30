@@ -24,7 +24,7 @@ describe('photos and length of one blessing', () => {
     it('says what the guest page allows', () => {
         expect(BLESSING_FACT).toContain('תמונה אחת')
         // the owner, 9.12: never present it as a tight limit; the length can be raised per book
-        expect(BLESSING_FACT).toContain('900 תווים')
+        expect(BLESSING_FACT).toContain('1500 תווים')
         expect(BLESSING_FACT).not.toContain('210')
         expect(BLESSING_FACT).toContain('ברכה נוספת')
         // no question in it: a later "כן" must not be read as an answer to this line
