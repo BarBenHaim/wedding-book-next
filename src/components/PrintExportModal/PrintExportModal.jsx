@@ -30,7 +30,7 @@ import { buildCoverWrap } from '@/lib/picabookCover'
 import { measureAspect } from '@/lib/useImageAspect'
 import { spreadsOf } from '@/lib/printSpreads'
 import { buildPdf, measureJpeg } from '@/lib/printPdf'
-import { MAX_COPIES, barcodeBox, markBox, markText } from '@/lib/printMark'
+import { MAX_COPIES, MAX_ITEMS, barcodeBox, markBox, markText } from '@/lib/printMark'
 import { bookLengthOf, choosePrintDefaults, printChecks, printVerdict, readPrintPrefs, savePrintPrefs } from '@/lib/printPlan'
 import {
     BOOK_TYPES, PAGE_MIN, PAGE_STEP, SUPPLIER, maxPagesFor, printSpec, sizeLabel, sizesFor, typeById,
@@ -406,6 +406,11 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     // how many copies the order is for: printed in the supplier's mark inside the PDFs, so it is chosen here
     const [copies, setCopies] = useState(1)
     const copiesOk = Number.isInteger(copies) && copies >= 1 && copies <= MAX_COPIES
+    // a multi-book order (30.12.2026, the owner): this book is item `itemNo` of `itemTotal`, all with one number.
+    // Book 1 takes a new number; book 2, 3... take book 1's. Printed in the mark: Wd_<number>_<item>_<total>_<copies>.
+    const [itemNo, setItemNo] = useState(1)
+    const [itemTotal, setItemTotal] = useState(1)
+    const itemsOk = Number.isInteger(itemNo) && Number.isInteger(itemTotal) && itemNo >= 1 && itemTotal >= 1 && itemNo <= itemTotal && itemTotal <= MAX_ITEMS
     const [includeCover, setIncludeCover] = useState(true)
 
     const [running, setRunning] = useState(false)
@@ -607,7 +612,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
     // at the supplier (no ZIP is made). Needs the cover in.
     const run = async (mode = 'download') => {
         if (!canRun) return
-        if (mode === 'order' && (!includeCover || !copiesOk)) return
+        if (mode === 'order' && (!includeCover || !copiesOk || !itemsOk)) return
         builtRef.current = null
         setDownloaded(false)
         setSend({ phase: 'idle', pct: 0, msg: '' })
@@ -636,11 +641,19 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
             // The supplier's mark needs our order number, taken before the files are made.
             let mark = null
             if (mode === 'order') {
-                tick('מקצה מספר הזמנה...')
-                const reserved = await callPrintSend({ action: 'reserveOrderNumber' })
-                const text = markText({ orderNumber: reserved.orderNumber, copies })
-                if (!text) throw new Error('הסימון של הספק לא תקין, בדוק את כמות העותקים')
-                mark = { text, orderNumber: reserved.orderNumber, copies }
+                tick(itemNo > 1 ? `לוקח את מספר ההזמנה של ספר 1 מתוך ${itemTotal}...` : 'מקצה מספר הזמנה...')
+                let reserved
+                try {
+                    reserved = itemNo > 1
+                        ? await callPrintSend({ action: 'continueOrderNumber', weddingId, item: itemNo, total: itemTotal })
+                        : await callPrintSend({ action: 'reserveOrderNumber' })
+                } catch (err) {
+                    if (itemNo > 1) throw new Error(`לא נמצא ספר ${itemNo - 1} מתוך ${itemTotal} באירוע הזה. להכין קודם את הספרים לפי הסדר`)
+                    throw err
+                }
+                const text = markText({ orderNumber: reserved.orderNumber, item: itemNo, total: itemTotal, copies })
+                if (!text) throw new Error('הסימון של הספק לא תקין, בדוק את כמות העותקים ומספר הספר')
+                mark = { text, orderNumber: reserved.orderNumber, copies, item: itemNo, total: itemTotal }
             }
             // Album-mode photos are sized from their own shape. A photo saved
             // without it is measured here first, so no page is captured before
@@ -767,7 +780,7 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
             builtRef.current = {
                 blob: blob ? new Blob([blob], { type: 'application/zip' }) : null,
                 parts: { cover: coverPdf, interior: interiorPdf },
-                book: { bookType: spec.type.id, pages: pageCount, unit, size: `${spec.size.w}x${spec.size.h}`, ...(mark ? { orderNumber: mark.orderNumber, copies: mark.copies } : {}) },
+                book: { bookType: spec.type.id, pages: pageCount, unit, size: `${spec.size.w}x${spec.size.h}`, ...(mark ? { orderNumber: mark.orderNumber, copies: mark.copies, item: mark.item, total: mark.total } : {}) },
                 filename,
                 summary: {
                     title,
@@ -1118,10 +1131,32 @@ export default function PrintExportModal({ wedding: given, onClose, preload = nu
                                     className='w-16 h-10 rounded-lg border border-[#d9c79c] bg-[#fffdf7] text-center text-[14px] text-[#2a1f10] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]'
                                 />
                             </label>
+                            <label className='inline-flex items-center gap-2 text-[12.5px] text-[#7a6a52]' title='כמה ספרים בהזמנה אחת לספק, וזה הספר הכמה. ספר 1 מקבל מספר הזמנה חדש, והבאים את אותו מספר'>
+                                ספר
+                                <input
+                                    type='number'
+                                    min={1}
+                                    max={MAX_ITEMS}
+                                    value={itemNo}
+                                    onChange={e => setItemNo(e.target.value === '' ? '' : Number(e.target.value))}
+                                    aria-label='מספר הספר בהזמנה'
+                                    className='w-14 h-10 rounded-lg border border-[#d9c79c] bg-[#fffdf7] text-center text-[14px] text-[#2a1f10] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]'
+                                />
+                                מתוך
+                                <input
+                                    type='number'
+                                    min={1}
+                                    max={MAX_ITEMS}
+                                    value={itemTotal}
+                                    onChange={e => setItemTotal(e.target.value === '' ? '' : Number(e.target.value))}
+                                    aria-label='כמה ספרים בהזמנה'
+                                    className='w-14 h-10 rounded-lg border border-[#d9c79c] bg-[#fffdf7] text-center text-[14px] text-[#2a1f10] outline-none focus-visible:ring-2 focus-visible:ring-[#aa8840]'
+                                />
+                            </label>
                             <button
                                 type='button'
                                 onClick={() => run('order')}
-                                disabled={!canRun || !includeCover || !copiesOk}
+                                disabled={!canRun || !includeCover || !copiesOk || !itemsOk}
                                 title={includeCover ? 'מכין את הכריכה והעמודים כשני קבצי PDF ושומר אותם להזמנה. לא נשלח כלום לספק' : 'ההזמנה צריכה את הכריכה: סמן "כולל כריכה"'}
                                 className='inline-flex items-center justify-center gap-2 px-5 h-12 rounded-xl text-[14px] font-bold text-[#7a5a1c] outline-none focus-visible:ring-2 focus-visible:ring-[#171049] focus-visible:ring-offset-2 disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-px'
                                 style={{ background: '#fffdf7', border: '1.5px solid #c9ab76' }}

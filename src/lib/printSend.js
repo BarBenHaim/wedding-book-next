@@ -15,7 +15,7 @@
 //    pointed at another object in the bucket.
 
 import { PAGE_MIN, PAGE_STEP, SUPPLIER, findSize, sizeKey, spineMm, typeById } from '@/lib/printSpecs'
-import { MAX_COPIES, orderNumberDigits } from '@/lib/printMark'
+import { MARK_PREFIX, MAX_COPIES, MAX_ITEMS, orderNumberDigits } from '@/lib/printMark'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -44,12 +44,32 @@ const SET_ID = /^[A-Za-z0-9_-]{8,64}$/
 // opened.
 const NAME_KIND = { hard: 'H', soft: 'S', flat: 'L' }
 const NAME_PART = { cover: 'C', interior: 'P' }
-export function orderFileName({ bookType, part, orderNumber } = {}) {
+// 30.12.2026, the owner: the full number (order, book of books, copies, as in the mark: lib/printMark) is in the
+// file names too, the same as on the cover, inside the book and in the order's job name. An order of several books
+// has one number for all of them, so without the book's place two books of one kind would share a name:
+// <mark>_<kind><part>.pdf, the mark being exactly what is printed (Wd_<number>_<item>_<total>_<copies>),
+// e.g. Wd_10006_02_04_01_HC.pdf. Files kept before copies were kept keep the old name, order_<number>_<kind><part>.pdf.
+const two = n => String(n).padStart(2, '0')
+export function orderFileName({ bookType, part, orderNumber, item, total, copies } = {}) {
     const kind = NAME_KIND[bookType]
     const side = NAME_PART[part]
     const digits = String(orderNumber ?? '').replace(/\D/g, '')
     if (!kind || !side || !digits) return null
-    return `order_${digits}_${kind}${side}.pdf`
+    const place = itemPlace(item, total)
+    const count = Number(copies)
+    if (!place || !Number.isInteger(count) || count < 1 || count > MAX_COPIES) return `order_${digits}_${kind}${side}.pdf`
+    return `${MARK_PREFIX}_${digits}_${two(place.item)}_${two(place.total)}_${two(count)}_${kind}${side}.pdf`
+}
+
+// A book's place in a multi-book order: { item, total } when both are whole and 1 <= item <= total <= MAX_ITEMS,
+// { item: 1, total: 1 } when neither is given (a one-book order), null when they are given and wrong.
+export function itemPlace(item, total) {
+    const given = value => value !== undefined && value !== null && value !== ''
+    if (!given(item) && !given(total)) return { item: 1, total: 1 }
+    const i = Number(item)
+    const t = Number(total)
+    if (!Number.isInteger(i) || !Number.isInteger(t) || i < 1 || t < 1 || i > t || t > MAX_ITEMS) return null
+    return { item: i, total: t }
 }
 
 export const ORDER_FILE_PATH = /^print-orders\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\/(cover|interior)\.pdf$/
@@ -160,6 +180,55 @@ ${rows.map(([key, value]) => `<tr><td style="padding: 3px 0 3px 18px; color: #7a
 export function createPrintSendHandlers(deps) {
     const now = () => deps.now()
 
+    // The kept order sets of an event whose two PDFs both still have a working link, newest first,
+    // as [setId, { cover, interior }] pairs.
+    function liveSets(records, weddingId) {
+        const sets = new Map()
+        for (const r of records || []) {
+            const match = ORDER_FILE_PATH.exec(String(r?.objectPath || ''))
+            if (!match || r.kind !== 'order-file' || r.failed || !DOWNLOAD_ID.test(String(r.id || ''))) continue
+            if (match[1] !== weddingId || !r.expiresAt || Date.parse(r.expiresAt) <= now()) continue
+            const group = sets.get(match[2]) || {}
+            group[match[3]] = r
+            sets.set(match[2], group)
+        }
+        return [...sets.entries()]
+            .filter(([, group]) => group.cover && group.interior)
+            .sort(([, a], [, b]) => String(b.cover.sentAt || '').localeCompare(String(a.cover.sentAt || '')))
+    }
+
+    // What the order screen and the order itself take from one set (its links stay on the server side).
+    function viewSet([setId, group]) {
+        const view = r => ({
+            id: r.id,
+            link: `${deps.baseUrl}/api/print-download/${r.id}`,
+            bytes: Number(r.bytes) || 0,
+            downloads: Number(r.downloads) || 0,
+            lastDownloadAt: r.lastDownloadAt || null,
+        })
+        const orderNumber = orderNumberDigits(group.cover.printOrderNumber)
+        const copies = Number.isInteger(group.cover.copies) && group.cover.copies >= 1 ? group.cover.copies : null
+        const place = orderNumber ? itemPlace(group.cover.printItem, group.cover.printItems) : null
+        return {
+            setId,
+            bookType: group.cover.bookType,
+            pages: Number(group.cover.pages),
+            unit: group.cover.unit,
+            size: (() => {
+                const found = typeof group.cover.size === 'string' ? findSize(group.cover.bookType, group.cover.size) : null
+                return found ? { w: found.w, h: found.h } : null
+            })(),
+            orderNumber,
+            copies,
+            item: place ? place.item : null,
+            total: place ? place.total : null,
+            sentAt: group.cover.sentAt || null,
+            msLeft: Math.min(Date.parse(group.cover.expiresAt), Date.parse(group.interior.expiresAt)) - now(),
+            cover: view(group.cover),
+            interior: view(group.interior),
+        }
+    }
+
     return {
         // Step 1: an address the browser may PUT the ZIP to, for one hour.
         async prepare({ weddingId, filename } = {}) {
@@ -244,6 +313,19 @@ export function createPrintSendHandlers(deps) {
             return { orderNumber }
         },
 
+        // Order files, step 0 for book 2, 3... of a multi-book order: the number the order already has, taken from
+        // the newest kept set of this event that is the book just before it (item - 1) in an order of the same size.
+        // No such set means book 1 was never made (or its links are over): the window says so and makes nothing.
+        async continueOrderNumber({ weddingId, item, total } = {}) {
+            if (!EVENT_ID.test(String(weddingId || ''))) throw new PrintSendError('BAD_EVENT')
+            const place = itemPlace(item, total)
+            if (!place || place.item < 2) throw new PrintSendError('BAD_BOOK')
+            const sets = liveSets(await (deps.listOrderFiles || deps.listSends)(weddingId), weddingId)
+            const before = sets.find(([, g]) => g.cover.printItems === place.total && g.cover.printItem === place.item - 1 && orderNumberDigits(g.cover.printOrderNumber))
+            if (!before) throw new PrintSendError('NO_ORDER_START', 409)
+            return { orderNumber: orderNumberDigits(before[1].cover.printOrderNumber), item: place.item, total: place.total }
+        },
+
         // Order files, step 1: an address for each of the two PDFs (cover, pages), one hour.
         async prepareOrderFiles({ weddingId } = {}) {
             if (!EVENT_ID.test(String(weddingId || ''))) throw new PrintSendError('BAD_EVENT')
@@ -262,7 +344,7 @@ export function createPrintSendHandlers(deps) {
         // short link the ZIP uses, so the supplier opens it and each open is counted.
         // What the book is (type, pages, unit) is stored with them: the order takes it
         // from here and not from what is typed, so it cannot say 40 pages of a 36-page PDF.
-        async finishOrderFiles({ weddingId, setId, bookType, pages, unit, size, orderNumber, copies } = {}, { by } = {}) {
+        async finishOrderFiles({ weddingId, setId, bookType, pages, unit, size, orderNumber, copies, item, total } = {}, { by } = {}) {
             if (!EVENT_ID.test(String(weddingId || ''))) throw new PrintSendError('BAD_EVENT')
             if (!SET_ID.test(String(setId || ''))) throw new PrintSendError('BAD_SET')
             const pageCount = Number(pages)
@@ -281,6 +363,9 @@ export function createPrintSendHandlers(deps) {
             const number = given(orderNumber) ? orderNumberDigits(orderNumber) : null
             const copyCount = given(copies) ? Number(copies) : null
             if (given(orderNumber) && (!number || !Number.isInteger(copyCount) || copyCount < 1 || copyCount > MAX_COPIES)) throw new PrintSendError('BAD_BOOK')
+            // The book's place in a multi-book order (printed in the mark too). Only with a number: it is the number's.
+            const place = itemPlace(item, total)
+            if (!place || (place.total > 1 && !number)) throw new PrintSendError('BAD_BOOK')
             const sizes = {}
             for (const part of ORDER_PARTS) {
                 const file = deps.fileForPath(`print-orders/${weddingId}/${setId}/${part}.pdf`)
@@ -294,7 +379,7 @@ export function createPrintSendHandlers(deps) {
             }
             const sentAt = new Date(now()).toISOString()
             const expiresAt = new Date(now() + ORDER_LINK_DAYS * DAY_MS).toISOString()
-            const out = { setId, bookType, pages: pageCount, unit, sentAt, expiresAt }
+            const out = { setId, bookType, pages: pageCount, unit, sentAt, expiresAt, ...(number ? { orderNumber: number, copies: copyCount, item: place.item, total: place.total } : {}) }
             for (const part of ORDER_PARTS) {
                 const downloadId = deps.randomId()
                 const objectPath = `print-orders/${weddingId}/${setId}/${part}.pdf`
@@ -302,7 +387,7 @@ export function createPrintSendHandlers(deps) {
                     kind: 'order-file', part, setId, weddingId, objectPath,
                     filename: `${part}.pdf`, bytes: sizes[part], bookType, pages: pageCount, unit,
                     ...(sizeInfo ? { size: sizeKey(sizeInfo.w, sizeInfo.h) } : {}),
-                    ...(number ? { printOrderNumber: number, copies: copyCount } : {}),
+                    ...(number ? { printOrderNumber: number, copies: copyCount, printItem: place.item, printItems: place.total } : {}),
                     to: null, supplier: SUPPLIER.id, by: by || null, sentAt, expiresAt, downloads: 0,
                 })
                 out[part] = { link: `${deps.baseUrl}/api/print-download/${downloadId}`, bytes: sizes[part], downloads: 0 }
@@ -316,43 +401,23 @@ export function createPrintSendHandlers(deps) {
             if (!EVENT_ID.test(String(weddingId || ''))) throw new PrintSendError('BAD_EVENT')
             // Asked for on their own when the wiring can: the general listing cuts at 40
             // records of any kind, and an older set must never win because ZIPs filled it.
-            const records = await (deps.listOrderFiles || deps.listSends)(weddingId)
-            const sets = new Map()
-            for (const r of records) {
-                const match = ORDER_FILE_PATH.exec(String(r?.objectPath || ''))
-                if (!match || r.kind !== 'order-file' || r.failed || !DOWNLOAD_ID.test(String(r.id || ''))) continue
-                if (match[1] !== weddingId || !r.expiresAt || Date.parse(r.expiresAt) <= now()) continue
-                const group = sets.get(match[2]) || {}
-                group[match[3]] = r
-                sets.set(match[2], group)
+            const sets = liveSets(await (deps.listOrderFiles || deps.listSends)(weddingId), weddingId)
+            if (!sets.length) return null
+            const newest = viewSet(sets[0])
+            if (!(newest.total > 1)) return newest
+            // A multi-book order (30.12.2026, the owner): every book of it, the newest set for each place, all with
+            // the same number and the same count of books. `complete` is false while a place has no set yet.
+            const items = []
+            for (let place = 1; place <= newest.total; place += 1) {
+                const found = sets.find(([, g]) => orderNumberDigits(g.cover.printOrderNumber) === newest.orderNumber
+                    && g.cover.printItems === newest.total && g.cover.printItem === place)
+                if (found) items.push(viewSet(found))
             }
-            const whole = [...sets.entries()]
-                .filter(([, group]) => group.cover && group.interior)
-                .sort(([, a], [, b]) => String(b.cover.sentAt || '').localeCompare(String(a.cover.sentAt || '')))
-            if (!whole.length) return null
-            const [setId, group] = whole[0]
-            const view = r => ({
-                id: r.id,
-                link: `${deps.baseUrl}/api/print-download/${r.id}`,
-                bytes: Number(r.bytes) || 0,
-                downloads: Number(r.downloads) || 0,
-                lastDownloadAt: r.lastDownloadAt || null,
-            })
             return {
-                setId,
-                bookType: group.cover.bookType,
-                pages: Number(group.cover.pages),
-                unit: group.cover.unit,
-                size: (() => {
-                    const found = typeof group.cover.size === 'string' ? findSize(group.cover.bookType, group.cover.size) : null
-                    return found ? { w: found.w, h: found.h } : null
-                })(),
-                orderNumber: orderNumberDigits(group.cover.printOrderNumber),
-                copies: Number.isInteger(group.cover.copies) && group.cover.copies >= 1 ? group.cover.copies : null,
-                sentAt: group.cover.sentAt || null,
-                msLeft: Math.min(Date.parse(group.cover.expiresAt), Date.parse(group.interior.expiresAt)) - now(),
-                cover: view(group.cover),
-                interior: view(group.interior),
+                ...newest,
+                items,
+                complete: items.length === newest.total,
+                msLeft: Math.min(...items.map(i => i.msLeft)),
             }
         },
 
@@ -395,7 +460,7 @@ export function createPrintSendHandlers(deps) {
             const digits = String(orderNumber ?? '').replace(/\D/g, '').slice(0, 20)
             if (!digits || !Array.isArray(ids)) return 0
             let tagged = 0
-            for (const id of ids.slice(0, 4)) {
+            for (const id of ids.slice(0, 2 * MAX_ITEMS)) {
                 if (!DOWNLOAD_ID.test(String(id || ''))) continue
                 const record = await deps.readSend(id)
                 if (!record || record.kind !== 'order-file') continue
@@ -417,7 +482,7 @@ export function createPrintSendHandlers(deps) {
             const [exists] = await file.exists()
             if (!exists) return null
             // an order file with our order number is served under the supplier's own name for it
-            const filename = record.kind === 'order-file' ? orderFileName({ bookType: record.bookType, part: record.part, orderNumber: record.printOrderNumber }) : null
+            const filename = record.kind === 'order-file' ? orderFileName({ bookType: record.bookType, part: record.part, orderNumber: record.printOrderNumber, item: record.printItem, total: record.printItems, copies: record.copies }) : null
             const url = await deps.signRead(file, { expires: now() + FRESH_MS, ...(filename ? { filename } : {}) })
             if (typeof url !== 'string' || !url.startsWith('https://')) return null
             // so the owner can see that the printer did open it

@@ -4,8 +4,9 @@
 //   { action: 'send', objectPath, summary, mode } -> { ok, to, cc, bytes, linkDays, link, subject, text }
 //   { action: 'list', weddingId }                -> { items: [packages still linked, each with its message], owner, to }
 //   { action: 'reserveOrderNumber' }             -> { orderNumber }   (our own number, printed inside the PDFs and in their names)
+//   { action: 'continueOrderNumber', weddingId, item, total } -> { orderNumber, item, total }   (book 2, 3... of a multi-book order: book 1's number)
 //   { action: 'prepareOrderFiles', weddingId }   -> { setId, files: { cover, interior }: { uploadUrl, objectPath } }   (two PDFs for an order)
-//   { action: 'finishOrderFiles', weddingId, setId, bookType, pages, unit, size, orderNumber, copies } -> { setId, cover, interior }   (both uploaded: keep them)
+//   { action: 'finishOrderFiles', weddingId, setId, bookType, pages, unit, size, orderNumber, copies, item, total } -> { setId, cover, interior }   (both uploaded: keep them)
 //
 // The print window's "send to the printer" button. The browser builds the ZIP,
 // PUTs it to the signed address `prepare` gives (the same way the sales media
@@ -58,6 +59,7 @@ export async function POST(req) {
         if (body?.action === 'prepare') return NextResponse.json(await handlers.prepare(body))
         if (body?.action === 'list') return NextResponse.json(await handlers.list(body))
         if (body?.action === 'reserveOrderNumber') return NextResponse.json(await handlers.reserveOrderNumber())
+        if (body?.action === 'continueOrderNumber') return NextResponse.json(await handlers.continueOrderNumber(body))
         if (body?.action === 'prepareOrderFiles') return NextResponse.json(await handlers.prepareOrderFiles(body))
         if (body?.action === 'finishOrderFiles') return NextResponse.json(await handlers.finishOrderFiles(body, { by: decoded.email }))
         if (body?.action === 'send') return NextResponse.json(await handlers.send(body, { by: decoded.email }))

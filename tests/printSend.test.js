@@ -607,14 +607,57 @@ describe('order files: the book size and the names the supplier asks for', () =>
             expect(logged).toHaveLength(0)
         })
 
-        it('serves a file under the supplier\'s name made of our number, and an older one as it was', async () => {
+        it('serves a file under the full mark (30.12: the full number in the file names too)', async () => {
             const { handlers, deps } = orderSetup()
             await finish(handlers, { bookType: 'soft', orderNumber: '12355', copies: 1 })
             const { cover, interior } = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
             await handlers.download(cover.id)
             await handlers.download(interior.id)
-            expect(deps.signRead.mock.calls[0][1].filename).toBe('order_12355_SC.pdf')
-            expect(deps.signRead.mock.calls[1][1].filename).toBe('order_12355_SP.pdf')
+            expect(deps.signRead.mock.calls[0][1].filename).toBe('Wd_12355_01_01_01_SC.pdf')
+            expect(deps.signRead.mock.calls[1][1].filename).toBe('Wd_12355_01_01_01_SP.pdf')
+        })
+
+        describe('an order of several books (30.12, the owner: one order, one line per book)', () => {
+            const book = (handlers, item, extra = {}) => finish(handlers, { setId: `aabbccddeeff00112233aa0${item}`, orderNumber: '12355', copies: 1, item, total: 4, ...extra })
+
+            it('keeps each book\'s place and names its files by the full mark', async () => {
+                const { handlers, deps, logged } = orderSetup()
+                await book(handlers, 2, { bookType: 'flat' })
+                expect(logged[0]).toMatchObject({ printOrderNumber: '12355', copies: 1, printItem: 2, printItems: 4 })
+                const latest = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+                await handlers.download(latest.items[0].cover.id)
+                expect(deps.signRead.mock.calls[0][1].filename).toBe('Wd_12355_02_04_01_LC.pdf')
+            })
+
+            it('gathers every book of the order, and says it is not complete until all are there', async () => {
+                const { handlers } = orderSetup()
+                await book(handlers, 1)
+                await book(handlers, 2, { bookType: 'flat' })
+                let latest = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+                expect(latest.total).toBe(4)
+                expect(latest.complete).toBe(false)
+                expect(latest.items.map(i => i.item)).toEqual([1, 2])
+                await book(handlers, 3)
+                await book(handlers, 4, { bookType: 'flat' })
+                latest = await handlers.latestOrderFiles({ weddingId: 'evt12345' })
+                expect(latest.complete).toBe(true)
+                expect(latest.items.map(i => [i.item, i.bookType])).toEqual([[1, 'hard'], [2, 'flat'], [3, 'hard'], [4, 'flat']])
+            })
+
+            it('gives book 2 the number of book 1, and refuses when there is no book 1', async () => {
+                const { handlers } = orderSetup()
+                await expect(handlers.continueOrderNumber({ weddingId: 'evt12345', item: 2, total: 4 })).rejects.toMatchObject({ code: 'NO_ORDER_START' })
+                await book(handlers, 1)
+                expect(await handlers.continueOrderNumber({ weddingId: 'evt12345', item: 2, total: 4 })).toEqual({ orderNumber: '12355', item: 2, total: 4 })
+                await expect(handlers.continueOrderNumber({ weddingId: 'evt12345', item: 3, total: 4 })).rejects.toMatchObject({ code: 'NO_ORDER_START' })
+                await expect(handlers.continueOrderNumber({ weddingId: 'evt12345', item: 1, total: 4 })).rejects.toMatchObject({ code: 'BAD_BOOK' })
+            })
+
+            it.each([[{ item: 5, total: 4 }], [{ item: 0, total: 4 }], [{ item: 1 }], [{ item: 2, total: 4, orderNumber: undefined, copies: undefined }]])('refuses %j', async extra => {
+                const { handlers, logged } = orderSetup()
+                await expect(finish(handlers, { orderNumber: '12355', copies: 1, ...extra })).rejects.toMatchObject({ code: 'BAD_BOOK' })
+                expect(logged).toHaveLength(0)
+            })
         })
 
         it('does not name a file after their SO number any more', async () => {

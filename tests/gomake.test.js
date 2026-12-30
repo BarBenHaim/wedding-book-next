@@ -645,6 +645,55 @@ describe('an event with files kept by the print window', () => {
     })
 })
 
+describe('one order of several books (30.12, the owner)', () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const link = (n, part) => `https://app.test/api/print-download/${String(n).repeat(23)}${part}`
+    const set = (item, bookType, w) => ({
+        setId: `aabbccddeeff00112233aa0${item}`, bookType, pages: 24, unit: bookType === 'flat' ? 'spreads' : 'pages',
+        size: { w, h: w }, orderNumber: '10006', copies: 1, item, total: 4, sentAt: `2026-12-30T1${item}:00:00.000Z`, msLeft: 29 * DAY,
+        cover: { id: `${'c'.repeat(23)}${item}`, link: link(item, 'c'), bytes: 5e6, downloads: 0 },
+        interior: { id: `${'d'.repeat(23)}${item}`, link: link(item, 'p'), bytes: 5e7, downloads: 0 },
+    })
+    const four = [set(1, 'hard', 20), set(2, 'hard', 29), set(3, 'flat', 20), set(4, 'flat', 29)]
+    const kept = (items = four) => ({ ...items[items.length - 1], items, complete: items.length === 4, msLeft: 29 * DAY })
+
+    it('sends one order with a line per book, each named by its full mark, its size and its own files', async () => {
+        const tagOrderFiles = vi.fn(async () => 8)
+        const { handlers, client, store } = makeHandlers({ orderFiles: async () => kept(), tagOrderFiles })
+        await create(handlers)
+        const sent = client.createOrder.mock.calls[0][0]
+        expect(client.createOrder).toHaveBeenCalledTimes(1)
+        expect(sent.items.map(i => [i.workName, i.productId, i.width, i.height, i.quantity, i.internalPagesNumber])).toEqual([
+            ['Wd_10006_01_04_01', GOMAKE_PRODUCTS.hard, 20, 20, 1, 24],
+            ['Wd_10006_02_04_01', GOMAKE_PRODUCTS.hard, 29, 29, 1, 24],
+            ['Wd_10006_03_04_01', GOMAKE_PRODUCTS.flat, 20, 20, 1, 24],
+            ['Wd_10006_04_04_01', GOMAKE_PRODUCTS.flat, 29, 29, 1, 24],
+        ])
+        expect(sent.items[1].fileUrls).toEqual([`${link(2, 'c')}/cover.pdf`, `${link(2, 'p')}/pages.pdf`])
+        expect(new Set(sent.items.map(i => i.key)).size).toBe(4)
+        expect(sent.items[0].workTypes).toEqual([{ name: 'Wd_10006_01_04_01', quantity: 1 }])
+        const record = [...store.values()][0]
+        expect(record.items).toHaveLength(4)
+        expect(JSON.stringify(record)).not.toContain('print-download')
+        expect(tagOrderFiles.mock.calls[0][0].ids).toHaveLength(8)
+    })
+
+    it('refuses to send while a book of the order is not made yet', async () => {
+        const { handlers, client } = makeHandlers({ orderFiles: async () => kept(four.slice(0, 3)) })
+        await expect(create(handlers)).rejects.toMatchObject({ code: 'INVALID' })
+        expect(client.createOrder).not.toHaveBeenCalled()
+        const { problems } = await handlers.preview(valid())
+        expect(problems.map(p => p.field)).toContain('items')
+    })
+
+    it('names a one-book order by its mark too', async () => {
+        const { handlers } = makeHandlers({ orderFiles: async () => ({ ...set(1, 'hard', 20), total: 1, item: 1 }) })
+        const { payload } = await handlers.preview(valid())
+        expect(payload.items).toHaveLength(1)
+        expect(payload.items[0].workName).toBe('Wd_10006_01_01_01')
+    })
+})
+
 describe('the stage of a book, set by hand', () => {
     it('writes the marks of the stage on the event and says what it did', async () => {
         const setStage = vi.fn(async () => true)

@@ -586,6 +586,15 @@ export default function OrdersScreen({ api = adminApi }) {
                                             <div><dt>הוכנו</dt><dd>{files.sentAt ? new Date(files.sentAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</dd></div>
                                             <div><dt>הספר</dt><dd>{BOOK_TYPES.find(t => t.id === files.bookType)?.label} · {files.pages} עמודים · בקובץ העמודים: {files.unit === 'spreads' ? 'כפולות' : 'עמודים בודדים'}</dd></div>
                                             {files.orderNumber && <div><dt>מספר הזמנה אצלנו (בסימון ובשמות הקבצים)</dt><dd>{files.orderNumber} · {files.copies} עותקים</dd></div>}
+                                            {files.total > 1 && (
+                                                <div>
+                                                    <dt>ספרים בהזמנה הזאת</dt>
+                                                    <dd>
+                                                        {(files.items || []).map(b => `${b.item}/${files.total} ${BOOK_TYPES.find(t => t.id === b.bookType)?.label || ''}${b.size ? ` ${b.size.w}×${b.size.h}` : ''}`).join(' · ')}
+                                                        {files.complete ? '' : ` · חסרים ${files.total - (files.items || []).length}: להכין אותם מחלון ההדפסה`}
+                                                    </dd>
+                                                </div>
+                                            )}
                                             {!files.orderNumber && <div><dt>סימון הספק</dt><dd>אין סימון בקבצים האלה: להכין אותם מחדש מחלון ההדפסה</dd></div>}
                                             <div><dt>קובץ הכריכה נפתח</dt><dd>{files.cover.downloads ? `${files.cover.downloads} פעמים` : 'עדיין לא'}</dd></div>
                                             <div><dt>קובץ העמודים נפתח</dt><dd>{files.interior.downloads ? `${files.interior.downloads} פעמים` : 'עדיין לא'}</dd></div>

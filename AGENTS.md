@@ -11,6 +11,15 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.12: one print order with several books (branch `feat/print-order-multi-items`, not merged)
+
+The owner: one order to Top Print with all the books in it, one line per book, numbered by the supplier's mark
+`Wd_<our order number>_<book>_<books>_<copies>` (e.g. `Wd_10006_02_04_01`). The same full mark is on the cover (text
+and Code 128), inside the book (last page), in the file names (`Wd_10006_02_04_01_HC.pdf`) and in the line's job name
+(`workName`). In the print window, set «ספר X מתוך N»: book 1 takes a new number, books 2..N take book 1's
+(`continueOrderNumber`), so make them in order. The order screen gathers the newest set for each book of that number
+and refuses to send until all N are made. A one-book order is book 1 of 1. Files kept before 30.12 keep the old names.
+
 ## 30.12: one simple system (branch `feat/simple-ui`, not merged)
 
 The owner: customers found the screens not intuitive, and there were too many versions of everything.

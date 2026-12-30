@@ -17,6 +17,7 @@
 
 import { PAGE_MIN, PAGE_STEP, typeById } from '@/lib/printSpecs'
 import { ORDER_FILE_PATH } from '@/lib/printSend'
+import { markText } from '@/lib/printMark'
 import { stageFlags } from '@/lib/printStatus'
 
 export const GOMAKE_BASE_URL = 'https://api.gomake.net'
@@ -29,6 +30,8 @@ const REQUEST_TIMEOUT_MS = 20_000
 const EVENT_ID = /^[A-Za-z0-9_-]{6,64}$/
 const ORDER_ID = /^[0-9a-fA-F-]{8,64}$/
 const MAX_QUANTITY = 500
+// Books in one order (one line each). The supplier's mark has two digits for it.
+const MAX_ORDER_ITEMS = 20
 // An order is refused when the file links kept for it would stop working within this long:
 // the supplier fetches the files on its own time.
 const MIN_LINK_MS = 2 * 24 * 60 * 60 * 1000
@@ -187,60 +190,47 @@ export function buildOrder(input, { clientCode = '', purchaseNumber, test = fals
     const bad = (field, message) => problems.push({ field, message })
 
     if (!EVENT_ID.test(String(input?.weddingId || ''))) bad('weddingId', 'לבחור אירוע')
-    const type = typeById(input?.bookType)
-    if (!type || !GOMAKE_PRODUCTS[input?.bookType]) bad('bookType', 'לבחור סוג ספר')
 
-    const quantity = Number(input?.quantity)
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) bad('quantity', `כמות בין 1 ל-${MAX_QUANTITY}`)
-
-    const pages = Number(input?.pages)
-    if (!Number.isInteger(pages) || pages < PAGE_MIN || pages % PAGE_STEP !== 0) bad('pages', `מספר עמודים בקפיצות של ${PAGE_STEP}, מ-${PAGE_MIN}`)
-
-    const coverPdfUrl = text(input?.coverPdfUrl, 2000)
-    const internalPagesPdfUrl = text(input?.internalPagesPdfUrl, 2000)
-    if (!isHttps(coverPdfUrl)) bad('coverPdfUrl', 'קישור https לקובץ הכריכה')
-    if (!isHttps(internalPagesPdfUrl)) bad('internalPagesPdfUrl', 'קישור https לקובץ העמודים')
-
-    const width = numberOrNull(input?.width)
-    const height = numberOrNull(input?.height)
-    for (const [field, value] of [['width', width], ['height', height]]) {
-        if (Number.isNaN(value) || (value !== null && value <= 0)) bad(field, 'מידה חיובית')
-    }
-    if ((width === null) !== (height === null)) bad('width', 'לשלוח רוחב וגובה יחד, או לא לשלוח אף אחד')
-
-    const city = text(input?.addressCity, 80)
-    const street = text(input?.addressStreet, 120)
-    const homeNumber = text(input?.addressHomeNumber, 20)
-    // The guide: the city is what makes an address.
-    if (!city) bad('addressCity', 'עיר למשלוח')
-    if (!street) bad('addressStreet', 'רחוב למשלוח')
-
-    const contactName = text(input?.contactName, 80)
-    const contactPhone = text(input?.contactPhone, 30)
-    const contactMail = text(input?.contactMail, 120)
-    if (!contactName || !contactPhone) bad('contactName', 'איש קשר: שם וטלפון')
+    // One line per book. A multi-book order (30.12.2026, the owner: one order with all the books) comes with
+    // `items`, one per book, in the order of the books; a one-book order is the input itself.
+    const many = Array.isArray(input?.items) && input.items.length > 1
+    if (Array.isArray(input?.items) && input.items.length > MAX_ORDER_ITEMS) bad('items', `עד ${MAX_ORDER_ITEMS} ספרים בהזמנה`)
+    if (many && input?.complete === false) bad('items', 'חסרים ספרים בהזמנה: להכין את כל הספרים מחלון ההדפסה')
+    const books = many ? input.items.slice(0, MAX_ORDER_ITEMS) : [input]
+    const label = (i, field) => (many ? `${field}${i + 1}` : field)
+    const says = (i, message) => (many ? `ספר ${i + 1}: ${message}` : message)
 
     const number = purchaseNumber || purchaseNumberFor(String(input?.weddingId || ''))
     const title = text(input?.title, 80)
-    const workName = title ? `ספר ברכות — ${title}` : 'ספר ברכות'
-    const mark = test ? 'הזמנת בדיקה - לא להדפיס ולא לחייב' : ''
-    const payload = {
-        clientCode: String(clientCode || ''),
-        clientName: GOMAKE_CLIENT_NAME,
-        purchaseNumber: number,
-        notes: text([mark, input?.notes].filter(Boolean).join('. '), 500),
-        addressCity: city,
-        addressStreet: street,
-        addressHomeNumber: homeNumber,
-        // The guide shows orderContacts only as an empty list, so its fields are a guess; who receives the book
-        // also goes in the notes of the address, which the example fills with text.
-        addressNotes: text(`איש קשר לקבלת הספר: ${contactName} ${contactPhone}`, 200),
-        orderContacts: contactName
-            ? [{ contactName, contactPhone, ...(contactMail ? { contactMail } : {}) }]
-            : [],
-        items: [{
-            key: itemKeyFor(number),
-            productId: GOMAKE_PRODUCTS[input?.bookType] || '',
+    const lines = books.map((book, i) => {
+        const type = typeById(book?.bookType)
+        if (!type || !GOMAKE_PRODUCTS[book?.bookType]) bad(label(i, 'bookType'), says(i, 'לבחור סוג ספר'))
+
+        const quantity = Number(book?.quantity)
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) bad(label(i, 'quantity'), says(i, `כמות בין 1 ל-${MAX_QUANTITY}`))
+
+        const pages = Number(book?.pages)
+        if (!Number.isInteger(pages) || pages < PAGE_MIN || pages % PAGE_STEP !== 0) bad(label(i, 'pages'), says(i, `מספר עמודים בקפיצות של ${PAGE_STEP}, מ-${PAGE_MIN}`))
+
+        const coverPdfUrl = text(book?.coverPdfUrl, 2000)
+        const internalPagesPdfUrl = text(book?.internalPagesPdfUrl, 2000)
+        if (!isHttps(coverPdfUrl)) bad(label(i, 'coverPdfUrl'), says(i, 'קישור https לקובץ הכריכה'))
+        if (!isHttps(internalPagesPdfUrl)) bad(label(i, 'internalPagesPdfUrl'), says(i, 'קישור https לקובץ העמודים'))
+
+        const width = numberOrNull(book?.width)
+        const height = numberOrNull(book?.height)
+        for (const [field, value] of [['width', width], ['height', height]]) {
+            if (Number.isNaN(value) || (value !== null && value <= 0)) bad(label(i, field), says(i, 'מידה חיובית'))
+        }
+        if ((width === null) !== (height === null)) bad(label(i, 'width'), says(i, 'לשלוח רוחב וגובה יחד, או לא לשלוח אף אחד'))
+
+        // The job name (30.12.2026, the owner): the full number, exactly as printed on the cover, inside the book
+        // and in the file names (lib/printMark, e.g. Wd_12355_01_04_01). Files from before the mark keep the old name.
+        const mark = text(book?.mark, 60)
+        const workName = mark || (title ? `ספר ברכות — ${title}` : 'ספר ברכות')
+        return {
+            key: many ? `${itemKeyFor(number)}-${String(i + 1).padStart(2, '0')}` : itemKeyFor(number),
+            productId: GOMAKE_PRODUCTS[book?.bookType] || '',
             workName: test ? `בדיקה - לא להדפיס: ${workName}` : workName,
             quantity,
             internalPagesNumber: pages,
@@ -254,7 +244,37 @@ export function buildOrder(input, { clientCode = '', purchaseNumber, test = fals
             coverPdfUrl: null,
             internalPagesPdfUrl: null,
             isForTesting: false,
-        }],
+        }
+    })
+
+    const city = text(input?.addressCity, 80)
+    const street = text(input?.addressStreet, 120)
+    const homeNumber = text(input?.addressHomeNumber, 20)
+    // The guide: the city is what makes an address.
+    if (!city) bad('addressCity', 'עיר למשלוח')
+    if (!street) bad('addressStreet', 'רחוב למשלוח')
+
+    const contactName = text(input?.contactName, 80)
+    const contactPhone = text(input?.contactPhone, 30)
+    const contactMail = text(input?.contactMail, 120)
+    if (!contactName || !contactPhone) bad('contactName', 'איש קשר: שם וטלפון')
+
+    const markNote = test ? 'הזמנת בדיקה - לא להדפיס ולא לחייב' : ''
+    const payload = {
+        clientCode: String(clientCode || ''),
+        clientName: GOMAKE_CLIENT_NAME,
+        purchaseNumber: number,
+        notes: text([markNote, input?.notes].filter(Boolean).join('. '), 500),
+        addressCity: city,
+        addressStreet: street,
+        addressHomeNumber: homeNumber,
+        // The guide shows orderContacts only as an empty list, so its fields are a guess; who receives the book
+        // also goes in the notes of the address, which the example fills with text.
+        addressNotes: text(`איש קשר לקבלת הספר: ${contactName} ${contactPhone}`, 200),
+        orderContacts: contactName
+            ? [{ contactName, contactPhone, ...(contactMail ? { contactMail } : {}) }]
+            : [],
+        items: lines,
     }
     return { payload, problems }
 }
@@ -268,9 +288,11 @@ export function recordFromOrder({ id, payload, input, by, now, orderId = null, t
         weddingId: String(input.weddingId),
         title: text(input.title, 80),
         purchaseNumber: payload.purchaseNumber,
-        bookType: input.bookType,
+        bookType: Array.isArray(input.items) && input.items.length > 1 ? input.items[0].bookType : input.bookType,
         quantity: item.quantity,
         pages: item.internalPagesNumber,
+        // a multi-book order: what each line is (no links), so the screen can say it
+        ...(payload.items.length > 1 ? { items: payload.items.map((line, i) => ({ bookType: input.items[i]?.bookType || null, quantity: line.quantity, pages: line.internalPagesNumber, workName: line.workName })) } : {}),
         city: payload.addressCity,
         ...(test ? { test: true } : {}),
         status: orderId ? 'created' : 'sending',
@@ -403,23 +425,43 @@ export function createGoMakeHandlers(deps) {
         const weddingId = String(input?.weddingId || '')
         const files = EVENT_ID.test(weddingId) ? await deps.orderFiles?.(weddingId) : null
         if (!files) return { input, files: null }
-        return {
-            files,
-            // The size the files were made for comes with them (the print window's own pick): the order says it
-            // without anyone typing it, and a typed one never contradicts the PDFs. Files kept before the size was
-            // kept leave the typed one alone.
-            input: {
-                ...input,
-                bookType: files.bookType,
-                pages: files.pages,
-                // The links end in .pdf, as every link in the guide's example does.
-                coverPdfUrl: `${files.cover.link}/cover.pdf`,
-                internalPagesPdfUrl: `${files.interior.link}/pages.pdf`,
-                ...(files.size ? { width: files.size.w, height: files.size.h } : {}),
-                // The copies are printed inside the PDFs (the supplier's mark), so the order says the same number.
-                ...(files.copies ? { quantity: files.copies } : {}),
-            },
+        // One book's order fields from its kept set: the links end in .pdf, as every link in the guide's example
+        // does; the size the files were made for comes with them; the copies and the full mark are the ones
+        // printed inside the PDFs, so the order says the same.
+        const fromSet = set => {
+            const mark = set.orderNumber && set.copies ? markText({ orderNumber: set.orderNumber, item: set.item || 1, total: set.total || 1, copies: set.copies }) : null
+            return {
+                bookType: set.bookType,
+                pages: set.pages,
+                coverPdfUrl: `${set.cover.link}/cover.pdf`,
+                internalPagesPdfUrl: `${set.interior.link}/pages.pdf`,
+                ...(set.size ? { width: set.size.w, height: set.size.h } : {}),
+                ...(set.copies ? { quantity: set.copies } : {}),
+                ...(mark ? { mark } : {}),
+            }
         }
+        // A multi-book order: one line per book, in the order of the books (30.12.2026, the owner).
+        if (files.total > 1 && Array.isArray(files.items)) {
+            return {
+                files,
+                input: {
+                    ...input,
+                    ...fromSet(files.items[0] || files),
+                    items: files.items.map(fromSet),
+                    complete: files.complete === true,
+                },
+            }
+        }
+        // The files are the truth for the two links, the page count and the book type: what was typed for those
+        // is ignored, so an order cannot say 40 pages for a 36-page PDF.
+        return { files, input: { ...input, ...fromSet(files) } }
+    }
+
+    // Every file id of the kept sets (two per book), for the supplier's names after the order is made.
+    const fileIdsOf = files => {
+        if (!files) return []
+        const sets = Array.isArray(files.items) && files.items.length ? files.items : [files]
+        return sets.flatMap(set => [set.cover?.id, set.interior?.id]).filter(Boolean)
     }
 
     // What the screen may show of them. The links stay on the server.
@@ -431,6 +473,13 @@ export function createGoMakeHandlers(deps) {
         // our order number and the copies printed inside the files (null for files made before the mark)
         orderNumber: files.orderNumber || null,
         copies: files.copies || null,
+        // a multi-book order: this book's place, how many books, whether all of them are kept, and each one
+        item: files.item || null,
+        total: files.total || null,
+        ...(files.total > 1 ? {
+            complete: files.complete === true,
+            items: (files.items || []).map(set => ({ item: set.item, bookType: set.bookType, pages: set.pages, size: set.size || null, copies: set.copies || null, sentAt: set.sentAt })),
+        } : {}),
         sentAt: files.sentAt,
         expiring: files.msLeft < MIN_LINK_MS,
         cover: { bytes: files.cover.bytes, downloads: files.cover.downloads, lastDownloadAt: files.cover.lastDownloadAt || null },
@@ -525,7 +574,7 @@ export function createGoMakeHandlers(deps) {
             await deps.saveRecord(id, record)
             try {
                 const orderId = await deps.client.createOrder(payload)
-                const fileIds = kept.files ? [kept.files.cover?.id, kept.files.interior?.id].filter(Boolean) : []
+                const fileIds = fileIdsOf(kept.files)
                 const patch = { status: 'created', orderId, ...(fileIds.length ? { fileIds } : {}) }
                 await deps.patchRecord(id, patch)
                 // The supplier names the files by its own order number and opens them seconds from now, so ask for
