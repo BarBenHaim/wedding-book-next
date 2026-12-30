@@ -70,16 +70,38 @@ const note = text => `<tr><td class="wt-pad" style="padding:6px 30px 10px;">
 
 const ignore = extra => `<tr><td class="wt-pad" align="center" style="padding:10px 34px 28px;font:400 13.5px/1.6 ${FONT};color:${MUTED};">${extra ? `${extra} ` : ''}לא ביקשתם? אפשר להתעלם מהמייל.</td></tr>`
 
-// The book's real cover, as the share picture draws it (/api/og/<id>?for=cover), when there is one.
-const cover = (src, title, width) => src
-    ? `<tr><td align="center" style="padding:8px 24px 0;"><img src="${esc(src)}" width="${width}" alt="${esc(title)}" style="display:block;margin:0 auto;width:${width}px;max-width:80%;height:auto;border:0;"></td></tr>`
-    : ''
+// The book starts with its blessings (the owner, 30.12: never a default cover before one is designed):
+// its newest real blessings as quote cards, or a gentle line while it waits for the first one.
+const countLine = n => (n === 1 ? 'ברכה אחת כבר בספר' : `${n} ברכות כבר בספר`)
+
+function blessingCards(b, { small = false } = {}) {
+    const list = (b.blessings || []).filter(x => x && x.text)
+    if (!list.length) {
+        return `<tr><td class="wt-pad" style="padding:${small ? '4px 8px 14px' : '18px 34px 4px'};">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px dashed ${GOLD_LINE};border-radius:16px;"><tr><td align="center" style="padding:18px 18px;font:400 ${small ? 15 : 16}px/1.65 ${SERIF};color:${MUTED};">הספר מחכה לברכה הראשונה.<br>שולחים לאורחים את הקישור מדף הניהול, והברכות יופיעו כאן.</td></tr></table>
+      </td></tr>`
+    }
+    const n = Math.max(Number(b.count) || 0, list.length)
+    const quotes = list.map(x => `<tr><td style="padding:0 0 12px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFDF8" style="background:#FFFDF8;border-radius:16px;border:1px solid ${GOLD_LINE};"><tr><td style="padding:16px 20px 16px;text-align:right;">
+            <div style="font:700 34px/0.6 ${SERIF};color:${GOLD};height:18px;">&#8221;</div>
+            <div style="font:400 ${small ? 16 : 18}px/1.65 ${SERIF};color:${NAVY};">${esc(x.text)}</div>
+            ${x.name ? `<div style="padding-top:8px;font:700 14px/1.4 ${FONT};color:${GOLD};">${esc(x.name)}</div>` : ''}
+          </td></tr></table>
+        </td></tr>`).join('\n')
+    return `<tr><td class="wt-pad" style="padding:${small ? '4px 8px 6px' : '18px 30px 4px'};">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr><td align="center" style="padding:0 0 12px;font:700 14px/1.4 ${FONT};color:${GOLD};letter-spacing:.3px;">${countLine(n)}${small ? '' : ` · ${list.length > 1 ? 'האחרונות שנכנסו' : 'האחרונה שנכנסה'}`}</td></tr>
+          ${quotes}
+        </table>
+      </td></tr>`
+}
 
 /**
  * { subject, html, text } — the e-mail the login page sends.
  *
- * `books`: the account's own books that have a manage link ({ title, manageUrl, coverUrl }). With one, the
- * e-mail is that book: its cover, its name and the manage button. With several, a card for each. With none
+ * `books`: the account's own books that have a manage link ({ title, manageUrl, count, blessings }). With one,
+ * the e-mail is that book: its name, its newest blessings and the manage button. With several, a card for each. With none
  * (or when the links could not be made) it carries the sign-in link `url`, as before.
  */
 export function enterLinkEmail({ email, url, books = [], assetBase } = {}) {
@@ -91,11 +113,11 @@ export function enterLinkEmail({ email, url, books = [], assetBase } = {}) {
         const title = b.title ? `ספר הברכות של ${b.title}` : 'ספר הברכות שלכם'
         const rows = `
       <tr><td align="center" style="padding:6px 24px 10px;">${pill('הקישור לספר שלכם')}</td></tr>
-      ${cover(b.coverUrl, title, 300)}
       ${b.title ? `<tr><td align="center" style="padding:14px 28px 0;font:700 20px/1.3 ${SERIF};color:${GOLD};">ספר הברכות של</td></tr>
       <tr><td class="wt-name" align="center" style="padding:2px 24px 0;font:700 46px/1.12 ${SERIF};color:${NAVY};">${esc(b.title)}</td></tr>`
         : `<tr><td align="center" style="padding:14px 24px 0;font:700 38px/1.15 ${SERIF};color:${NAVY};">ספר הברכות שלכם</td></tr>`}
       <tr><td align="center" style="padding:14px 0 0;">${olive(assets, 130)}</td></tr>
+      ${blessingCards(b)}
       <tr><td class="wt-pad" align="center" style="padding:16px 40px 24px;font:400 17px/1.65 ${FONT};color:${MUTED};">ביקשתם להיכנס לספר. הכול בקישור אחד: ${IN_THE_LINK}</td></tr>
       <tr><td style="padding:0 24px 28px;">${brandButton(b.manageUrl, 'לניהול הספר')}</td></tr>
       ${note(KEEP_IT)}
@@ -109,9 +131,9 @@ export function enterLinkEmail({ email, url, books = [], assetBase } = {}) {
         const cards = mine.map(b => `<tr><td class="wt-pad" style="padding:0 26px 14px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${CARD}" style="background:${CARD};border-radius:18px;border:1px solid ${GOLD_LINE};"><tr><td style="padding:20px 18px 22px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-            ${cover(b.coverUrl, b.title || 'ספר הברכות', 170)}
-            <tr><td align="center" style="padding:12px 10px 0;font:700 15px/1.3 ${SERIF};color:${GOLD};">ספר הברכות של</td></tr>
-            <tr><td align="center" style="padding:2px 10px 16px;font:700 30px/1.15 ${SERIF};color:${NAVY};">${esc(b.title || 'האירוע')}</td></tr>
+            <tr><td align="center" style="padding:4px 10px 0;font:700 15px/1.3 ${SERIF};color:${GOLD};">ספר הברכות של</td></tr>
+            <tr><td align="center" style="padding:2px 10px 14px;font:700 30px/1.15 ${SERIF};color:${NAVY};">${esc(b.title || 'האירוע')}</td></tr>
+            ${blessingCards({ ...b, blessings: (b.blessings || []).slice(0, 1) }, { small: true })}
             <tr><td>${brandButton(b.manageUrl, 'לניהול הספר')}</td></tr>
           </table>
         </td></tr></table>

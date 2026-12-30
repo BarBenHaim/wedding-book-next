@@ -4,8 +4,9 @@
 //
 // The login page's main button for anyone who has a book and no password in
 // mind. Since 30.12 the e-mail carries the account's own books' manage links
-// (/manage/<token>, like the welcome e-mail) with their cover and name; the
-// sign-in link only when there is no book or no link could be made. Like /api/auth/password-link it never says whether an address is
+// (/manage/<token>, like the welcome e-mail) with their name and their newest
+// blessings (the owner, 30.12: a book starts with its blessings, never with a
+// default cover); the sign-in link only when there is no book or no link. Like /api/auth/password-link it never says whether an address is
 // registered and sends at most one e-mail per address per minute. The link
 // (src/lib/enterLink.js) is good for an hour and opens only that account.
 
@@ -21,25 +22,35 @@ import { inCooldown } from '@/lib/passwordLink'
 import { isSuperAdmin } from '@/lib/superAdmin'
 import { enterSecret, signEnterToken, enterUrl, enterLinkEmail, LOGIN_LINK_TTL_MS } from '@/lib/enterLink'
 import { bookTitleOf } from '@/lib/lifecycle'
-import { coverPlan } from '@/lib/shareCardPlan'
 import { manageLinkOrNone } from '@/lib/server/manageLinkOrNone'
 
 const MAX_BOOKS = 5
 
-// The account's own books, each with its manage link and, when it has a cover, the cover picture's address.
+// The account's own books, each with its manage link, how many blessings it has and its newest two.
 // The e-mail goes to the account's own address, the only place a manage link may go (lib/server/ownerLink).
 // A book whose link cannot be made in time (or that is not in Hebrew) is left out; none means the sign-in link.
-async function ownBooks(uid, origin) {
+const TEAM = /צוות\s*wedding\s*tales/i
+const snippet = t => {
+    const s = String(t || '').replace(/\s+/g, ' ').trim()
+    return s.length > 150 ? `${s.slice(0, 147).trimEnd()}…` : s
+}
+
+async function blessingsOf(ref) {
+    const [count, newest] = await Promise.all([
+        ref.collection('entries').count().get().then(a => a.data().count || 0).catch(() => null),
+        ref.collection('entries').orderBy('timestamp', 'desc').limit(8).get().then(q => q.docs.map(d => d.data() || {})).catch(() => []),
+    ])
+    const real = newest.filter(e => e.kind !== 'blank' && typeof e.text === 'string' && e.text.trim() && !TEAM.test(String(e.name || '')))
+    return { count, blessings: real.slice(0, 2).map(e => ({ text: snippet(e.text), name: String(e.name || '').trim().slice(0, 40) })) }
+}
+
+async function ownBooks(uid) {
     const snap = await adminDb.collection('weddings').where('ownerId', '==', uid).limit(MAX_BOOKS).get()
     const books = await Promise.all(snap.docs.map(async doc => {
-        const w = doc.data() || {}
         const manageUrl = await manageLinkOrNone(doc.id, 'login')
         if (!manageUrl) return null
-        let coverUrl = ''
-        try {
-            if (coverPlan(w)) coverUrl = `${origin}/api/og/${encodeURIComponent(doc.id)}?for=cover&v=${Date.now().toString(36)}`
-        } catch { coverUrl = '' }
-        return { title: bookTitleOf(w), manageUrl, coverUrl }
+        const { count, blessings } = await blessingsOf(doc.ref)
+        return { title: bookTitleOf(doc.data() || {}), manageUrl, count, blessings }
     }))
     return books.filter(Boolean)
 }
@@ -75,7 +86,7 @@ export async function POST(req) {
         const token = signEnterToken(user.uid, { secret: enterSecret(), ttlMs: LOGIN_LINK_TTL_MS })
         if (!token) throw new Error('ENTER_LINK_SECRET is not set')
         const origin = originOf(req)
-        const books = await ownBooks(user.uid, origin).catch(error => {
+        const books = await ownBooks(user.uid).catch(error => {
             console.warn('[enter-link] books not read', error?.code || 'UNKNOWN')
             return []
         })
