@@ -3,25 +3,24 @@
 // /manage/[token] — the one link a book owner gets. No sign-in: the token is the key, and every
 // read and write goes through /api/manage/[token].
 //
-// Everything about the book is here: its cover (and changing it), sending guests the page where
-// they write, looking at the book, fixing blessings (./blessings), the event sign (./sign) and paying for the print.
-// ?cover=1 opens straight on the cover window.
+// Everything about the book is here: sending guests the page where they write (WhatsApp or a copied
+// link), the blessings (./blessings), looking at the book, its cover (picked whenever the owner wants,
+// so the screen does not open on a default cover), the event sign (./sign) and paying for the print.
+// ?cover=1 opens straight on the cover window. 30.12.2026: one light screen, the same for every book
+// (the Numa home, components/numa/MyBook, is no longer used).
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { BookOpen, ChevronLeft, PenLine, Printer, Signpost } from 'lucide-react'
 import { useParams } from 'next/navigation'
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage'
 import BookCoverTemplate from '@/components/BookCoverTemplate/BookCoverTemplate'
 import BookLoader from '@/components/BookLoader/BookLoader'
 import CoverStudio from '@/components/CoverStudio/CoverStudio'
-import GlassBackdrop from '@/components/GlassStage/GlassBackdrop'
-import useGlassStage from '@/components/GlassStage/useGlassStage'
 import defaultStyle from '@/app/wedding/[weddingId]/viewer/defaultStyle'
-import { heeboDisplay } from '@/app/fonts'
+import { frankRuhl, heeboDisplay } from '@/app/fonts'
 import { eventImagePath } from '@/lib/eventImageRules'
 import { storage } from '@/lib/firebaseClient'
-import MyBook from '@/components/numa/MyBook'
-import NumaBookCover from '@/components/numa/BookCover'
-import css from './home.module.css'
+import css from '@/components/Simple/simple.module.css'
 
 // Straight to storage, which takes pictures from anyone into an event's folder. The other road
 // (lib/uploadEventImage) goes through a route that needs a sign-in, and this person has none.
@@ -29,8 +28,6 @@ async function upload({ weddingId, filename, blob, contentType }) {
     const sent = await uploadBytes(storageRef(storage, eventImagePath(weddingId, filename)), blob, { contentType })
     return getDownloadURL(sent.ref)
 }
-
-const countLine = n => (n === 0 ? 'עוד אין ברכות. שולחים לאורחים ומתחילים' : n === 1 ? 'ברכה אחת כבר בספר' : `${n} ברכות כבר בספר`)
 
 export default function BookHome() {
     const { token } = useParams()
@@ -84,91 +81,116 @@ export default function BookHome() {
         fetch('/api/log-event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weddingId: book.wedding.id, event }), keepalive: true }).catch(() => {})
     }
 
-    const [sceneRef, scene] = useGlassStage()
-    const watcher = useRef(null)
-    const [side, setSide] = useState(0)
-    // the cover takes whatever height the buttons leave
-    const roomRef = useCallback(room => {
-        watcher.current?.disconnect()
-        if (!room) return
-        const fit = () => setSide(Math.floor(Math.max(120, Math.min(room.clientWidth - 72, room.clientHeight - 66, 440))))
-        fit()
-        watcher.current = new ResizeObserver(fit)
-        watcher.current.observe(room)
-    }, [])
+    const [copied, setCopied] = useState(false)
 
     if (status === 'loading') return <BookLoader />
 
-    // a Numa book has its own screen; the link's other screens, and ?classic=1, are the ones every book has
-    if (status === 'ready' && book.screens === 'numa' && !new URLSearchParams(window.location.search).get('classic')) {
-        const classicPath = `/manage/${encodeURIComponent(token)}`
-        return <MyBook token={token} classicPath={classicPath} coverNode={b => <NumaBookCover book={b} />} />
-    }
-
     if (status !== 'ready') {
         return (
-            <div className={`${heeboDisplay.className} ${css.plain}`} dir='rtl'>
-                {status === 'invalid' ? (
-                    <>
-                        <h1>הקישור אינו תקף</h1>
-                        <p>ייתכן שהקישור בוטל או שהוא לא הועתק במלואו. כתבו לנו בוואטסאפ ונשלח קישור חדש.</p>
-                    </>
-                ) : (
-                    <>
-                        <p>לא הצלחנו לטעון את הספר</p>
-                        <button type='button' onClick={() => { setStatus('loading'); load() }}>לנסות שוב</button>
-                    </>
-                )}
-            </div>
+            <main className={`${heeboDisplay.className} ${css.page}`} dir='rtl'>
+                <div className={css.plain}>
+                    {status === 'invalid' ? (
+                        <>
+                            <h1>הקישור אינו תקף</h1>
+                            <p>ייתכן שהקישור בוטל או שהוא לא הועתק במלואו. כתבו לנו בוואטסאפ ונשלח קישור חדש.</p>
+                        </>
+                    ) : (
+                        <>
+                            <p>לא הצלחנו לטעון את הספר</p>
+                            <button type='button' className={css.primary} onClick={() => { setStatus('loading'); load() }}>לנסות שוב</button>
+                        </>
+                    )}
+                </div>
+            </main>
         )
     }
 
     const design = { ...defaultStyle, ...book.cover }
-    const share = () => `https://wa.me/?text=${encodeURIComponent(`${book.guestMessage}\n${window.location.origin}${book.guestPath}`)}`
+    const guestLink = `${window.location.origin}${book.guestPath}`
+    const share = () => `https://wa.me/?text=${encodeURIComponent(`${book.guestMessage}\n${guestLink}`)}`
+    const base = `/manage/${encodeURIComponent(token)}`
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(guestLink)
+            setCopied(true)
+            stamp('link_shared')
+            setTimeout(() => setCopied(false), 2500)
+        } catch {
+            setProblem('לא הצלחנו להעתיק. אפשר לסמן את הקישור ולהעתיק ידנית.')
+        }
+    }
 
     return (
-        <main className={`${heeboDisplay.className} ${css.wrap}`} dir='rtl' ref={sceneRef}>
-            <GlassBackdrop {...scene} head={96} word='' className={css.backdrop} />
+        <main className={`${heeboDisplay.className} ${css.page}`} dir='rtl' style={{ '--serif': frankRuhl.style.fontFamily }}>
+            <div className={css.column}>
+                <div className={css.top} style={{ justifyContent: 'center' }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img className={css.logo} src='/brand/logo.svg' alt='Wedding Tales' />
+                </div>
+                <div className={css.title}>
+                    <h1>{book.title ? `הספר של ${book.title}` : 'הספר שלכם'}</h1>
+                </div>
 
-            <header className={css.top}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src='/brand/logo-on-dark.png' alt='Wedding Tales' />
-                <h1>{book.title ? `הספר של ${book.title}` : 'הספר שלכם'}</h1>
-            </header>
-
-            <div className={css.room} ref={roomRef}>
-                {side > 0 && (
-                    <div data-glass-stand className={css.book} style={{ width: side, height: side }}>
-                        <BookCoverTemplate wedding={book.wedding} styleSettings={design} scaledWidth={side} scaledHeight={side} />
+                <section className={css.card}>
+                    <div className={css.stat}>
+                        <b className={css.big}>{book.blessings || 0}</b>
+                        <span>{book.blessings === 1 ? 'ברכה בספר' : 'ברכות בספר'}</span>
                     </div>
-                )}
-                {book.canChangeCover && (
-                    <button type='button' className={css.change} onClick={() => setPicking(true)}>לשנות כריכה</button>
-                )}
-            </div>
+                    <p className={css.cardText} style={{ textAlign: 'center', marginTop: 10 }}>
+                        שולחים לאורחים את הקישור. כל אחד כותב ברכה מהטלפון, והיא נכנסת לספר.
+                    </p>
+                    <div className={css.row2}>
+                        <a className={css.primary} href='https://wa.me/' target='_blank' rel='noopener noreferrer'
+                            onClick={e => { e.currentTarget.href = share(); stamp('link_shared') }}>
+                            שליחה בוואטסאפ
+                        </a>
+                        <button type='button' className={css.secondary} onClick={copy}>{copied ? 'הקישור הועתק ✓' : 'העתקת הקישור'}</button>
+                    </div>
+                    <p className={css.linkBox}>{guestLink}</p>
+                </section>
 
-            <div className={css.panel}>
-                <p className={css.count}>{countLine(book.blessings)}</p>
-                <a className={css.cta} href='https://wa.me/' target='_blank' rel='noopener noreferrer'
-                    onClick={e => { e.currentTarget.href = share(); stamp('link_shared') }}>
-                    שולחים לאורחים בוואטסאפ
-                </a>
-                <a className={css.row} href={book.bookPath}>לראות את הספר<i aria-hidden='true'>‹</i></a>
-                <a className={css.row} href={`/manage/${encodeURIComponent(token)}/blessings`}>לתקן ברכות ותמונות<i aria-hidden='true'>‹</i></a>
-                <a className={css.row} href={`/manage/${encodeURIComponent(token)}/sign`}>שלט להדפסה<i aria-hidden='true'>‹</i></a>
-                {book.print && (
-                    <a className={css.row} href={book.print.url} target='_blank' rel='noopener' onClick={() => stamp('balance_click')}>
-                        להדפיס את הספר<span>{book.print.price} ₪</span><i aria-hidden='true'>‹</i>
+                <nav className={css.list} aria-label='הספר'>
+                    <a className={css.item} href={`${base}/blessings`}>
+                        <span className={css.itemIcon}><PenLine size={20} aria-hidden='true' /></span>
+                        <span className={css.itemText}><b>הברכות והתמונות</b><span>לקרוא, לתקן, להחליף תמונה ולסדר</span></span>
+                        <ChevronLeft className={css.chev} size={20} aria-hidden='true' />
                     </a>
-                )}
-                {book.balance && (
-                    <a className={css.row} href={book.balance.url} target='_blank' rel='noopener' onClick={() => stamp('balance_click')}>
-                        לשלם את היתרה ולהדפיס{book.balance.due && <span>{book.balance.due} ₪</span>}<i aria-hidden='true'>‹</i>
+                    <a className={css.item} href={book.bookPath}>
+                        <span className={css.itemIcon}><BookOpen size={20} aria-hidden='true' /></span>
+                        <span className={css.itemText}><b>לדפדף בספר</b><span>ככה הוא ייראה מודפס</span></span>
+                        <ChevronLeft className={css.chev} size={20} aria-hidden='true' />
                     </a>
-                )}
+                    {book.canChangeCover && (
+                        <button type='button' className={css.item} onClick={() => setPicking(true)}>
+                            <span className={css.thumb}><BookCoverTemplate wedding={book.wedding} styleSettings={design} scaledWidth={42} scaledHeight={42} /></span>
+                            <span className={css.itemText}><b>עיצוב הכריכה</b><span>בוחרים כריכה כשרוצים, גם בסוף</span></span>
+                            <ChevronLeft className={css.chev} size={20} aria-hidden='true' />
+                        </button>
+                    )}
+                    <a className={css.item} href={`${base}/sign`}>
+                        <span className={css.itemIcon}><Signpost size={20} aria-hidden='true' /></span>
+                        <span className={css.itemText}><b>שלט לאירוע</b><span>להדפיס ולהעמיד ליד הכניסה</span></span>
+                        <ChevronLeft className={css.chev} size={20} aria-hidden='true' />
+                    </a>
+                    {book.print && (
+                        <a className={css.item} href={book.print.url} target='_blank' rel='noopener' onClick={() => stamp('balance_click')}>
+                            <span className={css.itemIcon}><Printer size={20} aria-hidden='true' /></span>
+                            <span className={css.itemText}><b>להדפיס את הספר</b><span>כשכל הברכות בפנים</span></span>
+                            <span className={css.itemEnd}>{book.print.price} ₪</span>
+                        </a>
+                    )}
+                    {book.balance && (
+                        <a className={css.item} href={book.balance.url} target='_blank' rel='noopener' onClick={() => stamp('balance_click')}>
+                            <span className={css.itemIcon}><Printer size={20} aria-hidden='true' /></span>
+                            <span className={css.itemText}><b>לשלם את היתרה ולהדפיס</b><span>כשכל הברכות בפנים</span></span>
+                            {book.balance.due && <span className={css.itemEnd}>{book.balance.due} ₪</span>}
+                        </a>
+                    )}
+                </nav>
+
                 {book.canUndoCover && (
-                    <button type='button' className={css.undo} onClick={putOriginalBack} disabled={undoing}>
-                        {undoing ? 'מחזירים…' : 'להחזיר את הכריכה המקורית'}
+                    <button type='button' className={css.quiet} onClick={putOriginalBack} disabled={undoing}>
+                        {undoing ? 'מחזירים…' : 'להחזיר את הכריכה הקודמת'}
                     </button>
                 )}
                 {problem && <p className={css.problem} role='alert'>{problem}</p>}

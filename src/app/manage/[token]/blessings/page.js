@@ -1,340 +1,292 @@
 'use client'
 
-// /manage/[token]/blessings — the book owner manages the blessings, no login.
+// /manage/[token]/blessings — the book owner reads, fixes and orders the blessings, no login.
 //
 // Reached from the home of the owner's link (../page.js). The token in the URL is the whole key; every
-// read and write goes through /api/manage/[token] on the server, so the
-// browser never writes to Firestore. Photos go browser → Storage into
-// this event's folder (storage.rules already allow that for guests),
-// and only the resulting URL is sent to the API.
+// read and write goes through /api/manage/[token] on the server (useBlessings), so the browser never
+// writes to Firestore. Photos go browser → Storage into this event's folder, and only the URL is sent.
 //
-// Built for a phone in one hand. Per blessing: edit name/text, swap or
-// add a photo (and undo that), take it out of the book (with undo), and
-// move it. Blank pages placed by us can be moved, nothing else.
+// 30.12.2026, after customers said managing the book was not intuitive: one light screen like the
+// guest's page. Each blessing shows whole words and three buttons (edit, photo, take out). Editing
+// happens in place, with the same count as the guest had. The order is changed in its own mode
+// ("שינוי סדר"), so the arrows do not crowd every card. A search finds a blessing by name or word.
+// Every book gets this screen (the Numa look of this page is no longer used).
 
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
-import {
-    Lock, Check, Loader2, RefreshCcw, ArrowUp, ArrowDown, Pencil, ImagePlus, Trash2, Undo2, GripVertical, X, Images,
-} from 'lucide-react'
-import GlassList from '@/components/GlassList/GlassList'
-import glass from '@/components/GlassList/glass-list.module.css'
-import { heeboDisplay } from '@/app/fonts'
+import { ArrowDown, ArrowRight, ArrowUp, Check, ImagePlus, Loader2, Pencil, Trash2, Undo2 } from 'lucide-react'
+import { frankRuhl, heeboDisplay } from '@/app/fonts'
 import BookLoader from '@/components/BookLoader/BookLoader'
+import css from '@/components/Simple/simple.module.css'
 import { blessForTag } from '@/lib/twins'
-import NumaBlessings from '@/components/numa/Blessings'
+import { BLESSING_MAX_CHARS } from '@/lib/blessingLimit'
+import { matchesSearch } from '@/lib/manageView'
 import useBlessings from './useBlessings'
-
-
-const BROWN = 'linear-gradient(180deg, #46331c, #241708)'
 
 function rotationOf(e) {
     return ((((Number(e.photoRotation) || 0) % 360) + 360) % 360)
 }
 
-export default function ManagePage() {
-    const { token } = useParams()
-    const b = useBlessings(token)
-    // a Numa book has this page in its own look
-    if (b.status === 'ready' && b.wedding?.screens === 'numa') return <NumaBlessings b={b} token={token} />
-    return <ClassicPage b={b} token={token} />
+function Photo({ entry }) {
+    if (!entry.imageUrl) return <div className={css.bNoPhoto}>בלי תמונה</div>
+    return (
+        <div className={css.bPhoto}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={entry.imageUrl} alt='' loading='lazy' style={{ objectPosition: entry.photoPosition || 'center', transform: `rotate(${rotationOf(entry)}deg)` }} />
+        </div>
+    )
 }
 
-function ClassicPage({ b, token }) {
+// The box grows with the words, as on the guest's page.
+function GrowingText({ value, onChange, max }) {
+    const box = useRef(null)
+    useEffect(() => {
+        if (!box.current) return
+        box.current.style.height = 'auto'
+        box.current.style.height = `${Math.max(150, box.current.scrollHeight + 2)}px`
+    }, [value])
+    useEffect(() => { box.current?.focus() }, [])
+    return <textarea ref={box} value={value} maxLength={max} onChange={e => onChange(e.target.value.slice(0, max))} />
+}
+
+function OrderArrows({ index, total, nudge }) {
+    return (
+        <div className={css.arrows}>
+            <button type='button' className={css.arrow} onClick={() => nudge(index, index - 1)} disabled={index === 0} aria-label='למעלה'><ArrowUp size={18} /></button>
+            <button type='button' className={css.arrow} onClick={() => nudge(index, index + 1)} disabled={index === total - 1} aria-label='למטה'><ArrowDown size={18} /></button>
+        </div>
+    )
+}
+
+export default function ManagePage() {
+    const { token } = useParams()
     const {
         status, setStatus, wedding, entries, editing, setEditing, busyId, confirmDelete, setConfirmDelete,
         trash, toast, orderState, fileInput, load, nudge, saveOrder, saveEdit, pickPhoto, onPhotoFile,
         restorePhoto, doDelete, undoDelete,
-    } = b
+    } = useBlessings(token)
+    const [query, setQuery] = useState('')
+    const [ordering, setOrdering] = useState(false)
+    const [open, setOpen] = useState({})
+    const home = `/manage/${encodeURIComponent(token)}`
 
+    const shown = useMemo(
+        () => entries.map((entry, index) => ({ entry, index })).filter(({ entry }) => (ordering ? true : entry.kind !== 'blank' && matchesSearch(entry, query))),
+        [entries, query, ordering],
+    )
     const blessingCount = entries.filter(e => e.kind !== 'blank').length
 
     if (status === 'loading') return <BookLoader />
 
-    if (status === 'invalid') {
+    if (status === 'invalid' || status === 'error') {
         return (
-            <div className={`${heeboDisplay.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
-                <div className='w-14 h-14 rounded-2xl flex items-center justify-center mb-4' style={{ background: BROWN }}>
-                    <Lock size={22} className='text-white' />
+            <main className={`${heeboDisplay.className} ${css.page}`} dir='rtl'>
+                <div className={css.plain}>
+                    {status === 'invalid' ? (
+                        <>
+                            <h1>הקישור אינו תקף</h1>
+                            <p>ייתכן שהקישור בוטל או שהוא לא הועתק במלואו. כתבו לנו בוואטסאפ ונשלח קישור חדש.</p>
+                        </>
+                    ) : (
+                        <>
+                            <p>לא הצלחנו לטעון את הברכות</p>
+                            <button type='button' className={css.primary} onClick={() => { setStatus('loading'); load() }}>לנסות שוב</button>
+                        </>
+                    )}
                 </div>
-                <h2 className='text-[18px] font-bold text-[#1a1410] mb-1.5'>הקישור אינו תקף</h2>
-                <p className='text-[13px] text-[#a89378] max-w-xs leading-relaxed'>
-                    ייתכן שהקישור בוטל או שהוא לא הועתק במלואו. כתבו לנו בוואטסאפ ונשלח קישור חדש.
-                </p>
-            </div>
+            </main>
         )
     }
 
-    if (status === 'error') {
-        return (
-            <div className={`${heeboDisplay.className} min-h-screen flex flex-col items-center justify-center text-center px-6`} dir='rtl' style={{ background: 'transparent' }}>
-                <p className='text-[#7a6a52] text-[14px] mb-3'>לא הצלחנו לטעון את הברכות</p>
-                <button onClick={() => { setStatus('loading'); load() }} className='px-4 py-2 rounded-lg text-white text-[13px] font-bold' style={{ background: BROWN }}>
-                    נסו שוב
-                </button>
-            </div>
-        )
+    const editMax = Math.max(BLESSING_MAX_CHARS, editing?.startLength || 0)
+    const toggleOrdering = () => {
+        setOrdering(v => !v)
+        setQuery('')
+        setEditing(null)
+        setConfirmDelete(null)
     }
 
     return (
-        <GlassList
-            back={`/manage/${encodeURIComponent(token)}`}
-            backLabel='לדף הספר'
-            title='ברכות ותמונות'
-            sub={wedding?.title ? `הספר של ${wedding.title}` : ''}
-        >
-            <input
-                ref={fileInput}
-                type='file'
-                accept='image/*'
-                className='hidden'
-                onChange={e => onPhotoFile(e.target.files?.[0])}
-            />
+        <main className={`${heeboDisplay.className} ${css.page}`} dir='rtl' style={{ '--serif': frankRuhl.style.fontFamily }}>
+            <input ref={fileInput} type='file' accept='image/*' hidden onChange={e => onPhotoFile(e.target.files?.[0])} />
 
-                <p className={`${glass.glass} mt-4 mb-3 px-4 py-3 text-[13.5px] leading-relaxed`}>
-                    כאן אפשר לתקן שם או טעות בברכה, להחליף או להוסיף תמונה, להוציא ברכה מהספר ולשנות את הסדר. הסדר כאן הוא הסדר שבו הברכות יודפסו. כל שינוי נשמר מיד.
-                </p>
-
-                {/* Toolbar */}
-                <div className={`${glass.glass} flex flex-wrap items-center justify-between gap-2 mb-3 py-2 pr-4 pl-2`}>
-                    <div className='text-[14px] font-bold text-[#ffe3a8]'>
-                        {blessingCount} {blessingCount === 1 ? 'ברכה' : 'ברכות'}
-                    </div>
-                    <div className='flex items-center gap-2'>
-                        {/* The same book with the words taken away: every photo, large, to decide which stay. */}
-                        <a
-                            href={`/manage/${encodeURIComponent(token)}/photos`}
-                            className='inline-flex items-center gap-1.5 bg-white text-[#2c1e10] px-3.5 h-10 rounded-full text-[13px] font-bold'
-                        >
-                            <Images size={13} />
-                            רק התמונות
-                        </a>
-                        <a
-                            href={`/arrange/${encodeURIComponent(token)}?from=manage`}
-                            className='inline-flex items-center gap-1.5 bg-white text-[#2c1e10] px-3.5 h-10 rounded-full text-[13px] font-bold'
-                        >
-                            <GripVertical size={13} />
-                            סידור בגרירה
-                        </a>
-                        <button
-                            onClick={() => { setStatus('loading'); load() }}
-                            className='inline-flex items-center justify-center w-10 h-10 bg-white/15 text-white rounded-full'
-                            title='רענון'
-                            aria-label='רענון'
-                        >
-                            <RefreshCcw size={14} />
-                        </button>
-                    </div>
+            <div className={css.column}>
+                <div className={css.top}>
+                    <a className={css.back} href={home}><ArrowRight size={17} aria-hidden='true' />לדף הספר</a>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img className={css.logo} src='/brand/logo.svg' alt='Wedding Tales' />
                 </div>
 
-                {/* Taken out of the book, now or on an earlier visit */}
-                {trash.length > 0 && (
-                    <div className='mb-3 rounded-2xl border border-[#f0d9d3] bg-[#fff8f6] px-3 py-2.5'>
-                        <p className='text-[12px] font-bold text-[#9a3b2a] mb-1.5'>הוצאו מהספר</p>
-                        <div className='space-y-1.5'>
-                            {trash.map(item => (
-                                <div key={item.entry.id} className='flex items-center justify-between gap-2 text-[12.5px]'>
-                                    <span className='truncate text-[#5b4a30]'>{item.entry.name || 'ברכה ללא שם'}</span>
-                                    <button
-                                        onClick={() => undoDelete(item)}
-                                        disabled={busyId === item.entry.id}
-                                        className='inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#ead9b3] text-[#7a5416] font-bold text-[12px] shrink-0 disabled:opacity-50'
-                                    >
-                                        <Undo2 size={13} /> החזר לספר
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
+                <div className={css.title}>
+                    <h1>הברכות והתמונות</h1>
+                    <p>{blessingCount === 1 ? 'ברכה אחת' : `${blessingCount} ברכות`}{wedding?.title ? ` בספר של ${wedding.title}` : ''}. כל שינוי נשמר מיד.</p>
+                </div>
+
+                {entries.length > 0 && (
+                    <div className={css.tools}>
+                        {!ordering && (
+                            <input
+                                className={css.search}
+                                type='search'
+                                value={query}
+                                placeholder='חיפוש לפי שם או מילה'
+                                aria-label='חיפוש ברכה'
+                                onChange={e => setQuery(e.target.value)}
+                            />
+                        )}
+                        <button
+                            type='button'
+                            className={`${css.toggle} ${ordering ? css.toggleOn : ''}`}
+                            aria-pressed={ordering}
+                            onClick={toggleOrdering}
+                            style={ordering ? { flex: 1 } : undefined}
+                        >
+                            {ordering ? 'סיימתי לסדר' : 'שינוי סדר'}
+                        </button>
+                    </div>
+                )}
+
+                {ordering && <p className={css.hint}>זה הסדר שבו הברכות יודפסו. מזיזים עם החיצים, והסדר נשמר לבד.</p>}
+
+                {trash.length > 0 && !ordering && (
+                    <div className={css.trash}>
+                        <b>הוצאו מהספר</b>
+                        {trash.map(item => (
+                            <div key={item.entry.id} className={css.trashRow}>
+                                <span>{item.entry.name || 'ברכה ללא שם'}</span>
+                                <button type='button' onClick={() => undoDelete(item)} disabled={busyId === item.entry.id}>
+                                    <Undo2 size={14} aria-hidden='true' /> להחזיר לספר
+                                </button>
+                            </div>
+                        ))}
                     </div>
                 )}
 
                 {entries.length === 0 ? (
-                    <div className={`${glass.glass} text-center py-12 text-[15px]`}>עדיין אין ברכות בספר הזה.</div>
-                ) : (
-                    <div className='space-y-3'>
-                        {entries.map((entry, index) => {
-                            const busy = busyId === entry.id
-                            const isEditing = editing?.id === entry.id
-                            const place = (
-                                <div className='flex items-center gap-1 shrink-0'>
-                                    <span className='w-7 text-center text-[13px] font-extrabold text-[#7a5416] tabular-nums'>{index + 1}</span>
-                                    <button onClick={() => nudge(index, index - 1)} disabled={index === 0} className='w-9 h-9 rounded-lg border border-[#7a5416]/20 text-[#7a5416] flex items-center justify-center disabled:opacity-25' aria-label='למעלה'>
-                                        <ArrowUp size={15} />
-                                    </button>
-                                    <button onClick={() => nudge(index, index + 1)} disabled={index === entries.length - 1} className='w-9 h-9 rounded-lg border border-[#7a5416]/20 text-[#7a5416] flex items-center justify-center disabled:opacity-25' aria-label='למטה'>
-                                        <ArrowDown size={15} />
-                                    </button>
-                                </div>
-                            )
-
-                            if (entry.kind === 'blank') {
-                                return (
-                                    <div key={entry.id} className='flex items-center justify-between gap-3 rounded-2xl border border-dashed border-[#b99a63] bg-[#fbf6ec] px-3 py-2.5'>
-                                        <div className='min-w-0'>
-                                            <div className='font-bold text-[13.5px] text-[#5b4a30]'>עמוד עיצוב</div>
-                                            <div className='text-[11.5px] text-[#a89378]'>עמוד שהוספנו לעיצוב הספר. אפשר להזיז אותו.</div>
+                    <div className={css.empty}>עוד אין ברכות בספר. כששולחים לאורחים את הקישור, הברכות שלהם מופיעות כאן.</div>
+                ) : shown.length === 0 ? (
+                    <div className={css.empty}>לא נמצאה ברכה עם &quot;{query}&quot;</div>
+                ) : ordering ? (
+                    <div className={css.blessings}>
+                        {shown.map(({ entry, index }) => (
+                            <div key={entry.id} className={css.order}>
+                                <span className={css.num}>{index + 1}</span>
+                                {entry.kind === 'blank' ? (
+                                    <div className={`${css.bBody} ${css.blankRow}`}>עמוד עיצוב</div>
+                                ) : (
+                                    <>
+                                        <Photo entry={entry} />
+                                        <div className={css.bBody}>
+                                            <b>{entry.name || 'ברכה ללא שם'}</b>
+                                            <span>{entry.text}</span>
                                         </div>
-                                        {place}
+                                    </>
+                                )}
+                                <OrderArrows index={index} total={entries.length} nudge={nudge} />
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div className={css.blessings}>
+                        {shown.map(({ entry }) => {
+                            const busy = busyId === entry.id
+                            const tag = blessForTag(wedding, entry.blessFor)
+                            const long = (entry.text || '').length > 220
+
+                            if (editing?.id === entry.id) {
+                                const used = (editing.text || '').length
+                                return (
+                                    <div key={entry.id} className={css.blessing}>
+                                        <div className={css.edit}>
+                                            <label>
+                                                שם
+                                                <input value={editing.name} onChange={e => setEditing(v => ({ ...v, name: e.target.value }))} />
+                                            </label>
+                                            <label>
+                                                הברכה
+                                                <GrowingText value={editing.text} max={editMax} onChange={text => setEditing(v => ({ ...v, text }))} />
+                                            </label>
+                                            <span className={`${css.count} ${used >= editMax * 0.9 ? css.countNear : ''}`}>{used}/{editMax}</span>
+                                        </div>
+                                        <div className={css.actions}>
+                                            <button type='button' className={`${css.act} ${css.actMain}`} onClick={saveEdit} disabled={busy}>
+                                                {busy ? <Loader2 size={15} className='animate-spin' /> : <Check size={15} />} שמירה
+                                            </button>
+                                            <button type='button' className={css.act} onClick={() => setEditing(null)} disabled={busy}>ביטול</button>
+                                        </div>
                                     </div>
                                 )
                             }
 
                             return (
-                                <div key={entry.id} className='rounded-3xl bg-[#fffdf8] shadow-[0_14px_30px_-16px_rgba(35,18,4,0.75)] overflow-hidden'>
-                                    <div className='flex gap-3 p-3'>
-                                        {entry.imageUrl ? (
-                                            <div className='w-[88px] h-[88px] rounded-xl overflow-hidden bg-[#f8f4ec] shrink-0'>
-                                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                <img
-                                                    src={entry.imageUrl}
-                                                    alt=''
-                                                    loading='lazy'
-                                                    className='w-full h-full object-cover'
-                                                    style={{ objectPosition: entry.photoPosition || 'center', transform: `rotate(${rotationOf(entry)}deg)` }}
-                                                />
+                                <div key={entry.id} className={css.blessing}>
+                                    <div className={css.bHead}>
+                                        <Photo entry={entry} />
+                                        <div className={css.bBody}>
+                                            <div className={css.bName}>
+                                                <span>{entry.name || 'ברכה ללא שם'}</span>
+                                                {tag && <i className={css.tag}>{tag}</i>}
                                             </div>
-                                        ) : (
-                                            <div className='w-[88px] h-[88px] rounded-xl shrink-0 flex flex-col items-center justify-center gap-1 border border-dashed border-[#d9c39a] text-[#b8a07a] text-[11px]' style={{ background: '#fcf3df' }}>
-                                                <ImagePlus size={18} />
-                                                בלי תמונה
-                                            </div>
-                                        )}
-                                        <div className='flex-1 min-w-0'>
-                                            {isEditing ? (
-                                                <div className='space-y-2'>
-                                                    <label className='block'>
-                                                        <span className='block text-[11px] font-bold text-[#7a6a52] mb-1'>שם</span>
-                                                        <input
-                                                            id={`name-${entry.id}`}
-                                                            value={editing.name}
-                                                            onChange={e => setEditing(v => ({ ...v, name: e.target.value }))}
-                                                            className='w-full rounded-xl border border-[#ead9b3] px-3 py-2 text-[16px] font-bold text-[#1a1410] outline-none focus:border-[#7a5416]'
-                                                        />
-                                                    </label>
-                                                    <label className='block'>
-                                                        <span className='block text-[11px] font-bold text-[#7a6a52] mb-1'>הברכה</span>
-                                                        <textarea
-                                                            id={`text-${entry.id}`}
-                                                            value={editing.text}
-                                                            onChange={e => setEditing(v => ({ ...v, text: e.target.value }))}
-                                                            rows={6}
-                                                            className='w-full rounded-xl border border-[#ead9b3] px-3 py-2 text-[16px] text-[#3d2e1a] leading-relaxed outline-none focus:border-[#7a5416] resize-y'
-                                                        />
-                                                    </label>
-                                                </div>
-                                            ) : (
-                                                <>
-                                                    <div className='flex items-center gap-2 min-w-0'>
-                                                        <div className='font-bold text-[15px] text-[#1a1410] truncate'>{entry.name || 'ברכה ללא שם'}</div>
-                                                        {blessForTag(wedding, entry.blessFor) && (
-                                                            <span className='shrink-0 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#e8f0fb] text-[#3b5b9a]'>
-                                                                {blessForTag(wedding, entry.blessFor)}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    <p className='text-[13px] text-[#5b4a30] leading-relaxed mt-0.5 line-clamp-4' style={entry.preserveLineBreaks ? { whiteSpace: 'pre-line' } : undefined}>
-                                                        {entry.text || <span className='text-[#b8a07a]'>אין טקסט</span>}
-                                                    </p>
-                                                </>
+                                            <p className={`${css.bText} ${long && !open[entry.id] ? css.clamp : ''}`}>{entry.text || 'אין טקסט'}</p>
+                                            {long && (
+                                                <button type='button' className={css.more} onClick={() => setOpen(o => ({ ...o, [entry.id]: !o[entry.id] }))}>
+                                                    {open[entry.id] ? 'פחות' : 'להמשך קריאה'}
+                                                </button>
                                             )}
                                         </div>
                                     </div>
 
-                                    {/* Actions */}
-                                    <div className='flex flex-wrap items-center gap-1.5 px-3 pb-3'>
-                                        {isEditing ? (
-                                            <>
-                                                <button onClick={saveEdit} disabled={busy} className='inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-white text-[13px] font-bold disabled:opacity-60' style={{ background: BROWN }}>
-                                                    {busy ? <Loader2 size={14} className='animate-spin' /> : <Check size={14} />} שמירה
-                                                </button>
-                                                <button onClick={() => setEditing(null)} disabled={busy} className='inline-flex items-center gap-1 px-3 py-2 rounded-xl text-[13px] font-semibold text-[#7a6a52] border border-[#ead9b3] bg-white'>
-                                                    <X size={14} /> ביטול
-                                                </button>
-                                            </>
-                                        ) : confirmDelete === entry.id ? (
-                                            <>
-                                                <span className='text-[13px] font-bold text-[#9a3b2a]'>להוציא את הברכה מהספר?</span>
-                                                <button onClick={() => doDelete(entry)} disabled={busy} className='inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-[13px] font-bold bg-[#b42318] disabled:opacity-60'>
-                                                    {busy ? <Loader2 size={14} className='animate-spin' /> : <Trash2 size={14} />} כן, להוציא
-                                                </button>
-                                                <button onClick={() => setConfirmDelete(null)} className='px-3 py-2 rounded-xl text-[13px] font-semibold text-[#7a6a52] border border-[#ead9b3] bg-white'>
-                                                    לא
-                                                </button>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <button
-                                                    onClick={() => { setConfirmDelete(null); setEditing({ id: entry.id, name: entry.name, text: entry.text }) }}
-                                                    disabled={busy}
-                                                    className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12.5px] font-bold text-[#7a5416] border border-[#7a5416]/25 bg-white'
-                                                >
-                                                    <Pencil size={13} /> עריכה
-                                                </button>
-                                                <button
-                                                    onClick={() => pickPhoto(entry.id)}
-                                                    disabled={busy}
-                                                    className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12.5px] font-bold text-[#7a5416] border border-[#7a5416]/25 bg-white disabled:opacity-60'
-                                                >
-                                                    {busy ? <Loader2 size={13} className='animate-spin' /> : <ImagePlus size={13} />}
-                                                    {entry.imageUrl ? 'החלפת תמונה' : 'הוספת תמונה'}
-                                                </button>
-                                                {entry.photoReplaced && (
-                                                    <button
-                                                        onClick={() => restorePhoto(entry)}
-                                                        disabled={busy}
-                                                        className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12.5px] font-semibold text-[#7a6a52] border border-[#ead9b3] bg-white'
-                                                    >
-                                                        <Undo2 size={13} /> {entry.guestHadPhoto ? 'התמונה המקורית' : 'הסרת התמונה'}
-                                                    </button>
-                                                )}
-                                                <button
-                                                    onClick={() => { setEditing(null); setConfirmDelete(entry.id) }}
-                                                    disabled={busy}
-                                                    className='inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12.5px] font-semibold text-[#b42318] border border-[#f0d9d3] bg-white'
-                                                >
-                                                    <Trash2 size={13} /> הוצאה מהספר
-                                                </button>
-                                                <div className='mr-auto'>{place}</div>
-                                            </>
-                                        )}
-                                    </div>
+                                    {confirmDelete === entry.id ? (
+                                        <div className={css.confirm}>
+                                            <b>להוציא את הברכה מהספר? אפשר להחזיר אותה אחר כך.</b>
+                                            <button type='button' className={`${css.act} ${css.actDanger}`} onClick={() => doDelete(entry)} disabled={busy}>
+                                                {busy ? <Loader2 size={15} className='animate-spin' /> : <Trash2 size={15} />} כן, להוציא
+                                            </button>
+                                            <button type='button' className={css.act} onClick={() => setConfirmDelete(null)}>לא</button>
+                                        </div>
+                                    ) : (
+                                        <div className={css.actions}>
+                                            <button
+                                                type='button'
+                                                className={css.act}
+                                                disabled={busy}
+                                                onClick={() => { setConfirmDelete(null); setEditing({ id: entry.id, name: entry.name, text: entry.text, startLength: (entry.text || '').length }) }}
+                                            >
+                                                <Pencil size={15} /> עריכה
+                                            </button>
+                                            <button type='button' className={css.act} disabled={busy} onClick={() => pickPhoto(entry.id)}>
+                                                {busy ? <Loader2 size={15} className='animate-spin' /> : <ImagePlus size={15} />}
+                                                {entry.imageUrl ? 'החלפת תמונה' : 'הוספת תמונה'}
+                                            </button>
+                                            <button type='button' className={`${css.act} ${css.actDanger}`} disabled={busy} onClick={() => { setEditing(null); setConfirmDelete(entry.id) }}>
+                                                <Trash2 size={15} /> הוצאה
+                                            </button>
+                                        </div>
+                                    )}
+                                    {entry.photoReplaced && confirmDelete !== entry.id && (
+                                        <button type='button' className={css.quiet} style={{ marginTop: -6, marginBottom: 6 }} onClick={() => restorePhoto(entry)} disabled={busy}>
+                                            {entry.guestHadPhoto ? 'להחזיר את התמונה המקורית' : 'להסיר את התמונה שהוספתי'}
+                                        </button>
+                                    )}
                                 </div>
                             )
                         })}
                     </div>
                 )}
 
-            {/* Status bar — the order save, and short confirmations */}
-            <div className='fixed inset-x-0 bottom-0 pointer-events-none' style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
-                <div className='max-w-[680px] mx-auto px-3 sm:px-6'>
-                    {(toast || orderState !== 'idle') && (
-                        <div className={`pointer-events-auto rounded-2xl px-4 py-3 shadow-lg border text-[13px] font-semibold flex items-center justify-between gap-3 ${
-                            toast?.kind === 'err' || (!toast && orderState === 'failed') ? 'bg-red-50 border-red-200 text-red-700' : 'bg-white border-[#ead9b3] text-[#5b4a30]'
-                        }`} role='status'>
-                            <span className='inline-flex items-center gap-2'>
-                                {toast ? (
-                                    <>
-                                        {toast.kind === 'ok' ? <Check size={15} className='text-emerald-600' /> : null}
-                                        {toast.text}
-                                    </>
-                                ) : (
-                                    <>
-                                        {(orderState === 'saving' || orderState === 'dirty') && <Loader2 size={15} className='animate-spin text-[#7a5416]' />}
-                                        {orderState === 'saved' && <Check size={15} className='text-emerald-600' />}
-                                        {(orderState === 'saving' || orderState === 'dirty') && 'שומר את הסדר…'}
-                                        {orderState === 'saved' && 'הסדר נשמר'}
-                                        {orderState === 'failed' && 'שמירת הסדר נכשלה'}
-                                    </>
-                                )}
-                            </span>
-                            {!toast && orderState === 'failed' && (
-                                <button onClick={saveOrder} className='px-3 py-1.5 rounded-lg text-white text-[12px] font-bold' style={{ background: BROWN }}>
-                                    נסו שוב
-                                </button>
-                            )}
-                        </div>
-                    )}
-                </div>
+                {!ordering && entries.some(e => e.imageUrl) && (
+                    <a className={css.quiet} href={`${home}/photos`}>לראות רק את התמונות</a>
+                )}
             </div>
-        </GlassList>
+
+            {(toast || orderState === 'saving' || orderState === 'dirty' || orderState === 'failed') && (
+                <div className={css.toast} role='status'>
+                    <div className={toast?.kind === 'err' || (!toast && orderState === 'failed') ? css.err : ''}>
+                        {toast ? toast.text : orderState === 'failed' ? 'שמירת הסדר נכשלה' : (<><Loader2 size={15} className='animate-spin' /> שומרים את הסדר…</>)}
+                        {!toast && orderState === 'failed' && <button type='button' onClick={saveOrder}>לנסות שוב</button>}
+                    </div>
+                </div>
+            )}
+        </main>
     )
 }
