@@ -257,8 +257,9 @@ describe('later in the chat', () => {
 })
 
 describe('what else writes to a lead on this track', () => {
-    it('the reminder does not hand out the free book', () => {
-        expect(nudgeMessage(talking()).text).not.toMatch(NOT_THEIRS)
+    it('the reminder carries the 30.12 offer and does not hand out the free book', () => {
+        expect(nudgeMessage(talking()).text).toContain('https://weddingtales.co.il/album/#price')
+        expect(nudgeMessage(talking()).text).not.toMatch(/990|792|\/start|במתנה|מעמד/)
         expect(nudgeMessage(talking()).variant).not.toBe('free_book')
     })
 

@@ -5,6 +5,7 @@
 import { onFreeRoad } from '@/lib/payAtEnd'
 import { DEMO, FREE_START, startsFree } from './catalog'
 import { detectSalesIntent, freeLinkSent, pricesStated } from './decisionPolicy'
+import { ALBUM_PAGE, PRICE_LINE } from '../metaInbox/playbook'
 import { isMitzvahLead } from './mitzvahTrack'
 import { isTestPhone } from './leadsCore'
 
@@ -74,7 +75,13 @@ export function nudgeBlock(lead, { nowMs, sinceMs, ownerPhone }) {
 // They told us they already have the book, so they are not asked about it.
 const OPENED = /(?<![א-ת])(?<!לא\s)(?:פתחתי|פתחנו)(?![א-ת])/
 
-// The wording the owner approves. Prices and links come from the catalog.
+// The offer as Tali says it (30.12.2026): the price, the size and the album page.
+const OFFER_LINES = [
+    `אלבום 30×30 בכריכה קשה. ${PRICE_LINE} ה-190 ₪ אינם מוחזרים.`,
+    `כל הפרטים: ${ALBUM_PAGE}#price`,
+]
+
+// The wording the owner approves.
 export function nudgeTexts(lead) {
     return {
         // 8.12.2026: the reminder brings them to the free book.
@@ -87,12 +94,14 @@ export function nudgeTexts(lead) {
         priced: [
             'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
             'אם יש שאלה על הספר, על המחיר או על ההזמנה, אני כאן.',
-            // The owner, 3.12 evening: give help, no link to pay. The way to order comes when they ask.
+            // 30.12.2026, the owner: the follow-ups carry the new offer and the album page.
+            ...OFFER_LINES,
         ].join('\n'),
         open: [
             'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
             'אם יש שאלה על הספר, על המחיר או על ההזמנה, אני כאן.',
             `הכי קל להבין איך זה נראה בדפדוף בספר לדוגמה: ${lead?.eventType === 'birthday' ? DEMO.birthdayLink : DEMO.link}`,
+            ...OFFER_LINES,
         ].join('\n'),
     }
 }

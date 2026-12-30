@@ -81,16 +81,18 @@ describe('who gets the one follow-up', () => {
 })
 
 describe('what it says', () => {
-    it('gives someone who heard the price a light check-in and no link at all (owner, 3.12 evening)', () => {
+    it('gives someone who heard the price a light check-in with the offer and the album page (owner, 30.12)', () => {
         // Since 8.12.2026 these two are for a brit, which has no free book.
         const { variant, text } = nudgeMessage(lead({ eventType: 'brit' }))
         expect(variant).toBe('priced')
         expect(text).toBe([
             'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
             'אם יש שאלה על הספר, על המחיר או על ההזמנה, אני כאן.',
+            'אלבום 30×30 בכריכה קשה. פותחים את האלבום ב-190 ₪, ואת היתרה, 500 ₪, משלמים רק אחרי שראיתם ואישרתם הכל לפני ההדפסה. 690 ₪ בסך הכול, כולל משלוח עד הבית. ה-190 ₪ אינם מוחזרים.',
+            'כל הפרטים: https://weddingtales.co.il/album/#price',
         ].join('\n'))
     })
-    it('gives someone who has not asked the price the sample book and no payment link', () => {
+    it('gives someone who has not asked the price the sample book and the offer', () => {
         const { variant, text } = nudgeMessage(lead({
             eventType: 'brit',
             stage: 'engaged',
@@ -102,6 +104,8 @@ describe('what it says', () => {
             'היי 🙂 רק רציתי לבדוק אם אפשר לעזור במשהו נוסף.',
             'אם יש שאלה על הספר, על המחיר או על ההזמנה, אני כאן.',
             'הכי קל להבין איך זה נראה בדפדוף בספר לדוגמה: https://app.weddingtales.co.il/demo',
+            'אלבום 30×30 בכריכה קשה. פותחים את האלבום ב-190 ₪, ואת היתרה, 500 ₪, משלמים רק אחרי שראיתם ואישרתם הכל לפני ההדפסה. 690 ₪ בסך הכול, כולל משלוח עד הבית. ה-190 ₪ אינם מוחזרים.',
+            'כל הפרטים: https://weddingtales.co.il/album/#price',
         ].join('\n'))
     })
 })

@@ -166,7 +166,7 @@ describe('the owner preview', () => {
         expect(await sendNudgePreview('972520000000', { send })).toEqual({ ok: true })
         expect(send.mock.calls.map(c => c[0])).toEqual(Array(4).fill('972520000000'))
         expect(send.mock.calls[0][1]).toContain('הספקתם לפתוח')
-        expect(send.mock.calls[2][1]).not.toContain('weddingtales.co.il')
+        expect(send.mock.calls[2][1]).toContain('https://weddingtales.co.il/album/#price')
         expect(send.mock.calls[3][1]).toContain('/demo')
     })
     it('reports why a send failed', async () => {

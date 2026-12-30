@@ -37,10 +37,12 @@ describe('no price is said unasked', () => {
         }
     })
 
-    it('the one reminder to a lead who never got the link has no price', () => {
+    // 30.12.2026, the owner: the reminder is the one place the price goes out unasked, with the new offer.
+    it('the one reminder carries the current price only', () => {
         const lead = { turns: [{ role: 'assistant', text: 'היי', at: 1 }], eventType: 'bar_mitzvah' }
         const nudge = nudgeMessage(lead)
-        expect(nudge.text).not.toMatch(PRICE)
+        expect(nudge.text).toContain('690 ₪')
+        expect(nudge.text).not.toMatch(/990|792/)
     })
 
     it('a lead who asks the price still gets it', () => {
