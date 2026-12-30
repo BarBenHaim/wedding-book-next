@@ -3,7 +3,7 @@
 // and the controls for the two things only Bar can know (printed, delivered).
 // All the rules live in src/lib/journeyStage.js; this file only draws them.
 
-import { journeyOf, summarize, STAGE_LABEL, FUNNEL_START_MS } from '@/lib/journeyStage'
+import { journeyOf, summarize, isFinished, STAGE_LABEL, FUNNEL_START_MS } from '@/lib/journeyStage'
 import v from './events.module.css'
 
 const TONE = {
@@ -15,6 +15,8 @@ const TONE = {
 
 const ACTION_LABEL = { print: 'הוזמן להדפסה', ship: 'ספר נשלח ללקוח', deliver: 'ספר הגיע בהצלחה' }
 const ACTION_FIELD = { print: 'printOrderedAt', ship: 'shippedAt', deliver: 'deliveredAt' }
+// Bar's own "nothing left to do here" (handledAt), allowed at any stage. Never deliveredAt: the bot reads that one.
+const HANDLED_LABEL = 'סיום טיפול: הסתיים בהצלחה'
 
 /** The badge, the reasons Bar is needed, and the one action of the stage. */
 export function JourneyCell({ j, waHref, onMark, w, compact = false }) {
@@ -38,6 +40,15 @@ export function JourneyCell({ j, waHref, onMark, w, compact = false }) {
                     סמן: {ACTION_LABEL[j.action]}
                 </button>
             )}
+            {!compact && onMark && !isFinished(j) && (
+                <button
+                    onClick={() => onMark(w, 'handledAt', true, HANDLED_LABEL)}
+                    className='text-[10.5px] font-semibold underline underline-offset-2'
+                    style={{ color: '#1f7a3e' }}
+                >
+                    ✓ סיום טיפול
+                </button>
+            )}
             {(j.action === 'link' || j.action === 'balance') && waHref && j.attention.length > 0 && (
                 <a href={waHref} target='_blank' rel='noopener noreferrer' className='text-[11px] font-bold px-2.5 py-1 rounded-lg border'
                     style={{ background: 'rgba(37,211,102,0.12)', color: '#1b8f4d', borderColor: 'rgba(37,211,102,0.45)' }}>
@@ -57,9 +68,11 @@ export function JourneyPanelBlock({ j, w, waHref, onMark, children }) {
         ['הקישור נשלח לאורחים', when(w.linkSharedAt)],
         ['התחיל לשלם יתרה', when(w.balanceClickAt)],
         ['יתרה שולמה', when(w.balancePaidAt)],
+        ['אושר להדפסה', when(w.printApprovedAt)],
         ['הוזמן להדפסה', when(w.printOrderedAt)],
         ['נשלח ללקוח', when(w.shippedAt)],
         ['הגיע בהצלחה', when(w.deliveredAt)],
+        ['הטיפול הסתיים', when(w.handledAt)],
         ['נסגר', w.closedAt ? `${when(w.closedAt)}${w.closedReason ? ` (${{ refunded: 'הוחזר', cancelled: 'בוטל', other: 'אחר' }[w.closedReason]})` : ''}` : null],
     ].filter(r => r[1])
     return (
@@ -72,6 +85,26 @@ export function JourneyPanelBlock({ j, w, waHref, onMark, children }) {
                     ))}
                 </dl>
             )}
+            {/* Bar's two hand-set statuses: approved for print, and finished (any stage). */}
+            <div className='flex flex-wrap gap-2'>
+                {!w.handledAt && !w.closedAt ? (
+                    <button onClick={() => onMark(w, 'handledAt', true, HANDLED_LABEL)} className='text-[12px] font-bold px-3 py-1.5 rounded-lg border'
+                        style={{ background: '#e8f5ec', color: '#1f7a3e', borderColor: '#b7dcc3' }}>
+                        ✓ סיום טיפול: הסתיים בהצלחה
+                    </button>
+                ) : w.handledAt ? (
+                    <button onClick={() => onMark(w, 'handledAt', false, 'ביטול סיום הטיפול')} className='text-[11px] px-2.5 py-1 rounded-lg border border-[#ead9b3] text-[#7a6a52]'>בטל "סיום טיפול"</button>
+                ) : null}
+                {!w.printApprovedAt && !w.printOrderedAt && !w.printOrder && !w.shippedAt && !w.deliveredAt && !w.handledAt && !w.closedAt && (
+                    <button onClick={() => onMark(w, 'printApprovedAt', true, 'אושר להדפסה')} className='text-[12px] font-bold px-3 py-1.5 rounded-lg border'
+                        style={{ background: '#fff9ec', color: '#1c160d', borderColor: '#d8c49a' }}>
+                        סמן: אושר להדפסה
+                    </button>
+                )}
+                {w.printApprovedAt && !w.printOrderedAt && !w.printOrder && !w.handledAt && (
+                    <button onClick={() => onMark(w, 'printApprovedAt', false, 'ביטול "אושר להדפסה"')} className='text-[11px] px-2.5 py-1 rounded-lg border border-[#ead9b3] text-[#7a6a52]'>בטל "אושר להדפסה"</button>
+                )}
+            </div>
             <div className='flex flex-wrap gap-2'>
                 {w.printOrderedAt && !w.shippedAt && !w.deliveredAt && (
                     <button onClick={() => onMark(w, 'printOrderedAt', false, 'ביטול סימון ההדפסה')} className='text-[11px] px-2.5 py-1 rounded-lg border border-[#ead9b3] text-[#7a6a52]'>בטל "הוזמן להדפסה"</button>
@@ -111,9 +144,13 @@ export function stagePredicate(key, j) {
     if (key === 'queue') return j.attention.length > 0
     if (key === 'before') return j.stage === 'deposit_quiet' || j.stage === 'collecting'
     if (key === 'after') return j.stage === 'awaiting_review' || j.stage === 'balance_started'
-    if (key === 'print_now') return j.stage === 'print_now'
+    if (key === 'print_now') return j.stage === 'print_now' || j.stage === 'print_approved'
     if (key === 'in_print') return j.stage === 'in_print' || j.stage === 'shipped'
     if (key === 'free') return j.stage === 'free' || j.stage === 'legacy'
+    // the handling chips above the table
+    if (key === 'open') return !isFinished(j)
+    if (key === 'approved') return j.stage === 'print_approved'
+    if (key === 'finished') return isFinished(j)
     return true
 }
 
@@ -144,7 +181,7 @@ export function JourneyStrip({ weddings, now, active, onPick }) {
         queue: 'ממתינים לפעולה שלי',
         before: `${s.counts.deposit_quiet} בלי ברכות`,
         after: s.owed ? `₪${s.owed.toLocaleString('he-IL')} פתוחים` : 'אין יתרות פתוחות',
-        print_now: 'שולם, מחכה להזמנת הדפסה',
+        print_now: 'שולם או אושר, מחכה להזמנת הדפסה',
         in_print: 'עד שהספר הגיע ללקוח',
     }
     const f = funnelOf(weddings, now)

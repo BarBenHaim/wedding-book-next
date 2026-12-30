@@ -102,6 +102,8 @@ describe('followupBlock', () => {
         ['unpaid', { amountPaid: 0 }, {}],
         ['demo', { isDemo: true }, {}],
         ['closed', { closedAt: 'x' }, {}],
+        ['closed', { handledAt: 'x' }, {}],
+        ['in_print', { printApprovedAt: 'x' }, {}],
         ['in_print', { printOrderedAt: 'x' }, {}],
         ['in_print', { printOrder: { luluStatus: 'CREATED' } }, {}],
         ['in_print', { deliveredAt: 'x' }, {}],

@@ -37,9 +37,11 @@ const dayOf = value => (millis(value) ? israelDate(millis(value)) : '')
 
 function stageOf(w, { paid, toEvent }) {
     if (w.closedAt) return 'סגור'
+    if (w.handledAt) return 'הסתיים בהצלחה'
     if (w.deliveredAt) return 'הספר הגיע'
     if (w.shippedAt) return 'נשלח'
     if (w.printOrderedAt || w.printOrder) return 'בהדפסה'
+    if (w.printApprovedAt) return 'אושר להדפסה'
     if (!paid) return 'ללא תשלום רשום'
     if (toEvent == null) return 'בלי תאריך'
     if (toEvent < 0) return 'אחרי האירוע'
@@ -65,7 +67,7 @@ export function boardRow({ w, facts = {}, today, enabledDay = null }) {
     const closed = label => as('done', 'none', label, null)
 
     function decide() {
-        if (w.closedAt || w.deliveredAt) return closed('סגור')
+        if (w.closedAt || w.deliveredAt || w.handledAt) return closed('סגור')
         if (facts.openRequests > 0) return as('today', 'request', 'הלקוח כתב: לענות ולטפל', today)
         if (failed) return as('today', 'send_failed', 'הודעה נכשלה: לשלוח ידנית', today, { message: failed })
         if (w.shippedAt) return byDue('confirm_arrived', 'לוודא שהספר הגיע', addDays(dayOf(w.shippedAt) || today, 3))

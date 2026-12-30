@@ -127,7 +127,7 @@ function finish(row, { step, due }, today) {
 function bookPerson({ w, facts }, board, entry, extra, context) {
     const { today, baseUrl, sendsUnknown, manageLinks } = context
     const phone = board.phone || null
-    const done = Boolean(w.closedAt || w.deliveredAt) || board.group === 'done'
+    const done = Boolean(w.closedAt || w.deliveredAt || w.handledAt) || board.group === 'done'
     const stage = done ? 'done'
         : w.shippedAt || w.printOrderedAt || w.printOrder ? 'way'
             : board.amount > 0 && board.toEvent != null && board.toEvent < -6 ? 'print' : 'collect'

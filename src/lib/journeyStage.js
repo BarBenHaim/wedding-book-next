@@ -5,9 +5,12 @@
 // sit on the event, and a separate list of reasons the event needs a human.
 //
 // Rules of the design:
-//  - The stage is the furthest milestone reached. Nothing here is ever hand-set except the three
-//    things a machine cannot know: the book was ordered from the printer, it was shipped to the
-//    customer, and it arrived.
+//  - The stage is the furthest milestone reached. Nothing here is ever hand-set except the
+//    things a machine cannot know: the book was approved for print, it was ordered from the
+//    printer, it was shipped to the customer, it arrived, and Bar finished with the event.
+//  - "Finished" (handledAt, 30.12, the owner: «הטיפול הסתיים ... שאין מה לטפל בזה יותר») can be
+//    set at any stage, also on a free event that never had a book. It is its own mark and never
+//    deliveredAt: the bot tells a customer what deliveredAt says (customerAgent.js).
 //  - "Needs attention" is NOT a stage. It sits on top of the stage, otherwise events would flap
 //    between stages and the funnel counts would mean nothing.
 //  - Events from before the funnel went live are read, never guessed: 'legacy' never lands in the
@@ -20,7 +23,11 @@ import { israelDate, daysBetween } from './lifecycle'
 // is a customer of the old way of working.
 export const FUNNEL_START_MS = Date.parse('2026-11-22T00:00:00+02:00')
 
-export const STAGES = ['free', 'deposit_quiet', 'collecting', 'awaiting_review', 'balance_started', 'print_now', 'in_print', 'shipped', 'delivered', 'closed', 'legacy']
+export const STAGES = ['free', 'deposit_quiet', 'collecting', 'awaiting_review', 'balance_started', 'print_now', 'print_approved', 'in_print', 'shipped', 'delivered', 'handled', 'closed', 'legacy']
+
+// The stages with nothing left to do: the "hide finished" filter in the admin leaves them out.
+export const FINISHED_STAGES = Object.freeze(['delivered', 'handled', 'closed'])
+export const isFinished = j => FINISHED_STAGES.includes(j?.stage)
 
 export const STAGE_LABEL = {
     free: 'אירוע חינמי',
@@ -29,9 +36,11 @@ export const STAGE_LABEL = {
     awaiting_review: 'האירוע עבר, ממתין לאישור',
     balance_started: 'התחיל לשלם יתרה',
     print_now: 'שולם: להדפיס עכשיו',
+    print_approved: 'אושר להדפסה',
     in_print: 'בהדפסה',
     shipped: 'נשלח ללקוח',
     delivered: 'הגיע בהצלחה',
+    handled: 'הסתיים בהצלחה',
     closed: 'נסגר',
     legacy: 'לפני המשפך',
 }
@@ -39,7 +48,8 @@ export const STAGE_LABEL = {
 // red = Bar has to act, amber = waiting on the customer, green = fine, grey = not in the funnel.
 export const STAGE_TONE = {
     free: 'grey', deposit_quiet: 'amber', collecting: 'green', awaiting_review: 'amber', balance_started: 'amber',
-    print_now: 'red', in_print: 'green', shipped: 'green', delivered: 'green', closed: 'grey', legacy: 'grey',
+    print_now: 'red', print_approved: 'red', in_print: 'green', shipped: 'green', delivered: 'green', handled: 'green',
+    closed: 'grey', legacy: 'grey',
 }
 
 const ms = v => {
@@ -66,7 +76,7 @@ const n = v => Number(v) || 0
  * { stage, label, tone, attention, action, days }
  *   attention: [{ key, label, days }]   reasons this event needs Bar, most urgent first
  *   action:    'print' | 'ship' | 'deliver' | 'link' | 'balance' | null   the one thing Bar can do from the row
- *   days:      whole days Bar's side has been waiting (print_now), else days to the event (negative once past)
+ *   days:      whole days Bar's side has been waiting (print_now, print_approved), else days to the event (negative once past)
  */
 export function journeyOf(w, now = Date.now()) {
     const today = israelDate(now)
@@ -84,11 +94,18 @@ export function journeyOf(w, now = Date.now()) {
 
     // What a human recorded beats anything derived.
     if (has(w?.closedAt)) return out('closed')
+    if (has(w?.handledAt)) return out('handled')
     if (has(w?.deliveredAt)) return out('delivered')
     // shipped to the customer: the book left us, the next thing to record is that it arrived
     if (has(w?.shippedAt)) return out('shipped', { action: 'deliver' })
     const printed = has(w?.printOrderedAt) || Boolean(w?.printOrder)
     if (printed) return out('in_print', { action: 'ship' })
+    // Approved for print, not yet ordered from the printer: the next thing is to order it.
+    if (has(w?.printApprovedAt)) {
+        const waited = Math.max(0, daysBetween(israelDate(ms(w.printApprovedAt)), today))
+        if (waited >= 2) need('print_late', `אושר להדפסה ולא הוזמן ${waited} ימים`, waited)
+        return out('print_approved', { attention, action: 'print', days: waited })
+    }
 
     if (!stage0 && !paidFull) {
         return createdMs && createdMs >= FUNNEL_START_MS && n(w?.amountPaid) <= 0 ? out('free') : out('legacy')
@@ -131,7 +148,7 @@ export function journeyOf(w, now = Date.now()) {
 export function urgencyOf(j) {
     if (!j.attention.length) return 0
     const top = Math.max(...j.attention.map(a => a.days || 0))
-    return (j.stage === 'print_now' ? 1000 : 0) + top + j.attention.length
+    return (j.stage === 'print_now' || j.stage === 'print_approved' ? 1000 : 0) + top + j.attention.length
 }
 
 /** Counts per stage plus the money still owed, for the strip above the table. */

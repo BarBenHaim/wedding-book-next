@@ -91,6 +91,7 @@ describe('stages', () => {
         ['an order at the printer', book('2026-11-20', { printOrderedAt: iso('2026-12-08') }), 'way'],
         ['a shipped book', book('2026-11-20', { shippedAt: iso('2026-12-08') }), 'way'],
         ['a delivered book', book('2026-11-20', { deliveredAt: iso('2026-12-01') }), 'done'],
+        ['a book marked finished in the admin', book('2026-11-20', { handledAt: iso('2026-12-01') }), 'done'],
         ['a closed book', book('2027-01-20', { closedAt: iso('2026-12-01') }), 'done'],
         ['a trial with blessings and no payment', book('2026-11-01', { amountPaid: 0 }), 'collect'],
         ['a past book with nothing on it', book('2026-11-01', { amountPaid: 0 }, { entries: 0 }), 'done'],

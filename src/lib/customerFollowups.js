@@ -58,8 +58,8 @@ export function eventNameOf(w) {
 export function followupBlock(w, facts = {}) {
     if (!(Number(w?.amountPaid) > 0)) return 'unpaid'
     if (w.isDemo === true || w.createdVia === 'demo') return 'demo'
-    if (w.closedAt) return 'closed'
-    if (w.printOrderedAt || w.printOrder || w.shippedAt || w.deliveredAt) return 'in_print'
+    if (w.closedAt || w.handledAt) return 'closed'
+    if (w.printApprovedAt || w.printOrderedAt || w.printOrder || w.shippedAt || w.deliveredAt) return 'in_print'
     if (w.lifecycleOff === true) return 'muted'
     if (!mobileOf(w.ownerPhone) && !mobileOf(facts.phone)) return 'no_phone'
     if (!eventNameOf(w)) return 'no_title'

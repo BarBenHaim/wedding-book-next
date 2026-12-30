@@ -2843,6 +2843,15 @@ function WeddingDetailPanel({ wedding, onClose, onDelete, onResetPassword, onChe
 }
 
 // ─── Main Content ────────────────────────────────────────────────────────────
+// The handling chips. The keys are stagePredicate's (JourneyUI.jsx).
+const HANDLING_FILTERS = [
+    { key: 'all', label: 'כל האירועים' },
+    { key: 'open', label: 'בטיפול (בלי שהסתיימו)' },
+    { key: 'approved', label: 'אושר להדפסה' },
+    { key: 'finished', label: 'הסתיימו' },
+]
+const HANDLING_KEY = 'wt-admin-handling-filter'
+
 function AdminDashboardContent() {
     const [weddings, setWeddings] = useState([])
     const [status, setStatus] = useState('loading')
@@ -2861,6 +2870,17 @@ function AdminDashboardContent() {
     const [originFilter, setOriginFilter] = useState('all')
     // The journey strip's cards: all | queue | before | after | print_now | in_print | free.
     const [stageFilter, setStageFilter] = useState('all')
+    // Handling (30.12, the owner): all | open (not finished) | approved (אושר להדפסה) | finished.
+    // Remembered on this device, since "hide the finished ones" is how he works the list.
+    const [handlingFilter, setHandlingFilterState] = useState('all')
+    useEffect(() => {
+        const saved = typeof window !== 'undefined' && window.localStorage.getItem(HANDLING_KEY)
+        if (HANDLING_FILTERS.some(f => f.key === saved)) setHandlingFilterState(saved)
+    }, [])
+    const setHandlingFilter = key => {
+        setHandlingFilterState(key)
+        try { window.localStorage.setItem(HANDLING_KEY, key) } catch {}
+    }
     const [sort, setSort] = useState({ key: 'date', dir: 'asc' })
     const [selectedWedding, setSelectedWedding] = useState(null)
     const [modal, setModal] = useState(null)
@@ -2906,6 +2926,7 @@ function AdminDashboardContent() {
     const filtered = useMemo(() => {
         let list = weddings
         if (stageFilter !== 'all') list = list.filter(w => stagePredicate(stageFilter, journeys.get(w.id)))
+        if (handlingFilter !== 'all') list = list.filter(w => stagePredicate(handlingFilter, journeys.get(w.id)))
         // matchesSearch covers the celebrant, the Hebrew name fields, the
         // phone (digits-only, so "052-661" works) and the type label —
         // none of which the old four-field check could see.
@@ -2926,7 +2947,10 @@ function AdminDashboardContent() {
         }
         if (originFilter !== 'all') list = list.filter(w => originOf(w) === originFilter)
         return list
-    }, [weddings, searchQuery, statusFilter, typeFilter, originFilter, stageFilter, journeys])
+    }, [weddings, searchQuery, statusFilter, typeFilter, originFilter, stageFilter, handlingFilter, journeys])
+    const handlingCounts = useMemo(() => Object.fromEntries(HANDLING_FILTERS.map(f => [
+        f.key, f.key === 'all' ? weddings.length : weddings.filter(w => stagePredicate(f.key, journeys.get(w.id))).length,
+    ])), [weddings, journeys])
 
     const sorted = useMemo(() => {
         // "Needs me today" is a queue, not a table: the most urgent first, whatever the sort chip says.
@@ -3198,6 +3222,14 @@ function AdminDashboardContent() {
                 >
                     {status === 'ok' && (
                         <div className={v.filters}>
+                            {/* Handling: hide what is finished (הסתיים בהצלחה, הגיע בהצלחה, נסגר). */}
+                            <div className={k.chips} role='group' aria-label='סינון לפי טיפול'>
+                                {HANDLING_FILTERS.map(f => (
+                                    <button key={f.key} type='button' aria-pressed={handlingFilter === f.key} onClick={() => setHandlingFilter(f.key)}>
+                                        {f.label}<i>{handlingCounts[f.key] ?? 0}</i>
+                                    </button>
+                                ))}
+                            </div>
                             {/* Quick status filters, also the "needs attention" shortcut. */}
                             <div className={k.chips} role='group' aria-label='סינון לפי מצב'>
                                 {[
@@ -3262,7 +3294,7 @@ function AdminDashboardContent() {
                         <div className={v.empty}>
                             <p className={k.unread}>{weddings.length ? 'אין אירועים שמתאימים לחיפוש ולסינון.' : 'עוד אין אירועים במערכת.'}</p>
                             {weddings.length ? (
-                                <button type='button' className={k.quiet} onClick={() => { setSearchQuery(''); setStatusFilter('all'); setTypeFilter('all'); setOriginFilter('all'); setStageFilter('all') }}><X size={15} />נקה חיפוש וסינון</button>
+                                <button type='button' className={k.quiet} onClick={() => { setSearchQuery(''); setStatusFilter('all'); setTypeFilter('all'); setOriginFilter('all'); setStageFilter('all'); setHandlingFilter('all') }}><X size={15} />נקה חיפוש וסינון</button>
                             ) : (
                                 <button type='button' className={k.button} onClick={() => setShowCreateUser(true)}><UserPlus size={17} />צור משתמש ראשון</button>
                             )}

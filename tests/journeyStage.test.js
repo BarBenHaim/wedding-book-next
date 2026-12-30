@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { journeyOf, summarize, urgencyOf, eventDay } from '../src/lib/journeyStage'
+import { journeyOf, summarize, urgencyOf, eventDay, isFinished, FINISHED_STAGES } from '../src/lib/journeyStage'
 
 const NOW = Date.parse('2026-12-10T09:00:00+02:00')
 const iso = d => new Date(Date.parse(`${d}T10:00:00+02:00`)).toISOString()
@@ -116,6 +116,40 @@ describe('summarize and urgency', () => {
         expect(s.counts.legacy).toBe(1)
         expect(s.counts.shipped).toBe(0)
         expect(s.owed).toBe(1600)
+    })
+
+    it('a finished mark ends the road at any stage, also for a free event, and is not a delivery', () => {
+        const free = journeyOf({ createdAt: iso('2026-12-01'), createdVia: 'app', handledAt: iso('2026-12-09') }, NOW)
+        expect(free.stage).toBe('handled')
+        expect(free.label).toBe('הסתיים בהצלחה')
+        expect(isFinished(free)).toBe(true)
+        const late = journeyOf(dep({ weddingDate: '2026-11-01', greetingsCount: 4, handledAt: iso('2026-12-09') }), NOW)
+        expect(late.stage).toBe('handled')
+        expect(late.attention).toEqual([])
+        expect(urgencyOf(late)).toBe(0)
+        // a closed (refunded) event stays closed
+        expect(journeyOf(dep({ closedAt: iso('2026-12-08'), handledAt: iso('2026-12-09') }), NOW).stage).toBe('closed')
+    })
+
+    it('approved for print waits for the print order, and is flagged after two days', () => {
+        const fresh = journeyOf(dep({ weddingDate: '2026-11-20', greetingsCount: 30, printApprovedAt: iso('2026-12-10') }), NOW)
+        expect(fresh.stage).toBe('print_approved')
+        expect(fresh.label).toBe('אושר להדפסה')
+        expect(fresh.action).toBe('print')
+        expect(fresh.attention).toEqual([])
+        expect(isFinished(fresh)).toBe(false)
+        const late = journeyOf(dep({ printApprovedAt: iso('2026-12-06') }), NOW)
+        expect(late.attention.map(a => a.key)).toEqual(['print_late'])
+        expect(late.days).toBe(4)
+        // ordering the print moves it on
+        expect(journeyOf(dep({ printApprovedAt: iso('2026-12-06'), printOrderedAt: iso('2026-12-08') }), NOW).stage).toBe('in_print')
+    })
+
+    it('only delivered, finished and closed count as finished', () => {
+        expect(FINISHED_STAGES).toEqual(['delivered', 'handled', 'closed'])
+        expect(isFinished(journeyOf(dep({ deliveredAt: iso('2026-12-09') }), NOW))).toBe(true)
+        expect(isFinished(journeyOf(dep({ shippedAt: iso('2026-12-09') }), NOW))).toBe(false)
+        expect(isFinished(journeyOf(dep(), NOW))).toBe(false)
     })
 
     it('print-now outranks every waiting-on-customer reason', () => {

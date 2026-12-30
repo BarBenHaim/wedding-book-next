@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+
 export const runtime = 'nodejs'
 export const fetchCache = 'force-no-store'
 
@@ -12,6 +13,9 @@ import { ownerPhoneUnconfirmed } from '@/lib/manageLinks'
 import { FieldValue } from 'firebase-admin/firestore'
 import { closeLeadOnPurchase } from '@/lib/salesAgent/leads'
 import { reconcileWeddingSale } from '@/lib/salesAgent/weddingSalesReconciliation'
+
+// Marks that hold a time: true stamps the server's, false clears it.
+const MILESTONE_KEYS = new Set(['printApprovedAt', 'printOrderedAt', 'shippedAt', 'deliveredAt', 'closedAt', 'handledAt'])
 
 // One form of a phone, whatever way it was typed.
 const phoneKey = raw => {
@@ -166,10 +170,12 @@ export async function GET(req) {
                     balancePaidAt: tsToIso(data.balancePaidAt),
                     balanceClickAt: tsToIso(data.balanceClickAt),
                     linkSharedAt: tsToIso(data.linkSharedAt),
+                    printApprovedAt: tsToIso(data.printApprovedAt),
                     printOrderedAt: tsToIso(data.printOrderedAt),
                     shippedAt: tsToIso(data.shippedAt),
                     deliveredAt: tsToIso(data.deliveredAt),
                     closedAt: tsToIso(data.closedAt),
+                    handledAt: tsToIso(data.handledAt),
                     closedReason: data.closedReason ?? null,
                     lastAppOpenAt: tsToIso(data.lastAppOpenAt),
                     lastAppBookOpenAt: tsToIso(data.lastAppBookOpenAt),
@@ -280,10 +286,11 @@ export async function PATCH(req) {
             // Customer contact — the super-admin can set/fix the owner's
             // mobile (also the /portal phone-login credential) and email.
             'ownerName', 'ownerPhone', 'ownerEmail',
-            // Journey milestones only a person can know: the print was ordered, the book
-            // was shipped to the customer, it arrived, the order was refunded or cancelled.
+            // Journey milestones only a person can know: the book was approved for print, the
+            // print was ordered, the book was shipped to the customer, it arrived, the order was
+            // refunded or cancelled, Bar finished with the event (handledAt, any stage).
             // true stamps the server time, false clears it (a misclick must be undoable).
-            'printOrderedAt', 'shippedAt', 'deliveredAt', 'closedAt', 'closedReason',
+            'printApprovedAt', 'printOrderedAt', 'shippedAt', 'deliveredAt', 'closedAt', 'closedReason', 'handledAt',
         ]
         const clean = {}
 
@@ -296,7 +303,7 @@ export async function PATCH(req) {
                 continue
             }
 
-            if (key === 'printOrderedAt' || key === 'shippedAt' || key === 'deliveredAt' || key === 'closedAt') {
+            if (MILESTONE_KEYS.has(key)) {
                 clean[key] = v === true ? FieldValue.serverTimestamp() : FieldValue.delete()
                 continue
             }
