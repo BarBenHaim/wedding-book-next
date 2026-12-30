@@ -11,6 +11,14 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.12: טלי on Instagram, Messenger and comments (branch `feat/meta-inbox-agent`, OFF)
+
+The owner: «אני רוצה שיטפל במי שכותב במטא». `src/lib/metaInbox/` (playbook, fence, draft) and
+`POST /api/meta-inbox/reply`. Same persona and rule as `taliModel.js`: facts only from `playbook.js`, a fence that
+lets through only 190/500/690 and the album or sample link, no QR, no 22x22, no free, no promises, no person.
+A supplier pitch is dropped before the model; a refund, an order or a complaint goes to the owner. Nothing is sent
+unless `META_INBOX_SEND=true`. Make setup: `docs/meta-inbox-make.md`. Tests: `tests/metaInbox.test.js`.
+
 ## 30.12: one print order with several books (branch `feat/print-order-multi-items`, not merged)
 
 The owner: one order to Top Print with all the books in it, one line per book, numbered by the supplier's mark
