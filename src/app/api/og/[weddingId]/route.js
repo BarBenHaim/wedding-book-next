@@ -3,8 +3,8 @@
 // opengraph-image.js convention, which would cascade onto the nested /book route.
 // What is drawn: lib/shareCardPlan.js. How: lib/shareCard.js (sharp, so the Node runtime).
 import { adminDb } from '@/lib/firebaseAdmin'
-import { cardPlan } from '@/lib/shareCardPlan'
-import { renderShareCard } from '@/lib/shareCard'
+import { cardPlan, coverPlan } from '@/lib/shareCardPlan'
+import { renderShareCard, renderCoverOnPaper } from '@/lib/shareCard'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -54,8 +54,20 @@ export async function GET(req, { params }) {
             data = {}
         }
 
-        const purpose = new URL(req.url).searchParams.get('for') === 'read' ? 'read' : 'write'
+        const wanted = new URL(req.url).searchParams.get('for')
         const origin = originFromReq(req)
+        // ?for=cover: the book alone on the e-mails' parchment (the sign-in e-mail shows the owner their cover).
+        if (wanted === 'cover') {
+            const cover = coverPlan(data)
+            if (!cover) return new Response('no cover', { status: 404 })
+            try {
+                const jpeg = await renderCoverOnPaper(cover, url => loadPicture(url, origin))
+                return new Response(jpeg, { status: 200, headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': CACHE_CONTROL } })
+            } catch {
+                return new Response('not drawn', { status: 404 }) // not the share card: it would look wrong in a mail
+            }
+        }
+        const purpose = wanted === 'read' ? 'read' : 'write'
         const jpeg = await renderShareCard(cardPlan(data, purpose), url => loadPicture(url, origin))
         return new Response(jpeg, {
             status: 200,

@@ -330,3 +330,16 @@ export async function renderFanCard({ word, pill: pillText, covers }, load) {
     }
     return finish(layers, pillText)
 }
+
+/**
+ * The book alone, standing on the e-mail's parchment (#FDF1DA), for the e-mails that show the owner their
+ * own cover. Throws when the cover cannot be drawn: the e-mail then shows the name alone.
+ */
+export async function renderCoverOnPaper(cover, load, { side = 520, paper = '#FDF1DA' } = {}) {
+    const front = await book(await drawCover(cover, load), side)
+    const box = side + front.pad * 2
+    return sharp({ create: { width: box, height: box, channels: 3, background: paper } })
+        .composite([{ input: front.input, left: 0, top: 0 }])
+        .jpeg({ quality: 88, mozjpeg: true })
+        .toBuffer()
+}
