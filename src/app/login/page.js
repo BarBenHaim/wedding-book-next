@@ -1,10 +1,9 @@
 'use client'
 
-// /login — three ways in, the simplest first:
-//   1. Google (shown only when it is switched on in Firebase),
-//   2. "send me a link": type the e-mail, tap the link that arrives, done
-//      (/api/auth/enter-link → /enter), and
-//   3. "I have a password": e-mail + password, with "forgot" one tap away.
+// /login — one way in for customers (the owner, 30.12.2026): type the e-mail, tap the link that
+// arrives (/api/auth/enter-link → /enter), and land on the book's own link (/manage/<token>, through
+// afterSignIn and /api/auth/my-book). Google and the password are kept only behind /login?admin=1,
+// for the super-admin and the phone app; nothing on the customer's screen leads there.
 // Everything ends in afterSignIn(): session cookie, remember-me, and the
 // right place to land (src/lib/afterSignIn.js).
 
@@ -45,6 +44,8 @@ export default function LoginPage() {
     const [googleOn, setGoogleOn] = useState(false)
     const [linkOn, setLinkOn] = useState(true)
     const [seconds, setSeconds] = useState(0)
+    // Google and the password, for the super-admin and the app only (?admin=1 or ?mode=password)
+    const [allWays, setAllWays] = useState(false)
     const emailRef = useRef(null)
 
     useEffect(() => {
@@ -61,6 +62,8 @@ export default function LoginPage() {
         try {
             const q = new URLSearchParams(window.location.search)
             if (q.get('mode') === 'reset') setView('reset') // /set-password links here when a link has expired
+            if (q.get('admin') === '1' || q.get('mode') === 'password') setAllWays(true)
+            if (q.get('mode') === 'password') setView('password')
             const e = q.get('email')
             if (e) setEmail(e)
         } catch { /* ignore */ }
@@ -281,8 +284,8 @@ export default function LoginPage() {
 
     // ── start: the simplest way first ──
     return (
-        <AuthShell title='כניסה לספר שלכם' subtitle='כותבים את המייל, ונשלח קישור כניסה. בלי סיסמה.'>
-            {googleOn && (
+        <AuthShell title='כניסה לספר שלכם' subtitle='כותבים את המייל שאיתו פתחתם את הספר, ונשלח לכם את הקישור לספר. בלי סיסמה.'>
+            {googleOn && allWays && (
                 <>
                     <button
                         type='button'
@@ -309,13 +312,15 @@ export default function LoginPage() {
             <form onSubmit={sendEnterLink} className='space-y-4' noValidate>
                 {emailField}
                 <button type='submit' disabled={loading} className={primaryBtnCls} style={primaryBtnStyle}>
-                    {loading ? 'שולחים…' : 'שלחו לי קישור כניסה'}
+                    {loading ? 'שולחים…' : 'שלחו לי את הקישור לספר'}
                 </button>
             </form>
             {errorBox}
-            <div className='mt-5 border-t pt-4' style={{ borderColor: AUTH.line }}>
-                {link('יש לי סיסמה', () => { setView('password'); setError('') })}
-            </div>
+            {allWays && (
+                <div className='mt-5 border-t pt-4' style={{ borderColor: AUTH.line }}>
+                    {link('יש לי סיסמה', () => { setView('password'); setError('') })}
+                </div>
+            )}
         </AuthShell>
     )
 }

@@ -24,6 +24,24 @@ import { collection, query, where, getDocs, limit, doc, getDoc } from 'firebase/
 import { auth, db } from './firebaseClient'
 import { setExpiryWeek, clearExpiry } from './sessionExpiry'
 import { superAdminHomeFor } from './superAdmin'
+import { landingOf } from './myBook'
+
+// 30.12.2026: one way in. An owner lands on the one link of their book (/manage/<token>), which the
+// server makes or finds (/api/auth/my-book). Only if that gives nothing (another language, an error, a
+// slow answer) do the old screens below take over.
+export async function myBookPath(user, weddingId) {
+    try {
+        const token = await getIdToken(user)
+        const res = await fetch('/api/auth/my-book', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify(weddingId ? { weddingId } : {}),
+        })
+        return landingOf(await res.json().catch(() => null))
+    } catch {
+        return null
+    }
+}
 
 export async function afterSignIn(user, { rememberMe = true } = {}) {
     const token = await getIdToken(user, true)
@@ -40,6 +58,9 @@ export async function afterSignIn(user, { rememberMe = true } = {}) {
     // straight out again — it looked as if his account did not exist.
     const adminHome = superAdminHomeFor(user.email)
     if (adminHome) return { path: adminHome }
+
+    const book = await myBookPath(user)
+    if (book) return { path: book }
 
     const snap = await getDocs(query(collection(db, 'weddings'), where('ownerId', '==', user.uid), limit(2)))
     if (snap.size > 1) return { path: '/my' }

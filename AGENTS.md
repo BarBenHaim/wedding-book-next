@@ -11,6 +11,24 @@ the ones that touch what you are about to change.
 
 ---
 
+## 30.12: one simple system (branch `feat/simple-ui`, not merged)
+
+The owner: customers found the screens not intuitive, and there were too many versions of everything.
+- **One guest page.** `photo/BookWrite.jsx` is one screen (name, blessing with a live count, optional photo,
+  send; 'how it looks in the book' on demand). `isBookVariant` is true for every event but poker, so the
+  moment/romantic/night/dawn looks, studio presets and `numa/Guest` are no longer shown. The thank-you screen
+  is ThanksGlass for all. Old code is still there, unreachable; delete it only on the owner's word.
+- **One length.** `lib/blessingLimit` = 1500 everywhere (guest page, guest edit, /start, Numa, admin clamp,
+  bot fact). The admin's per-event select is gone. 1500 with a photo was checked on the Jerusalem page.
+- **One owner screen.** `/manage/[token]` home and blessings redrawn in the guest page's light look
+  (`components/Simple/simple.module.css`): send/copy the guest link, blessings with in-place edit, search,
+  an order mode. The cover is a small row, so the screen never opens on a default cover. Numa MyBook unused.
+- **One way in.** `/login` shows only the e-mail link. After any sign-in, `afterSignIn` asks
+  `/api/auth/my-book` and lands on the book's manage link; `/wedding/[id]/portal` sends owners there too
+  (the super-admin keeps it). Google and the password: `/login?admin=1`.
+- `/manage/sample` is a made-up book (lib/manageSample) on Vercel previews and `next dev` only.
+- Book opening stays where it is: after the deposit (checkout branch `feat/deposit-190-690`, not this one).
+
 ## 30.12: the welcome e-mail in the brand's look (branch `feat/email-tales-welcome`)
 
 `welcomeEmail.js` redrawn in parchment, navy and gold: `email/header-tales.jpg` (the Tales logo on the Jerusalem

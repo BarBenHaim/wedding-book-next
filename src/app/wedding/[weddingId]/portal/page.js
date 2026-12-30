@@ -9,6 +9,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '../../../../lib/firebaseClient'
+import { myBookPath } from '@/lib/afterSignIn'
+import { isSuperAdmin } from '@/lib/superAdmin'
 import QRCode from 'react-qr-code'
 import PosterSheet from './PosterSheet'
 import LookStudio from './LookStudio'
@@ -129,6 +131,11 @@ export default function PortalApp() {
             if (!user) {
                 window.location.assign('/login')
                 return
+            }
+            // One screen for the owner (30.12): the book's manage link. The portal stays for the
+            // super-admin, and for a book the link does not fit (another language).
+            if (!isSuperAdmin(user.email)) {
+                myBookPath(user, weddingId).then(path => { if (path && !cancelled) window.location.replace(path) })
             }
 
             let active = true
