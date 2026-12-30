@@ -197,7 +197,7 @@ export async function POST(req) {
             // --- 5b. The deposit of a book that waits for it (lib/bookDeposit) ---
             const pendingId = orderMeta(body, 'wt_open')
             if (/^[A-Za-z0-9_-]{1,64}$/.test(pendingId)) {
-                const opened = await openPaidBook({ db, pendingId, orderId, total: body?.total })
+                const opened = await openPaidBook({ db, pendingId, orderId, total: body?.total, phone: String(billing?.phone || '') })
                 if (opened.opened) {
                     const to = opened.ownerEmail || email
                     await sendWelcomeMail({

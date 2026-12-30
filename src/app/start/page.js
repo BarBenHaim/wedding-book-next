@@ -8,7 +8,7 @@ import { depositOn } from '@/lib/bookDeposit'
 const freeMetadata = {
     title: 'פתיחת ספר ברכות בחינם — Wedding Tales',
     description:
-        'צרו ספר ברכות דיגיטלי לאירוע שלכם בחינם: קישור ו-QR לאורחים, איסוף ברכות ותמונות, וספר דיגיטלי מעוצב — מוכן תוך דקה.',
+        'צרו ספר ברכות דיגיטלי לאירוע שלכם בחינם: קישור לאורחים בוואטסאפ, איסוף ברכות ותמונות, וספר דיגיטלי מעוצב — מוכן תוך דקה.',
     openGraph: {
         type: 'website',
         locale: 'he_IL',
@@ -23,7 +23,7 @@ const freeMetadata = {
 export function generateMetadata() {
     if (!depositOn()) return freeMetadata
     const title = 'פתיחת ספר ברכות — Wedding Tales'
-    const description = 'קישור ו-QR לאורחים, ברכות ותמונות, ואלבום מודפס 30×30. 190 ₪ לפתיחה, 690 ₪ בסך הכול.'
+    const description = 'קישור לאורחים בוואטסאפ, ברכות ותמונות, ואלבום מודפס 30×30. 190 ₪ לפתיחה, 690 ₪ בסך הכול.'
     return { ...freeMetadata, title, description, openGraph: { ...freeMetadata.openGraph, title, description } }
 }
 

@@ -9,7 +9,7 @@ import { FieldValue } from 'firebase-admin/firestore'
  * → { opened: false, reason: 'already' } this order already opened it (a repeated delivery)
  * → { opened: false, reason: 'short' | 'paid_twice' | 'unknown' } a person has to look
  */
-export async function openPaidBook({ db, pendingId, orderId, total }) {
+export async function openPaidBook({ db, pendingId, orderId, total, phone = '' }) {
     const pendingRef = db.collection(PENDING_BOOKS).doc(pendingId)
     const bookRef = db.collection('weddings').doc(pendingId)
     const paid = depositFields(orderId, total)
@@ -27,7 +27,7 @@ export async function openPaidBook({ db, pendingId, orderId, total }) {
         const wedding = { ...data, ...paid, deposit: { ...paid.deposit, paidAt: FieldValue.serverTimestamp() }, createdAt: FieldValue.serverTimestamp() }
         tx.set(bookRef, wedding)
         // the owner's e-mail is kept apart from the book, which anyone can read
-        tx.set(db.collection(CONTACTS).doc(pendingId), { ownerEmail: ownerEmail || '' }, { merge: true })
+        tx.set(db.collection(CONTACTS).doc(pendingId), { ownerEmail: ownerEmail || '', ...(phone.trim() ? { ownerPhone: phone.trim() } : {}) }, { merge: true })
         tx.delete(pendingRef)
         return { opened: true, weddingId: pendingId, wedding, ownerEmail }
     })

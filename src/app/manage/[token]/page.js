@@ -182,8 +182,7 @@ export default function BookHome() {
                     {book.balance && (
                         <a className={css.item} href={book.balance.url} target='_blank' rel='noopener' onClick={() => stamp('balance_click')}>
                             <span className={css.itemIcon}><Printer size={20} aria-hidden='true' /></span>
-                            <span className={css.itemText}><b>לשלם את היתרה ולהדפיס</b><span>כשכל הברכות בפנים</span></span>
-                            {book.balance.due && <span className={css.itemEnd}>{book.balance.due} ₪</span>}
+                            <span className={css.itemText}><b>{book.balance.due ? `${book.balance.due} ₪ ומדפיסים` : 'לשלם את היתרה ולהדפיס'}</b><span>כשכל הברכות בפנים</span></span>
                         </a>
                     )}
                 </nav>

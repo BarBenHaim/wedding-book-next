@@ -36,7 +36,7 @@ import { isSuperAdmin } from '@/lib/superAdmin'
 import { PAY_AT_END_PRICE, validateNewEvent, buildWeddingDoc, eventDisplayTitle, FREE_EVENT_LIMIT, MAX_EVENTS_PER_USER, isFreePlan, coverWithPhoto } from '@/lib/onboarding'
 import { applyPresetClean } from '@/lib/bookDesignSchema'
 import { payAtEndOn, printPriceOf } from '@/lib/payAtEnd'
-import { BOOK_TOTAL_PRICE, PENDING_BOOKS, depositCheckoutUrl, depositOn } from '@/lib/bookDeposit'
+import { BOOK_TOTAL_PRICE, PENDING_BOOKS, depositCheckoutUrl, depositOn, BOOK_DEPOSIT } from '@/lib/bookDeposit'
 import { startCover } from '@/lib/namedCover'
 
 const MAX_DESIGN_BYTES = 8000
@@ -149,9 +149,16 @@ export async function POST(req) {
         // ── 3. Event cap (super admins exempt): a FREE account (every
         //       owned event is plan:'free') opens one event; any paid
         //       package on the account unlocks up to MAX_EVENTS_PER_USER.
+        // With BOOK_DEPOSIT every new book is paid for before it exists (lib/bookDeposit).
+        const awaitsDeposit = depositOn() && !isSuperAdmin(email)
+        // The phone app cannot send its owner to the shop, so it is told where to open instead.
+        if (awaitsDeposit && (req.headers.get('x-wt-client') || body.client) === 'app') {
+            return NextResponse.json({ error: 'deposit', message: `פותחים ספר חדש באתר, ב־${BOOK_DEPOSIT} ₪: app.weddingtales.co.il/start` }, { status: 402 })
+        }
         const mine = await db.collection('weddings').where('ownerId', '==', uid).get()
         if (!isSuperAdmin(email)) {
-            const freeAccount = mine.docs.every(d => isFreePlan(d.data()))
+            // the one free book does not count against a paid one
+            const freeAccount = !awaitsDeposit && mine.docs.every(d => isFreePlan(d.data()))
             const limit = freeAccount ? FREE_EVENT_LIMIT : MAX_EVENTS_PER_USER
             if (mine.size >= limit) {
                 const message = freeAccount
@@ -187,8 +194,6 @@ export async function POST(req) {
         }
         // With TALI_PAY_AT_END a bar or bat mitzvah book keeps its price on it.
         if (payAtEndOn() && /_mitzvah$/.test(check.value.eventType)) doc.price_locked = PAY_AT_END_PRICE
-        // With BOOK_DEPOSIT the book waits for its deposit before it exists (lib/bookDeposit).
-        const awaitsDeposit = depositOn() && !isSuperAdmin(email)
         if (awaitsDeposit) doc.price_locked = BOOK_TOTAL_PRICE
         // Which ad this book came from, when the start page knew.
         Object.assign(doc, utmFields(body.utm))

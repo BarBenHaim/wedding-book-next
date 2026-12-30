@@ -76,11 +76,19 @@ function stepCard({ n, title, text, thumb, action, extra }) {
 }
 
 // What the one link opens, as the list in the e-mail names it.
-const IN_THE_LINK = ['שליחה לאורחים בוואטסאפ', 'שלט "ברכו את" להדפסה', 'צפייה בספר', 'שינוי כריכה', 'תיקון ברכות ותמונות']
+const IN_THE_LINK = ['שליחה לאורחים בוואטסאפ', 'צפייה בספר', 'שינוי כריכה', 'תיקון ברכות ותמונות']
 const ONE_LINK = 'הכול נמצא בקישור אחד: שולחים ממנו לאורחים, והם כותבים ברכה ומוסיפים תמונה.'
 const KEEP_IT = 'הקישור נכנס בלי סיסמה. מי שמקבל אותו יכול לערוך את הספר, אז לא להעביר אותו לאורחים.'
 const APP_TIP = 'טיפ: את הברכות הכי כיף לראות נכנסות בזמן אמת'
 const KEEPSAKE = 'כל הברכות והתמונות בספר אחד, לקרוא שוב גם בעוד הרבה שנים.'
+
+// What a depositor does now (the funnel audit, 30.12).
+const nextSteps = deposit => [
+    'שולחים את הקישור לקבוצת המשפחה בוואטסאפ',
+    'עוקבים אחרי הברכות שנכנסות',
+    `מאשרים את העמודים ומשלמים ${deposit.balanceDue ? `${deposit.balanceDue} ₪` : 'את היתרה'} לפני ההדפסה`,
+]
+const DELIVERY = 'האלבום מגיע עד הבית תוך כ־14 ימי עסקים מאישור ההדפסה.'
 
 // The list of what is in the link: a gold check in its own cell, so the lines align in every client.
 const oneLinkList = () => `
@@ -120,7 +128,7 @@ export function renderWelcomeEmail({
         ? `ספר הברכות של ${bookTitle} נפתח. שולחים לאורחים?`
         : 'ספר הברכות שלכם נפתח. שולחים לאורחים?'
     const preheader = manageUrl
-        ? 'קישור אחד לניהול הספר: משם שולחים לאורחים, מדפיסים שלט ומתקנים ברכות.'
+        ? 'קישור אחד לניהול הספר: משם שולחים לאורחים, צופים בספר ומתקנים ברכות.'
         : 'הקישור לאורחים מוכן. שליחה אחת בוואטסאפ, והברכות מתחילות להיכנס.'
 
     // The headline: the event's name large in the navy serif, "ספר הברכות של" above it in gold.
@@ -132,7 +140,7 @@ export function renderWelcomeEmail({
 
     const depositBlock = deposit
         ? `<tr><td class="wt-pad" style="padding:4px 30px 14px;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EAF3EC" style="background:#EAF3EC;border-radius:14px;border-right:4px solid #2E7D57;"><tr><td style="padding:14px 18px;text-align:right;font:400 15px/1.6 ${FONT};color:#173F2C;"><b>שילמתם מקדמה.</b> ${deposit.balanceDue ? `את ${deposit.balanceDue} ₪ הנותרים` : 'את היתרה'} משלמים רק כשהספר מוכן ואישרתם אותו להדפסה.</td></tr></table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EAF3EC" style="background:#EAF3EC;border-radius:14px;border-right:4px solid #2E7D57;"><tr><td style="padding:14px 18px;text-align:right;font:400 15px/1.6 ${FONT};color:#173F2C;"><b>שילמתם מקדמה.</b> ${deposit.balanceDue ? `את ${deposit.balanceDue} ₪ הנותרים` : 'את היתרה'} משלמים רק כשהספר מוכן ואישרתם אותו להדפסה.<ol style="margin:12px 0 8px;padding:0 18px 0 0;">${nextSteps(deposit).map(step => `<li style="padding:3px 0;">${step}</li>`).join('')}</ol>${DELIVERY}</td></tr></table>
 </td></tr>`
         : ''
 
@@ -166,14 +174,6 @@ export function renderWelcomeEmail({
 
   ${stepCard({
       n: 2,
-      title: 'שלט להדפסה',
-      text: 'שלט "ברכו את" עם השמות, התאריך וה־QR של הספר. בוחרים צבע, מדפיסים A4 וממקמים בכניסה או על השולחנות.',
-      thumb: { src: `${assets}/mail-sign.jpg`, alt: 'דוגמה לשלט ברכו את' },
-      action: button(posterUrl, 'פתיחת השלט', 'outline'),
-  })}
-
-  ${stepCard({
-      n: 3,
       title: 'האזור האישי',
       text: 'שם רואים כל ברכה שנכנסת, מעלים תמונה לכריכה, בוחרים עיצוב ומאשרים את העמודים לפני ההדפסה. הכפתור מכניס אתכם בלחיצה אחת.',
       extra: credentials,
@@ -229,7 +229,7 @@ export function renderWelcomeEmail({
 </body></html>`
 
     const depositText = deposit
-        ? ['', `שילמתם מקדמה. ${deposit.balanceDue ? `את ${deposit.balanceDue} ₪ הנותרים` : 'את היתרה'} משלמים רק כשהספר מוכן ואישרתם אותו להדפסה.`]
+        ? ['', `שילמתם מקדמה. ${deposit.balanceDue ? `את ${deposit.balanceDue} ₪ הנותרים` : 'את היתרה'} משלמים רק כשהספר מוכן ואישרתם אותו להדפסה.`, '', 'מה עכשיו:', ...nextSteps(deposit).map((step, i) => `${i + 1}. ${step}`), DELIVERY]
         : []
     const text = (manageUrl ? [
         `${name ? `${name}, ` : ''}${title} נפתח.`,
@@ -252,8 +252,6 @@ export function renderWelcomeEmail({
         `שליחה בוואטסאפ: ${whatsappUrl}`,
         `הקישור לאורחים: ${guestUrl}`,
         ...depositText,
-        '',
-        `שלט להדפסה: ${posterUrl}`,
         '',
         `האזור האישי: ${loginUrl}`,
         `אימייל: ${email}`,

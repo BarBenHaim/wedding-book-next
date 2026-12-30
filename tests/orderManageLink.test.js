@@ -93,7 +93,7 @@ describe('the e-mails after a purchase', () => {
         await order([{ key: 'wt_balance_for', value: 'w1' }])
 
         expect(mailTo('buyer@example.test').html).toContain('שליחה לאורחים בוואטסאפ')
-        expect(mailTo('buyer@example.test').html).toContain('/wedding/7001/portal?view=poster')
+        expect(mailTo('buyer@example.test').html).not.toContain('view=poster')
         expect(mailTo('owner@example.test').html).toContain('כניסה לאזור האישי')
         expect(store.docs['ordersLocks/7001'].status).toBe('done')
         expect(warn).toHaveBeenCalled()

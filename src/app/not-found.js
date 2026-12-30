@@ -1,5 +1,5 @@
 // Branded not-found — a lost visitor is still a visitor. The sky and the wall,
-// and two useful doors: the landing and a free book.
+// and two useful doors: the album page and the landing.
 import Link from 'next/link'
 import { GlassBehind } from '@/components/GlassList/GlassList'
 
@@ -20,12 +20,12 @@ export default function NotFound() {
                     אולי תפתחו ספר ברכות? 🙂
                 </p>
                 <div style={{ display: 'flex', gap: 10, marginTop: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-                    <Link href='/start' style={{
+                    <Link href='https://weddingtales.co.il/album/' style={{
                         background: 'linear-gradient(180deg,#46331c,#241708)', color: '#fff', textDecoration: 'none',
                         padding: '14px 26px', borderRadius: 14, fontWeight: 800, fontSize: 15,
                         boxShadow: '0 14px 26px -14px rgba(36,23,8,.75)',
                     }}>
-                        פתחו ספר בחינם ←
+                        לאלבום הברכות ←
                     </Link>
                     <Link href='https://weddingtales.co.il' style={{
                         border: '1px solid rgba(122,84,22,.32)', color: '#1c160d', textDecoration: 'none',

@@ -223,7 +223,6 @@ export default function PortalApp() {
     const balanceDue = Number(w?.balanceDue) || 0
     const steps = [
         { key: 'share', cta: 'לשליחת הקישור', title: 'שולחים את הקישור לאורחים', note: blessings ? `כבר נכנסו ${blessings} ברכות. אפשר לשלוח שוב גם אחרי האירוע.` : 'בוואטסאפ, בהודעה מוכנה. אפשר כבר עכשיו.', done: shareDone(w, entries), go: () => setTab('share') },
-        { key: 'poster', cta: 'להדפסת השלט', title: 'מדפיסים את השלט לאירוע', note: 'שלט "ברכו את" עם ה־QR שלכם, מוכן להדפסה.', done: false, href: `/wedding/${weddingId}/portal?view=poster` },
         // one step for the design: a cover already chosen on /start completes it, and without one the photo road is the way in
         { key: 'design', cta: designDone(w, face) ? 'לעיצוב הספר' : 'לבחירת עיצוב', title: 'בוחרים עיצוב וכריכה', note: designDone(w, face) ? 'יש כריכה. אפשר לשנות בכל רגע.' : 'מעלים תמונה אחת ומקבלים כריכה לספר ושלט "ברכו את", או בוחרים סגנון.', done: designDone(w, face), ...(designDone(w, face) ? { go: () => setTab('book') } : { href: `/wedding/${weddingId}/portal?view=look` }) },
         { key: 'review', cta: 'לעבור על הברכות', title: 'עוברים על הברכות', note: 'אחרי האירוע: מתקנים, מחליפים תמונה, מסדרים.', done: stage === 'paid', go: () => setTab('blessings') },
@@ -507,9 +506,8 @@ export default function PortalApp() {
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                         {[
                             { label: 'עיצוב הספר', sub: 'כריכה וסגנון', icon: I.brush, go: () => setTab('book') },
-                            { label: 'שיתוף הקישור', sub: 'וואטסאפ ו־QR', icon: I.link, go: () => setTab('share') },
+                            { label: 'שיתוף הקישור', sub: 'בוואטסאפ', icon: I.link, go: () => setTab('share') },
                             { label: 'ניהול הברכות', sub: 'עריכה ותמונות', icon: I.bookT, go: () => setTab('blessings') },
-                            { label: 'שלט להדפסה', sub: 'QR לשולחן ולכניסה', icon: <Ic d={<><rect x='3.5' y='3.5' width='7' height='7' rx='1.2' /><rect x='13.5' y='3.5' width='7' height='7' rx='1.2' /><rect x='3.5' y='13.5' width='7' height='7' rx='1.2' /><path d='M14 14h2.5v2.5H14zM18 18h2.5M18 14v1.5' /></>} color={GOLD} />, href: `/wedding/${weddingId}/portal?view=poster` },
                         ].map(t => {
                             const Tile = t.href ? 'a' : 'div'
                             return (

@@ -165,7 +165,7 @@ export default function Landing({ price, openPath = '/numa/open' }) {
                     <p className='hand'>ספר אחד. הכל בפנים.</p>
                     <b className='sum'>{price} ₪</b>
                     <ul>
-                        <li>כריכה קשה, 22×22</li>
+                        <li>כריכה קשה, 30×30</li>
                         <li>עמוד לכל אורח</li>
                         <li>משלוח עד הבית</li>
                         <li>משלמים רק אחרי שראיתם הכל</li>

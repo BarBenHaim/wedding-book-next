@@ -131,7 +131,7 @@ export default function MyBook({ token, coverNode, api = liveApi, classicPath })
                         <h2 id='shT'>מאשרים ומדפיסים?</h2>
                         <p className='lead'>{n} ברכות. אחרי האישור הספר נשלח להדפסה כמו שהוא.</p>
                         <ul className='sum'>
-                            <li><span>ספר מודפס, כריכה קשה 22×22</span><b>{price} ₪</b></li>
+                            <li><span>ספר מודפס, כריכה קשה 30×30</span><b>{price} ₪</b></li>
                             <li><span>משלוח עד הבית</span><b>כלול</b></li>
                             <li className='tot'><span>לתשלום</span><b>{price} ₪</b></li>
                         </ul>

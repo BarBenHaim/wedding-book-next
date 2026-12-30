@@ -62,7 +62,7 @@ export default function DemoPage() {
                     </div>
 
                     <h2 className={styles.gap}>ככה האורחים כותבים</h2>
-                    <p className='wts-sub'>סורקים QR באירוע, כותבים ברכה ומעלים תמונה. בלי אפליקציה ובלי הרשמה.</p>
+                    <p className='wts-sub'>פותחים קישור בוואטסאפ, כותבים ברכה ומעלים תמונה. בלי אפליקציה ובלי הרשמה.</p>
                     <a className={styles.phone} href={write} aria-label='לנסות לכתוב ברכה'>
                         <img src='/demo/noam/guest.webp' alt='הטלפון של אורח: הברכה והתמונה מופיעות ישר בעמוד של הספר' width='600' height='1298' loading='lazy' />
                     </a>
