@@ -15,7 +15,7 @@ import { closeLeadOnPurchase } from '@/lib/salesAgent/leads'
 import { reconcileWeddingSale } from '@/lib/salesAgent/weddingSalesReconciliation'
 
 // Marks that hold a time: true stamps the server's, false clears it.
-const MILESTONE_KEYS = new Set(['printApprovedAt', 'printOrderedAt', 'shippedAt', 'deliveredAt', 'closedAt', 'handledAt'])
+const MILESTONE_KEYS = new Set(['printApprovedAt', 'printOrderedAt', 'shippedAt', 'deliveredAt', 'closedAt', 'handledAt', 'demoMarkedAt'])
 
 // One form of a phone, whatever way it was typed.
 const phoneKey = raw => {
@@ -176,6 +176,8 @@ export async function GET(req) {
                     deliveredAt: tsToIso(data.deliveredAt),
                     closedAt: tsToIso(data.closedAt),
                     handledAt: tsToIso(data.handledAt),
+                    demoMarkedAt: tsToIso(data.demoMarkedAt),
+                    isDemo: data.isDemo === true,
                     closedReason: data.closedReason ?? null,
                     lastAppOpenAt: tsToIso(data.lastAppOpenAt),
                     lastAppBookOpenAt: tsToIso(data.lastAppBookOpenAt),
@@ -291,6 +293,8 @@ export async function PATCH(req) {
             // refunded or cancelled, Bar finished with the event (handledAt, any stage).
             // true stamps the server time, false clears it (a misclick must be undoable).
             'printApprovedAt', 'printOrderedAt', 'shippedAt', 'deliveredAt', 'closedAt', 'closedReason', 'handledAt',
+            // An admin-only "demo event" mark (never isDemo, which changes the book's own pages).
+            'demoMarkedAt',
         ]
         const clean = {}
 

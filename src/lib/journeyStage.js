@@ -11,6 +11,9 @@
 //  - "Finished" (handledAt, 30.12, the owner: «הטיפול הסתיים ... שאין מה לטפל בזה יותר») can be
 //    set at any stage, also on a free event that never had a book. It is its own mark and never
 //    deliveredAt: the bot tells a customer what deliveredAt says (customerAgent.js).
+//  - "Demo" (demoMarkedAt, 30.12, the owner: «סטטוס לאירוע דמו») is an admin-only mark for a test
+//    or show book. It is never isDemo: isDemo changes what the book's own pages show (demoBook.js,
+//    the book viewer). A book that already is a demo (isDemo, createdVia 'demo') reads as one too.
 //  - "Needs attention" is NOT a stage. It sits on top of the stage, otherwise events would flap
 //    between stages and the funnel counts would mean nothing.
 //  - Events from before the funnel went live are read, never guessed: 'legacy' never lands in the
@@ -23,11 +26,13 @@ import { israelDate, daysBetween } from './lifecycle'
 // is a customer of the old way of working.
 export const FUNNEL_START_MS = Date.parse('2026-11-22T00:00:00+02:00')
 
-export const STAGES = ['free', 'deposit_quiet', 'collecting', 'awaiting_review', 'balance_started', 'print_now', 'print_approved', 'in_print', 'shipped', 'delivered', 'handled', 'closed', 'legacy']
+export const STAGES = ['free', 'deposit_quiet', 'collecting', 'awaiting_review', 'balance_started', 'print_now', 'print_approved', 'in_print', 'shipped', 'delivered', 'handled', 'closed', 'demo', 'legacy']
 
 // The stages with nothing left to do: the "hide finished" filter in the admin leaves them out.
 export const FINISHED_STAGES = Object.freeze(['delivered', 'handled', 'closed'])
 export const isFinished = j => FINISHED_STAGES.includes(j?.stage)
+// A test or show book: marked in the admin, or made as a demo.
+export const isDemoEvent = w => Boolean(w?.demoMarkedAt) || w?.isDemo === true || w?.createdVia === 'demo'
 
 export const STAGE_LABEL = {
     free: 'אירוע חינמי',
@@ -42,6 +47,7 @@ export const STAGE_LABEL = {
     delivered: 'הגיע בהצלחה',
     handled: 'הסתיים בהצלחה',
     closed: 'נסגר',
+    demo: 'אירוע דמו',
     legacy: 'לפני המשפך',
 }
 
@@ -49,7 +55,7 @@ export const STAGE_LABEL = {
 export const STAGE_TONE = {
     free: 'grey', deposit_quiet: 'amber', collecting: 'green', awaiting_review: 'amber', balance_started: 'amber',
     print_now: 'red', print_approved: 'red', in_print: 'green', shipped: 'green', delivered: 'green', handled: 'green',
-    closed: 'grey', legacy: 'grey',
+    closed: 'grey', demo: 'grey', legacy: 'grey',
 }
 
 const ms = v => {
@@ -92,7 +98,8 @@ export function journeyOf(w, now = Date.now()) {
     const attention = []
     const need = (key, label, days = 0) => attention.push({ key, label, days })
 
-    // What a human recorded beats anything derived.
+    // What a human recorded beats anything derived. A demo is not a customer at all.
+    if (isDemoEvent(w)) return out('demo')
     if (has(w?.closedAt)) return out('closed')
     if (has(w?.handledAt)) return out('handled')
     if (has(w?.deliveredAt)) return out('delivered')

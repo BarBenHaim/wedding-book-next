@@ -2849,6 +2849,7 @@ const HANDLING_FILTERS = [
     { key: 'open', label: 'בטיפול (בלי שהסתיימו)' },
     { key: 'approved', label: 'אושר להדפסה' },
     { key: 'finished', label: 'הסתיימו' },
+    { key: 'demo', label: 'אירועי דמו' },
 ]
 const HANDLING_KEY = 'wt-admin-handling-filter'
 
@@ -2870,7 +2871,7 @@ function AdminDashboardContent() {
     const [originFilter, setOriginFilter] = useState('all')
     // The journey strip's cards: all | queue | before | after | print_now | in_print | free.
     const [stageFilter, setStageFilter] = useState('all')
-    // Handling (30.12, the owner): all | open (not finished) | approved (אושר להדפסה) | finished.
+    // Handling (30.12, the owner): all | open (not finished, not a demo) | approved (אושר להדפסה) | finished | demo.
     // Remembered on this device, since "hide the finished ones" is how he works the list.
     const [handlingFilter, setHandlingFilterState] = useState('all')
     useEffect(() => {

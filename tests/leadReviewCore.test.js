@@ -626,6 +626,7 @@ describe('isOpenBook: a book somebody opened and did not pay for', () => {
         ['a delivery mark', { deliveredAt: '2026-12-01T10:00:00Z' }],
         ['an approved-for-print mark', { printApprovedAt: '2026-12-01T10:00:00Z' }],
         ['a finished mark from the admin', { handledAt: '2026-12-01T10:00:00Z' }],
+        ['a demo mark from the admin', { demoMarkedAt: '2026-12-01T10:00:00Z' }],
         ['a closed book', { closedAt: stamp(now) }],
         ['a demo', { isDemo: true }],
         ['a demo by its origin', { createdVia: 'demo' }],

@@ -57,7 +57,7 @@ export function eventNameOf(w) {
 // Why this customer gets no automatic message, or null when they may.
 export function followupBlock(w, facts = {}) {
     if (!(Number(w?.amountPaid) > 0)) return 'unpaid'
-    if (w.isDemo === true || w.createdVia === 'demo') return 'demo'
+    if (w.isDemo === true || w.createdVia === 'demo' || w.demoMarkedAt) return 'demo'
     if (w.closedAt || w.handledAt) return 'closed'
     if (w.printApprovedAt || w.printOrderedAt || w.printOrder || w.shippedAt || w.deliveredAt) return 'in_print'
     if (w.lifecycleOff === true) return 'muted'

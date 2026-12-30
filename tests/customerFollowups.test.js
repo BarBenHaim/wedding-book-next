@@ -101,6 +101,7 @@ describe('followupBlock', () => {
     it.each([
         ['unpaid', { amountPaid: 0 }, {}],
         ['demo', { isDemo: true }, {}],
+        ['demo', { demoMarkedAt: 'x' }, {}],
         ['closed', { closedAt: 'x' }, {}],
         ['closed', { handledAt: 'x' }, {}],
         ['in_print', { printApprovedAt: 'x' }, {}],

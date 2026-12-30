@@ -49,7 +49,7 @@ function stageOf(w, { paid, toEvent }) {
 }
 
 export function boardRow({ w, facts = {}, today, enabledDay = null }) {
-    if (w.isDemo === true || w.createdVia === 'demo') return null
+    if (w.isDemo === true || w.createdVia === 'demo' || w.demoMarkedAt) return null
 
     const day = eventDay(w.weddingDate) || null
     const toEvent = day ? daysBetween(today, day) : null

@@ -54,6 +54,7 @@ describe('boardRow', () => {
         expect(row(book('2026-11-20', { shippedAt: iso('2026-12-01') }))).toMatchObject({ group: 'today', next: { key: 'confirm_arrived' }, overdue: true })
         expect(row(book('2026-11-20', { deliveredAt: iso('2026-12-01') }))).toMatchObject({ group: 'done' })
         expect(row(book('2026-11-20', { handledAt: iso('2026-12-01') }))).toMatchObject({ group: 'done' })
+        expect(row(book('2026-11-20', { demoMarkedAt: iso('2026-12-01') }))).toBeNull()
         expect(row(book('2026-11-20', { closedAt: iso('2026-12-01') }))).toMatchObject({ group: 'done' })
     })
 

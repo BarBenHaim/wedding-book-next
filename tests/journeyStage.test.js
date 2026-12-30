@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { journeyOf, summarize, urgencyOf, eventDay, isFinished, FINISHED_STAGES } from '../src/lib/journeyStage'
+import { journeyOf, summarize, urgencyOf, eventDay, isFinished, isDemoEvent, FINISHED_STAGES } from '../src/lib/journeyStage'
 
 const NOW = Date.parse('2026-12-10T09:00:00+02:00')
 const iso = d => new Date(Date.parse(`${d}T10:00:00+02:00`)).toISOString()
@@ -143,6 +143,17 @@ describe('summarize and urgency', () => {
         expect(late.days).toBe(4)
         // ordering the print moves it on
         expect(journeyOf(dep({ printApprovedAt: iso('2026-12-06'), printOrderedAt: iso('2026-12-08') }), NOW).stage).toBe('in_print')
+    })
+
+    it('a demo event, marked in the admin or made as one, is a demo before anything else and not finished', () => {
+        const marked = journeyOf(dep({ paymentStage: 'paid', demoMarkedAt: iso('2026-12-09') }), NOW)
+        expect(marked.stage).toBe('demo')
+        expect(marked.label).toBe('אירוע דמו')
+        expect(marked.attention).toEqual([])
+        expect(isFinished(marked)).toBe(false)
+        expect(journeyOf({ createdAt: iso('2026-12-01'), isDemo: true }, NOW).stage).toBe('demo')
+        expect(journeyOf({ createdAt: iso('2026-12-01'), createdVia: 'demo' }, NOW).stage).toBe('demo')
+        expect(isDemoEvent({ isDemo: false, createdVia: 'app' })).toBe(false)
     })
 
     it('only delivered, finished and closed count as finished', () => {

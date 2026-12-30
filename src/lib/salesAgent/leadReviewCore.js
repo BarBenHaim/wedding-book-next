@@ -130,7 +130,7 @@ export const hasUnrecordedOptOut = lead => !lead.reviewOptedOutAtMs && isHardOpt
 // not read would make a customer look like a lead.
 export const OPEN_BOOK_FIELDS = Object.freeze([
     'amountPaid', 'paymentStage', 'orderId', 'createdVia', 'isDemo', 'lifecycleOff', 'weddingDate',
-    'printOrder', 'printApprovedAt', 'printOrderedAt', 'shippedAt', 'deliveredAt', 'closedAt', 'handledAt',
+    'printOrder', 'printApprovedAt', 'printOrderedAt', 'shippedAt', 'deliveredAt', 'closedAt', 'handledAt', 'demoMarkedAt',
 ])
 
 // How a book opened for nothing says so, since the first one (lib/onboarding.js). A shop order was once known
@@ -148,7 +148,7 @@ export function isOpenBook(wedding, todayIso) {
     if (wedding.orderId || !OPENED_FREE.has(wedding.createdVia)) return false
     if (wedding.paymentStage || wedding.printOrder || wedding.printApprovedAt || wedding.printOrderedAt || wedding.shippedAt || wedding.deliveredAt || wedding.closedAt) return false
     // Bar marked it finished in the admin: nothing more goes to it as a lead either.
-    if (wedding.handledAt) return false
+    if (wedding.handledAt || wedding.demoMarkedAt) return false
     if (wedding.isDemo === true || wedding.lifecycleOff === true) return false
     if (!weddingDate) return true
     const day = eventDay(weddingDate)

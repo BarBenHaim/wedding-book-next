@@ -4,6 +4,7 @@
 // All the rules live in src/lib/journeyStage.js; this file only draws them.
 
 import { journeyOf, summarize, isFinished, STAGE_LABEL, FUNNEL_START_MS } from '@/lib/journeyStage'
+const isDemoStage = j => j?.stage === 'demo'
 import v from './events.module.css'
 
 const TONE = {
@@ -40,7 +41,7 @@ export function JourneyCell({ j, waHref, onMark, w, compact = false }) {
                     סמן: {ACTION_LABEL[j.action]}
                 </button>
             )}
-            {!compact && onMark && !isFinished(j) && (
+            {!compact && onMark && !isFinished(j) && !isDemoStage(j) && (
                 <button
                     onClick={() => onMark(w, 'handledAt', true, HANDLED_LABEL)}
                     className='text-[10.5px] font-semibold underline underline-offset-2'
@@ -73,6 +74,7 @@ export function JourneyPanelBlock({ j, w, waHref, onMark, children }) {
         ['נשלח ללקוח', when(w.shippedAt)],
         ['הגיע בהצלחה', when(w.deliveredAt)],
         ['הטיפול הסתיים', when(w.handledAt)],
+        ['סומן כאירוע דמו', when(w.demoMarkedAt)],
         ['נסגר', w.closedAt ? `${when(w.closedAt)}${w.closedReason ? ` (${{ refunded: 'הוחזר', cancelled: 'בוטל', other: 'אחר' }[w.closedReason]})` : ''}` : null],
     ].filter(r => r[1])
     return (
@@ -87,7 +89,7 @@ export function JourneyPanelBlock({ j, w, waHref, onMark, children }) {
             )}
             {/* Bar's two hand-set statuses: approved for print, and finished (any stage). */}
             <div className='flex flex-wrap gap-2'>
-                {!isFinished(j) ? (
+                {!isFinished(j) && !isDemoStage(j) ? (
                     <button onClick={() => onMark(w, 'handledAt', true, HANDLED_LABEL)} className='text-[12px] font-bold px-3 py-1.5 rounded-lg border'
                         style={{ background: '#e8f5ec', color: '#1f7a3e', borderColor: '#b7dcc3' }}>
                         ✓ סיום טיפול: הסתיים בהצלחה
@@ -103,6 +105,13 @@ export function JourneyPanelBlock({ j, w, waHref, onMark, children }) {
                 )}
                 {w.printApprovedAt && !w.printOrderedAt && !w.printOrder && !w.handledAt && (
                     <button onClick={() => onMark(w, 'printApprovedAt', false, 'ביטול "אושר להדפסה"')} className='text-[11px] px-2.5 py-1 rounded-lg border border-[#ead9b3] text-[#7a6a52]'>בטל "אושר להדפסה"</button>
+                )}
+                {/* A book made as a demo (isDemo) stays one: only the admin's own mark can be undone here. */}
+                {!w.demoMarkedAt && !isDemoStage(j) && (
+                    <button onClick={() => onMark(w, 'demoMarkedAt', true, 'אירוע דמו')} className='text-[11px] px-2.5 py-1 rounded-lg border border-[#ead9b3] text-[#7a6a52]'>סמן: אירוע דמו</button>
+                )}
+                {w.demoMarkedAt && (
+                    <button onClick={() => onMark(w, 'demoMarkedAt', false, 'ביטול "אירוע דמו"')} className='text-[11px] px-2.5 py-1 rounded-lg border border-[#ead9b3] text-[#7a6a52]'>בטל "אירוע דמו"</button>
                 )}
             </div>
             <div className='flex flex-wrap gap-2'>
@@ -148,7 +157,8 @@ export function stagePredicate(key, j) {
     if (key === 'in_print') return j.stage === 'in_print' || j.stage === 'shipped'
     if (key === 'free') return j.stage === 'free' || j.stage === 'legacy'
     // the handling chips above the table
-    if (key === 'open') return !isFinished(j)
+    if (key === 'open') return !isFinished(j) && !isDemoStage(j)
+    if (key === 'demo') return isDemoStage(j)
     if (key === 'approved') return j.stage === 'print_approved'
     if (key === 'finished') return isFinished(j)
     return true
@@ -161,7 +171,7 @@ export function funnelOf(list, now) {
         const created = Date.parse(w.createdAt || '') || 0
         if (!(created >= FUNNEL_START_MS) || w.createdVia !== 'order') continue
         const j = journeyOf(w, now)
-        if (j.stage === 'closed') continue
+        if (j.stage === 'closed' || j.stage === 'demo') continue
         f.paid++
         if ((w.greetingsCount || 0) > 0) f.writing++
         if (j.days != null && j.days < 0) f.passed++
