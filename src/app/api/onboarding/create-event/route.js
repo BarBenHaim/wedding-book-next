@@ -36,6 +36,7 @@ import { isSuperAdmin } from '@/lib/superAdmin'
 import { PAY_AT_END_PRICE, validateNewEvent, buildWeddingDoc, eventDisplayTitle, FREE_EVENT_LIMIT, MAX_EVENTS_PER_USER, isFreePlan, coverWithPhoto } from '@/lib/onboarding'
 import { applyPresetClean } from '@/lib/bookDesignSchema'
 import { payAtEndOn, printPriceOf } from '@/lib/payAtEnd'
+import { BOOK_TOTAL_PRICE, PENDING_BOOKS, depositCheckoutUrl, depositOn } from '@/lib/bookDeposit'
 import { startCover } from '@/lib/namedCover'
 
 const MAX_DESIGN_BYTES = 8000
@@ -186,6 +187,9 @@ export async function POST(req) {
         }
         // With TALI_PAY_AT_END a bar or bat mitzvah book keeps its price on it.
         if (payAtEndOn() && /_mitzvah$/.test(check.value.eventType)) doc.price_locked = PAY_AT_END_PRICE
+        // With BOOK_DEPOSIT the book waits for its deposit before it exists (lib/bookDeposit).
+        const awaitsDeposit = depositOn() && !isSuperAdmin(email)
+        if (awaitsDeposit) doc.price_locked = BOOK_TOTAL_PRICE
         // Which ad this book came from, when the start page knew.
         Object.assign(doc, utmFields(body.utm))
         if (design) {
@@ -276,6 +280,11 @@ export async function POST(req) {
         }
         // the owner's e-mail is kept apart from the book, which anyone can read
         const { ownerEmail, ...book } = doc
+        if (awaitsDeposit) {
+            // No link, no e-mail: api/createWedding opens it when the shop reports the payment.
+            await db.collection(PENDING_BOOKS).doc(ref.id).set({ book, ownerEmail: ownerEmail || '', requestedAt: FieldValue.serverTimestamp() })
+            return NextResponse.json({ weddingId: ref.id, checkoutUrl: depositCheckoutUrl(ref.id) })
+        }
         await saveContact(ref.id, { ownerEmail: ownerEmail || '' }, { db })
         await ref.set(book)
 

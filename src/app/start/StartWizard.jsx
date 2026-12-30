@@ -45,6 +45,7 @@ import BookCoverTemplate from '@/components/BookCoverTemplate/BookCoverTemplate'
 import StartBless from './StartBless'
 import StartDone from './StartDone'
 import { newBookPrice } from '@/lib/payAtEnd'
+import { BOOK_DEPOSIT, BOOK_TOTAL_PRICE } from '@/lib/bookDeposit'
 import CoverPicker from './CoverPicker'
 import './start-glass.css'
 
@@ -121,7 +122,7 @@ function weddingTitle(w) {
     return (w.celebrantNameHe || w.celebrantName || '').trim() || 'האירוע שלי'
 }
 
-export default function StartWizard({ payAtEnd = false }) {
+export default function StartWizard({ payAtEnd = false, deposit = false }) {
     const router = useRouter()
     const [step, setStep] = useState(0)
     const [data, setData] = useState({
@@ -362,6 +363,8 @@ export default function StartWizard({ payAtEnd = false }) {
                 return
             }
             try { localStorage.setItem('weddingId', json.weddingId) } catch {}
+            // The book opens once the deposit is paid; the link to it comes by e-mail.
+            if (json.checkoutUrl) { window.location.assign(json.checkoutUrl); return }
             setCreated(json)
             trackBookOpened(window, json.weddingId)
             setStep(inApp ? 4 : 2)
@@ -540,7 +543,7 @@ export default function StartWizard({ payAtEnd = false }) {
                                 </button>
                             ))}
                         </div>
-                        <p className='wts-free'>בחינם · בלי כרטיס אשראי · מוכן בדקה</p>
+                        <p className='wts-free'>{deposit ? `${BOOK_DEPOSIT} ₪ לפתיחה · ${BOOK_TOTAL_PRICE} ₪ בסך הכול` : 'בחינם · בלי כרטיס אשראי · מוכן בדקה'}</p>
                     </main>
                 )}
 
@@ -611,7 +614,7 @@ export default function StartWizard({ payAtEnd = false }) {
                             )}
 
                             <button className='wtg-cta' type='submit' disabled={busy || coverBusy} aria-busy={busy}>
-                                {busy ? 'פותחים את הספר…' : 'פותחים את הספר בחינם'}
+                                {busy ? 'פותחים את הספר…' : deposit ? `ממשיכים לתשלום ${BOOK_DEPOSIT} ₪` : 'פותחים את הספר בחינם'}
                             </button>
 
                             {Array.isArray(myEvents) && myEvents.length > 0 && (
@@ -636,7 +639,7 @@ export default function StartWizard({ payAtEnd = false }) {
                                 </div>
                             )}
 
-                            <p className='wts-free'>{askPassword ? 'בחינם · בלי כרטיס אשראי' : 'בלי סיסמה ובלי כרטיס אשראי'}</p>
+                            <p className='wts-free'>{deposit ? `${BOOK_DEPOSIT} ₪ עכשיו, לא מוחזרים · ${BOOK_TOTAL_PRICE - BOOK_DEPOSIT} ₪ לפני ההדפסה` : askPassword ? 'בחינם · בלי כרטיס אשראי' : 'בלי סיסמה ובלי כרטיס אשראי'}</p>
                             {!(authReady && user) && (
                                 <button
                                     type='button'
@@ -665,7 +668,7 @@ export default function StartWizard({ payAtEnd = false }) {
                                 onRemove={removePhoto}
                             />
                             {photoErr && <div className='wtg-box is-error' role='alert'>{photoErr}</div>}
-                            <p className='wts-free'>ספר מודפס בכריכה קשה: {newBookPrice(data.eventType, payAtEnd)} ₪, רק אם תרצו</p>
+                            <p className='wts-free'>{deposit ? `אלבום מודפס 30×30: ${BOOK_TOTAL_PRICE} ₪, מתוכם ${BOOK_DEPOSIT} ₪ לפתיחה` : `ספר מודפס בכריכה קשה: ${newBookPrice(data.eventType, payAtEnd)} ₪, רק אם תרצו`}</p>
                         </div>
                     </form>
                 )}

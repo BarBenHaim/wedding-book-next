@@ -5,7 +5,7 @@ export const preferredRegion = 'iad1'
 
 import { readContact, saveContact, withContact } from '@/lib/server/ownerContacts'
 import { eventDisplayTitle } from '@/lib/onboarding'
-import { orderEventDetails, balanceTarget } from '@/lib/orderEventDetails'
+import { orderEventDetails, balanceTarget, orderMeta } from '@/lib/orderEventDetails'
 import { eventSignUrl } from '@/lib/eventLinks'
 import { renderWelcomeEmail } from '@/lib/welcomeEmail'
 import { enterSecret, signEnterToken, enterUrl } from '@/lib/enterLink'
@@ -23,6 +23,7 @@ import { generateSlug } from '@/lib/generateSlug'
 import { isVerifiedWooOrder, recordVerifiedSalesOutcome } from '@/lib/salesAgent/paymentTruth'
 import { isFreeBook, shortOf } from '@/lib/printPayment'
 import { manageLinkOrNone } from '@/lib/server/manageLinkOrNone'
+import { openPaidBook } from '@/lib/server/openPaidBook'
 
 export async function POST(req) {
     try {
@@ -193,6 +194,37 @@ export async function POST(req) {
         }
 
         try {
+            // --- 5b. The deposit of a book that waits for it (lib/bookDeposit) ---
+            const pendingId = orderMeta(body, 'wt_open')
+            if (/^[A-Za-z0-9_-]{1,64}$/.test(pendingId)) {
+                const opened = await openPaidBook({ db, pendingId, orderId, total: body?.total })
+                if (opened.opened) {
+                    const to = opened.ownerEmail || email
+                    await sendWelcomeMail({
+                        weddingId: opened.weddingId,
+                        wedding: { slug: opened.wedding.slug, ownerId: opened.wedding.ownerId, viewerToken: opened.wedding.digitalTokens?.[0] },
+                        body,
+                        email: to,
+                        name: opened.wedding.ownerName || name,
+                        bookTitle: eventDisplayTitle(opened.wedding),
+                        deposit: { balanceDue: opened.wedding.balanceDue },
+                    })
+                    await db.collection('weddings').doc(opened.weddingId).set({ welcomeEmailSentAt: FieldValue.serverTimestamp() }, { merge: true })
+                    await lockRef.set({ status: 'done', doneAtMs: Date.now() }, { merge: true })
+                    await tellTeam(`נפתח ספר חדש אחרי מקדמה: ${eventDisplayTitle(opened.wedding)}`, `הזמנה ${orderId}, שולמו ${body?.total ?? ''} ₪, יתרה ${opened.wedding.balanceDue} ₪.\nניהול: https://app.weddingtales.co.il/admin`)
+                    return NextResponse.json({ success: true, weddingId: opened.weddingId })
+                }
+                // Paid, but not what was asked: a person looks. An unknown id is handled as any order is.
+                if (opened.reason !== 'unknown') {
+                    if (opened.reason !== 'already') {
+                        await tellTeam(`הזמנה ${orderId}: מקדמה לבדיקה`, `${opened.reason === 'short' ? 'שולם פחות מהמקדמה, הספר לא נפתח.' : 'שולמה מקדמה שנייה על ספר שכבר פתוח, ייתכן שצריך להחזיר.'} ספר ${pendingId}, סכום ${body?.total ?? ''}, לקוח ${email}.`)
+                    }
+                    await lockRef.set({ status: 'done', doneAtMs: Date.now() }, { merge: true })
+                    return NextResponse.json({ skipped: true, reason: opened.reason })
+                }
+                await tellTeam(`הזמנה ${orderId}: הספר שחיכה למקדמה לא נמצא`, `נפתח אירוע רגיל מההזמנה. ספר ${pendingId}, לקוח ${email}.`)
+            }
+
             // --- 6. ניהול משתמשים (Auth) - התיקון החשוב ---
             let userRecord
 
@@ -308,10 +340,19 @@ function mailTransport() {
     })
 }
 
+// A note to the business owner. Never throws: the order is already handled.
+async function tellTeam(subject, text) {
+    try {
+        await mailTransport().sendMail({ from: `"Wedding Tales" <${process.env.MAIL_USER}>`, to: process.env.MAIL_USER, subject, text })
+    } catch {
+        console.warn('[createWedding] team notice e-mail failed')
+    }
+}
+
 // The first e-mail (lib/welcomeEmail.js, pure and tested): the one link of the book. The other
 // links are what it carries when that one could not be made. `wedding` carries what the e-mail
 // needs from the event: slug, ownerId, viewerToken.
-async function sendWelcomeMail({ weddingId, wedding, body, email, name }) {
+async function sendWelcomeMail({ weddingId, wedding, body, email, name, bookTitle: knownTitle, deposit }) {
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://app.weddingtales.co.il'
     const details = orderEventDetails(body)
     // One tap from the e-mail into the book: a signed link that signs the owner
@@ -323,7 +364,7 @@ async function sendWelcomeMail({ weddingId, wedding, body, email, name }) {
     const guestUrl = `${baseUrl}/w/${wedding.slug}`
     // The event sign from the personal area: names, date and the book's QR, A4.
     const posterUrl = eventSignUrl(baseUrl, weddingId)
-    const bookTitle = details.value ? eventDisplayTitle(details.value) : ''
+    const bookTitle = knownTitle || (details.value ? eventDisplayTitle(details.value) : '')
     const shareText = `${bookTitle ? `ספר הברכות של ${bookTitle}` : 'ספר הברכות שלנו'}: נשמח שתכתבו ברכה ותוסיפו תמונה, לוקח שתי דקות מהטלפון 💛
 ${guestUrl}`
     const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`
@@ -340,7 +381,7 @@ ${guestUrl}`
         loginUrl,
         viewerUrl,
         manageUrl: await manageLinkOrNone(weddingId, 'order'),
-        deposit: details.deposit,
+        deposit: deposit || details.deposit,
     })
     await mailTransport().sendMail({
         from: `"Wedding Tales" <${process.env.MAIL_USER}>`,

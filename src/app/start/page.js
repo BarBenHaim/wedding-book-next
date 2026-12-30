@@ -3,8 +3,9 @@
 import StartWizard from './StartWizard'
 import StartMeasure from './StartMeasure'
 import { payAtEndOn } from '@/lib/payAtEnd'
+import { depositOn } from '@/lib/bookDeposit'
 
-export const metadata = {
+const freeMetadata = {
     title: 'פתיחת ספר ברכות בחינם — Wedding Tales',
     description:
         'צרו ספר ברכות דיגיטלי לאירוע שלכם בחינם: קישור ו-QR לאורחים, איסוף ברכות ותמונות, וספר דיגיטלי מעוצב — מוכן תוך דקה.',
@@ -18,6 +19,14 @@ export const metadata = {
     },
 }
 
+// With BOOK_DEPOSIT the page does not promise a free book.
+export function generateMetadata() {
+    if (!depositOn()) return freeMetadata
+    const title = 'פתיחת ספר ברכות — Wedding Tales'
+    const description = 'קישור ו-QR לאורחים, ברכות ותמונות, ואלבום מודפס 30×30. 190 ₪ לפתיחה, 690 ₪ בסך הכול.'
+    return { ...freeMetadata, title, description, openGraph: { ...freeMetadata.openGraph, title, description } }
+}
+
 export default function StartPage() {
     return (
         <>
@@ -29,7 +38,7 @@ export default function StartPage() {
                 <link key={look} rel='preload' as='image' href={`/covers/samples/${look}.jpg`} />
             ))}
             <StartMeasure />
-            <StartWizard payAtEnd={payAtEndOn()} />
+            <StartWizard payAtEnd={payAtEndOn()} deposit={depositOn()} />
         </>
     )
 }
