@@ -87,7 +87,7 @@ export function JourneyPanelBlock({ j, w, waHref, onMark, children }) {
             )}
             {/* Bar's two hand-set statuses: approved for print, and finished (any stage). */}
             <div className='flex flex-wrap gap-2'>
-                {!w.handledAt && !w.closedAt ? (
+                {!isFinished(j) ? (
                     <button onClick={() => onMark(w, 'handledAt', true, HANDLED_LABEL)} className='text-[12px] font-bold px-3 py-1.5 rounded-lg border'
                         style={{ background: '#e8f5ec', color: '#1f7a3e', borderColor: '#b7dcc3' }}>
                         ✓ סיום טיפול: הסתיים בהצלחה
