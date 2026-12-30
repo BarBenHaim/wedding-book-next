@@ -896,10 +896,8 @@ export async function POST(req) {
     // ── Tali (24.12.2026, the owner) ────────────────────────────────
     // Fixed words for every incoming text, in place of the openings, the sign sample and the model
     // below. Everything above still holds: the pause, the customers, the opt-out, the bot switch.
-    // Only new chats and the ones she already holds: a lead in the middle of the earlier script
-    // (a sign sample asked for, a price already told) stays with it.
-    const hers = !!lead.tali || (lead.isNew === true && lead.hasPriorConversation !== true)
-    if (taliOn() && hers && settings.mode === 'full_sales' && messageType === 'text' && text) {
+    // 30.12.2026: leads of the earlier script too. That script still quotes 990 and the stands.
+    if (taliOn() && settings.mode === 'full_sales' && messageType === 'text' && text) {
         // 27.12.2026: with TALI_PAY_AT_END a new bar or bat mitzvah lead gets a free book instead.
         const free = lead.tali?.flow === 'free'
             ? payAtEndOn() || !!lead.tali.bookId

@@ -2,37 +2,27 @@
 // incoming lead messages. Price, payment and goodbyes are fixed words. A message with no fixed
 // answer is marked `miss`: the route asks the model (taliModel.js) and keeps the team answer for
 // when that fails. Pure: the reply route sends and saves. Off unless TALI_FLOW_ENABLED is 'true'.
+import { ALBUM_PAGE, PRICE_LINE } from '../metaInbox/playbook'
 import { DEMO, PAGES_FACT } from './catalog'
 import { NOT_A_NAME } from './designSamplesCore'
 import { eventTypeOf } from './eventType'
 import { firstMessageKind } from './mitzvahTrack'
-import { chosenReply, chosenWay, TIMING_LINE } from './mitzvah'
+import { chosenWay, TIMING_LINE } from './mitzvah'
 
 export const taliOn = () => process.env.TALI_FLOW_ENABLED === 'true'
 
-// The owner, 24.12.2026: 990 ₪ is the price; until the end of 31.1.2027 (Israel time) the launch
-// price is 792 ₪. The shop sells one product at 990 (6967); 792 is its own checkout link with the
-// 20% code on it. The order is tied back to the lead by the billing phone (api/createWedding).
-export const TALI_LAUNCH_ENDS_MS = Date.parse('2027-02-01T00:00:00+02:00')
-export const taliOffer = (nowMs = Date.now()) => (nowMs < TALI_LAUNCH_ENDS_MS
-    ? {
-        price: 792,
-        line: 'המחיר הרגיל 990 ₪, ועד 31.1 מחיר השקה לעיצובים החדשים: 792 ₪',
-        link: 'https://weddingtales.co.il/checkout-link/?products=6967:1&coupon=wt20bar',
-    }
-    : { price: 990, line: 'המחיר 990 ₪', link: 'https://weddingtales.co.il/checkout/?add-to-cart=6967' })
-
-// The «ברכו את» stands are a mitzvah thing: nothing promises them for another event.
-const hasStands = eventType => !['wedding', 'birthday', 'brit'].includes(eventType)
+// The owner, 30.12.2026: the printed 30×30 album, 190 ₪ to open it and 500 ₪ before print, 690 ₪
+// in all with delivery. The same words and page as the Meta agent (metaInbox/playbook).
+export const TALI_LINK = `${ALBUM_PAGE}#price`
 
 const INTRO = 'כאן טלי, העוזרת הדיגיטלית של Wedding Tales'
 const CONGRATS = 'היי, מזל טוב! 🤍'
 const OWNER = 'בר מהצוות'
 const SAMPLE = `לדפדף בספר לדוגמה:\n${DEMO.link}`
-const AFTER_PAY = name => `אחרי התשלום הקישור לספר${name ? ` של ${name}` : ''} נשלח אליכם למייל.`
-const pay = offer => `להזמנה ותשלום מאובטח:\n${offer.link}`
+const AFTER_PAY = name => `אחרי התשלום הראשון הקישור לספר${name ? ` של ${name}` : ''} נשלח אליכם למייל.`
+const PAY = `לפתיחת האלבום בתשלום מאובטח:\n${TALI_LINK}`
+const SHARE_LINE = 'שולחים לאורחים קישור בוואטסאפ, לפני האירוע או במהלכו, והוא נשאר פתוח גם אחריו.'
 
-const WAYS_LINE = 'אפשר לקבל אותו כבר באירוע, או אחריו, עם מעמדי "ברכו את" על השולחנות.'
 const WHEN_QUESTION = { bar: 'מתי בר המצווה?', bat: 'מתי בת המצווה?' }
 // Also reads the question when a person sent it by hand, outside this flow.
 const ASKED_WHEN = /מתי (?:בר המצווה|בת המצווה|החאלקה)\?/
@@ -56,35 +46,25 @@ const INTERESTED = /^(?:(?:כן|אוקיי|אוקי|סבבה|מעניין|נשמ
 const IN_SHORT = 'בקצרה: האורחים פותחים קישור, כותבים ברכה ומעלים תמונה מהטלפון, והכל נכנס לספר מודפס.'
 /** The words that go with the cover; said only on a turn that carries it. */
 export const coverWords = name => `איזה שם יפה 🤍 ככה הכריכה של ${name} יכולה להיראות.`
-const HOW_TO_GET_IT = 'איך נוח לכם שהספר יגיע: לפני האירוע, או אחריו, עם מעמדי "ברכו את" על השולחנות?'
 /** The price is a present for somebody before it is a sum. */
 export const giftLine = name => `זו מתנה שנשארת ${name ? `ל${name}` : 'לכם'}: כל מה שהמשפחה והחברים כתבו, בספר אחד 🎁`
 
 const OFFER_PRICE = 'רוצים שאשלח לכם את המחיר ומה כלול?'
-// What the date decides between the two ways (the three weeks are TIMING_LINE's).
-const DATE_FIT = 'כדי שהספר יגיע לפני החגיגה, כדאי לסגור את הברכות כשלושה שבועות לפני. אם זה צפוף, או שתרצו שהאורחים יכתבו בחגיגה עצמה, מתאימה אפשרות 2.'
-const WHICH_WAY = 'איזו אפשרות מתאימה לכם?'
 const howItWorks = name => [
     'ככה זה עובד:',
-    `1. אתם מקבלים קישור ו-QR אישי לספר${name ? ` של ${name}` : ''}.`,
-    '2. האורחים סורקים, כותבים ברכה ומעלים תמונה. בלי אפליקציה, תוך דקה.',
-    '3. אנחנו מעצבים את הכל לספר בכריכה קשה ושולחים אליכם הביתה.',
+    `1. פותחים את האלבום${name ? ` של ${name}` : ''} ושולחים לאורחים קישור בוואטסאפ.`,
+    '2. כל אורח כותב ברכה ומעלה תמונה מהטלפון. בלי אפליקציה, תוך דקה.',
+    '3. אתם רואים ומאשרים, ואנחנו מדפיסים אלבום 30×30 בכריכה קשה ושולחים אליכם הביתה.',
 ].join('\n')
-const HOW_AGAIN = 'פשוט מאוד. כל אורח סורק את ה-QR או פותח את הקישור שאתם שולחים, כותב ברכה ומעלה תמונה מהטלפון. בלי אפליקציה ובלי הרשמה.\nאפשר להתחיל לאסוף ברכות כבר עכשיו, לפני האירוע.'
+const HOW_AGAIN = 'פשוט מאוד. פותחים את האלבום, שולחים לאורחים קישור בוואטסאפ, וכל אורח כותב ברכה ומעלה תמונה מהטלפון. בלי אפליקציה ובלי הרשמה.\nאפשר להתחיל לאסוף ברכות כבר עכשיו, לפני האירוע.'
 
-const OPTIONS = [
-    'יש שתי אפשרויות:',
-    '1. הספר מוכן לאירוע: אוספים ברכות מראש, והספר המודפס מגיע לפני האירוע.',
-    '2. מברכים באירוע: מעמדי "ברכו את" עם QR על השולחנות, האורחים כותבים בחגיגה, והספר מגיע אחריה.',
-].join('\n')
-const included = (name, stands) => `כלול במחיר: ספר ברכות מודפס בכריכה קשה${name ? ` עם השם של ${name}` : ''}, ${stands ? '12 מעמדי "ברכו את" לשולחנות, ' : ''}הקישור לאורחים, עיצוב ומשלוח עד הבית.`
-const priceMessage = (name, offer, stands, ask) => [
+const included = name => `כלול במחיר: אלבום ברכות 30×30 ס״מ בכריכה קשה${name ? ` עם השם של ${name}` : ''}, כל הברכות והתמונות, גרסה דיגיטלית, עיצוב ומשלוח עד הבית.`
+const priceMessage = (name, ask) => [
     giftLine(name),
-    stands ? OPTIONS : null,
-    `${offer.line}.\n${included(name, stands)}`,
-    pay(offer),
+    `${PRICE_LINE}\n${included(name)}`,
+    PAY,
     AFTER_PAY(name),
-    ask || (stands ? WHICH_WAY : 'מתי האירוע?'),
+    ask,
 ].filter(Boolean).join('\n\n')
 
 // Which of the two, in answer to the question that closes the price.
@@ -109,6 +89,13 @@ export const SHORT_REFUSAL = /(?<![א-ת])לא\s+(?:מתאים|צריך|צריכ
 export const CALL = /תתקשר|להתקשר|תתקשרו|שיחה\s+טלפונית|(?:אפשר|לקבוע|נוכל)\s+שיחה|שאתקשר|יש\s+לך\s+דקה|מתי\s+(?:יהיה\s+)?נוח\s+לדבר|אפשר\s+לדבר|(?<![א-ת])(?:בטלפון|טלפונית)(?![א-ת])|לדבר\s+עם\s+(?:מישהו|נציג|אדם|בר)/
 export const LATER_PAY = /(?:לשלם|תשלום|אשלם|נשלם)\s+(?:בהמשך|אחר\s*כך|מאוחר|אחרי|בשבוע|בחודש)/
 export const UPFRONT = /(?:תשלום|לשלם|משלמים).*מראש|מראש.*(?:תשלום|לשלם|משלמים)/
+// 30.12.2026, from real chats: a collaboration offer was answered with a price, and a relative's
+// handwriting with how the QR works.
+const COLLAB = /שיתוף\s+פעולה|קולאב|משפיענ|יוצר(?:ת|י)?\s+תוכן|תמורת\s+(?:פרסום|מוצר|סטורי)|\bcollab/i
+const HANDWRITING = /כתב\s+יד/
+const BIGGER = /(?:יותר|יוצר)\s+גדול|גדול(?:ה)?\s+(?:יותר|מ-?\s*\d)|(?<!\d)[2-9]0\s*(?:[x×*]|על)\s*[2-9]0(?!\d)|30\s*\/\s*30/
+const WANT = /^(?:(?:כן|היי|הי) )?(?:(?:אני|אנחנו) )?(?:רוצה|רוצים)(?: (?:את זה|להתקדם|בבקשה))?$/
+const SOFT_YES = /^(?:(?:היי|הי) )?(?:אוקיי?|סבבה)$/
 export const DISCOUNT = /הנח(?:ה|ות)|מבצע|קופון|להוזיל|לרדת\s+במחיר/
 // A price or a deal already talked about: a person's to answer, never a new quote.
 export const AGREED = /(?<![א-ת])(?:ו?סגרנו\s+(?:על\s+)?(?:עלות|מחיר|סכום)|סיכמנו|אמרת(?:ם)?\s+ש|דיברנו\s+על)|על\s+סך\s+\d/
@@ -150,7 +137,7 @@ export const onlyAck = words => words.split(' ').filter(Boolean).every(word => A
 export const GREETING = /^(?:(?:היי|הי|שלום|בוקר|ערב|צהריים|שבוע|שבועה) ?(?:טוב|טובים|רב)?)$/
 
 const NAME = /^(?:[א-ת][א-ת׳״'-]*|[A-Za-z][A-Za-z'-]*)(?: (?:[א-ת][א-ת׳״'-]*|[A-Za-z][A-Za-z'-]*)){0,2}$/
-const NOT_A_NAME_HERE = new Set('איזה כיף שאלה רוצה רוצים אפשר הכל זה משהו עובד אירוע מצוה חתונה יום הולדת ברית כמה עוד נראה אחר כך בודקת בודק שנייה שניה שלח שלחי תשלח לא רגע'.split(' '))
+const NOT_A_NAME_HERE = new Set('איזה כיף שאלה רוצה רוצים אפשר הכל זה משהו עובד אירוע מצוה חתונה יום הולדת ברית כמה עוד נראה אחר כך בודקת בודק שנייה שניה שלח שלחי תשלח לא רגע מדויק בדיוק זוכר זוכרת זוכרים זוכרות'.split(' '))
 export function childNameIn(text) {
     if (/\?/.test(String(text || ''))) return null
     const name = String(text || '').replace(/^\s*(?:היי|הי|שלום|בוקר טוב|ערב טוב)[\s,.!]+/, '')
@@ -180,7 +167,7 @@ const A_NAME_ALONE = new Set(['בן', 'שלו'])
 
 // Words left over from a time or from small talk: none of them is put on a cover.
 const NEVER_ON_A_COVER = new Set(('אחד שתיים שתי שלוש שלושה ארבע ארבעה חמש חמישה שש שישה שבע שבעה שמונה תשע תשעה עשר עשרה '
-    + 'מאוד ממש בערך אולי כנראה אז כבר רק נשמע מעניין שלחו תשלחו דוגמה אהבתי קודם בעצם לנו אני אנחנו יש אין בן הבן הבת שלי שלנו שלו שלה מתי ב ה ו של הוא היא').split(' '))
+    + 'מאוד ממש בערך אולי כנראה אז כבר רק נשמע מעניין שלחו תשלחו דוגמה אהבתי קודם בעצם לנו אני אנחנו יש אין בן הבן הבת שלי שלנו שלו שלה מתי ב ה ו של הוא היא מדויק בדיוק זוכר זוכרת זוכרים זוכרות').split(' '))
 
 /** { name, timed, ambiguous }: what of the two the message holds. A doubtful word is no name,
  *  unless only the name was asked («asked»). */
@@ -196,7 +183,12 @@ export function detailsIn(text, asked = null) {
     const rest = AROUND_THE_NAME.reduce((left, pattern) => left.replace(pattern, ' , '), raw)
     const name = rest.split(/[,.;!\n|/()]+/)
         .map(part => part.trim().replace(/^(?:זה|הוא|היא)\s+/, ''))
-        .filter(part => part && part.split(/\s+/).length <= 2 && !part.split(/\s+/).some(word => NEVER_ON_A_COVER.has(word)))
+        .filter(part => {
+            const words = part.split(/\s+/)
+            // «עומר בן טל»: a family name with «בן» in it is three words.
+            const family = words.length === 3 && ['בן', 'אבו', 'דה'].includes(words[1])
+            return part && (words.length <= 2 || family) && !words.some((word, i) => !(family && i === 1) && NEVER_ON_A_COVER.has(word))
+        })
         .map(childNameIn)
         .map(found => found && found.length > 1 && !found.endsWith('-') ? found : null)
         .find(found => found && !onlyAck(found) && !GREETING.test(found)) || null
@@ -208,17 +200,13 @@ const kindOfLead = lead => lead?.eventType === 'bar_mitzvah' ? 'bar' : lead?.eve
 // The answer to one message: { message, stage, handoffReason?, tali, opening?, ... }. An empty
 // message means she stays quiet (the team was already told).
 export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.now(), unheard = false }) {
-    const offer = taliOffer(nowMs)
     const isNew = lead.isNew === true && lead.hasPriorConversation !== true
     const words = bare(text)
     const turns = Array.isArray(lead.turns) ? lead.turns : []
     const said = turns.filter(turn => turn?.role === 'assistant').map(turn => String(turn.text || ''))
     const state = lead.tali || {}
     const asked = state.asked || null
-    const priced = state.priced === true || said.some(line => /₪|add-to-cart=|checkout-link/.test(line))
-    // 26.12.2026, the owner: the offer picture states the price, so whoever got it is never asked
-    // whether to send it. Only while the price on the picture still holds.
-    const sawOffer = state.shown === true && nowMs < TALI_LAUNCH_ENDS_MS
+    const priced = state.priced === true || said.some(line => /₪|add-to-cart=|checkout-link|album\/#price/.test(line))
     let name = state.name || lead.celebrantName || null
     const kind = isNew ? firstMessageKind(text, adHeadline) : kindOfLead(lead)
     const eventType = kind === 'bar' || kind === 'bat' ? `${kind}_mitzvah` : eventTypeOf(text) || null
@@ -226,7 +214,6 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     // The open question is the date: asked here, or by hand in the last thing said to them.
     const dateAsked = asked === 'date' || ASKED_WHEN.test(said.at(-1) || '')
     const whenQuestion = WHEN_QUESTION[kind] || WHEN_QUESTION.bar
-    const stands = hasStands(eventType || lead.eventType)
     // Which child's cover can be drawn for them, if any.
     // A lead asked for the child's name with no event saved is a son's: that is what the ads sell.
     const mitzvah = { bar_mitzvah: 'bar', bat_mitzvah: 'bat' }[eventType || lead.eventType]
@@ -236,12 +223,12 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     // The open question, said again after something that did not answer it.
     const again = !mitzvah ? '' : asked === 'details' ? detailsQuestion(mitzvah) : asked === 'name' ? nameQuestion(mitzvah) : ''
 
-    const reply = (message, { stage = 'engaged', next = null, saidPrice = false, opening = null, toTeam = null, pause = false, waiting = false, miss = false, picture = false, photo = null, dated = false } = {}) => ({
+    const reply = (message, { stage = 'engaged', next = null, saidPrice = false, opening = null, toTeam = null, pause = false, waiting = false, miss = false, photo = null, dated = false } = {}) => ({
         // Whoever first writes to her hears who she is, whatever they asked.
         message: isNew && message && !opening && stage !== 'closed_lost' && !message.includes('טלי') ? `${INTRO} 🤍\n\n${message}` : message,
         miss,
-        // The offer picture: with the words that state the price, and after the bar mitzvah opening.
-        picture,
+        // The offer picture stated the old price (792) and shows stands: it no longer goes out.
+        picture: false,
         // The cover with the name: the route sends it on this very turn.
         photo,
         stage: pause ? 'handoff' : stage,
@@ -251,7 +238,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         opening,
         eventType,
         celebrantName: name,
-        tali: { seen: true, asked: next, priced: priced || saidPrice, name, waiting, shown: state.shown === true || picture, sampled: sampled || !!photo, dated: state.dated === true || dated },
+        tali: { seen: true, asked: next, priced: priced || saidPrice, name, waiting, shown: state.shown === true, sampled: sampled || !!photo, dated: state.dated === true || dated },
     })
     // The team is told. `pause` hands the whole chat over (a call, a payment, a deal already
     // discussed); otherwise she stays in it, and says she is checking only once in a row.
@@ -259,24 +246,17 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         !pause && state.waiting ? '' : message,
         { toTeam: `טלי: ${reason}`, pause, waiting: true, next: asked, miss },
     )
-    // The offer picture shows a bar mitzvah boy and states the launch price: nobody else gets
-    // it, and it stops when that price does. One lead sees it once.
-    const offerPicture = which => which === 'bar_mitzvah' && nowMs < TALI_LAUNCH_ENDS_MS && state.shown !== true
     const price = () => {
         // Not sent their cover yet: it goes with the price when the name is known, and is asked for when not.
         const photo = mitzvah && !sampled && name ? coverFor(name) : null
         const ask = mitzvah && !sampled && !name ? `${nameQuestion(mitzvah)} אכין לכם את הכריכה עם השם.` : null
-        const words = priceMessage(name, offer, stands, ask)
+        const words = priceMessage(name, ask || (state.dated || lead.eventDate ? null : 'מתי האירוע?'))
         return reply(
             isNew ? `${CONGRATS}\n${INTRO}.\n\n${words}` : words,
-            {
-                stage: 'ready_to_pay', saidPrice: true, photo,
-                picture: !photo && offerPicture(eventType || lead.eventType),
-                next: ask ? 'name' : stands ? 'option' : 'date',
-            },
+            { stage: 'ready_to_pay', saidPrice: true, photo, next: ask ? 'name' : 'date' },
         )
     }
-    const close = () => reply(['מעולה! 🎉', pay(offer), AFTER_PAY(name)].join('\n\n'), { stage: 'ready_to_pay', saidPrice: true })
+    const close = () => reply(['מעולה! 🎉', PAY, AFTER_PAY(name)].join('\n\n'), { stage: 'ready_to_pay', saidPrice: true })
     const checking = `אני בודקת את זה עם ${OWNER}, ונחזור אליכם כאן.`
 
     if (IS_BOT.test(text)) return reply(BOT_ANSWER, { next: asked })
@@ -286,23 +266,22 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     if (AGREED.test(text)) return team(checking, 'מזכירים מחיר או סיכום קודם', true)
     // Before anything else about money: «כבר הזמנו, היה זול יותר» is a goodbye, not a price question.
     if (REFUSAL.test(text) || (SHORT_REFUSAL.test(text) && words.split(' ').length <= 3)) return reply(GOODBYE, { stage: 'closed_lost' })
+    if (COLLAB.test(text)) return team(`תודה שפניתם 🤍 אני מעבירה את זה ל${OWNER}.`, 'הצעה לשיתוף פעולה או פרסום', true)
+    if (HANDWRITING.test(text)) return team(checking, 'שואלים על כתב יד')
     if (CALL.test(text)) {
         return team(`בשמחה. אני מעבירה את השיחה ל${OWNER}, ונחזור אליכם בהקדם. מתי נוח לכם, בבוקר או אחר הצהריים?`, 'מבקשים שיחה', true)
     }
-    if (asked === 'option') {
-        const way = optionIn(text)
-        if (way && priced) return reply(`${chosenReply(way, { eventType })}\n\n${pay(offer)}`, { stage: 'ready_to_pay', saidPrice: true })
-        if (way) return reply(`${chosenReply(way, { eventType })}\n\nכשתרצו את המחיר ומה כלול, כתבו לי.`)
-    }
-    if (LATER_PAY.test(text)) return reply(`בטח. הקישור לתשלום פתוח:\n${offer.link}`, { stage: 'ready_to_pay', saidPrice: true })
-    if (UPFRONT.test(text)) return reply('כן, משלמים בעת ההזמנה, בקישור מאובטח.', { next: asked })
+    // A lead still asked «which of the two» from before 30.12: there is one way now.
+    if (asked === 'option' && optionIn(text)) return priced ? close() : price()
+    if (LATER_PAY.test(text)) return reply(`בטח. פותחים ב-190 ₪, ואת 500 ₪ הנותרים משלמים רק לפני ההדפסה:\n${TALI_LINK}`, { stage: 'ready_to_pay', saidPrice: true })
+    if (UPFRONT.test(text)) return reply('לא הכול מראש: 190 ₪ לפתיחת האלבום, ו-500 ₪ רק לפני ההדפסה.', { next: asked, saidPrice: true })
     // «יקר לי, אפשר להוזיל?»: the worry is answered here; a discount stays the team's to give.
     if (EXPENSIVE.test(text)) {
         const discount = DISCOUNT.test(text)
         return reply([
             'מבינה לגמרי 🤍',
             giftLine(name),
-            `כלולים: ספר מודפס בכריכה קשה, ${stands ? '12 מעמדי "ברכו את" לשולחנות, ' : ''}עיצוב ומשלוח עד הבית.`,
+            'כלולים: אלבום 30×30 בכריכה קשה, עיצוב ומשלוח עד הבית. פותחים ב-190 ₪, והיתרה רק לפני ההדפסה.',
             discount ? 'לגבי הנחה, אבדוק עם הצוות ונחזור אליכם כאן.' : null,
             `כדי לראות מה מקבלים, ${SAMPLE}`,
         ].filter(Boolean).join('\n'), { stage: 'objection', next: asked, toTeam: discount ? 'טלי: אומרים שיקר ושואלים על הנחה' : null })
@@ -313,11 +292,10 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     if (LIMITS.test(text)) return reply(PAGES_FACT, { next: asked })
     if (priced && SAME_PRICE.test(text)) return reply(`כן, אותו מחיר 🙂 ${PAGES_FACT}`, { next: asked })
     if (STANDS.test(text) && !PRICE.test(text)) {
-        if (stands && STANDS_IN.test(text)) return reply('כן 🤍 המחיר כולל 12 מעמדי "ברכו את" עם QR לשולחנות.', { next: asked })
-        return team(`לגבי המעמדים אני בודקת עם ${OWNER}, ונחזור אליכם כאן.`, 'שואלים על מעמדים או שלט')
+        return reply(`האלבום לא כולל מעמדים. ${SHARE_LINE}`, { next: asked, toTeam: priced ? 'טלי: שואלים על מעמדים או שלט, לבדוק מה הובטח להם' : null })
     }
     if (BY_WHEN.test(text)) return reply(TIMING_LINE, { next: asked })
-    if (ORDER.test(text)) return priced ? close() : price()
+    if (ORDER.test(text) || WANT.test(words)) return priced ? close() : price()
     if (PRICE.test(text) || (priced && WHAT_IN.test(text))) return price()
 
     if (isNew) {
@@ -333,7 +311,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     // A nod or «ספרו עוד» while a question is open: one line, the sample book, the question again.
     const plain = String(text).replace(/[\p{Extended_Pictographic}️\u200d?!.,]/gu, ' ').replace(/\s+/g, ' ').trim()
     if (mitzvah && ['details', 'name', 'date', 'option'].includes(asked) && INTERESTED.test(plain) && !((priced || asked === 'price_offer') && YES.test(words))) {
-        const question = again || (asked === 'date' ? WHEN_QUESTION[mitzvah] : HOW_TO_GET_IT)
+        const question = again || (asked === 'date' ? WHEN_QUESTION[mitzvah] : OFFER_PRICE)
         return reply([IN_SHORT, SAMPLE, question].join('\n\n'), { next: asked })
     }
     // A second tap on the ad's button: the open question again.
@@ -341,12 +319,13 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         return reply(again ? again : asked === 'date' && kind ? whenQuestion : asked === 'name' ? `איך קוראים ${childOf}?` : asked === 'event' ? 'איזה אירוע אתם חוגגים, ומתי?' : `אני כאן 🤍\n${SAMPLE}`, { next: asked })
     }
     if (THINKING.test(text)) return reply(`בטח, קחו את הזמן 🤍\nשולחת לכם את הדמו לדפדוף בינתיים:\n${DEMO.link}\nאם תרצו לשאול משהו, אני כאן.`)
-    if (SIZE.test(text)) return reply('הספר בגודל 22×22 ס״מ, בכריכה קשה.', { next: asked })
-    if (PRINTED.test(text)) return reply('זה ספר מודפס בכריכה קשה, 22×22 ס״מ, שמגיע עד הבית. המחיר כולל גם את הגרסה הדיגיטלית.', { next: asked })
+    if (BIGGER.test(text)) return reply('יש גודל אחד, והוא הגדול: 30×30 ס״מ, ריבועי, בכריכה קשה.', { next: asked })
+    if (SIZE.test(text)) return reply('האלבום בגודל 30×30 ס״מ, ריבועי, בכריכה קשה.', { next: asked })
+    if (PRINTED.test(text)) return reply('זה אלבום מודפס בכריכה קשה, 30×30 ס״מ, שמגיע עד הבית. המחיר כולל גם את הגרסה הדיגיטלית.', { next: asked })
     if (OTHER_EVENTS_Q.test(text)) return reply('זה מתאים לכל אירוע: בר ובת מצווה, חתונה, יום הולדת ועוד 🤍', { next: asked })
     if (HOW_MANY.test(text)) return reply('אין מינימום. הספר מתעצב לפי מה שהאורחים כותבים, עם התמונות שהם מצרפים ותמונות שתעלו מהאירוע.', { next: asked })
     if (AT_EVENT.test(text)) return reply(`${TIMING_LINE}${lead.eventDate ? '' : '\nמתי האירוע?'}`, { next: 'date' })
-    if (HOW.test(text)) return reply(priced || sawOffer ? HOW_AGAIN : `${HOW_AGAIN}\n${OFFER_PRICE}`, { next: priced ? null : sawOffer ? asked : 'price_offer' })
+    if (HOW.test(text)) return reply(priced ? HOW_AGAIN : `${HOW_AGAIN}\n${OFFER_PRICE}`, { next: priced ? null : 'price_offer' })
     if (SEE.test(text)) {
         if (!mitzvah || sampled) return reply(SAMPLE, { next: asked })
         if (name) return reply(`${coverWords(name)}\n\n${SAMPLE}`, { next: asked, photo: coverFor(name) })
@@ -354,8 +333,8 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
     }
 
     if (YES.test(words)) {
-        if (priced) return close()
-        if (asked === 'price_offer') return price()
+        if (priced && !SOFT_YES.test(words)) return close()
+        if (!priced && asked === 'price_offer') return price()
     }
     if (words === 'לא') return reply('אין בעיה 🤍 אם תרצו לשאול משהו, אני כאן.')
     // The answer to «איך קוראים, ומתי?», in either half or both. The name gets its cover on this
@@ -375,7 +354,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         const dated = found.timed || found.ambiguous || (dateAsked && (DATED.test(text) || TIME_OR_NAME.test(words)))
         if (given) name = given
         if (given && (dated || state.dated)) {
-            return reply(`${coverWords(given)}\n\n${HOW_TO_GET_IT}`, { next: 'option', photo: coverFor(given), dated: true })
+            return reply(`${coverWords(given)}\n\n${priced ? SHARE_LINE : OFFER_PRICE}`, { next: priced ? null : 'price_offer', photo: coverFor(given), dated: true })
         }
         if (given) return reply(`${coverWords(given)}\n\n${WHEN_QUESTION[mitzvah]}`, { next: 'date', photo: coverFor(given) })
         if (dated) {
@@ -384,17 +363,17 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
             // Their cover went, or goes now (a name an earlier opening saved): on to the two ways.
             if (name && !linked && (sampled || state.shown !== true)) {
                 const photo = sampled ? null : coverFor(name)
-                return reply([photo ? coverWords(name) : opener, OPTIONS, DATE_FIT, WHICH_WAY].join('\n\n'), { next: 'option', photo, dated: true })
+                return reply([photo ? coverWords(name) : opener, SHARE_LINE, priced ? null : OFFER_PRICE].filter(Boolean).join('\n\n'), { next: priced ? null : 'price_offer', photo, dated: true })
             }
         }
     }
     // Whoever the cover does not reach (another event, an earlier opening) keeps the earlier answer.
     const unset = dateAsked && NOT_SET.test(text)
     const timed = TIME_PHRASE.test(text) || (dateAsked && (DATED.test(text) || TIME_OR_NAME.test(words)))
-    if (stands && !linked && dateAsked && !text.includes('?') && (unset || timed)) {
+    if (!linked && dateAsked && !text.includes('?') && (unset || timed)) {
         const opener = unset ? 'אין בעיה 🙂' : 'מעולה 🙂'
-        return priced || sawOffer
-            ? reply([opener, OPTIONS, DATE_FIT, WHICH_WAY].join('\n\n'), { next: 'option', saidPrice: true })
+        return priced
+            ? reply([opener, SHARE_LINE].join('\n\n'))
             : reply([opener, said.some(line => line.includes(TIMING_LINE)) ? null : TIMING_LINE, OFFER_PRICE].filter(Boolean).join('\n\n'), { next: 'price_offer' })
     }
     if (asked === 'event') {
@@ -405,7 +384,7 @@ export function taliTurn({ lead = {}, text = '', adHeadline = '', nowMs = Date.n
         if (eventTypeOf(text) || DATED.test(text)) return reply(['איזה כיף 🤍', howItWorks(name), OFFER_PRICE].join('\n\n'), { next: 'price_offer' })
     }
     if (DATED.test(text) && !QUESTION.test(text)) {
-        return priced || sawOffer ? reply('מעולה 🙂 אם תרצו לשאול משהו, אני כאן.', { next: priced ? null : asked })
+        return priced ? reply('מעולה 🙂 אם תרצו לשאול משהו, אני כאן.')
             : reply(`מעולה 🙂 ${OFFER_PRICE}`, { next: 'price_offer' })
     }
     if (String(text).trim() === '?') return reply('אני כאן 🤍 מה תרצו לדעת?', { next: asked })

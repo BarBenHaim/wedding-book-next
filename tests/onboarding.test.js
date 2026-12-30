@@ -10,7 +10,6 @@ import {
     isFreePlan,
     throwawayPassword,
     PRINT_PRICE,
-    PRINT_LAUNCH_ENDS_MS,
     printPrice,
     printRequestLink,
     isPrintRequest,
@@ -147,13 +146,6 @@ describe('the price a free book pays to print, by date', () => {
         expect(printPrice(at('2027-01-31T23:59:59+02:00'))).toBe(792)
         expect(printPrice(at('2027-02-01T00:00:00+02:00'))).toBe(990)
         expect(printPrice(at('2027-06-01T10:00:00+03:00'))).toBe(990)
-    })
-
-    it('turns over at the same moment, to the same figures, as the sales assistant', () => {
-        expect(PRINT_LAUNCH_ENDS_MS).toBe(TALI_LAUNCH_ENDS_MS)
-        for (const iso of ['2026-12-24T12:00:00+02:00', '2027-01-31T23:59:59+02:00', '2027-02-01T00:00:00+02:00', '2027-03-01T00:00:00+02:00']) {
-            expect(printPrice(at(iso))).toBe(taliOffer(at(iso)).price)
-        }
     })
 })
 

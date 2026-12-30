@@ -2,24 +2,22 @@
 // comes back is checked before it is sent: no price, no link but the sample book, never a person,
 // never a claim to have done something. Anything else stays with the team.
 import { callClaude } from './agent'
-import { BLESSING_FACT, DEMO, PAGES_FACT } from './catalog'
+import { FACTS as PRODUCT_FACTS } from '../metaInbox/playbook'
+import { DEMO, PAGES_FACT } from './catalog'
 import { noteClaudeOutcome } from './claudeHealth'
 import { recordSpend, toApiMessages } from './leads'
 import { TIMING_LINE } from './mitzvah'
 import { costOfClaudeUsage } from './pricing'
 
+// The same product facts as the Meta agent (metaInbox/playbook), without the price: the model
+// never writes a sum here.
 const FACTS = [
-    'ספר ברכות מודפס: אלבום כרומו בכריכה קשה, ריבועי, 22x22 ס״מ. הגרסה הדיגיטלית וקובץ PDF כלולים. אין ספר דיגיטלי בלבד.',
-    'האורחים סורקים QR או פותחים את הקישור, כותבים ברכה ומעלים תמונה מהטלפון. בלי אפליקציה ובלי הרשמה.',
+    ...PRODUCT_FACTS.filter(fact => !fact.includes('₪')),
     PAGES_FACT,
-    BLESSING_FACT,
-    'יש אזור אישי: מאשרים כל ברכה, מתקנים שגיאות כתיב, בוחרים תמונות ועיצוב ומסדרים את הסדר. לא מדפיסים לפני אישור מלא.',
-    'שתי אפשרויות: הספר מוכן לאירוע (אוספים ברכות מראש), או שמים מעמדי "ברכו את" עם QR על השולחנות, מברכים באירוע והספר מגיע אחריו. אפשר גם וגם.',
+    'יש אזור אישי: מאשרים כל ברכה, מתקנים שגיאות כתיב, בוחרים תמונות ועיצוב ומסדרים את הסדר.',
     TIMING_LINE,
-    'הקישור נשאר פתוח גם אחרי האירוע. אחרי שהספר הודפס אי אפשר להוסיף לו ברכות.',
-    'אחרי התשלום מגיע מייל עם קישור לאורחים, שלט QR להדפסה וקישור לאזור האישי.',
-    'מתאים לבר מצווה, בת מצווה, חתונה, ברית ויום הולדת.',
-    `ספר לדוגמה לדפדוף: ${DEMO.link}`,
+    'אחרי שהספר הודפס אי אפשר להוסיף לו ברכות.',
+    'מתאים גם לברית.',
 ]
 
 export const TALI_SYSTEM = [
@@ -34,6 +32,8 @@ export const TALI_SYSTEM = [
 ].join('\n')
 
 const BLOCKED = [
+    // 30.12.2026: the old offer's words.
+    /מעמד|QR|קיו\s*אר|סורקים|22\s*[x×]\s*22/i,
     /₪|שקל|ש["״]ח/,
     /(?<!\d)(?:490|690|790|792|990|1,?490)(?!\d)|\d{5,}/,
     /חינם|(?:ללא|בלי)\s+(?:עלות|תשלום)|הנח(?:ה|ות)|מבצע|קופון|זיכוי/,
