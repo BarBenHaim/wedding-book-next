@@ -80,3 +80,34 @@ describe("Tali's model facts carry no old offer", () => {
         expect(fenceReply(answer)).toBeNull()
     })
 })
+
+describe('more of what leads really wrote', () => {
+    it.each(['מתי התשלום מתבצע?', 'אני אוכל להסדיר את התשלום בעוד איזה שבוע?'])('payment timing «%s»', words => {
+        const turn = say(words, bar({ priced: true }))
+        expect(turn.message).toContain('190 ₪')
+        expect(turn.message).toContain('500 ₪')
+        expect(turn.miss).toBe(false)
+    })
+    it.each(['נציג בבקשה', 'תוכל לחזור אלי?', 'אף אחד לא חזר'])('a call back «%s» goes to a person', words => {
+        expect(say(words).handoff).toBe(true)
+    })
+    it.each(['אפשר את כתב הייד שלו', 'אני רוצה את כתב היד'])('handwriting «%s»', words => {
+        expect(say(words).teamNote).toContain('כתב יד')
+    })
+    it('reads «לבן קוראים X»', () => {
+        expect(detailsIn('לבן קוראים ליאל אמיר', 'details').name).toBe('ליאל אמיר')
+        expect(detailsIn('לילד קוראים איתן', 'name').name).toBe('איתן')
+    })
+    it('reads a date written with a comma after the event', () => {
+        expect(detailsIn('הבר מצווה 10,1', 'details')).toMatchObject({ name: null, timed: true })
+    })
+    it('«אני רוצה לסגור» after the price gets the link', () => {
+        expect(say('אני רוצה לסגור', bar({ priced: true })).message).toContain(LINK)
+    })
+    it('takes the name an earlier script asked for', () => {
+        const lead = { eventType: 'bar_mitzvah', turns: [{ role: 'assistant', text: 'איך קוראים לבן? שלחו שם, ונעצב לו שלט לדוגמה, בלי עלות.' }] }
+        const turn = say('אביעד', lead)
+        expect(turn.photo).toMatchObject({ name: 'אביעד' })
+        expect(turn.miss).toBe(false)
+    })
+})
