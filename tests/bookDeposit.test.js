@@ -26,7 +26,7 @@ vi.mock('@/lib/firebaseAdmin', () => {
         return { doc: id => doc(`${name}/${id}`), where: (field, _op, value) => query(field, value) }
     }
     const runTransaction = async fn => fn({ get: async ref => ref.get(), set: (ref, value, options) => set(ref.path, value, options), delete: ref => { delete store.docs[ref.path] } })
-    return { adminDb: { collection, runTransaction }, adminAuth: { getUserByEmail: async () => { throw new Error('the owner is already known') }, createUser: async () => { throw new Error('no new user') } } }
+    return { adminDb: { collection, runTransaction }, adminAuth: { getUserByEmail: async () => { if (store.buyer) return { uid: store.buyer }; throw new Error('the owner is already known') }, createUser: async () => { throw new Error('no new user') } } }
 })
 
 const { POST } = await import('@/app/api/createWedding/route')
@@ -115,5 +115,24 @@ describe('the pieces', () => {
     it('the guest line quotes 690 while the deposit is on', async () => {
         process.env.BOOK_DEPOSIT = 'true'
         expect(await ask('nothing')).toMatchObject({ next: 690 })
+    })
+})
+
+// The road every ad takes: the album page, then the shop's 190 ₪ order with no waiting book.
+describe('a deposit order from the album page', () => {
+    const album = (ev, one, two) => [
+        { key: 'wt_deposit', value: '1' }, { key: 'wt_balance_due', value: '500' },
+        { key: 'wt_event', value: ev }, { key: 'wt_name1', value: one }, ...(two ? [{ key: 'wt_name2', value: two }] : []),
+    ]
+    beforeEach(() => { store.buyer = 'u2' })
+    afterEach(() => { delete store.buyer })
+    it.each([
+        ['bar', { eventType: 'bar_mitzvah', celebrantName: 'נועם' }],
+        ['bat', { eventType: 'bat_mitzvah', celebrantName: 'נועם' }],
+        ['birthday', { eventType: 'birthday', celebrantName: 'נועם' }],
+        ['wedding', { eventType: 'wedding', brideName: 'נועם', groomName: 'איתי' }],
+    ])('opens a %s book under the typed name, owing 500', async (ev, expected) => {
+        await order(album(ev, 'נועם', ev === 'wedding' ? 'איתי' : ''), { id: 9100 })
+        expect(store.docs['weddings/9100']).toMatchObject({ ...expected, paymentStage: 'deposit', balanceDue: 500 })
     })
 })

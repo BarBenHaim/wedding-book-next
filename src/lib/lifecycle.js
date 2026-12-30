@@ -138,11 +138,11 @@ export function messageCopy(kind, c) {
             }
         case 'eve':
             return {
-                subject: `${t}: האירוע בקרוב, מדפיסים את השלט?`,
+                subject: `${t}: האירוע בקרוב, שלחתם את הקישור?`,
                 heading: 'האירוע ממש בקרוב',
-                paragraphs: ['שלט "ברכו את" עם ה־QR של הספר מוכן להדפסה, בגודל A4. מציבים אותו בכניסה או על השולחנות, וכל אורח שסורק מגיע ישר לטופס.'],
-                primary: 'sign',
-                secondary: 'share',
+                paragraphs: ['שולחים קישור בוואטסאפ לקבוצת המשפחה והאורחים. כל מי שפותח אותו מגיע ישר לטופס, כותב ברכה ומוסיף תמונה.'],
+                primary: 'share',
+                secondary: 'portal',
             }
         case 'post1':
             return {

@@ -2,6 +2,7 @@
 // downloads. Server shell for SEO + a rich OG card (public/og/app-download.png
 // is composed from the same five screenshots that are on the store listing).
 import AppLanding from './AppLanding'
+import { depositOn } from '@/lib/bookDeposit'
 
 function siteOrigin() {
     if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, '')
@@ -13,7 +14,8 @@ export function generateMetadata() {
     const origin = siteOrigin()
     const title = 'Wedding Tales — ספר הברכות שכולם ידברו עליו'
     const description =
-        'אירוע ראשון בחינם. האורחים כותבים ברכות ומעלים תמונות — ואתם מקבלים ספר מעוצב. הורידו את האפליקציה עכשיו.'
+        (depositOn() ? '190 ₪ פותחים את הספר, 500 ₪ לפני ההדפסה. ' : 'אירוע ראשון בחינם. ') +
+        'האורחים כותבים ברכות ומעלים תמונות — ואתם מקבלים ספר מעוצב. הורידו את האפליקציה עכשיו.'
     const ogImage = `${origin}/og/app-download.png`
 
     return {
@@ -36,5 +38,5 @@ export function generateMetadata() {
 }
 
 export default function AppPage() {
-    return <AppLanding />
+    return <AppLanding paid={depositOn()} />
 }

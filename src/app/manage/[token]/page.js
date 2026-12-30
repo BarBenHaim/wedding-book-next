@@ -5,12 +5,12 @@
 //
 // Everything about the book is here: sending guests the page where they write (WhatsApp or a copied
 // link), the blessings (./blessings), looking at the book, its cover (picked whenever the owner wants,
-// so the screen does not open on a default cover), the event sign (./sign) and paying for the print.
+// so the screen does not open on a default cover), and paying for the print.
 // ?cover=1 opens straight on the cover window. 30.12.2026: one light screen, the same for every book
 // (the Numa home, components/numa/MyBook, is no longer used).
 
 import { useCallback, useEffect, useState } from 'react'
-import { BookOpen, ChevronLeft, PenLine, Printer, Signpost } from 'lucide-react'
+import { BookOpen, ChevronLeft, PenLine, Printer } from 'lucide-react'
 import { useParams } from 'next/navigation'
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage'
 import BookCoverTemplate from '@/components/BookCoverTemplate/BookCoverTemplate'
@@ -167,11 +167,6 @@ export default function BookHome() {
                             <ChevronLeft className={css.chev} size={20} aria-hidden='true' />
                         </button>
                     )}
-                    <a className={css.item} href={`${base}/sign`}>
-                        <span className={css.itemIcon}><Signpost size={20} aria-hidden='true' /></span>
-                        <span className={css.itemText}><b>שלט לאירוע</b><span>להדפיס ולהעמיד ליד הכניסה</span></span>
-                        <ChevronLeft className={css.chev} size={20} aria-hidden='true' />
-                    </a>
                     {book.print && (
                         <a className={css.item} href={book.print.url} target='_blank' rel='noopener' onClick={() => stamp('balance_click')}>
                             <span className={css.itemIcon}><Printer size={20} aria-hidden='true' /></span>

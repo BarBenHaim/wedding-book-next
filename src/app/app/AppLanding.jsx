@@ -217,7 +217,7 @@ const STEPS = [
     {
         n: '1',
         t: 'בוחרים אירוע ומקימים ספר',
-        p: 'חתונה, בר/בת מצווה, יום הולדת. בוחרים עיצוב — והספר הדיגיטלי שלכם באוויר. חינם.',
+        p: 'חתונה, בר/בת מצווה, יום הולדת. בוחרים עיצוב — והספר הדיגיטלי שלכם באוויר.',
         Ill: IllChoose,
     },
     {
@@ -236,7 +236,13 @@ const STEPS = [
 
 /* ── Page ─────────────────────────────────────────────────────────── */
 
-export default function AppLanding() {
+// With the deposit on (lib/bookDeposit) nothing here may promise a free book.
+const PAID_FAQ = {
+    q: 'כמה זה עולה?',
+    a: '190 ₪ פותחים את הספר (לא מוחזרים) ו־500 ₪ אחרי שאישרתם את העמודים, לפני ההדפסה. סה״כ 690 ₪ לאלבום מודפס 30×30, כולל הספר הדיגיטלי ומשלוח.',
+}
+
+export default function AppLanding({ paid = false }) {
     const [shot, setShot] = useState(0)
     const [stuck, setStuck] = useState(false)
     const pausedRef = useRef(false)
@@ -297,7 +303,7 @@ export default function AppLanding() {
             <div className={`wtTopBar ${stuck ? 'on' : ''}`}>
                 <div className='wtTopIn'>
                     <img src='/logo-wt.png' alt='Wedding Tales' />
-                    <span className='wtTopFree'>🎁 אירוע ראשון חינם</span>
+                    <span className='wtTopFree'>{paid ? '190 ₪ לפתיחה' : '🎁 אירוע ראשון חינם'}</span>
                     <StoreButton size='sm' tone='dark' label='הורידו מ־' />
                 </div>
             </div>
@@ -316,9 +322,13 @@ export default function AppLanding() {
                     <div className='wtHeroCopy'>
                         <img src='/logo-wt.png' alt='Wedding Tales' className='wtLogo' />
 
-                        <span className='wtFreePill'>
+                        {paid ? (
+                            <span className='wtFreePill'>190 ₪ פותחים, 500 ₪ לפני ההדפסה</span>
+                        ) : (
+                            <span className='wtFreePill'>
                             <i>🎁</i> אירוע ראשון — <b>חינם</b>
                         </span>
+                        )}
 
                         <h1 className='wtH1'>
                             כל ברכה. כל תמונה.
@@ -339,7 +349,7 @@ export default function AppLanding() {
                         </div>
 
                         <ul className='wtMicro'>
-                            <li>בלי כרטיס אשראי</li>
+                            <li>{paid ? '190 ₪ לפתיחה' : 'בלי כרטיס אשראי'}</li>
                             <li>מוכן תוך דקה</li>
                             <li>עברית מלאה</li>
                         </ul>
@@ -492,7 +502,7 @@ export default function AppLanding() {
                     שאלות שנשאלנו
                 </h2>
                 <div className='wtFaqList'>
-                    {FAQ.map(f => (
+                    {(paid ? [PAID_FAQ, ...FAQ.slice(1)] : FAQ).map(f => (
                         <details key={f.q} data-rv>
                             <summary>{f.q}</summary>
                             <p>{f.a}</p>
@@ -505,9 +515,13 @@ export default function AppLanding() {
             <section className='wtFinal'>
                 <span className='wtFinalGlow' aria-hidden='true' />
                 <div className='wtFinalIn' data-rv>
-                    <span className='wtFinalPill'>🎁 מבצע השקה</span>
+                    {paid ? (
+                        <span className='wtFinalPill'>אלבום 30×30 · 690 ₪</span>
+                    ) : (
+                        <span className='wtFinalPill'>🎁 מבצע השקה</span>
+                    )}
                     <h2>
-                        אירוע ראשון — <em>חינם.</em>
+                        {paid ? <>הספר <em>שלכם.</em></> : <>אירוע ראשון — <em>חינם.</em></>}
                         <br />
                         תורידו את האפליקציה עכשיו.
                     </h2>
@@ -532,8 +546,8 @@ export default function AppLanding() {
             {/* ═══ STICKY BOTTOM (mobile) ═══ */}
             <div className={`wtBottomBar ${stuck ? 'on' : ''}`}>
                 <span className='wtBottomTxt'>
-                    🎁 אירוע ראשון
-                    <b>חינם</b>
+                    {paid ? '190 ₪' : '🎁 אירוע ראשון'}
+                    <b>{paid ? 'לפתיחה' : 'חינם'}</b>
                 </span>
                 <StoreButton size='sm' tone='dark' label='הורידו מ־' />
             </div>

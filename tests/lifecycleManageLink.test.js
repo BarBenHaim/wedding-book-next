@@ -42,11 +42,12 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); delete process.env.LIFECYCLE_CUSTOMER_MAILS })
 
 describe('the reminder mails', () => {
-    it('open the sign from the one link', async () => {
+    it('before the event ask to send the link, with no sign and no QR', async () => {
         store.book = book({ weddingDate: '2026-12-25' })
         const out = await run()
         expect(out.due[0].kind).toBe('eve')
-        expect(customerMail().html).toContain(`${LINK}/sign`)
+        expect(customerMail().html).toContain(LINK)
+        expect(customerMail().html).not.toMatch(/QR|שלט|\/sign/)
         expect(customerMail().html).not.toContain('/portal')
         expect(store.link).toHaveBeenCalledWith('w1', expect.objectContaining({ by: 'reminder' }))
         expect(JSON.stringify([out, store.sets])).not.toContain('/manage/')

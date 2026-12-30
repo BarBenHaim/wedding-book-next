@@ -21,9 +21,9 @@ describe('the event sign behind the owner link', () => {
         expect(page).not.toContain('view=look')
     })
 
-    it('is opened from the home of the link', () => {
+    it('is no longer offered on the home of the link (30.12, no QR)', () => {
         const home = readFileSync('src/app/manage/[token]/page.js', 'utf8')
-        expect(home).toContain('/sign`}>שלט להדפסה')
+        expect(home).not.toContain('/sign`}')
     })
 
     it('draws the names, the date and the guest address', () => {
