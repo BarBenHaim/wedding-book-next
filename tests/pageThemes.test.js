@@ -6,10 +6,10 @@ import {
 import { applyPresetClean, CANONICAL_STYLE_DEFAULTS } from '@/lib/bookDesignSchema'
 import { expandBookPages } from '@/lib/bookPages'
 
-const IDS = ['t1-jerusalem', 't2-wisteria', 't3-blush-marble']
+const IDS = ['t1-jerusalem', 't2-wisteria', 't3-blush-marble', 'jerusalem-kotel']
 
 describe('the page themes', () => {
-    it('are the three Bar picked, one per occasion', () => {
+    it('are the ones Bar picked, one default per occasion', () => {
         expect(PAGE_THEMES.map(t => t.id)).toEqual(IDS)
         expect(themeForEvent('bar_mitzvah').id).toBe('t1-jerusalem')
         expect(themeForEvent('twins_bar_mitzvah').id).toBe('t1-jerusalem')
@@ -35,7 +35,7 @@ describe('the page themes', () => {
 
     it('uses real files for every picture it names', () => {
         for (const t of PAGE_THEMES) {
-            for (const url of [t.files.photoOverlay, t.files.blessingPage, t.files.coverOverlay]) expect(existsSync(`public${url}`), `${t.id} ${url}`).toBe(true)
+            for (const url of [t.files.photoOverlay, t.files.blessingPage, ...(t.cover ? [t.files.coverOverlay] : [])]) expect(existsSync(`public${url}`), `${t.id} ${url}`).toBe(true)
         }
     })
 
@@ -48,7 +48,7 @@ describe('the page themes', () => {
             expect(design.windowOverlayUrl, t.id).toBe(t.files.photoOverlay)
             expect(design.backgroundUrl, t.id).toBe(t.files.blessingPage)
             expect(design.windowRect, t.id).toEqual(t.photoWindow)
-            expect(design.coverTheme, t.id).toBe(t.id)
+            expect(design.coverTheme, t.id).toBe(t.cover ? t.id : null)
             expect(design.fontColor, t.id).toBe(t.colors.text)
             // every blessing that comes with a photo gets its own page facing the photo page
             expect(design.autoSplit, t.id).toBe(true)
@@ -157,7 +157,7 @@ describe('the margins a page reads from its design', () => {
 
 describe('the cover of a theme', () => {
     it('has its photo zone and title zone inside the cover, with the title clear of the photo', () => {
-        for (const t of PAGE_THEMES) {
+        for (const t of PAGE_THEMES.filter(x => x.cover)) {
             for (const r of [t.cover.photoZone, t.cover.titleZone]) {
                 expect(r.x0, t.id).toBeGreaterThanOrEqual(0)
                 expect(r.y0, t.id).toBeGreaterThanOrEqual(0)

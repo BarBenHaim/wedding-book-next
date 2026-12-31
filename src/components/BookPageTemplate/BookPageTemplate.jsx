@@ -10,7 +10,7 @@ import { resolvePhotoStyle } from '@/lib/bookDesignSchema'
 import { mergePageStyle, pageStyleOf, surfacePosition } from '@/lib/pageStyle'
 import { isBlankPage } from '@/lib/entryKinds'
 import { pageFitFactor, nameFontPercent } from '@/lib/fontFit'
-import { validTextBox } from '@/lib/pageThemes'
+import { validTextBox, keepLastWords } from '@/lib/pageThemes'
 import FramedPhoto from '../FramedPhoto/FramedPhoto'
 import PolaroidPageLayout from '../PolaroidPageLayout/PolaroidPageLayout'
 import ScrapbookPageLayout from '../ScrapbookPageLayout/ScrapbookPageLayout'
@@ -24,7 +24,8 @@ import { stickerShownOn } from '@/lib/stickers'
 import { artSafeBottomPct, artSafeTopPct, SQUEEZE_STEPS, MAX_SQUEEZED_TEXT_WIDTH_PCT, contentFits } from '@/lib/artSafeArea'
 
 // Beyond this many characters a collage page falls back to the classic layout (see the dispatcher below).
-const COLLAGE_MAX_CHARS = 600
+// The longest blessing each fixed-box layout can show whole; past it the page is laid out as a classic one.
+const FIXED_BOX_MAX_CHARS = Object.freeze({ polaroid: 180, scrapbook: 180, notebook: 250, collage: 180 })
 
 function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidth, scaledHeight }) {
     // On a network that blocks Google's storage host, show the photo and
@@ -66,10 +67,13 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
     const rootRef = useRef(null)
     const [squeeze, setSqueeze] = useState(0)
     const [fontsTick, setFontsTick] = useState(0)
+    const [sizeTick, setSizeTick] = useState(0)
     const fitSig = [
-        entry?.name, (getBlessingText(entry) || '').length, entry?.imageUrl, entry?.imgAspect, entry?._split, entry?._photo,
+        entry?.name, getBlessingText(entry), entry?.imageUrl, entry?.imgAspect, entry?._split, entry?._photo,
         styleSettings.backgroundUrl, styleSettings.fontSizePercent, styleSettings.imageStyle?.width, styleSettings.pagePadding,
-        styleSettings.photoFrameInset, styleSettings.textMaxWidth, textBox ? Object.values(textBox).join(',') : '', scaledWidth, scaledHeight, fontsTick,
+        styleSettings.photoFrameInset, styleSettings.textMaxWidth,
+        styleSettings.textMarginTop, styleSettings.imageMarginTop, styleSettings.imageMarginBottom, styleSettings.nameMarginTop,
+        styleSettings.nameMarginBottom, styleSettings.textLineHeight, styleSettings.fontClass, textBox ? Object.values(textBox).join(',') : '', scaledWidth, scaledHeight, fontsTick,
     ].join('|')
     const lastSig = useRef(fitSig)
     useEffect(() => {
@@ -80,6 +84,16 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
             alive = false
         }
     }, [])
+    // A flipbook mounts its other pages hidden (no size), and a photo or a font can land after the
+    // first layout. Measure again whenever the page or anything on it changes size, or it is never fitted.
+    useEffect(() => {
+        const el = rootRef.current
+        if (!el || typeof ResizeObserver === 'undefined') return undefined
+        const observer = new ResizeObserver(() => setSizeTick(tick => tick + 1))
+        observer.observe(el)
+        for (const child of el.children) observer.observe(child)
+        return () => observer.disconnect()
+    }, [entry?.id, entry?._split, entry?.imageUrl])
     useLayoutEffect(() => {
         if (lastSig.current !== fitSig) {
             lastSig.current = fitSig
@@ -245,13 +259,13 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
         scaledWidth,
         scaledHeight,
     }
-    if (activeTemplate === 'polaroid') return <PolaroidPageLayout {...passThrough} />
-    if (activeTemplate === 'scrapbook') return <ScrapbookPageLayout {...passThrough} />
-    if (activeTemplate === 'notebook') return <NotebookPageLayout {...passThrough} />
-    // The collage page keeps its blessing in a small fixed box under the photo. A very long blessing cannot be
-    // read there however small the font gets, so that one page is laid out like a classic page instead
-    // (the rest of the book keeps its collage look).
-    if (activeTemplate === 'collage' && (getBlessingText(entry) || '').length <= COLLAGE_MAX_CHARS) return <CollagePageLayout {...passThrough} />
+    // These layouts keep the blessing in a box of a fixed size. A blessing too long for it would run off
+    // the page, so that one page is laid out as a classic page (the rest of the book keeps its look).
+    const fitsItsBox = (getBlessingText(entry) || '').length <= (FIXED_BOX_MAX_CHARS[activeTemplate] ?? Infinity)
+    if (activeTemplate === 'polaroid' && fitsItsBox) return <PolaroidPageLayout {...passThrough} />
+    if (activeTemplate === 'scrapbook' && fitsItsBox) return <ScrapbookPageLayout {...passThrough} />
+    if (activeTemplate === 'notebook' && fitsItsBox) return <NotebookPageLayout {...passThrough} />
+    if (activeTemplate === 'collage' && fitsItsBox) return <CollagePageLayout {...passThrough} />
     if (activeTemplate === 'window') return <WindowPageLayout {...passThrough} />
 
     // ── Classic layout (default) ─────────────────────────────────────────
@@ -259,7 +273,7 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
     // entry.preserveLineBreaks is true the admin opted this entry into
     // keep-as-typed mode and we return the raw stored text (the templates
     // already use white-space: pre-line so \n characters render).
-    const cleanText = getBlessingText(entry)
+    const cleanText = styleSettings.keepLastWords ? keepLastWords(getBlessingText(entry)) : getBlessingText(entry)
     const resolvedTexture = resolveTextureUrl(styleSettings.texture)
     // Spring 2026: the studio collapsed frames + textures + page bgs
     // into one "background" gallery, written to the unified
@@ -388,6 +402,39 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
         )
     }
 
+    // שם האורח — honors nameFontClass (independent font for the guest name) when set; falls back
+    // to the body fontClass so legacy weddings render unchanged. Built once: a design signs above or below.
+    const nameBlock = (hasName || ghostName) && (
+                <div
+                    className={styleSettings.nameFontClass || styleSettings.fontClass}
+                    style={{
+                        fontSize: h(nameFontPercent(styleSettings)),
+                        // fontWeight is applied numerically (300/400/500/600/700)
+                        // so next/font/local picks the closest available weight
+                        // file. nameFontWeight overrides; falls back to fontWeight,
+                        // then to undefined (=> font's natural weight per its file).
+                        fontWeight: styleSettings.nameFontWeight ?? styleSettings.fontWeight,
+                        // Guest-name color is independent: nameColor wins, then
+                        // fontColor (body color) as a fallback. Lets the studio
+                        // give the name a distinct accent without recolouring
+                        // the blessing copy.
+                        color: styleSettings.nameColor ?? styleSettings.fontColor,
+                        opacity: 0.85,
+                        marginTop: soloLayout ? 0 : h(styleSettings.nameMarginTop ?? 1),
+                        marginBottom: soloLayout ? 0 : h(styleSettings.nameMarginBottom ?? 1),
+                        visibility: ghostName ? 'hidden' : undefined,
+                        direction: nameDir,
+                        textAlign: resolvedNameAlign,
+                        maxWidth: w(styleSettings.nameMaxWidth ?? 60),
+                        wordWrap: 'break-word',
+                        position: 'relative',
+                        zIndex: 5,
+                    }}
+                >
+                    {entry.name || '\u00A0'}
+                </div>
+            )
+
     return (
         <div
             ref={rootRef}
@@ -419,39 +466,7 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
                 />
             )}
 
-            {/* שם האורח — honors nameFontClass (independent font for
-                the guest name) when set; falls back to the body
-                fontClass so legacy weddings render unchanged. */}
-            {(hasName || ghostName) && (
-                <div
-                    className={styleSettings.nameFontClass || styleSettings.fontClass}
-                    style={{
-                        fontSize: h(nameFontPercent(styleSettings)),
-                        // fontWeight is applied numerically (300/400/500/600/700)
-                        // so next/font/local picks the closest available weight
-                        // file. nameFontWeight overrides; falls back to fontWeight,
-                        // then to undefined (=> font's natural weight per its file).
-                        fontWeight: styleSettings.nameFontWeight ?? styleSettings.fontWeight,
-                        // Guest-name color is independent: nameColor wins, then
-                        // fontColor (body color) as a fallback. Lets the studio
-                        // give the name a distinct accent without recolouring
-                        // the blessing copy.
-                        color: styleSettings.nameColor ?? styleSettings.fontColor,
-                        opacity: 0.85,
-                        marginTop: soloLayout ? 0 : h(styleSettings.nameMarginTop ?? 1),
-                        marginBottom: soloLayout ? 0 : h(styleSettings.nameMarginBottom ?? 1),
-                        visibility: ghostName ? 'hidden' : undefined,
-                        direction: nameDir,
-                        textAlign: resolvedNameAlign,
-                        maxWidth: w(styleSettings.nameMaxWidth ?? 60),
-                        wordWrap: 'break-word',
-                        position: 'relative',
-                        zIndex: 5,
-                    }}
-                >
-                    {entry.name || '\u00A0'}
-                </div>
-            )}
+            {!styleSettings.nameBelow && nameBlock}
 
             {/* תמונה — locked to 4:3 (the cropper's output aspect
                 AND every other layout's slot aspect). Width comes
@@ -551,6 +566,11 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
                     </p>
                 </div>
             )}
+
+            {styleSettings.nameBelow && hasName && styleSettings.nameRuleColor && (
+                <div aria-hidden style={{ width: w(12), height: Math.max(1, h(0.25)), marginTop: h(2), flexShrink: 0, background: styleSettings.nameRuleColor, position: 'relative', zIndex: 5 }} />
+            )}
+            {styleSettings.nameBelow && nameBlock}
         </div>
     )
 }

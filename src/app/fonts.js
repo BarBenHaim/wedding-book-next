@@ -32,7 +32,7 @@ export const assistant = Assistant({
 })
 
 // פונטים עבריים יוקרתיים
-export const frankRuhl = Frank_Ruhl_Libre({ subsets: ['hebrew'], weight: ['400', '700'] })
+export const frankRuhl = Frank_Ruhl_Libre({ subsets: ['hebrew'], weight: ['400', '500', '700'] })
 // the names on the guest's page, as heavy as on the covers
 export const frankRuhlHeavy = Frank_Ruhl_Libre({ subsets: ['hebrew', 'latin'], weight: '900' })
 export const secular = Secular_One({ subsets: ['hebrew'], weight: '400' })
@@ -82,6 +82,23 @@ export const playpenSansHebrew = localFont({
     ],
     variable: '--font-playpen-hebrew',
     display: 'swap',
+})
+
+// Wedding Tales' own handwriting, drawn from scratch (31.12.2026). Hebrew, digits and
+// punctuation only: Latin letters and emoji come from the fallback.
+export const wtSofer = localFont({
+    src: '../../public/fonts/WTSofer.ttf',
+    weight: '400',
+    style: 'normal',
+    display: 'swap',
+    preload: false,
+})
+export const wtYad = localFont({
+    src: '../../public/fonts/WTYad.ttf',
+    weight: '400',
+    style: 'normal',
+    display: 'swap',
+    preload: false,
 })
 
 // The giant word on /start (needs the heavy weight and Latin for foreign names).

@@ -6,7 +6,7 @@ import { getAuth, onAuthStateChanged } from 'firebase/auth'
 import { storage, app as firebaseApp } from '@/lib/firebaseClient'
 import { isSuperAdmin } from '@/lib/superAdmin'
 import { coverUploadPath } from '@/lib/designSave'
-import { heebo, frankRuhl, notoHebrew, gveretLevin, playpenSansHebrew } from '@/app/fonts'
+import { heebo, frankRuhl, notoHebrew, gveretLevin, playpenSansHebrew, wtSofer, wtYad } from '@/app/fonts'
 import { getMessages } from '@/i18n/getMessages'
 import { dirFor, normalizeLocale } from '@/i18n/locales'
 import {
@@ -95,6 +95,8 @@ const FONTS = [
     { font: heebo, label: 'Heebo' },
     { font: gveretLevin, label: 'גברת לוין' },
     { font: playpenSansHebrew, label: 'Playpen Sans Hebrew' },
+    { font: wtSofer, label: 'סופר' },
+    { font: wtYad, label: 'כתב יד' },
 ]
 
 const BufferedInput = ({ value, onChange, placeholder, className }) => {

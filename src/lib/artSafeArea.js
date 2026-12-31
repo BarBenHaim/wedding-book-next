@@ -66,15 +66,27 @@ export const SQUEEZE_STEPS = Object.freeze([
     { photo: 0.44, text: 0.8, wide: 1.3 },
     { photo: 0.34, text: 0.75, wide: 1.3 },
     { photo: 0.26, text: 0.7, wide: 1.35 },
+    // Past here only a very long blessing gets (31.12.2026: "no design, no length" may lose text).
+    // Small type is the price; a cut last line is not an option.
+    { photo: 0.24, text: 0.62, wide: 1.4 },
+    { photo: 0.22, text: 0.54, wide: 1.4 },
+    { photo: 0.2, text: 0.47, wide: 1.4 },
+    { photo: 0.18, text: 0.42, wide: 1.4 },
 ])
+
+/** The least paper left under the last line, in % of the page height, whatever the design's padding says. */
+export const MIN_BOTTOM_MARGIN_PCT = 5
 
 /** The text column may widen while squeezed (more characters per line), never past the margins the art needs. */
 export const MAX_SQUEEZED_TEXT_WIDTH_PCT = 84
 
 /** Does content spanning [top, bottom] (px, from the page's top edge) fit between the limits? */
 export function contentFits({ top, bottom, pageHeight, padTop, padBottom, artTop = 0, artBottom = 0, centered = false, slack = 1 }) {
-    const bottomLimit = pageHeight - Math.max(padBottom, artBottom)
-    if (bottom > bottomLimit + slack) return false
+    const bottomLimit = Math.min(
+        pageHeight - Math.max(padBottom, artBottom) + slack,
+        pageHeight * (1 - MIN_BOTTOM_MARGIN_PCT / 100)
+    )
+    if (bottom > bottomLimit) return false
     // A page that is not centred keeps the top where the design put it; a centred one (text only) grows both ways.
     if (centered && top < Math.max(padTop, artTop) - slack) return false
     return true

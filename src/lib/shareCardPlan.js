@@ -80,15 +80,18 @@ const WORDS = {
     it: { book: 'Libro degli auguri', greet: 'Auguri per', write: 'Scrivi il tuo augurio', read: 'Apri il libro' },
 }
 
-/** `purpose` is 'write' for the guests' link and 'read' for a link to the finished book. */
+/** `purpose` is 'write' for the guests' link, 'read' for a link to the finished book, 'manage' for the owner's. */
 export function cardPlan(data = {}, purpose = 'write') {
     const copy = buildShareCopy(data)
     const words = WORDS[data?.locale] || WORDS.he
+    // the owner's link is titled "ספר הברכות של <name>" for every kind of event
+    const manage = purpose === 'manage'
     return {
-        over: copy.names ? words.greet || copy.prefix : '',
+        over: copy.names ? (manage ? 'ספר הברכות של' : words.greet || copy.prefix) : '',
         word: copy.names || words.book,
-        pill: purpose === 'read' ? words.read : words.write,
-        cover: coverPlan(data),
+        pill: manage ? 'הספר שלכם' : purpose === 'read' ? words.read : words.write,
+        // the owner never picked a cover: the name alone, not a default cover that is not theirs
+        cover: manage && fallbackCoverTexture(coverSettings(data), data?.eventType) ? null : coverPlan(data),
     }
 }
 
@@ -98,7 +101,7 @@ export function cardPath(weddingId, data, purpose = 'write') {
     const text = JSON.stringify([CARD_LOOK, over, word, pill, cover])
     let hash = 2166136261
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619)
-    const query = purpose === 'read' ? 'for=read&' : ''
+    const query = purpose === 'read' || purpose === 'manage' ? `for=${purpose}&` : ''
     return `/api/og/${encodeURIComponent(weddingId)}?${query}v=${(hash >>> 0).toString(36)}`
 }
 

@@ -35,6 +35,8 @@ describe('the fence', () => {
         expect(fenceText('פותחים ספר בחינם')).toBe(null)
         expect(fenceText('האורחים סורקים QR')).toBe(null)
         expect(fenceText('ספר 22x22 בכריכה קשה')).toBe(null)
+        expect(fenceText('אלבום 30x30 פרימיום')).toBe(null)
+        expect(fenceText('אלבום בגודל 30 ס״מ')).toBe(null)
     })
     it('blocks another link, a promise and a person', () => {
         expect(fenceText('כנסו ל https://example.com')).toBe(null)

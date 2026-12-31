@@ -145,6 +145,10 @@ export const CANONICAL_STYLE_DEFAULTS = {
     // The words page's own margins { top, right, bottom, left } in % of the page edge, for a background
     // that leaves a calm area which is not centred (page themes). null = pagePadding on every side.
     textBox: null,
+    // the writer's name under the blessing (with an optional short rule above it), and no one-word last line
+    nameBelow: false,
+    nameRuleColor: null,
+    keepLastWords: false,
     pagePadding: 4, // % of page height
     borderRadius: 0, // % of page width
 
