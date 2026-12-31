@@ -1,66 +1,73 @@
-/* The guest's blessing page, written like a letter: parchment and navy watercolour behind, one
-   card with a lined sheet, a signature line, a photo tile and the send button. Phones first.
+/* The guest's blessing page: an evening scene at the top (navy, warm string lights, the gold city)
+   with the name large in cream, and one crisp white card under it. Phones first.
    Fields are 19px and up (iOS never zooms), every control is at least 56px tall. */
 
 .root {
-    --navy: #1f2d52;
-    --navy-2: #2c3e6b;
-    --gold: #b68a3e;
-    --gold-soft: #ecd9a6;
-    --ink: #241c14;
-    --muted: #7b6a52;
-    --paper: #fffdf6;
-    --line: #e6d8b8;
-    --rule: rgba(44, 62, 107, .14);
-    --lh: 38px;
+    --navy: #17234a;
+    --navy-2: #24366a;
+    --gold: #c49a4a;
+    --gold-hi: #f0d593;
+    --cream: #fff6e3;
+    --ink: #1f1a14;
+    --muted: #7a6c58;
+    --line: #ebe2cf;
     position: relative; isolation: isolate; overflow: hidden;
     min-height: 100vh; min-height: 100dvh;
-    color: var(--ink); color-scheme: light; background: #f6ecd6;
+    color: var(--ink); color-scheme: light;
+    background: linear-gradient(180deg, #f8f1e2 0%, #fbf7ee 60%, #f6eedd 100%);
     -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
 }
-.root::before { content: ''; position: fixed; inset: 0; z-index: -1; background: url('/guest/wash.webp') center / cover no-repeat; pointer-events: none; }
 .root *, .root *::before, .root *::after { box-sizing: border-box; }
 .root h1, .root p { margin: 0; }
 .root button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
 .root :is(button, label, input, textarea):focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .root svg { width: 26px; height: 26px; flex: none; }
 
-.column { position: relative; z-index: 1; width: 100%; max-width: 520px; margin: 0 auto; padding: calc(30px + env(safe-area-inset-top, 0px)) 14px calc(170px + env(safe-area-inset-bottom, 0px)); }
-
-/* ── the name, large ─────────────────────────────────── */
-.head { text-align: center; padding: 4px 6px 22px; }
-.greeted { padding-top: 48px; }
-.head h1 { display: flex; flex-direction: column; align-items: center; gap: 4px; font-weight: 400; }
-.kicker { font-family: var(--gw-serif), serif; font-size: 21px; font-weight: 700; color: #9a7433; letter-spacing: .02em; }
-.name {
-    font-size: clamp(58px, 19vw, 86px); line-height: 1; color: var(--navy); text-wrap: balance;
-    text-shadow: 0 1px 0 rgba(255, 255, 255, .75), 0 8px 22px rgba(31, 45, 82, .2);
+/* ── the evening scene ───────────────────────────────── */
+.hero {
+    position: relative; overflow: hidden; text-align: center;
+    padding: calc(52px + env(safe-area-inset-top, 0px)) 18px 112px;
+    background:
+        linear-gradient(180deg, rgba(14, 22, 52, .15) 0%, rgba(14, 22, 52, 0) 40%, rgba(16, 26, 60, .55) 100%),
+        url('/backgrounds/signature-night.webp') center top / cover no-repeat, var(--navy);
+    color: var(--cream);
 }
-.divider { display: block; width: 210px; max-width: 64%; height: auto; margin: 14px auto 0; }
-.twins { margin-top: 16px; display: flex; justify-content: center; }
+.greeted { padding-top: calc(80px + env(safe-area-inset-top, 0px)); }
+.hero h1 { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 400; }
+.kicker { font-family: var(--gw-serif), serif; font-size: 20px; font-weight: 700; color: var(--gold-hi); letter-spacing: .03em; }
+.name {
+    font-size: clamp(60px, 20vw, 92px); line-height: 1; color: #fffaf0; text-wrap: balance;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, .15), 0 0 28px rgba(240, 213, 147, .45), 0 10px 30px rgba(0, 0, 0, .35);
+}
+.divider { position: relative; z-index: 1; display: block; width: 200px; max-width: 62%; height: auto; margin: 16px auto 0; filter: brightness(1.15) drop-shadow(0 0 8px rgba(240, 213, 147, .35)); }
+.heroCity {
+    position: absolute; z-index: 0; left: 50%; bottom: -6px; width: max(115%, 640px); transform: translateX(-50%);
+    opacity: .55; filter: brightness(1.35) saturate(1.2); mix-blend-mode: screen; pointer-events: none;
+}
+/* the scene melts into the page */
+.hero::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 70px; background: linear-gradient(180deg, transparent, #f8f1e2); pointer-events: none; }
 
 /* ── the card ────────────────────────────────────────── */
+.column { position: relative; z-index: 2; width: 100%; max-width: 520px; margin: -86px auto 0; padding: 0 14px calc(40px + env(safe-area-inset-bottom, 0px)); }
+.twins { margin-bottom: 14px; display: flex; justify-content: center; }
 .card {
-    display: flex; flex-direction: column; gap: 26px; padding: 26px 18px 20px; border-radius: 28px;
-    background: rgba(255, 253, 246, .95); border: 1px solid rgba(182, 138, 62, .38);
-    box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 0 0 7px rgba(255, 250, 236, .45), 0 26px 50px -26px rgba(31, 45, 82, .6);
+    display: flex; flex-direction: column; gap: 26px; padding: 28px 18px 20px; border-radius: 30px;
+    background: #fff; border: 1px solid rgba(196, 154, 74, .28);
+    box-shadow: 0 30px 60px -30px rgba(23, 35, 74, .55), 0 2px 6px rgba(23, 35, 74, .06);
 }
 .field { display: flex; flex-direction: column; gap: 10px; }
-.label { font-family: var(--gw-serif), serif; font-size: 22px; font-weight: 700; color: var(--navy); line-height: 1.3; text-align: center; }
+.label { font-family: var(--gw-serif), serif; font-size: 23px; font-weight: 700; color: var(--navy); line-height: 1.3; text-align: center; }
 
-/* the blessing: a sheet of lined paper */
-.sheet {
-    width: 100%; min-height: 232px; resize: none; overflow: hidden; outline: none;
-    padding: 9px 18px 14px; border-radius: 18px; border: 1.5px solid var(--line);
-    font-family: var(--gw-serif), serif; font-size: 21px; line-height: var(--lh); color: var(--ink);
-    background-color: #fffefa;
-    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--lh) - 1px), var(--rule) calc(var(--lh) - 1px), var(--rule) var(--lh));
-    background-position: 0 9px; background-attachment: local;
-    transition: border-color .15s, box-shadow .15s;
+/* the blessing: a clean, roomy box */
+.blessing {
+    width: 100%; min-height: 220px; resize: none; overflow: hidden; outline: none;
+    padding: 16px 18px; border-radius: 20px; border: 1.5px solid var(--line); background: #fdfaf3;
+    font-family: var(--gw-serif), serif; font-size: 21px; line-height: 1.65; color: var(--ink);
+    transition: border-color .15s, box-shadow .15s, background-color .15s;
 }
-.sheet::placeholder { color: #b3a588; }
-.sheet:focus { border-color: var(--navy-2); box-shadow: 0 0 0 5px rgba(44, 62, 107, .12); }
-.sheet[aria-invalid] { border-color: #c2410c; }
+.blessing::placeholder { color: #b0a284; }
+.blessing:focus { border-color: var(--gold); background: #fff; box-shadow: 0 0 0 5px rgba(196, 154, 74, .16); }
+.blessing[aria-invalid] { border-color: #c2410c; }
 
 .count { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-height: 22px; font-size: 15px; color: var(--muted); padding: 0 4px; }
 .count em { font-style: normal; font-weight: 700; }
@@ -69,45 +76,46 @@
 .full em, .full b { color: #b42318; }
 .alert { text-align: center; font-size: 16px; font-weight: 700; color: #b42318; }
 
-/* the signature: a line, as at the end of a letter */
+/* the signature */
 .signature {
-    width: 100%; min-height: 60px; padding: 8px 12px; outline: none; text-align: center;
-    border: 0; border-bottom: 2px solid rgba(182, 138, 62, .6); border-radius: 0; background: transparent;
-    font-family: var(--gw-serif), serif; font-size: 24px; font-weight: 700; color: var(--navy);
+    width: 100%; min-height: 62px; padding: 10px 16px; outline: none; text-align: center;
+    border: 1.5px solid var(--line); border-radius: 18px; background: #fdfaf3;
+    font-family: var(--gw-serif), serif; font-size: 23px; font-weight: 700; color: var(--navy);
+    transition: border-color .15s, box-shadow .15s, background-color .15s;
 }
-.signature::placeholder { font-weight: 400; color: #b3a588; font-size: 20px; }
-.signature:focus { border-bottom-color: var(--navy-2); }
+.signature::placeholder { font-weight: 400; color: #b0a284; font-size: 20px; }
+.signature:focus { border-color: var(--gold); background: #fff; box-shadow: 0 0 0 5px rgba(196, 154, 74, .16); }
 
 /* the photo: one tile, the phone offers camera or gallery */
 .photoTile {
-    position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 92px; padding: 14px 18px;
-    border-radius: 20px; border: 2px dashed rgba(182, 138, 62, .6); background: #fdf7e9; color: var(--navy); cursor: pointer;
+    position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 90px; padding: 14px 18px;
+    border-radius: 20px; background: linear-gradient(180deg, #faf4e6, #f4ead3); color: var(--navy); cursor: pointer;
+    border: 1.5px solid rgba(196, 154, 74, .45);
 }
-.photoTile:active { background: #f7ecd2; }
+.photoTile:active { filter: brightness(.97); }
 .photoTile input, .chosenPick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.photoIcon { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 16px; background: #fff; box-shadow: 0 4px 12px -6px rgba(60, 40, 10, .4); color: var(--gold); }
+.photoIcon { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: var(--navy); color: var(--gold-hi); box-shadow: 0 6px 14px -6px rgba(23, 35, 74, .6); }
 .photoText { display: flex; flex-direction: column; align-items: flex-start; }
 .photoText b { font-size: 20px; font-weight: 800; }
 .photoText small { font-size: 15px; color: var(--muted); }
-.chosen { position: relative; border-radius: 20px; overflow: hidden; background: #f4eee1; box-shadow: 0 10px 24px -16px rgba(0, 0, 0, .5); }
+.chosen { position: relative; border-radius: 20px; overflow: hidden; background: #f4eee1; box-shadow: 0 12px 26px -16px rgba(0, 0, 0, .5); }
 .chosenPick { position: relative; display: block; cursor: pointer; }
 .chosenPick img { display: block; width: 100%; max-height: 380px; object-fit: cover; }
 .root .remove {
     position: absolute; top: 10px; inset-inline-end: 10px; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%;
-    background: rgba(20, 24, 40, .62) !important; color: #fff !important; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    background: rgba(20, 24, 40, .62); color: #fff; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
 }
 .remove svg { width: 22px; height: 22px; }
 
-/* send */
+/* send: gold */
 .root .send {
-    display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 66px;
-    border-radius: 20px; background: linear-gradient(180deg, var(--navy-2), var(--navy)) !important; color: #fff !important;
-    font-size: 21px; font-weight: 800; box-shadow: 0 14px 28px -14px rgba(20, 30, 60, .95), inset 0 1px 0 rgba(255, 255, 255, .18);
+    display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 68px;
+    border-radius: 22px; color: var(--navy); font-size: 22px; font-weight: 800;
+    background: linear-gradient(180deg, #f6dd9c 0%, #e3bd68 48%, #c99b45 100%);
+    box-shadow: 0 16px 30px -16px rgba(150, 105, 30, .9), inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -2px 0 rgba(120, 80, 20, .25);
 }
-.send svg { color: var(--gold-soft); }
 .send:active { transform: translateY(1px); }
 .send:disabled { opacity: .7; }
 
 .extra { margin-top: 20px; }
-.logo { display: block; height: 24px; width: auto; margin: 30px auto 0; opacity: .8; }
-.skyline { position: absolute; z-index: 0; left: 50%; bottom: 0; width: max(100%, 760px); transform: translateX(-50%); height: auto; opacity: .85; pointer-events: none; }
+.logo { display: block; height: 24px; width: auto; margin: 28px auto 0; opacity: .75; }

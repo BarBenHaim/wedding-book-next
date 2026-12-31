@@ -2,10 +2,10 @@
 
 // The guest's blessing page, one screen for every event.
 //
-// 31.12.2026, second look (the owner: "nicer, clearer, more comfortable, a bit bigger, and take
-// out what is not needed"). Written like a letter, top to bottom: the name of the one the book is
-// for, large; the blessing on a sheet of lined paper; the signature; one photo tile; one send
-// button. Taken out: the logo at the top, the lead line, the two camera/gallery buttons (the phone's
+// 31.12.2026, third look (the owner: "nicer, clearer, more comfortable, a bit bigger, and take
+// out what is not needed"; then: no notebook lines, nothing tired). An evening scene at the top,
+// navy with warm lights and the gold city, the name large in cream; under it one crisp white card,
+// written like a letter: the blessing, the signature, one photo tile, one gold send button. Taken out: the logo at the top, the lead line, the two camera/gallery buttons (the phone's
 // own picker offers both), the cropper, the book preview and the "under a minute" line.
 // This file only draws: the words, the photo and the sending live in the blessing page
 // (photo/page.js), which also keeps the draft through a reload. Its camera props stay unused here.
@@ -76,23 +76,26 @@ export default function BookWrite({
 
     return (
         <div dir={dir} className={`${css.root} ${heeboDisplay.className}`} style={{ '--gw-serif': frankRuhl.style.fontFamily }}>
+            <header className={`${css.hero} ${hasGreeting ? css.greeted : ''}`}>
+                <h1 aria-label={title}>
+                    <span className={css.kicker}>{t('easyKicker')}</span>
+                    <span className={`${css.name} ${frankRuhlHeavy.className}`}>{who || t('easyTitle')}</span>
+                </h1>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className={css.divider} src='/guest/divider-gold.webp' alt='' aria-hidden='true' />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className={css.heroCity} src='/guest/skyline.webp' alt='' aria-hidden='true' />
+            </header>
+
             <main className={css.column}>
-                <header className={`${css.head} ${hasGreeting ? css.greeted : ''}`}>
-                    <h1 aria-label={title}>
-                        <span className={css.kicker}>{t('easyKicker')}</span>
-                        <span className={`${css.name} ${frankRuhlHeavy.className}`}>{who || t('easyTitle')}</span>
-                    </h1>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img className={css.divider} src='/guest/divider-gold.webp' alt='' aria-hidden='true' />
-                    {twinsPicker && <div className={css.twins}>{twinsPicker}</div>}
-                </header>
+                {twinsPicker && <div className={css.twins}>{twinsPicker}</div>}
 
                 <form className={css.card} onSubmit={tapSend} noValidate>
                     <label className={css.field}>
                         <span className={css.label}>{ask}</span>
                         <textarea
                             ref={textRef}
-                            className={css.sheet}
+                            className={css.blessing}
                             value={text}
                             maxLength={maxChars}
                             placeholder={formCopy?.blessingPlaceholder || t('easyTextPlaceholder')}
@@ -159,8 +162,6 @@ export default function BookWrite({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className={css.logo} src='/brand/logo.svg' alt='Wedding Tales' />
             </main>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className={css.skyline} src='/guest/skyline.webp' alt='' aria-hidden='true' />
         </div>
     )
 }
