@@ -850,7 +850,7 @@ export default function AdminDashboard() {
                                                                 blankPagePhoto(entry) ? (
                                                                     <div className='w-12 h-12 rounded-lg overflow-hidden bg-gray-50 shrink-0 ring-1 ring-[#AA8840]/30'>
                                                                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                                        <img src={thumbUrl(blankPagePhoto(entry), 128)} data-original={blankPagePhoto(entry)} onError={fallBackToOriginal} alt='' loading='lazy' className='w-full h-full object-cover' />
+                                                                        <img src={thumbUrl(blankPagePhoto(entry), 128)} data-original={blankPagePhoto(entry)} onError={fallBackToOriginal} alt='' loading='lazy' className='w-full h-full object-contain' />
                                                                     </div>
                                                                 ) : (
                                                                     <div className='w-12 h-12 rounded-lg shrink-0 border border-dashed border-[#AA8840]/40' style={{ background: '#fbf6ec' }} />
@@ -863,7 +863,7 @@ export default function AdminDashboard() {
                                                                         onError={fallBackToOriginal}
                                                                         alt=''
                                                                         loading='lazy'
-                                                                        className='w-full h-full object-cover'
+                                                                        className='w-full h-full object-contain'
                                                                         style={{ objectPosition: entry.photoPosition || 'center', transform: `rotate(${((((Number(entry.photoRotation) || 0) % 360) + 360) % 360)}deg)` }}
                                                                     />
                                                                 </div>
@@ -1007,7 +1007,7 @@ export default function AdminDashboard() {
                                                                                 onError={fallBackToOriginal}
                                                                                 alt=''
                                                                                 loading='lazy'
-                                                                                className='w-full h-full object-cover transition-transform duration-500'
+                                                                                className='w-full h-full object-contain transition-transform duration-500'
                                                                                 style={{
                                                                                     objectPosition: entry.photoPosition || 'center',
                                                                                     transform: `rotate(${((((Number(entry.photoRotation) || 0) % 360) + 360) % 360)}deg)`,
