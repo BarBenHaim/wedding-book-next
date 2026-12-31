@@ -3,15 +3,15 @@
 // The guest's blessing page, one screen for every event.
 //
 // 31.12.2026, third look (the owner: "nicer, clearer, more comfortable, a bit bigger, and take
-// out what is not needed"; then: no notebook lines, nothing tired). An evening scene at the top,
-// navy with warm lights and the gold city, the name large in cream; under it one crisp white card,
-// written like a letter: the blessing, the signature, one photo tile, one gold send button. Taken out: the logo at the top, the lead line, the two camera/gallery buttons (the phone's
+// out what is not needed"; then: no notebook lines, nothing tired; then: a softer font, a nicer
+// background). Jerusalem at sunset at the top with the name large in cream; under it one crisp
+// white card in the soft Assistant font: the blessing, the signature, one photo tile, one gold button. Taken out: the logo at the top, the lead line, the two camera/gallery buttons (the phone's
 // own picker offers both), the cropper, the book preview and the "under a minute" line.
 // This file only draws: the words, the photo and the sending live in the blessing page
 // (photo/page.js), which also keeps the draft through a reload. Its camera props stay unused here.
 
 import { useEffect, useRef, useState } from 'react'
-import { frankRuhl, frankRuhlHeavy, heeboDisplay } from '@/app/fonts'
+import { assistant, frankRuhlHeavy } from '@/app/fonts'
 import { countState, sendTap } from '@/lib/bookWrite'
 import css from './guest-write.module.css'
 
@@ -75,7 +75,7 @@ export default function BookWrite({
     const sendLabel = submitting ? t('submitting') : formCopy?.momentSubmit || t('easySend')
 
     return (
-        <div dir={dir} className={`${css.root} ${heeboDisplay.className}`} style={{ '--gw-serif': frankRuhl.style.fontFamily }}>
+        <div dir={dir} className={`${css.root} ${assistant.className}`}>
             <header className={`${css.hero} ${hasGreeting ? css.greeted : ''}`}>
                 <h1 aria-label={title}>
                     <span className={css.kicker}>{t('easyKicker')}</span>
@@ -83,8 +83,6 @@ export default function BookWrite({
                 </h1>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img className={css.divider} src='/guest/divider-gold.webp' alt='' aria-hidden='true' />
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img className={css.heroCity} src='/guest/skyline.webp' alt='' aria-hidden='true' />
             </header>
 
             <main className={css.column}>
