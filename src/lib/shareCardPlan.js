@@ -90,7 +90,8 @@ export function cardPlan(data = {}, purpose = 'write') {
         over: copy.names ? (manage ? 'ספר הברכות של' : words.greet || copy.prefix) : '',
         word: copy.names || words.book,
         pill: manage ? 'הספר שלכם' : purpose === 'read' ? words.read : words.write,
-        cover: coverPlan(data),
+        // the owner never picked a cover: the name alone, not a default cover that is not theirs
+        cover: manage && fallbackCoverTexture(coverSettings(data), data?.eventType) ? null : coverPlan(data),
     }
 }
 

@@ -21,6 +21,10 @@ describe('the manage link preview', () => {
         expect(plan).toMatchObject({ over: 'ספר הברכות של', word: 'איתן ישראל', pill: 'הספר שלכם' })
         expect(cardPath('w1', book, 'manage')).not.toBe(cardPath('w1', book, 'write'))
     })
+    it('never shows a default cover as if it were the owner\'s', () => {
+        expect(cardPlan(book, 'manage').cover).toBe(null)
+        expect(cardPlan({ ...book, coverDesign: { coverImage: '/og/default.jpg' } }, 'manage').cover).not.toBe(null)
+    })
     it('is named by the manage page\'s layout and served by the card route', () => {
         expect(existsSync('src/app/manage/[token]/layout.js')).toBe(true)
         expect(readFileSync('src/app/api/og/[weddingId]/route.js', 'utf8')).toContain("'manage'")
