@@ -29,9 +29,9 @@ const FRESH_MS = 10 * 60 * 1000
 export const MAX_ZIP_BYTES = 1024 * 1024 * 1024
 export const MIN_ZIP_BYTES = 1024
 
-const EVENT_ID = /^[A-Za-z0-9_-]{6,64}$/
+const EVENT_ID = /^[A-Za-z0-9_-]{4,64}$/
 const FILE_NAME = /^[A-Za-z0-9א-ת._-]{1,120}\.zip$/
-const OBJECT_PATH = /^print-sends\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\/([A-Za-z0-9א-ת._-]{1,120}\.zip)$/
+const OBJECT_PATH = /^print-sends\/([A-Za-z0-9_-]{4,64})\/([A-Za-z0-9_-]{8,64})\/([A-Za-z0-9א-ת._-]{1,120}\.zip)$/
 
 // The two PDFs of an order (cover, pages), kept apart from the ZIP: the order
 // screen gives the supplier a link for each. The folder is built from the event
@@ -72,7 +72,7 @@ export function itemPlace(item, total) {
     return { item: i, total: t }
 }
 
-export const ORDER_FILE_PATH = /^print-orders\/([A-Za-z0-9_-]{6,64})\/([A-Za-z0-9_-]{8,64})\/(cover|interior)\.pdf$/
+export const ORDER_FILE_PATH = /^print-orders\/([A-Za-z0-9_-]{4,64})\/([A-Za-z0-9_-]{8,64})\/(cover|interior)\.pdf$/
 const ORDER_PARTS = ['cover', 'interior']
 const ORDER_BOOK_TYPES = ['hard', 'soft', 'flat']
 const ORDER_UNITS = ['pages', 'spreads']

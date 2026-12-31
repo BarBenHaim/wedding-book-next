@@ -27,7 +27,7 @@ export const GOMAKE_CLIENT_NAME = 'Wedding Tales'
 export const GOMAKE_PRODUCTS = { soft: '11051', hard: '11052', flat: '11053' }
 
 const REQUEST_TIMEOUT_MS = 20_000
-const EVENT_ID = /^[A-Za-z0-9_-]{6,64}$/
+const EVENT_ID = /^[A-Za-z0-9_-]{4,64}$/
 const ORDER_ID = /^[0-9a-fA-F-]{8,64}$/
 const MAX_QUANTITY = 500
 // Books in one order (one line each). The supplier's mark has two digits for it.

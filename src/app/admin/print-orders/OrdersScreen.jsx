@@ -170,7 +170,7 @@ export default function OrdersScreen({ api = adminApi }) {
     useEffect(() => {
         if (asked.current || !data) return
         const id = new URLSearchParams(window.location.search).get('event')
-        if (id && /^[A-Za-z0-9_-]{6,64}$/.test(id)) {
+        if (id && /^[A-Za-z0-9_-]{4,64}$/.test(id)) {
             asked.current = true
             openEvent(id)
         }
