@@ -11,7 +11,7 @@
 // (photo/page.js), which also keeps the draft through a reload. Its camera props stay unused here.
 
 import { useEffect, useRef, useState } from 'react'
-import { assistant, frankRuhlHeavy } from '@/app/fonts'
+import { assistant, suezOne } from '@/app/fonts'
 import { countState, sendTap } from '@/lib/bookWrite'
 import css from './guest-write.module.css'
 
@@ -79,10 +79,8 @@ export default function BookWrite({
             <header className={`${css.hero} ${hasGreeting ? css.greeted : ''}`}>
                 <h1 aria-label={title}>
                     <span className={css.kicker}>{t('easyKicker')}</span>
-                    <span className={`${css.name} ${frankRuhlHeavy.className}`}>{who || t('easyTitle')}</span>
+                    <span className={`${css.name} ${suezOne.className}`}>{who || t('easyTitle')}</span>
                 </h1>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img className={css.divider} src='/guest/divider-gold.webp' alt='' aria-hidden='true' />
             </header>
 
             <main className={css.column}>
