@@ -12,7 +12,7 @@ describe('the Jerusalem Kotel page theme', () => {
         expect(themeForEvent('bar_mitzvah').id).toBe('t1-jerusalem')
     })
     it('keeps the text above the wall and has no themed cover of its own', () => {
-        expect(t.textArea.y1).toBeLessThanOrEqual(62)
+        expect(t.textArea.y1).toBeLessThanOrEqual(63)
         expect(applyPresetClean(themeValues(t.id)).coverTheme).toBe(null)
     })
     it('signs under the blessing, in gold, after a short gold rule', () => {

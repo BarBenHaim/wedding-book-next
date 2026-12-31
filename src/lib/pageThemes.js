@@ -61,7 +61,7 @@ export const PAGE_THEMES = Object.freeze([
         files: Object.freeze({ photoOverlay: '/themes/pages/jerusalem-kotel-photo.webp', blessingPage: '/themes/pages/jerusalem-kotel-words.webp' }),
         photoWindow: rect(10.89, 16.94, 88.82, 69.58),
         // the wall and the city start at about 65% of the height
-        textArea: rect(14, 22, 86, 62),
+        textArea: rect(11, 19, 89, 62),
         cover: null,
         colors: Object.freeze({ text: '#1E2C58', accent: '#AA8032' }),
         paper: '#FBE3BC',
@@ -69,7 +69,7 @@ export const PAGE_THEMES = Object.freeze([
         values: Object.freeze({
             nameBelow: true, nameRuleColor: '#AA8032', nameColor: '#AA8032', nameFontKey: 'davidLibre',
             nameFontWeight: 700, nameFontSizePercent: 3, nameMarginTop: 1.2, nameMarginBottom: 0,
-            fontWeight: 500, keepLastWords: true, fontSizePercent: 3.8, fontMinFactor: 0.42,
+            fontWeight: 500, keepLastWords: true, fontSizePercent: 4.2, fontMinFactor: 0.43, textLineHeight: 1.4,
         }),
     }),
 ])
