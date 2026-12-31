@@ -266,7 +266,10 @@
     "easySend": "שליחת הברכה",
     "easyPreview": "איך זה ייראה בספר",
     "easyPreviewClose": "חזרה לכתיבה",
-    "easyKicker": "ספר הברכות של"
+    "easyKicker": "ספר הברכות של",
+    "easyAddPhoto": "הוספת תמונה",
+    "easyChangePhoto": "להחליף תמונה",
+    "easySign": "החתימה שלכם"
   },
   "thanks": {
     "title": "תודה על הברכה!",

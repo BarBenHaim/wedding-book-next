@@ -266,7 +266,10 @@
     "easySend": "Invia la mia dedica",
     "easyPreview": "Come apparirà nel libro",
     "easyPreviewClose": "Torna a scrivere",
-    "easyKicker": "Il libro delle dediche di"
+    "easyKicker": "Il libro delle dediche di",
+    "easyAddPhoto": "Aggiungi una foto",
+    "easyChangePhoto": "Cambia foto",
+    "easySign": "La tua firma"
   },
   "thanks": {
     "title": "Grazie per il tuo augurio!",

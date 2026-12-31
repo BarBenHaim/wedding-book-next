@@ -266,7 +266,10 @@
     "easySend": "Enviar mi dedicatoria",
     "easyPreview": "Cómo se verá en el libro",
     "easyPreviewClose": "Volver a escribir",
-    "easyKicker": "El libro de dedicatorias de"
+    "easyKicker": "El libro de dedicatorias de",
+    "easyAddPhoto": "Añadir una foto",
+    "easyChangePhoto": "Cambiar foto",
+    "easySign": "Tu firma"
   },
   "thanks": {
     "title": "¡Gracias por tu bendición!",

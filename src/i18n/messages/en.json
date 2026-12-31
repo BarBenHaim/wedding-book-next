@@ -266,7 +266,10 @@
     "easySend": "Send my blessing",
     "easyPreview": "See how it looks in the book",
     "easyPreviewClose": "Back to writing",
-    "easyKicker": "The blessing book of"
+    "easyKicker": "The blessing book of",
+    "easyAddPhoto": "Add a photo",
+    "easyChangePhoto": "Change photo",
+    "easySign": "Your signature"
   },
   "thanks": {
     "title": "Thank you for your greeting!",
