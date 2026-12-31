@@ -20,6 +20,11 @@ body {
     color: var(--foreground);
 }
 
+/* Pins a book that was already printed to the face it was printed with. */
+.wt-plain-face {
+    font-family: 'Assistant', 'Heebo', sans-serif;
+}
+
 * {
     font-family: 'Assistant', 'Heebo', sans-serif;
 }

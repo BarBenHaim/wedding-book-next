@@ -8,6 +8,7 @@ import { resolveTextureUrl } from '@/lib/resolveAsset'
 import { pageScale } from '@/lib/pageGeometry'
 import { resolvePhotoStyle } from '@/lib/bookDesignSchema'
 import { mergePageStyle, pageStyleOf, surfacePosition } from '@/lib/pageStyle'
+import { withDefaultFont } from '@/lib/blessingFonts'
 import { isBlankPage } from '@/lib/entryKinds'
 import { pageFitFactor, nameFontPercent } from '@/lib/fontFit'
 import { validTextBox, keepLastWords } from '@/lib/pageThemes'
@@ -54,7 +55,7 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
     // It runs BEFORE resolvePhotoStyle and AFTER the caller's own
     // resolution, which is what lets a single page crop inside an
     // album-mode book: the more specific instruction wins.
-    const styleSettings = resolvePhotoStyle(mergePageStyle(incomingStyle, pageStyleOf(entry)))
+    const styleSettings = withDefaultFont(resolvePhotoStyle(mergePageStyle(incomingStyle, pageStyleOf(entry))))
     // A page theme's words page keeps its content inside the calm area of its picture (margins per side).
     const textBox = validTextBox(styleSettings.textBox)
 

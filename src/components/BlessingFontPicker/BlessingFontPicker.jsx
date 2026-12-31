@@ -12,7 +12,7 @@ export default function BlessingFontPicker({ value, onPick, className = '' }) {
             <p className={s.title} id={titleId}>פונט הברכות</p>
             <div className={s.row} role='radiogroup' aria-labelledby={titleId}>
                 {BLESSING_FONTS.map(f => {
-                    const active = value === f.font.className
+                    const active = (value || BLESSING_FONTS[0].font.className) === f.font.className
                     return (
                         <button
                             key={f.label}

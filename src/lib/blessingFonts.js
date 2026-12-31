@@ -10,3 +10,10 @@ export const BLESSING_FONTS = [
     { font: notoHebrew, label: 'Noto' },
     { font: heebo, label: 'Heebo' },
 ]
+
+// A Hebrew book whose design names no font is written in the first one. Applied when a page is drawn
+// and never saved: a font written into the design would detach the book from its studio preset.
+export function withDefaultFont(style) {
+    if (style?.fontClass || style?.locale === 'en') return style
+    return { ...style, fontClass: BLESSING_FONTS[0].font.className }
+}
