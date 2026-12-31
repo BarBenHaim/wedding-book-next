@@ -25,7 +25,7 @@
 .root :is(button, label, input, textarea):focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .root svg { width: 26px; height: 26px; flex: none; }
 
-.column { position: relative; z-index: 1; width: 100%; max-width: 540px; margin: 0 auto; padding: calc(30px + env(safe-area-inset-top, 0px)) 14px calc(170px + env(safe-area-inset-bottom, 0px)); }
+.column { position: relative; z-index: 1; width: 100%; max-width: 520px; margin: 0 auto; padding: calc(30px + env(safe-area-inset-top, 0px)) 14px calc(170px + env(safe-area-inset-bottom, 0px)); }
 
 /* ── the name, large ─────────────────────────────────── */
 .head { text-align: center; padding: 4px 6px 22px; }
@@ -92,14 +92,14 @@
 .chosen { position: relative; border-radius: 20px; overflow: hidden; background: #f4eee1; box-shadow: 0 10px 24px -16px rgba(0, 0, 0, .5); }
 .chosenPick { position: relative; display: block; cursor: pointer; }
 .chosenPick img { display: block; width: 100%; max-height: 380px; object-fit: cover; }
-.remove {
+.root .remove {
     position: absolute; top: 10px; inset-inline-end: 10px; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%;
     background: rgba(20, 24, 40, .62) !important; color: #fff !important; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
 }
 .remove svg { width: 22px; height: 22px; }
 
 /* send */
-.send {
+.root .send {
     display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 66px;
     border-radius: 20px; background: linear-gradient(180deg, var(--navy-2), var(--navy)) !important; color: #fff !important;
     font-size: 21px; font-weight: 800; box-shadow: 0 14px 28px -14px rgba(20, 30, 60, .95), inset 0 1px 0 rgba(255, 255, 255, .18);
