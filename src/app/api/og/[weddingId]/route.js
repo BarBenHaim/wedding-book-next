@@ -1,5 +1,5 @@
 // The preview picture of one event's link, served at /api/og/<weddingId> (?for=read for a link to
-// the finished book). The page layouts name it in openGraph.images, deliberately not through the
+// the finished book, ?for=manage for the owner's link). The page layouts name it in openGraph.images, deliberately not through the
 // opengraph-image.js convention, which would cascade onto the nested /book route.
 // What is drawn: lib/shareCardPlan.js. How: lib/shareCard.js (sharp, so the Node runtime).
 import { adminDb } from '@/lib/firebaseAdmin'
@@ -54,7 +54,8 @@ export async function GET(req, { params }) {
             data = {}
         }
 
-        const purpose = new URL(req.url).searchParams.get('for') === 'read' ? 'read' : 'write'
+        const asked = new URL(req.url).searchParams.get('for')
+        const purpose = asked === 'read' || asked === 'manage' ? asked : 'write'
         const origin = originFromReq(req)
         const jpeg = await renderShareCard(cardPlan(data, purpose), url => loadPicture(url, origin))
         return new Response(jpeg, {
