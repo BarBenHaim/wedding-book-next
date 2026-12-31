@@ -24,7 +24,8 @@ import { stickerShownOn } from '@/lib/stickers'
 import { artSafeBottomPct, artSafeTopPct, SQUEEZE_STEPS, MAX_SQUEEZED_TEXT_WIDTH_PCT, contentFits } from '@/lib/artSafeArea'
 
 // Beyond this many characters a collage page falls back to the classic layout (see the dispatcher below).
-const COLLAGE_MAX_CHARS = 600
+// The longest blessing each fixed-box layout can show whole; past it the page is laid out as a classic one.
+const FIXED_BOX_MAX_CHARS = Object.freeze({ polaroid: 180, scrapbook: 180, notebook: 250, collage: 180 })
 
 function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidth, scaledHeight }) {
     // On a network that blocks Google's storage host, show the photo and
@@ -66,10 +67,13 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
     const rootRef = useRef(null)
     const [squeeze, setSqueeze] = useState(0)
     const [fontsTick, setFontsTick] = useState(0)
+    const [sizeTick, setSizeTick] = useState(0)
     const fitSig = [
-        entry?.name, (getBlessingText(entry) || '').length, entry?.imageUrl, entry?.imgAspect, entry?._split, entry?._photo,
+        entry?.name, getBlessingText(entry), entry?.imageUrl, entry?.imgAspect, entry?._split, entry?._photo,
         styleSettings.backgroundUrl, styleSettings.fontSizePercent, styleSettings.imageStyle?.width, styleSettings.pagePadding,
-        styleSettings.photoFrameInset, styleSettings.textMaxWidth, textBox ? Object.values(textBox).join(',') : '', scaledWidth, scaledHeight, fontsTick,
+        styleSettings.photoFrameInset, styleSettings.textMaxWidth,
+        styleSettings.textMarginTop, styleSettings.imageMarginTop, styleSettings.imageMarginBottom, styleSettings.nameMarginTop,
+        styleSettings.nameMarginBottom, styleSettings.textLineHeight, styleSettings.fontClass, textBox ? Object.values(textBox).join(',') : '', scaledWidth, scaledHeight, fontsTick,
     ].join('|')
     const lastSig = useRef(fitSig)
     useEffect(() => {
@@ -80,6 +84,16 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
             alive = false
         }
     }, [])
+    // A flipbook mounts its other pages hidden (no size), and a photo or a font can land after the
+    // first layout. Measure again whenever the page or anything on it changes size, or it is never fitted.
+    useEffect(() => {
+        const el = rootRef.current
+        if (!el || typeof ResizeObserver === 'undefined') return undefined
+        const observer = new ResizeObserver(() => setSizeTick(tick => tick + 1))
+        observer.observe(el)
+        for (const child of el.children) observer.observe(child)
+        return () => observer.disconnect()
+    }, [entry?.id, entry?._split, entry?.imageUrl])
     useLayoutEffect(() => {
         if (lastSig.current !== fitSig) {
             lastSig.current = fitSig
@@ -245,13 +259,13 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
         scaledWidth,
         scaledHeight,
     }
-    if (activeTemplate === 'polaroid') return <PolaroidPageLayout {...passThrough} />
-    if (activeTemplate === 'scrapbook') return <ScrapbookPageLayout {...passThrough} />
-    if (activeTemplate === 'notebook') return <NotebookPageLayout {...passThrough} />
-    // The collage page keeps its blessing in a small fixed box under the photo. A very long blessing cannot be
-    // read there however small the font gets, so that one page is laid out like a classic page instead
-    // (the rest of the book keeps its collage look).
-    if (activeTemplate === 'collage' && (getBlessingText(entry) || '').length <= COLLAGE_MAX_CHARS) return <CollagePageLayout {...passThrough} />
+    // These layouts keep the blessing in a box of a fixed size. A blessing too long for it would run off
+    // the page, so that one page is laid out as a classic page (the rest of the book keeps its look).
+    const fitsItsBox = (getBlessingText(entry) || '').length <= (FIXED_BOX_MAX_CHARS[activeTemplate] ?? Infinity)
+    if (activeTemplate === 'polaroid' && fitsItsBox) return <PolaroidPageLayout {...passThrough} />
+    if (activeTemplate === 'scrapbook' && fitsItsBox) return <ScrapbookPageLayout {...passThrough} />
+    if (activeTemplate === 'notebook' && fitsItsBox) return <NotebookPageLayout {...passThrough} />
+    if (activeTemplate === 'collage' && fitsItsBox) return <CollagePageLayout {...passThrough} />
     if (activeTemplate === 'window') return <WindowPageLayout {...passThrough} />
 
     // ── Classic layout (default) ─────────────────────────────────────────
