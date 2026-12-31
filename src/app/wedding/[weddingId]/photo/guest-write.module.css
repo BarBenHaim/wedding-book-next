@@ -26,7 +26,7 @@
 /* ── the evening scene ───────────────────────────────── */
 .hero {
     position: relative; overflow: hidden; text-align: center;
-    padding: calc(52px + env(safe-area-inset-top, 0px)) 18px 112px;
+    padding: calc(60px + env(safe-area-inset-top, 0px)) 18px 150px;
     background:
         linear-gradient(180deg, rgba(14, 22, 52, .15) 0%, rgba(14, 22, 52, 0) 40%, rgba(16, 26, 60, .55) 100%),
         url('/backgrounds/signature-night.webp') center top / cover no-repeat, var(--navy);
@@ -34,21 +34,21 @@
 }
 .greeted { padding-top: calc(80px + env(safe-area-inset-top, 0px)); }
 .hero h1 { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 400; }
-.kicker { font-family: var(--gw-serif), serif; font-size: 20px; font-weight: 700; color: var(--gold-hi); letter-spacing: .03em; }
+.kicker { font-family: var(--gw-serif), serif; font-size: 21px; font-weight: 700; color: var(--gold-hi); letter-spacing: .03em; text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 14px rgba(10, 16, 40, .9); }
 .name {
     font-size: clamp(60px, 20vw, 92px); line-height: 1; color: #fffaf0; text-wrap: balance;
     text-shadow: 0 2px 0 rgba(0, 0, 0, .15), 0 0 28px rgba(240, 213, 147, .45), 0 10px 30px rgba(0, 0, 0, .35);
 }
 .divider { position: relative; z-index: 1; display: block; width: 200px; max-width: 62%; height: auto; margin: 16px auto 0; filter: brightness(1.15) drop-shadow(0 0 8px rgba(240, 213, 147, .35)); }
 .heroCity {
-    position: absolute; z-index: 0; left: 50%; bottom: -6px; width: max(115%, 640px); transform: translateX(-50%);
-    opacity: .55; filter: brightness(1.35) saturate(1.2); mix-blend-mode: screen; pointer-events: none;
+    position: absolute; z-index: 0; left: 50%; bottom: 40px; width: max(115%, 640px); transform: translateX(-50%);
+    opacity: .8; filter: brightness(1.5) saturate(1.25); mix-blend-mode: screen; pointer-events: none;
 }
 /* the scene melts into the page */
 .hero::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 70px; background: linear-gradient(180deg, transparent, #f8f1e2); pointer-events: none; }
 
 /* ── the card ────────────────────────────────────────── */
-.column { position: relative; z-index: 2; width: 100%; max-width: 520px; margin: -86px auto 0; padding: 0 14px calc(40px + env(safe-area-inset-bottom, 0px)); }
+.column { position: relative; z-index: 2; width: 100%; max-width: 520px; margin: -64px auto 0; padding: 0 14px calc(40px + env(safe-area-inset-bottom, 0px)); }
 .twins { margin-bottom: 14px; display: flex; justify-content: center; }
 .card {
     display: flex; flex-direction: column; gap: 26px; padding: 28px 18px 20px; border-radius: 30px;
