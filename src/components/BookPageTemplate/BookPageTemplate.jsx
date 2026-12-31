@@ -10,7 +10,7 @@ import { resolvePhotoStyle } from '@/lib/bookDesignSchema'
 import { mergePageStyle, pageStyleOf, surfacePosition } from '@/lib/pageStyle'
 import { isBlankPage } from '@/lib/entryKinds'
 import { pageFitFactor, nameFontPercent } from '@/lib/fontFit'
-import { validTextBox } from '@/lib/pageThemes'
+import { validTextBox, keepLastWords } from '@/lib/pageThemes'
 import FramedPhoto from '../FramedPhoto/FramedPhoto'
 import PolaroidPageLayout from '../PolaroidPageLayout/PolaroidPageLayout'
 import ScrapbookPageLayout from '../ScrapbookPageLayout/ScrapbookPageLayout'
@@ -273,7 +273,7 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
     // entry.preserveLineBreaks is true the admin opted this entry into
     // keep-as-typed mode and we return the raw stored text (the templates
     // already use white-space: pre-line so \n characters render).
-    const cleanText = getBlessingText(entry)
+    const cleanText = styleSettings.keepLastWords ? keepLastWords(getBlessingText(entry)) : getBlessingText(entry)
     const resolvedTexture = resolveTextureUrl(styleSettings.texture)
     // Spring 2026: the studio collapsed frames + textures + page bgs
     // into one "background" gallery, written to the unified
@@ -402,6 +402,39 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
         )
     }
 
+    // שם האורח — honors nameFontClass (independent font for the guest name) when set; falls back
+    // to the body fontClass so legacy weddings render unchanged. Built once: a design signs above or below.
+    const nameBlock = (hasName || ghostName) && (
+                <div
+                    className={styleSettings.nameFontClass || styleSettings.fontClass}
+                    style={{
+                        fontSize: h(nameFontPercent(styleSettings)),
+                        // fontWeight is applied numerically (300/400/500/600/700)
+                        // so next/font/local picks the closest available weight
+                        // file. nameFontWeight overrides; falls back to fontWeight,
+                        // then to undefined (=> font's natural weight per its file).
+                        fontWeight: styleSettings.nameFontWeight ?? styleSettings.fontWeight,
+                        // Guest-name color is independent: nameColor wins, then
+                        // fontColor (body color) as a fallback. Lets the studio
+                        // give the name a distinct accent without recolouring
+                        // the blessing copy.
+                        color: styleSettings.nameColor ?? styleSettings.fontColor,
+                        opacity: 0.85,
+                        marginTop: soloLayout ? 0 : h(styleSettings.nameMarginTop ?? 1),
+                        marginBottom: soloLayout ? 0 : h(styleSettings.nameMarginBottom ?? 1),
+                        visibility: ghostName ? 'hidden' : undefined,
+                        direction: nameDir,
+                        textAlign: resolvedNameAlign,
+                        maxWidth: w(styleSettings.nameMaxWidth ?? 60),
+                        wordWrap: 'break-word',
+                        position: 'relative',
+                        zIndex: 5,
+                    }}
+                >
+                    {entry.name || '\u00A0'}
+                </div>
+            )
+
     return (
         <div
             ref={rootRef}
@@ -433,39 +466,7 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
                 />
             )}
 
-            {/* שם האורח — honors nameFontClass (independent font for
-                the guest name) when set; falls back to the body
-                fontClass so legacy weddings render unchanged. */}
-            {(hasName || ghostName) && (
-                <div
-                    className={styleSettings.nameFontClass || styleSettings.fontClass}
-                    style={{
-                        fontSize: h(nameFontPercent(styleSettings)),
-                        // fontWeight is applied numerically (300/400/500/600/700)
-                        // so next/font/local picks the closest available weight
-                        // file. nameFontWeight overrides; falls back to fontWeight,
-                        // then to undefined (=> font's natural weight per its file).
-                        fontWeight: styleSettings.nameFontWeight ?? styleSettings.fontWeight,
-                        // Guest-name color is independent: nameColor wins, then
-                        // fontColor (body color) as a fallback. Lets the studio
-                        // give the name a distinct accent without recolouring
-                        // the blessing copy.
-                        color: styleSettings.nameColor ?? styleSettings.fontColor,
-                        opacity: 0.85,
-                        marginTop: soloLayout ? 0 : h(styleSettings.nameMarginTop ?? 1),
-                        marginBottom: soloLayout ? 0 : h(styleSettings.nameMarginBottom ?? 1),
-                        visibility: ghostName ? 'hidden' : undefined,
-                        direction: nameDir,
-                        textAlign: resolvedNameAlign,
-                        maxWidth: w(styleSettings.nameMaxWidth ?? 60),
-                        wordWrap: 'break-word',
-                        position: 'relative',
-                        zIndex: 5,
-                    }}
-                >
-                    {entry.name || '\u00A0'}
-                </div>
-            )}
+            {!styleSettings.nameBelow && nameBlock}
 
             {/* תמונה — locked to 4:3 (the cropper's output aspect
                 AND every other layout's slot aspect). Width comes
@@ -565,6 +566,11 @@ function BookPageBody({ entry: savedEntry, styleSettings: savedStyle, scaledWidt
                     </p>
                 </div>
             )}
+
+            {styleSettings.nameBelow && hasName && styleSettings.nameRuleColor && (
+                <div aria-hidden style={{ width: w(12), height: Math.max(1, h(0.25)), marginTop: h(2), flexShrink: 0, background: styleSettings.nameRuleColor, position: 'relative', zIndex: 5 }} />
+            )}
+            {styleSettings.nameBelow && nameBlock}
         </div>
     )
 }

@@ -56,7 +56,7 @@ async function callStudioApi(op, payload = {}) {
     }
     return res.json()
 }
-import { heebo, frankRuhl, notoHebrew, gveretLevin, playpenSansHebrew } from '@/app/fonts'
+import { heebo, frankRuhl, notoHebrew, gveretLevin, playpenSansHebrew, davidLibre } from '@/app/fonts'
 // Note: `secular`, `davidLibre`, `danaYad` exports still exist in
 // '@/app/fonts' (app/layout.js uses them) but are deliberately NOT
 // registered here — the design studio's font picker was pruned to a
@@ -216,6 +216,9 @@ export const FONTS_REGISTRY = {
 }
 
 export const FONT_IDS = Object.keys(FONTS_REGISTRY)
+
+// A design may sign names in one of these; they are not offered in the font pickers.
+const NAME_ONLY_FONTS = { davidLibre: { id: 'davidLibre', font: davidLibre } }
 
 // ── Event-type targeting ─────────────────────────────────────────────
 // Pure logic lives in presetFilters.js (unit-testable, no Firebase
@@ -401,7 +404,7 @@ export function resolvePreset(preset) {
     // detected as English). Lets a mixed book pair, e.g., a Hebrew serif
     // with a matching English serif.
     const latinFontEntry = v.fontKeyLatin ? FONTS_REGISTRY[v.fontKeyLatin] : null
-    const nameFontEntry = v.nameFontKey ? FONTS_REGISTRY[v.nameFontKey] : null
+    const nameFontEntry = v.nameFontKey ? FONTS_REGISTRY[v.nameFontKey] || NAME_ONLY_FONTS[v.nameFontKey] : null
     const frameEntry = v.frameId ? FRAMES_REGISTRY[v.frameId] : null
     // Strip the stable keys from the output so the wedding doc that
     // gets saved doesn't accumulate both shapes.

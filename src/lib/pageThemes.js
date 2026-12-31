@@ -52,7 +52,32 @@ export const PAGE_THEMES = Object.freeze([
         colors: Object.freeze({ text: '#5A3B2E', accent: '#B8923A' }),
         paper: '#FEFAF3',
     }),
+    // Jerusalem, the Western Wall (31.12.2026). Offered next to t1-jerusalem, which stays the occasion's
+    // default (themeForEvent takes the first match). No cover picture: the book keeps its own cover.
+    Object.freeze({
+        id: 'jerusalem-kotel',
+        label: 'ירושלים · הכותל',
+        eventTypes: Object.freeze(['bar_mitzvah', 'twins_bar_mitzvah']),
+        files: Object.freeze({ photoOverlay: '/themes/pages/jerusalem-kotel-photo.webp', blessingPage: '/themes/pages/jerusalem-kotel-words.webp' }),
+        photoWindow: rect(10.89, 16.94, 88.82, 69.58),
+        // the wall and the city start at about 65% of the height
+        textArea: rect(14, 22, 86, 62),
+        cover: null,
+        colors: Object.freeze({ text: '#1E2C58', accent: '#AA8032' }),
+        paper: '#FBE3BC',
+        // signed under the blessing, under a short gold rule
+        values: Object.freeze({
+            nameBelow: true, nameRuleColor: '#AA8032', nameColor: '#AA8032', nameFontKey: 'davidLibre',
+            nameFontWeight: 700, nameFontSizePercent: 3, nameMarginTop: 1.2, nameMarginBottom: 0,
+            fontWeight: 500, keepLastWords: true, fontSizePercent: 3.8, fontMinFactor: 0.42,
+        }),
+    }),
 ])
+
+/** The last two words of every paragraph stay on one line, so no line holds a single word. */
+export function keepLastWords(text) {
+    return String(text || '').replace(/(\S)[ \t]+(?=\S+[ \t]*(?:\n|$))/g, '$1\u00A0')
+}
 
 export function themeById(id) {
     return PAGE_THEMES.find(t => t.id === id) || null
@@ -162,7 +187,7 @@ export function themeValues(id) {
         backgroundUrl: t.files.blessingPage,
         windowOverlayUrl: t.files.photoOverlay,
         windowRect: { ...t.photoWindow },
-        coverTheme: t.id,
+        coverTheme: t.cover ? t.id : null,
         windowShowName: false,
         textBox: textBoxPadding(t.textArea),
         fontKey: 'frankRuhl',
@@ -181,6 +206,7 @@ export function themeValues(id) {
         pagePadding: 4,
         fontFitTarget: FIT_TARGET,
         fontMinFactor: MIN_FACTOR,
+        ...t.values,
     }
 }
 
