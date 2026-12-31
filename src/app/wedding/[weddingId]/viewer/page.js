@@ -34,6 +34,7 @@ import { NextIntlClientProvider, useTranslations, useLocale } from 'next-intl'
 import { getMessages } from '@/i18n/getMessages'
 import { normalizeLocale } from '@/i18n/locales'
 import BookLoader from '@/components/BookLoader/BookLoader'
+import BlessingFontPicker from '@/components/BlessingFontPicker/BlessingFontPicker'
 import useBookPageDownload from '@/components/BookPageDownload/useBookPageDownload'
 import BookPageDownloadButton from '@/components/BookPageDownload/BookPageDownloadButton'
 import { heeboDisplay } from '@/app/fonts'
@@ -916,6 +917,13 @@ function BookViewerInner({ onLocaleDiscovered }) {
                         eventType={weddingDoc?.eventType}
                     />
                 )}
+                {isMobile && mode === 'book' && locale === 'he' && (
+                    <BlessingFontPicker
+                        className={`lg:hidden shrink-0 ${room.strip}`}
+                        value={styleSettings.fontClass}
+                        onPick={fontClass => handleStyleChange({ fontClass })}
+                    />
+                )}
 
                 {/* DESKTOP — full side rail with the design controls.
                     Hidden entirely on mobile (the mobile preset strip
@@ -930,6 +938,13 @@ function BookViewerInner({ onLocaleDiscovered }) {
                                 בחירת כריכה
                             </button>
                         </div>
+                    )}
+                    {mode === 'book' && locale === 'he' && (
+                        <BlessingFontPicker
+                            className='shrink-0'
+                            value={styleSettings.fontClass}
+                            onPick={fontClass => handleStyleChange({ fontClass })}
+                        />
                     )}
                     <div className='flex-1 min-h-0 overflow-hidden'>
                         <DesignControls
