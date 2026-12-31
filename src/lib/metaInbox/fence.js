@@ -5,7 +5,7 @@
 // the only links are the album checkout and the sample book. Anything else and the answer is the team's.
 
 import { DEMO } from '../salesAgent/catalog'
-import { ALBUM_PAGE, checkoutLink } from './playbook'
+import { ALBUM_PAGE, SITE_TEXT, checkoutLink } from './playbook'
 
 const BLOCKED = [
     /חינם|(?:ללא|בלי)\s+(?:עלות|תשלום)|הנח(?:ה|ות)|מבצע|קופון|זיכוי|החזר\s+כספי/,
@@ -40,10 +40,13 @@ function linksOk(text) {
 }
 
 /** One piece of text to a person: the text, or null when it must not go out. */
-export function fenceText(raw, { maxChars = 500, links = true } = {}) {
+export function fenceText(raw, { maxChars = 500, links = true, siteText = false, noPrice = false } = {}) {
     const text = typeof raw === 'string' ? raw.trim() : ''
     if (!text || text.length > maxChars) return null
-    if (!links && /https?:|www\.|\.co\.il/i.test(text)) return null
+    // A public comment may name the album page as plain text and nothing else.
+    const bare = siteText ? text.split(SITE_TEXT).join('') : text
+    if (!links && /https?:|www\.|\.co\.il|\.com/i.test(bare)) return null
+    if (noPrice && /₪|שקל|ש["״]ח|מחיר(?:ו|ה)?\s+(?:הוא|של)|(?<!\d)(?:190|500|690)(?!\d)/.test(bare)) return null
     // Sums and links are read on the text with links removed, so a number inside a link is not a price.
     if (links && !linksOk(text)) return null
     const withoutLinks = text.replace(/https?:\/\/\S+/g, '')
@@ -70,7 +73,7 @@ export function fenceMetaAnswer(raw, kind) {
     if (!parsed) return { team: true, why: 'unreadable_model_answer' }
     if (parsed.team) return { team: true, why: String(parsed.why || 'model_handoff').slice(0, 120) }
     if (kind === 'comment') {
-        const publicReply = fenceText(parsed.public, { maxChars: 220, links: false })
+        const publicReply = fenceText(parsed.public, { maxChars: 220, links: false, siteText: true, noPrice: true })
         if (!publicReply) return { team: true, why: 'public_reply_blocked' }
         const privateReply = fenceText(parsed.private, { maxChars: 500 })
         return { publicReply, privateReply }

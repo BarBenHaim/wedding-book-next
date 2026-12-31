@@ -46,6 +46,15 @@ describe('the fence', () => {
     it('keeps a date and bar/bat mitzvah', () => {
         expect(fenceText('מזל טוב על הבר/בת מצווה! מתי האירוע, ב-12 בפברואר?')).toBeTruthy()
     })
+    it('a public comment reply leaves the price out and points to the site (owner, 31.12)', () => {
+        const priced = fenceMetaAnswer(JSON.stringify({ public: 'היי, 690 ₪ הכול כלול. שלחו הודעה', private: 'היי' }), 'comment')
+        expect(priced.team).toBe(true)
+        const site = fenceMetaAnswer(JSON.stringify({ public: 'היי! כל הפרטים באתר weddingtales.co.il/album 💙', private: 'היי' }), 'comment')
+        expect(site.publicReply).toBe('היי! כל הפרטים באתר weddingtales.co.il/album 💙')
+        const other = fenceMetaAnswer(JSON.stringify({ public: 'פרטים באתר example.co.il', private: 'היי' }), 'comment')
+        expect(other.team).toBe(true)
+    })
+
     it('a public comment reply carries no link', () => {
         const out = fenceMetaAnswer(JSON.stringify({ public: `פרטים כאן ${checkoutLink()}`, private: 'היי' }), 'comment')
         expect(out.team).toBe(true)
@@ -65,7 +74,7 @@ describe('draftMetaReply', () => {
         expect(out.ownerNote).toContain('@someone')
     })
     it('a comment gets a public and a private answer', async () => {
-        const answer = { public: 'היי! 190 ₪ לפתיחה, 690 ₪ הכול כלול עם משלוח. שלחו לנו הודעה פרטית ונשלח קישור 🤍', private: `היי, כאן טלי מ-Wedding Tales. לפתיחת האלבום: ${checkoutLink()}` }
+        const answer = { public: 'היי! כל הפרטים והמחיר באתר weddingtales.co.il/album, ומוזמנים לשלוח לנו הודעה פרטית 🤍', private: `היי, כאן טלי מ-Wedding Tales. לפתיחת האלבום: ${checkoutLink()}` }
         const out = await draftMetaReply({ kind: 'comment', text: 'מחיר?' }, { callModel: model(JSON.stringify(answer)) })
         expect(out.action).toBe('comment')
         expect(out.publicReply).toBe(answer.public)

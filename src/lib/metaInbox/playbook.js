@@ -14,6 +14,10 @@ import { BLESSING_FACT, DEMO } from '../salesAgent/catalog'
 // section; set META_INBOX_CHECKOUT_URL to the checkout link the day it is.
 export const ALBUM_PAGE = 'https://weddingtales.co.il/album/'
 export const checkoutLink = () => process.env.META_INBOX_CHECKOUT_URL || `${ALBUM_PAGE}#price`
+// What a public comment reply points to, written as plain text (Instagram comments don't link).
+// Public replies send people to the site and leave the price out (owner, 31.12: «אני לאו דווקא
+// רוצה שהיא תכתוב מחיר ישר אלא תפנה פשוט לאתר»).
+export const SITE_TEXT = 'weddingtales.co.il/album'
 
 export const OFFER = { deposit: 190, balance: 500, total: 690 }
 
@@ -45,8 +49,8 @@ export function systemFor(kind, { firstContact = true } = {}) {
     const link = checkoutLink()
     const shape = kind === 'comment'
         ? [
-            'זו תגובה פומבית על פוסט או מודעה. כתבי תשובה פומבית אחת: משפט או שניים, עד 220 תווים, בלי קישור (קישורים בתגובות לא לחיצים).',
-            'אם שאלו על מחיר מותר לכתוב את המחיר. סיימי בהזמנה לשלוח הודעה פרטית לפרטים ולקישור.',
+            'זו תגובה פומבית על פוסט או מודעה. כתבי תשובה פומבית אחת: משפט או שניים, עד 220 תווים.',
+            `בתגובה הפומבית אל תכתבי מחיר או סכום, גם אם שאלו על מחיר. הפני לאתר, בדיוק כך: ${SITE_TEXT}, שם כל הפרטים והמחיר. אפשר להוסיף שמוזמנים לשלוח הודעה פרטית. בלי קישור אחר.`,
             'אם התגובה היא רק מחמאה, תיוג חבר או אימוג׳י, עני בתודה קצרה וחמה, בלי מכירה.',
             'כתבי גם "private": הודעה פרטית קצרה שאפשר לשלוח למגיב, לפי כללי ההודעה הפרטית שלמטה.',
         ]
