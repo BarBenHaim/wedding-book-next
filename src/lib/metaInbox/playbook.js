@@ -5,7 +5,7 @@
 //
 // Same persona and the same rule as the WhatsApp flow (salesAgent/taliModel.js): every commercial
 // fact is written here and nowhere else, the model may answer only from this list, and anything the
-// list does not cover goes to the team. The offer is the 30.12 one: the 30x30 album, 190 ₪ to open
+// list does not cover goes to the team. The offer is the 30.12 one: the premium album (size left out of messages on the owner's 31.12 word), 190 ₪ to open
 // the book, 500 ₪ before print, 690 ₪ in all with delivery. No QR, no default cover, no free book.
 
 import { BLESSING_FACT, DEMO } from '../salesAgent/catalog'
@@ -20,7 +20,8 @@ export const OFFER = { deposit: 190, balance: 500, total: 690 }
 export const PRICE_LINE = `פותחים את האלבום ב-${OFFER.deposit} ₪, ואת היתרה, ${OFFER.balance} ₪, משלמים רק אחרי שראיתם ואישרתם הכל לפני ההדפסה. ${OFFER.total} ₪ בסך הכול, כולל משלוח עד הבית.`
 
 export const FACTS = [
-    'המוצר: אלבום ברכות ותמונות פרימיום 30x30 ס״מ, ריבועי, בכריכה קשה, עם דפים שנפתחים עד הסוף. מתאים לבר מצווה, בת מצווה, חתונה ויום הולדת.',
+    'המוצר: אלבום ברכות ותמונות פרימיום בכריכה קשה, עם דפים שנפתחים עד הסוף. מתאים לבר מצווה, בת מצווה, חתונה ויום הולדת.',
+    'לא מציינים את גודל האלבום או מידות בכלל. אם שואלים על הגודל: זה אלבום פרימיום גדול ומרשים, בלי לתת מידות.',
     'איך זה עובד: פותחים את האלבום, שולחים לאורחים קישור בוואטסאפ, וכל אורח כותב ברכה ומעלה תמונה מהטלפון. בלי אפליקציה, בלי הרשמה ובלי לסרוק כלום.',
     'אפשר לשלוח את הקישור לפני האירוע או בזמן האירוע, והקישור נשאר פתוח גם אחריו.',
     'הספר מתחיל בברכות. את העיצוב בוחרים אחרי הפתיחה, והכריכה מעוצבת עם השם שבוחרים.',
