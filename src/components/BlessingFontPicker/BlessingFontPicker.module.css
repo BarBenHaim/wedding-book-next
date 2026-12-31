@@ -12,3 +12,8 @@
 .tile[aria-checked='true'] { border-color: #aa8840; box-shadow: 0 0 0 2px rgba(170, 136, 64, .45); background: #fff; }
 .sample { font-size: 19px; line-height: 1.25; color: #2a1f10; white-space: nowrap; }
 .name { font-size: 10px; color: #7a6a52; }
+@media (min-width: 1024px) {
+    /* a mouse cannot swipe: show the bar that scrolls the row */
+    .row { scrollbar-width: thin; scrollbar-color: rgba(170, 136, 64, .55) transparent; padding-bottom: 6px; }
+    .row::-webkit-scrollbar { display: block; height: 6px; }
+}
