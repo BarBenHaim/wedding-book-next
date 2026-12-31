@@ -84,5 +84,22 @@ export const playpenSansHebrew = localFont({
     display: 'swap',
 })
 
+// Wedding Tales' own handwriting, drawn from scratch (31.12.2026). Hebrew, digits and
+// punctuation only: Latin letters and emoji come from the fallback.
+export const wtSofer = localFont({
+    src: '../../public/fonts/WTSofer.ttf',
+    weight: '400',
+    style: 'normal',
+    display: 'swap',
+    preload: false,
+})
+export const wtYad = localFont({
+    src: '../../public/fonts/WTYad.ttf',
+    weight: '400',
+    style: 'normal',
+    display: 'swap',
+    preload: false,
+})
+
 // The giant word on /start (needs the heavy weight and Latin for foreign names).
 export const heeboDisplay = Heebo({ subsets: ['hebrew', 'latin'] })
