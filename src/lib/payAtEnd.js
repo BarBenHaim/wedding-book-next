@@ -17,7 +17,7 @@ export const enoughToPrint = (wedding, blessings) => blessings >= (Number(weddin
 export const newBookPrice = (eventType, on = payAtEndOn(), nowMs = Date.now()) => (on && /_mitzvah$/.test(eventType || '') ? PAY_AT_END_PRICE : printPrice(nowMs))
 
 // Every price a book was ever locked at. Add the old one here when PAY_AT_END_PRICE changes.
-const LOCKED_PRICES = [PAY_AT_END_PRICE, 490] // 490: books opened before 29.12.2026 keep it
+const LOCKED_PRICES = [PAY_AT_END_PRICE, 490, 990] // 490: books opened before 29.12.2026 keep it. 990: set by hand (31.12.2026)
 
 /** The price the shop is told to charge for this book, or null for «by today's date». Only a price we set counts. */
 export const shopLockedPrice = wedding => (LOCKED_PRICES.includes(wedding?.price_locked) ? wedding.price_locked : null)
