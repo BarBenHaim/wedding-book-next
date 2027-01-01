@@ -1,0 +1,9 @@
+# Wedding Tales campaign pages (/stories). Keep the deploy's git folder private.
+RedirectMatch 404 /\.git
+Options -Indexes
+<IfModule mod_expires.c>
+ExpiresActive On
+ExpiresByType image/webp "access plus 30 days"
+ExpiresByType video/mp4 "access plus 30 days"
+ExpiresByType font/woff2 "access plus 1 year"
+</IfModule>
