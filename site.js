@@ -50,7 +50,7 @@
   $('.view-title').textContent=labels[view];magnify.showModal()
  }
  showcase.onclick=()=>{if(!dragged)show(gallery.dataset.art)}
- $('[data-product]').onclick=()=>show(e==='wedding'?'stand':'cover')
+ $('[data-product]').onclick=()=>show('cover')
  const dock=$('.dock'),actions=$('.actions'),order=$('#order'),footer=$('footer')
  const update=()=>{dock.hidden=window.innerWidth>820||actions.getBoundingClientRect().bottom>0||order.getBoundingClientRect().top<innerHeight||footer.getBoundingClientRect().top<innerHeight}
  document.addEventListener('scroll',update,{passive:true});window.addEventListener('resize',update,{passive:true});update()
